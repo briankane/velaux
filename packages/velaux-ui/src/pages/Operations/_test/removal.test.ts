@@ -97,6 +97,14 @@ describe('the Operation that removes a Tenant', () => {
     expect(buttons(card({ ...removal(), may: [] }))).to.deep.equal([]);
   });
 
+  it('has not let it go while its step waits for approval, nor where nobody approved it', () => {
+    const at = removal({}, ['succeeded', 'running', '']);
+    const w = at.status.workflows![0];
+    const approval = { waitingFor: [{ cluster: w.cluster, step: w.steps[1].name }] };
+    const held = { ...at, status: { ...at.status, approval } };
+    expect([targetWent(at), targetWent(held)]).to.deep.equal([true, false]);
+  });
+
   it('does not say so once the Tenant has gone', () => {
     const op = removal({}, ['succeeded', 'succeeded', 'failed']);
     expect(targetWent(op)).to.equal(true);

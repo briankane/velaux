@@ -608,3 +608,14 @@ func TestRestartUpgrade(t *testing.T) {
 		assert.Empty(t, asked, name)
 	}
 }
+
+func TestWhatWaitsForApprovalHasNotGone(t *testing.T) {
+	for _, typ := range []string{oamoperation.RemoveStepType, oamoperation.UpgradeStepType} {
+		op := anOperation("shop", "remove-db", databaseOf("payments"), v2alpha1.OperationPhaseSuspended)
+		step := v2alpha1.OperationWorkflowStepStatus{}
+		step.Name, step.Type, step.Phase = "rotate", typ, workflowv1alpha1.WorkflowStepPhaseRunning
+		op.Status.Workflows = []v2alpha1.OperationWorkflowStatus{{Cluster: "local", Steps: []v2alpha1.OperationWorkflowStepStatus{step}}}
+		assert.True(t, targetWent(op), typ)
+		assert.False(t, targetWent(awaitingApproval(op)), "%s waits for somebody to approve it", typ)
+	}
+}

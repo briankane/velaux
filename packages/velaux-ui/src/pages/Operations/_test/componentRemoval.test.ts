@@ -90,6 +90,11 @@ describe('a component that is leaving a cluster', () => {
       .and.contain('eu-west/till');
   });
 
+  it('names the part that leaves, where the rest of its component stays', () => {
+    const words = text(page(leaving({ part: 'db/store' }), leaving({ part: 'db/cache', state: 'Waiting' })));
+    expect(words).to.contain('db/store|is leaving|eu-west|, and').and.contain('db/cache|is leaving|eu-west|postgres');
+  });
+
   it('has no Operation to open where none could be started', () => {
     expect(text(page(leaving({ state: 'Refused', operation: undefined, message: 'two templates' }))))
       .to.contain('could not be started.|Two templates.')
@@ -121,6 +126,12 @@ describe('a component that is leaving a cluster', () => {
     expect(text(markup(view)))
       .to.contain('has not been removed')
       .and.contain('It is still up there.')
-      .and.contain('because the component left eu-west');
+      .and.contain('because the component left eu-west')
+      .and.not.contain('Removed By');
+    op.spec.removal = { uid: 'u', removedBy: { user: 'ann' }, component: { part: 'db/store' } };
+    expect(text(markup(view)))
+      .to.contain('db/store|has not been removed')
+      .and.contain('because db/store left eu-west')
+      .and.contain('Removed By|ann');
   });
 });
