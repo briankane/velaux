@@ -126,7 +126,7 @@ func asUnstructured(v interface{}) unstructured.Unstructured {
 func runnableHub(t *testing.T, objs ...client.Object) *runHub {
 	h := &runHub{operationHub: operationsHub(t, personMay{}, []string{"shop"}, objs...), templates: map[string][]views.OperationTemplate{},
 		destinations: map[string][]views.Destination{}, viewErr: map[string]error{}}
-	h.svc.KubeClient = utils.NewAuthClient(interceptor.NewClient(h.cli, interceptor.Funcs{
+	h.svc.KubeClient = utils.NewAuthClient(h.reviews(interceptor.NewClient(h.cli, interceptor.Funcs{
 		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
 			l, ok := list.(*unstructured.UnstructuredList)
 			if !ok {
@@ -198,7 +198,7 @@ func runnableHub(t *testing.T, objs ...client.Object) *runHub {
 			}
 			return nil
 		},
-	}))
+	})))
 	return h
 }
 
