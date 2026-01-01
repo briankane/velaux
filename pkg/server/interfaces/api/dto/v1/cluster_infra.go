@@ -17,6 +17,8 @@ limitations under the License.
 package v1
 
 import (
+	"time"
+
 	"encoding/json"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -60,6 +62,26 @@ type FleetCluster struct {
 	Rolling bool `json:"rolling,omitempty"`
 	// Shared is what only shared infrastructure has.
 	Shared *SharedInfrastructure `json:"shared,omitempty"`
+	// Removal is how its removal stands, once somebody has deleted it, and RemovalHook what would run before one. A list leaves
+	// RemovalHook out.
+	Removal     *Removal     `json:"removal,omitempty"`
+	RemovalHook *RemovalHook `json:"removalHook,omitempty"`
+	// Upgrade is the move to another version of its blueprint that it waits in.
+	Upgrade *ClusterUpgrade `json:"upgrade,omitempty"`
+}
+
+// ClusterUpgrade is a cluster's move to a later version of its blueprint that waits for an Operation. Until that lets it go the
+// cluster stays at From.
+type ClusterUpgrade struct {
+	// State is Waiting, Running or Failed.
+	State   string    `json:"state"`
+	From    string    `json:"from"`
+	To      string    `json:"to"`
+	Started time.Time `json:"started"`
+	// Reason is what it waits for, where that is no Operation of its own.
+	Reason string `json:"reason,omitempty"`
+	// Operation is the one it waits for, by name.
+	Operation string `json:"operation,omitempty"`
 }
 
 // SharedInfrastructure is what is shown of a SharedInfrastructure beyond what it has in common with a cluster.
@@ -390,6 +412,8 @@ type BlueprintChoice struct {
 type BlueprintRevisionChoice struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
+	// UpgradeHook is what runs before the cluster moves to it.
+	UpgradeHook *UpgradeHook `json:"upgradeHook,omitempty"`
 }
 
 // ListBlueprintChoicesResponse is every ClusterBlueprint a cluster can follow.
@@ -857,6 +881,8 @@ type ClusterRolloutPreviewChange struct {
 	What ClusterRolloutPreviewAction `json:"what"`
 	// Why says more of it, where there is more to say.
 	Why string `json:"why,omitempty"`
+	// RunsFirst is the OperationTemplate that runs on it before it is updated.
+	RunsFirst string `json:"runsFirst,omitempty"`
 	// DeletesData is that replaced clusters are deleted though there is data on them.
 	DeletesData bool `json:"deletesData,omitempty"`
 }

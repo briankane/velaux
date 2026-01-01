@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 
 import { listClusterApplications } from '../../api/clusterInfra';
 import { Translation } from '../../components/Translation';
+import { HookFirst } from '../TenantSettings/Removal';
 import { EditDialog } from './editing';
 import { asPerson, DeleteSetup, may } from './setup';
 import type { Person } from './setup';
@@ -42,7 +43,14 @@ const Delete = ({ c, onClose }: { c: FleetCluster; onClose: () => void }) => {
     );
   }
   return (
-    <DeleteSetup of="clusters" metadata={c.metadata} list="/clusters" disabled={!on} onClose={onClose}>
+    <DeleteSetup
+      of="clusters"
+      metadata={c.metadata}
+      list="/clusters"
+      disabled={!on}
+      first={<HookFirst name={name} hook={c.removalHook} />}
+      onClose={onClose}
+    >
       {t(
         keeps
           ? 'The cluster will keep running. KubeVela will no longer manage it.'

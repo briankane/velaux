@@ -6,8 +6,7 @@ import type { Tone } from '../../components/StatusBadge';
 import { countOf, lostWith } from './data';
 import { DataList } from './data-list';
 import { clusterLink, poolLink, rolloutLink, rolloutState } from './model';
-import { say } from './setup';
-import { Badge, Heads, t } from './shared';
+import { Badge, Heads, say, t } from './shared';
 import type { BlueprintRef, PreviewChange, RolloutPreview } from './types';
 
 const states: Record<PreviewChange['what'], { tone: Tone; label: string }> = {
@@ -107,7 +106,11 @@ export const Preview = (props: { of: ReturnType<typeof usePreview>; namespace?: 
                 <span>
                   <Badge state={states[c.what]} />
                 </span>
-                <span className="row-list-type">{c.why || '-'}</span>
+                <span className="row-list-type">
+                  {[c.runsFirst && say('{{name}} runs first', { name: c.runsFirst }), c.why]
+                    .filter(Boolean)
+                    .join('. ') || '-'}
+                </span>
               </div>
             </div>
           ))}

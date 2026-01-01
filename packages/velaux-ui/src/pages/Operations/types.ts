@@ -37,7 +37,7 @@ export interface OperationCause {
   message?: string;
 }
 
-export type TargetKind = 'Component' | 'Application' | 'Tenant' | 'Project' | 'Addon';
+export type TargetKind = 'Component' | 'Application' | 'Tenant' | 'Project' | 'Addon' | 'Cluster';
 
 export type StepMode = 'StepByStep' | 'DAG';
 
@@ -132,7 +132,7 @@ export interface Operation {
     migration?: { from: string; to: string; revision: string; changedBy?: string };
     // removal is set where it removes its target.
     removal?: { uid: string; application?: { clusters?: string[] } };
-    // upgrade is set where it upgrades its target, an addon or a Tenant.
+    // upgrade is set where it upgrades its target, an addon, a Tenant or a cluster.
     upgrade?: { uid: string; from: string; to: string };
   };
   status: {

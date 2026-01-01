@@ -7,6 +7,7 @@ import Permission from '../../components/Permission';
 import { RowAction } from '../../components/RowAction';
 import { Translation } from '../../components/Translation';
 import { locale } from '../../utils/locale';
+import { UpgradeFirst } from '../TenantSettings/Upgrade';
 import { assigned, versionOf } from './model';
 import { t } from './shared';
 import type { BlueprintChoice, BlueprintRef, FleetCluster } from './types';
@@ -57,6 +58,7 @@ const BlueprintDialog = (props: Props) => {
   }, [c.metadata.name]);
   const picked = blueprints?.find((b) => b.name === name);
   const another = !!was && !!name && name !== was.name;
+  const hook = picked?.revisions.find((r) => r.name === revision)?.upgradeHook;
   const moves = pin && !!revision && !another && revision !== at;
   return (
     <Dialog
@@ -114,7 +116,8 @@ const BlueprintDialog = (props: Props) => {
           <Translation>Removes anything only the old blueprint installed</Translation>: {was?.name}.
         </Notice>
       )}
-      {moves && (
+      {moves && hook && <UpgradeFirst name={called(c)} hook={hook} />}
+      {moves && !hook && (
         <Notice tone="suspended">
           <Translation>Applies immediately, without automatic rollback.</Translation>
         </Notice>

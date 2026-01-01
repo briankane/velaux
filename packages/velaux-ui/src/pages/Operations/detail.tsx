@@ -120,6 +120,9 @@ export const History = ({ op }: { op: Operation }) => {
   );
 };
 
+// word is what a kind of target is called within a sentence.
+const word = (kind = '') => (kind === 'Cluster' ? 'cluster' : kind);
+
 // because is what KubeVela started op for, or "".
 const because = (op: Operation) => {
   const { migration, removal, upgrade, target } = op.spec;
@@ -127,15 +130,17 @@ const because = (op: Operation) => {
     return `because ${migration.changedBy} changed the type`;
   }
   if (upgrade) {
-    return target?.kind === 'Tenant'
-      ? `to move the Tenant from ${upgrade.from} to ${upgrade.to} of its blueprint`
+    return target?.kind === 'Tenant' || target?.kind === 'Cluster'
+      ? `to move the ${word(target.kind)} from ${upgrade.from} to ${upgrade.to} of its blueprint`
       : `because the addon was upgraded from ${upgrade.from} to ${upgrade.to}`;
   }
   if (removal && target?.kind === 'Component') {
     return `because the component left ${op.spec.clusters.join(', ')}`;
   }
   if (removal) {
-    return target?.kind === 'Addon' ? 'because the addon was disabled' : `because the ${target?.kind} was deleted`;
+    return target?.kind === 'Addon'
+      ? 'because the addon was disabled'
+      : `because the ${word(target?.kind)} was deleted`;
   }
   return '';
 };
@@ -204,8 +209,7 @@ const Facts = ({ op }: { op: Operation }) => {
       )}
       <Fact label={begun(op) ? 'Started' : 'Created'}>
         {ago((begun(op) && op.status.startTime) || op.metadata.creationTimestamp)}{' '}
-        <Translation>{by ? 'by trigger' : 'by'}</Translation>{' '}
-        {by ? <TriggerLink by={by} /> : asker(op.spec.invoker)}
+        <Translation>{by ? 'by trigger' : 'by'}</Translation> {by ? <TriggerLink by={by} /> : asker(op.spec.invoker)}
       </Fact>
       {by?.plane && (
         <Fact label="Plane">
@@ -361,7 +365,8 @@ const Polling = ({ on, env, name }: { on?: On; env: string; name: string }) => {
   if (operations === false) {
     return <Unavailable />;
   }
-  const moved = movedTo({ appName: isPlaced(on) ? undefined : on, operationEnv: env, operationName: name }, failure);
+  const from = isPlaced(on) ? { on } : { appName: on };
+  const moved = movedTo({ ...from, operationEnv: env, operationName: name }, failure);
   if (moved) {
     return <Redirect to={moved} />;
   }

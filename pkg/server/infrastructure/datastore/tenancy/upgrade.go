@@ -51,7 +51,7 @@ type Upgrade struct {
 	Operation string
 }
 
-// UpgradeHook is an OperationTemplate that runs before an addon, or a Tenant's blueprint, moves from one version to another.
+// UpgradeHook is an OperationTemplate that runs before an addon, or the blueprint of a Tenant or a cluster, moves from one version to another.
 type UpgradeHook struct {
 	Template string
 	// Step is the title of the step in which the new version is rolled out.

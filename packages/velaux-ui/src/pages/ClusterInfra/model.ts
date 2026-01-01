@@ -66,6 +66,11 @@ export function clusterState(c: FleetCluster): State {
   if (c.unmanaged) {
     return { tone: 'neutral', label: 'Joined' };
   }
+  if (c.removal) {
+    return c.removal.state === 'Failed'
+      ? { tone: 'failed', label: 'Removal Failed' }
+      : { tone: c.removal.state === 'Going' ? 'progressing' : 'suspended', label: 'Removing' };
+  }
   if (isBeingMade(c)) {
     return { tone: 'progressing', label: 'Provisioning' };
   }
@@ -78,12 +83,40 @@ export function clusterState(c: FleetCluster): State {
   if (unmet(c).length || unready(c).length) {
     return { tone: 'suspended', label: 'Waiting' };
   }
-  const health = c.status.health?.status;
+  const { status: health, planesHealthy, planesTotal } = c.status.health || {};
+  if (heldState(c) && health === 'Progressing' && planesHealthy === planesTotal) {
+    return { tone: 'healthy', label: 'Healthy' };
+  }
   if (!health && c.kind) {
     return { tone: 'neutral', label: 'Pending' };
   }
   return health ? { tone: healthTone[health] || 'neutral', label: health } : { tone: 'healthy', label: 'Connected' };
 }
+
+// heldState is how an upgrade that waits stands, or nothing. The cluster works as before meanwhile.
+export const heldState = ({ upgrade, removal }: FleetCluster): State | undefined =>
+  !upgrade || removal
+    ? undefined
+    : upgrade.state === 'Failed'
+    ? { tone: 'failed', label: 'Upgrade Failed' }
+    : { tone: 'suspended', label: 'Upgrading' };
+
+// blockedBy is what else keeps a cluster that was deleted. Its health says that it waits for an Operation for a while after
+// that has let it go.
+export const blockedBy = (c: FleetCluster) =>
+  !c.metadata.deleting ||
+  (c.removal && c.removal.state !== 'Going') ||
+  (c.status.conditions || []).some((x) => x.type === 'RemovalHeld' && x.status === 'True')
+    ? undefined
+    : c.status.health?.message;
+
+// heldOperationLink is the page of the Operation that c waits for.
+export const heldOperationLink = (c: FleetCluster, operation: string) =>
+  `${clusterLink(c.metadata.name)}/operations/${operation}`;
+
+// checksOf are the conditions that are well while they are True. That it waits for an Operation is not one.
+export const checksOf = (c: FleetCluster) =>
+  (c.status.conditions || []).filter((x) => !['RemovalHeld', 'UpgradeHeld'].includes(x.type));
 
 export const memberTone: Record<MemberPhase, Tone> = {
   Creating: 'progressing',

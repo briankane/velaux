@@ -102,8 +102,8 @@ export const UpgradeBanner = (props: { alias: string; upgrade: TenantUpgrade; on
   );
 };
 
-// TenantUpgradeFirst says what runs before the Tenant called name moves to another version, and that it stays if that fails.
-export const TenantUpgradeFirst = ({ name, hook }: { name: string; hook: UpgradeHook }) => (
+// UpgradeFirst says what runs before the Tenant or the cluster called name moves to another version, and that it stays if that fails.
+export const UpgradeFirst = ({ name, hook }: { name: string; hook: UpgradeHook }) => (
   <div className="op-notice tone-progressing tenant-hook">
     <strong>
       {hook.template} <Translation>runs first.</Translation>

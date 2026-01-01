@@ -39,6 +39,7 @@ import (
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
@@ -259,6 +260,9 @@ func (s *clusterInfraServiceImpl) all(ctx context.Context) (*fleet, []*apisv1.Fl
 	clusters := make([]*apisv1.FleetCluster, len(all))
 	for i, c := range all {
 		clusters[i] = f.clusterOf(c)
+		if sc, err := f.find(c.Metadata.Name); err == nil && !c.Unmanaged {
+			s.addHeld(ctx, clusters[i], sc)
+		}
 	}
 	return f, clusters, nil
 }
@@ -280,7 +284,20 @@ func (s *clusterInfraServiceImpl) DetailCluster(ctx context.Context, name string
 	if err != nil {
 		return nil, err
 	}
-	return s.withOperations(ctx, f.show(sc, s.aliasOf(ctx, name))), nil
+	out := s.withOperations(ctx, f.show(sc, s.aliasOf(ctx, name)))
+	s.addHeld(ctx, out, sc)
+	if out.Removal == nil {
+		out.RemovalHook = (*apisv1.RemovalHook)(tenancy.ClusterRemovalHook(ctx, s.KubeClient, sc))
+	}
+	return out, nil
+}
+
+// addHeld adds to c, which is sc, what its removal or its upgrade waits for.
+func (s *clusterInfraServiceImpl) addHeld(ctx context.Context, c *apisv1.FleetCluster, sc *v1beta1.SpokeCluster) {
+	c.Removal = RemovalOf(tenancy.ClusterRemoval(sc))
+	if up := tenancy.ClusterUpgrade(ctx, s.KubeClient, sc); up != nil {
+		c.Upgrade = &apisv1.ClusterUpgrade{State: string(up.State), From: up.From, To: up.To, Started: up.Started, Reason: up.Reason, Operation: up.Operation}
+	}
 }
 
 // The labels that KubeVela puts on an Operation that a trigger started, and on the Application of a plane, with the name of
@@ -421,7 +438,8 @@ func (s *clusterInfraServiceImpl) ListBlueprintChoices(ctx context.Context, name
 	for _, b := range choices {
 		choice := apisv1.BlueprintChoice{Name: b.Name, Latest: b.Latest, Revisions: []apisv1.BlueprintRevisionChoice{}}
 		for _, r := range b.Revisions {
-			choice.Revisions = append(choice.Revisions, apisv1.BlueprintRevisionChoice{Name: r.Name, Version: r.Spec.Version})
+			choice.Revisions = append(choice.Revisions, apisv1.BlueprintRevisionChoice{Name: r.Name, Version: r.Spec.Version,
+				UpgradeHook: (*apisv1.UpgradeHook)(tenancy.ClusterUpgradeHook(ctx, s.KubeClient, sc, r.Name))})
 		}
 		out.Blueprints = append(out.Blueprints, choice)
 	}
