@@ -1,0 +1,52 @@
+.tenant-line {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  overflow: hidden;
+  color: #94a3b8;
+  font-size: 11px;
+  line-height: 14px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tenant-search {
+  width: 100%;
+  margin-bottom: 12px;
+}
+.tenant-rows {
+  max-height: 420px;
+  overflow-y: auto;
+}
+.tenant-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  color: #475569;
+  border-radius: 8px;
+  cursor: pointer;
+  &:hover {
+    background: #f1f5f9;
+  }
+  &.active {
+    color: #1b58f4;
+    background: #eff4ff;
+  }
+  .tenant-row-main {
+    flex: 1;
+    min-width: 0;
+  }
+  .tenant-row-title {
+    color: #0f172a;
+    font-weight: 600;
+  }
+  .tenant-row-sub {
+    color: #64748b;
+    font-size: 12px;
+  }
+}
+
+.tenant-row-title .platform-lock {
+  margin-left: 6px;
+  vertical-align: -1px;
+}

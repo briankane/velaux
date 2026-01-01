@@ -1,0 +1,36 @@
+.struct-plan-container {
+  .struct-plan-group {
+    .struct-item-container {
+      display: flex;
+      align-items: center;
+      margin-bottom: 8px;
+      padding: 0;
+      background-color: transparent;
+      .struct-item-content {
+        width: 100%;
+      }
+      .remove-option-container {
+        flex: 0 0 36px;
+        text-align: center;
+        .next-icon-ashbin {
+          cursor: pointer;
+          &::before {
+            color: #333;
+            font-size: 14px !important;
+          }
+        }
+      }
+    }
+  }
+
+  .struct-plan-option {
+    margin-bottom: 8px;
+    text-align: left;
+  }
+}
+
+.struct-plan-error {
+  margin: 4px 0 8px;
+  color: #d23c26;
+  font-size: 12px;
+}
