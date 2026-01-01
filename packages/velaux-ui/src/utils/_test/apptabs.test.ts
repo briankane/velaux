@@ -47,6 +47,23 @@ describe('appTabs', () => {
   });
 });
 
+describe('an application its template makes', () => {
+  it('has its settings in place of the Configure tabs', () => {
+    const tabs = appTabs('db', true, true);
+    expect(tabs.map((t) => t.key)).to.deep.equal([
+      'overview',
+      'template',
+      'workflows',
+      'environments',
+      'revisions',
+      'operations',
+    ]);
+    expect(tabs.find((t) => t.active('/applications/db/template'))?.label).to.equal('Settings');
+    expect(appTabs('db').some((t) => t.key === 'template')).to.equal(false);
+    expect(tabsReadOnly({ name: 'db', template: { name: 'postgres', version: '1.0.0' } }, 'db')).to.equal(true);
+  });
+});
+
 describe('tabRuns', () => {
   it('groups neighbouring tabs under their shared label, in order', () => {
     const tabs = [

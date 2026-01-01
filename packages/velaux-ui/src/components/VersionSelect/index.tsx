@@ -44,9 +44,9 @@ export const VersionSelect = (props: Props) => {
       setRevisions([]);
       return;
     }
-    listDefinitionRevisions({ project, name, type: definitionType }).then((res: any) => {
-      setRevisions(res?.revisions || []);
-    });
+    listDefinitionRevisions({ project, name, type: definitionType })
+      .then((res: any) => setRevisions(res?.revisions || []))
+      .catch(() => setRevisions([]));
   }, [project, name, definitionType]);
 
   // A crate's line is its contract, so its types follow the line's latest.

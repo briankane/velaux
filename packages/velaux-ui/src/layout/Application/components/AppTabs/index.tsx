@@ -26,7 +26,7 @@ import './index.less';
 // AppTabsView is the application page's one row of tabs. Tabs that share a
 // group sit together under its label; those that can add have a + unless the
 // application is read-only.
-const AppTabsView = (props: { appName: string; currentPath: string; readOnly: boolean }) => {
+const AppTabsView = (props: { appName: string; currentPath: string; readOnly: boolean; fromTemplate: boolean }) => {
   const capabilities = useCapabilities();
   const tab = (t: Tab) => <PageTab key={t.key} label={t.label} to={t.to} active={t.active(props.currentPath)} />;
   const withAdd = (t: Tab) =>
@@ -47,7 +47,7 @@ const AppTabsView = (props: { appName: string; currentPath: string; readOnly: bo
     );
   return (
     <PageTabs>
-      {tabRuns(appTabs(props.appName, !!capabilities.operations)).map((run) =>
+      {tabRuns(appTabs(props.appName, !!capabilities.operations, props.fromTemplate)).map((run) =>
         run.group ? (
           <div key={run.group} className="app-tab-group" role="group" aria-label={i18n.t(run.group).toString()}>
             <span className="app-tab-group-label">
@@ -67,6 +67,7 @@ const AppTabsView = (props: { appName: string; currentPath: string; readOnly: bo
 // layout does not re-render when its details load.
 export const AppTabs = connect((store: any, own: { appName: string }) => ({
   readOnly: tabsReadOnly(store.application.applicationDetail, own.appName),
+  fromTemplate: !!store.application.applicationDetail?.template,
 }))(AppTabsView);
 
 // EnvironmentBar heads one env's live view: back to all of them, the env's health

@@ -84,6 +84,9 @@ func (o oamApplicationServiceImpl) CreateOrUpdateOAMApplication(ctx context.Cont
 		return err
 	}
 
+	if existApp.Spec.Template != nil {
+		return RefuseFromTemplate(existApp.Spec.Template)
+	}
 	existApp.Spec = app.Spec
 	setPublishVersion(existApp, publishVersion)
 	return o.KubeClient.Update(ctx, existApp)
@@ -160,6 +163,9 @@ func (o oamApplicationServiceImpl) DryRunOAMApplication(ctx context.Context, req
 		return err
 	}
 
+	if existApp.Spec.Template != nil {
+		return RefuseFromTemplate(existApp.Spec.Template)
+	}
 	existApp.Spec = app.Spec
 	setPublishVersion(existApp, publishVersion)
 	return o.KubeClient.Update(ctx, existApp, client.DryRunAll)

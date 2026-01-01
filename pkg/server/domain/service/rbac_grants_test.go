@@ -18,6 +18,7 @@ package service
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -228,4 +229,26 @@ func TestUpgradeLetsRoleManagementGrantSets(t *testing.T) {
 			assert.Contains(t, temp.Resources, want, "a new %s Role Management", temp.Scope)
 		}
 	}
+}
+
+// A hub set up before Application templates gains their permissions, and none its admins have deleted.
+func TestUpgradeAddsTheApplicationTemplatePermissions(t *testing.T) {
+	ctx := context.Background()
+	store, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, fake.NewClientBuilder().WithScheme(common2.Scheme).Build())
+	require.NoError(t, err)
+	for _, m := range permissionMigrations {
+		if !strings.Contains(m.name, "app-template") {
+			require.NoError(t, store.Add(ctx, &model.Migration{Name: m.name}))
+		}
+	}
+	require.NoError(t, store.Add(ctx, &model.Permission{Name: permAppTemplateView, Alias: "Ours", Resources: []string{"appTemplate:web"}, Actions: []string{"list"}}))
+	require.NoError(t, (&rbacServiceImpl{Store: store}).migratePermissions(ctx))
+
+	all, err := store.List(ctx, &model.Permission{}, nil)
+	require.NoError(t, err)
+	got := map[string]string{}
+	for _, e := range all {
+		got[e.(*model.Permission).Name] = e.(*model.Permission).Alias
+	}
+	assert.Equal(t, map[string]string{permAppTemplateManagement: "Application Template Management", permAppTemplateView: "Ours"}, got)
 }

@@ -15,13 +15,15 @@ type Props = {
   appName: string;
   triggers: ApplicationTrigger[];
   statuses: EnvironmentStatus[];
+  // to is where the triggers are changed, the Triggers tab when not given.
+  to?: string;
 };
 
 // TriggerOverviewList is the overview's short read of the application's
 // triggers: what fires each and what it does, and its latest firing in any
-// environment. Each links to the Triggers tab; how a trigger ran in one
+// environment. Each links to where it is changed; how a trigger ran in one
 // environment is on that environment's status page.
-const TriggerOverviewList = ({ appName, triggers, statuses }: Props) => {
+const TriggerOverviewList = ({ appName, triggers, statuses, to }: Props) => {
   const overview = triggerOverview(
     triggers.map((t) => t.name),
     statuses
@@ -32,7 +34,7 @@ const TriggerOverviewList = ({ appName, triggers, statuses }: Props) => {
         const o = overview[i];
         const result = firingResult(o.lastResult);
         return (
-          <Link key={t.name} className="trigger-overview-row" to={`/applications/${appName}/config/triggers`}>
+          <Link key={t.name} className="trigger-overview-row" to={to || `/applications/${appName}/config/triggers`}>
             <AiOutlineThunderbolt className="trigger-overview-icon" />
             <span className="trigger-overview-name">{t.name}</span>
             <span className="trigger-overview-what">

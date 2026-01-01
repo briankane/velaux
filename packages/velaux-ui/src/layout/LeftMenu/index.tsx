@@ -92,6 +92,10 @@ const LeftMenuModule = (props: Props) => {
         if (childrenItem.name === 'operations' && !props.systemInfo?.capabilities?.operations) {
           return;
         }
+        // Nor has one that makes no Applications from templates.
+        if (['library', 'app-templates'].includes(childrenItem.name) && !props.systemInfo?.capabilities?.applicationTemplates) {
+          return;
+        }
         // Nor has one that sets no clusters up from blueprints.
         if (
           ['provisioning', 'cluster-blueprints', 'cluster-rollouts'].includes(childrenItem.name) &&

@@ -102,7 +102,7 @@ var _ = Describe("Test rbac service", func() {
 		Expect(err).Should(BeNil())
 		policies, err := rbacService.ListPermissions(context.TODO(), "")
 		Expect(err).Should(BeNil())
-		Expect(len(policies)).Should(BeEquivalentTo(int64(22)))
+		Expect(len(policies)).Should(BeEquivalentTo(int64(24)))
 	})
 
 	It("Test checkPerm by admin user", func() {
