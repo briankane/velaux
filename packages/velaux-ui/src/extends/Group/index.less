@@ -1,0 +1,64 @@
+// A group is a title row (chevron, title, help, switch) over its fields,
+// which sit indented behind a rule rather than in a box of their own.
+.group-container {
+  margin-bottom: 12px;
+  padding: 0;
+  visibility: visible;
+  .group-title-container {
+    position: relative;
+    padding: 4px 0 4px 26px;
+    font-size: 14px;
+    background-color: transparent;
+    outline: none;
+    cursor: pointer;
+    .group-title {
+      color: #111827;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .group-title.required::before {
+      margin-right: 4px;
+      color: #b91c1c;
+      content: '*';
+    }
+    .group-title-desc {
+      color: #6b7280;
+      font-weight: normal;
+      font-size: 12.5px;
+    }
+    .flexcenter {
+      justify-content: flex-end;
+    }
+    .icon {
+      position: absolute;
+      top: 7px;
+      left: 2px;
+      color: #4b5563;
+    }
+    .next-icon-arrow-up::before,
+    .next-icon-arrow-down::before {
+      font-size: 12px !important;
+    }
+    .next-switch {
+      transform: scale(0.8);
+      transform-origin: right center;
+    }
+    .next-switch-off {
+      background-color: #d1d5db;
+      border-color: #d1d5db;
+    }
+  }
+  .group-box {
+    margin: 6px 0 0 8px;
+    padding: 6px 0 2px 18px;
+    background-color: transparent;
+    border-left: 2px solid #e5e7eb;
+  }
+  .group-box.disable {
+    height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    visibility: hidden;
+  }
+}
