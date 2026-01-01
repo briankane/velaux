@@ -129,7 +129,9 @@ const word = (kind = '') => (kind === 'Cluster' ? 'cluster' : kind);
 const because = (op: Operation) => {
   const { migration, removal, upgrade, target } = op.spec;
   if (migration?.changedBy) {
-    return `because ${migration.changedBy} changed the type`;
+    return migration.part
+      ? `because ${migration.changedBy} changed ${target?.name}`
+      : `because ${migration.changedBy} changed the type`;
   }
   if (upgrade) {
     return target?.kind === 'Tenant' || target?.kind === 'Cluster'

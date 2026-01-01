@@ -17,7 +17,7 @@ const hasFailed = (m: Migration) => m.state === 'MigrationFailed';
 export const MigrationBadge = ({ migrations }: { migrations: Migration[] }) =>
   migrations.length ? <Badge failed={migrations.some(hasFailed)} /> : null;
 
-// MigrationDetail is a component's change of type in each cluster, with the Operation it goes through. That is a link where
+// MigrationDetail is the change of type of a component and of its parts in each cluster, with the Operation it goes through. That is a link where
 // the hub has pages for Operations.
 export const MigrationDetail = (props: { appName: string; migrations: Migration[]; linked: boolean }) => {
   const { appName, migrations, linked } = props;
@@ -26,9 +26,10 @@ export const MigrationDetail = (props: { appName: string; migrations: Migration[
   }
   const moves = new Map<string, Migration[]>();
   migrations.forEach((m) => {
-    const move = `${m.from} ${m.to}`;
+    const move = `${m.part || ''} ${m.from} ${m.to}`;
     moves.set(move, [...(moves.get(move) || []), m]);
   });
+  const failed = migrations.filter(hasFailed);
   return (
     <div className="op-migration">
       <div className="row-list-detail-title">
@@ -37,6 +38,7 @@ export const MigrationDetail = (props: { appName: string; migrations: Migration[
       {Array.from(moves).map(([move, all]) => (
         <React.Fragment key={move}>
           <div className="op-migration-types">
+            {all[0].part && <span className="op-migration-part">{all[0].part}</span>}
             <code>{all[0].from}</code> → <code>{all[0].to}</code>
           </div>
           {all.map((m) => (
@@ -54,14 +56,20 @@ export const MigrationDetail = (props: { appName: string; migrations: Migration[
           ))}
         </React.Fragment>
       ))}
-      {migrations.some(hasFailed) && (
+      {failed.length > 0 && (
         <p>
           <Translation>Where it failed, the old type still runs.</Translation>{' '}
-          <Translation>Restart the Operation, or go back to the old type in</Translation>{' '}
-          <Link to={`/applications/${appName}/revisions`}>
-            <Translation>Revisions</Translation>
-          </Link>
-          .
+          {failed.every((m) => m.part) ? (
+            <Translation>Restart or skip the Operation.</Translation>
+          ) : (
+            <>
+              <Translation>Restart the Operation, or go back to the old type in</Translation>{' '}
+              <Link to={`/applications/${appName}/revisions`}>
+                <Translation>Revisions</Translation>
+              </Link>
+              .
+            </>
+          )}
         </p>
       )}
     </div>

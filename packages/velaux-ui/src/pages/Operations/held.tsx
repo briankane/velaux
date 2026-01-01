@@ -71,7 +71,9 @@ export const whyNotApprove = (op: Operation): string | undefined => {
     case op.spec.invoker?.person:
       return 'You started this, so somebody else must approve it.';
     case op.spec.migration?.changedBy:
-      return 'You changed the type, so somebody else must approve it.';
+      return op.spec.migration?.part
+        ? 'You last changed the component, so somebody else must approve it.'
+        : 'You changed the type, so somebody else must approve it.';
     case op.status.approval?.restartedBy:
       return 'You restarted this, so somebody else must approve it.';
     default:
@@ -435,7 +437,7 @@ const Failed = ({ op, acts, onRestart, onSkip }: Props) => {
           i18n.t(waiting[pool.when], { cluster: pool.cluster })
         ) : m ? (
           <>
-            {op.spec.target?.name}{' '}
+            {m.part || op.spec.target?.name}{' '}
             <Translation>{hasMoved(op) ? 'moved, but a step after it failed in' : 'was not migrated in'}</Translation>{' '}
             {op.spec.clusters.join(', ')}
           </>
@@ -446,7 +448,7 @@ const Failed = ({ op, acts, onRestart, onSkip }: Props) => {
       actions={
         <>
           <ActButton op={op} acts={acts} action="restart" label="Restart" primary onClick={onRestart} />
-          {m && !op.dropped && op.appName && (
+          {m && !m.part && !op.dropped && op.appName && (
             <Link className="next-btn next-medium next-btn-normal" to={`/applications/${op.appName}/revisions`}>
               <Translation>Go Back to the Old Type</Translation>
             </Link>
