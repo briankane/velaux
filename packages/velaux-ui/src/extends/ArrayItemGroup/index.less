@@ -1,0 +1,44 @@
+// A list item is a light title bar over its fields, indented behind a rule.
+.spection-group-container {
+  padding: 0;
+  visibility: visible;
+  .spection-group-title-container {
+    position: relative;
+    padding: 6px 60px 6px 30px;
+    font-size: 14px;
+    font-weight: 500;
+    background-color: #f9fafb;
+    border-radius: 6px;
+    outline: none;
+    cursor: pointer;
+    .icon-toggle {
+      position: absolute;
+      top: 9px;
+      left: 10px;
+      color: #4b5563;
+    }
+    .icon-delete {
+      position: absolute;
+      top: 9px;
+      right: 12px;
+      color: #4b5563;
+    }
+    .next-icon-arrow-up::before,
+    .next-icon-arrow-down::before {
+      font-size: 12px !important;
+    }
+  }
+  .array-item-group-box {
+    margin: 8px 0 0 8px;
+    padding: 6px 0 2px 18px;
+    background-color: transparent;
+    border-left: 2px solid #e5e7eb;
+  }
+  .array-item-group-box.disable {
+    height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    visibility: hidden;
+  }
+}
