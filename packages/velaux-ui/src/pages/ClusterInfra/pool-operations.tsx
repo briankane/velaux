@@ -200,7 +200,7 @@ const WaitRow = (props: { run: PoolRun; op?: Operation; children?: React.ReactNo
   return (
     <div className="ci-waits" data-waits={run.operation || run.template}>
       <span>{t(points[run.when])}</span>
-      {to ? <Link to={to}>{run.template}</Link> : <span>{run.template}</span>}
+      {to ? <Link to={to}>{op?.spec.template || run.template}</Link> : <span>{run.template}</span>}
       <Badge state={is} />
       <span className="row-list-type ci-waits-message">{op ? messageOf(op) : sentence(run.message || '')}</span>
       {props.children}
@@ -254,7 +254,7 @@ const Started = ({ on, run, reload }: { on: Placed; run: PoolRun; reload: () => 
   );
 };
 
-// WaitsFor is the Operation of its pool that a cluster waits for, with what may be done about it. on is whose page it is on.
+// WaitsFor is the Operation that a cluster waits for, its pool's or the platform's, with what may be done about it. on is whose page it is on.
 export const WaitsFor = (props: { on: Placed; runs?: PoolRun[]; reload: () => Promise<void> }) => {
   const run = waitedFor(props.runs);
   if (!run) {

@@ -48,9 +48,10 @@ import (
 )
 
 // The Operation that removes a Tenant, a Project or an addon, or that upgrades an addon or a Tenant, is in vela-system, in no environment and
-// no project, and that of a cluster managed from there is too, so VelaUX's own roles say nothing of it. It is read and acted on as the person themselves, and the hub decides. An
-// addon's is VelaUX's Administrators' too, who enable, upgrade and disable addons: they may open, restart and skip it whatever
-// the hub lets them do.
+// no project, and that of a cluster managed from there is too, so VelaUX's own roles say nothing of it. It is read and acted
+// on as the person themselves, and the hub decides. An addon's is VelaUX's Administrators' too, who enable, upgrade and
+// disable addons: they may open, restart and skip it whatever the hub lets them do. They may also read the one that removed a
+// cluster once the cluster has gone, and its page with it.
 
 // signedIn is the person signed in. Without impersonation the hub can't tell who is asking, so nobody is.
 func (o *operationServiceImpl) signedIn(ctx context.Context) (*model.User, error) {
@@ -86,8 +87,8 @@ type removalAccess struct {
 	themselves, administrator context.Context
 }
 
-// addonOperationKey has the removalAccess of whoever acts on the removal or the upgrade of an addon.
-type addonOperationKey struct{}
+// lentKey has the removalAccess of whoever acts on an Operation that an Administrator may read for being one.
+type lentKey struct{}
 
 // removalAccess is how the person gets at removals, or why they can't at all. A key is for what its permission sets say, and the
 // Global Portal may lend less than somebody's platform role, so neither makes an Administrator.
@@ -109,12 +110,12 @@ func (o *operationServiceImpl) removalAccess(ctx context.Context) (removalAccess
 	return by, nil
 }
 
-// acting is ctx, which has read op, acting on it. What it may ask for on the Operation of an addon depends on the action.
+// acting is ctx, which has read op, acting on it. What it may ask for on one that is lent depends on the action.
 func (by removalAccess) acting(ctx context.Context, op *v2alpha1.Operation) context.Context {
-	if !actsOnAddon(op) || by.administrator == nil {
+	if by.administrator == nil || !actsOnAddon(op) && !removesCluster(op) {
 		return ctx
 	}
-	return context.WithValue(ctx, addonOperationKey{}, by)
+	return context.WithValue(ctx, lentKey{}, by)
 }
 
 // inNoEnvironment is whether op is the kind this file is about. One that removes an Application, or a component, is in the
@@ -127,14 +128,37 @@ func actsOnAddon(op *v2alpha1.Operation) bool {
 	return inNoEnvironment(op) && op.Spec.Target != nil && op.Spec.Target.Kind == v2alpha1.OperationTargetAddon
 }
 
-// askOfAddonOperation asks as the person themselves, and where the hub refuses them, a restart or a skip as an Administrator.
-func (o *operationServiceImpl) askOfAddonOperation(by removalAccess, op *v2alpha1.Operation, request v2alpha1.OperationRequest, opts ...client.SubResourcePatchOption) error {
-	err := error(apierrors.NewForbidden(v2alpha1.SchemeGroupVersion.WithResource("operations").GroupResource(), op.Name,
-		fmt.Errorf("an Administrator may only restart or skip it")))
+func removesCluster(op *v2alpha1.Operation) bool {
+	return op.Spec.Removal != nil && op.Spec.Target != nil && op.Spec.Target.Kind == v2alpha1.OperationTargetCluster
+}
+
+// lent is whether an Administrator may read op for being one: that of an addon, and the removal of a cluster that has gone.
+// Until then a cluster has it on its own page.
+func (o *operationServiceImpl) lent(by removalAccess, op *v2alpha1.Operation) bool {
+	if !removesCluster(op) {
+		return actsOnAddon(op)
+	}
+	sc := &v1beta1.SpokeCluster{}
+	err := o.KubeClient.Get(by.administrator, client.ObjectKey{Namespace: op.Namespace, Name: op.Spec.Target.Name}, sc)
+	if err != nil && !apierrors.IsNotFound(err) && !meta.IsNoMatchError(err) {
+		klog.Warningf("failed to find whether the cluster that the operation %s removes has gone: %s", op.Name, err.Error())
+		return false
+	}
+	return err != nil || sc.UID != op.Spec.Removal.UID
+}
+
+// askLent asks as the person themselves, and where the hub refuses them, a restart or a skip on an addon as an Administrator.
+func (o *operationServiceImpl) askLent(by removalAccess, op *v2alpha1.Operation, request v2alpha1.OperationRequest, opts ...client.SubResourcePatchOption) error {
+	addon := actsOnAddon(op)
+	only := "an Administrator may only read it"
+	if addon {
+		only = "an Administrator may only restart or skip it"
+	}
+	err := error(apierrors.NewForbidden(v2alpha1.SchemeGroupVersion.WithResource("operations").GroupResource(), op.Name, errors.New(only)))
 	if by.themselves != nil {
 		err = o.ask(by.themselves, op, request, opts...)
 	}
-	if apierrors.IsForbidden(err) && (request.Action == v2alpha1.OperationActionRestart || request.Action == v2alpha1.OperationActionSkip) {
+	if addon && apierrors.IsForbidden(err) && (request.Action == v2alpha1.OperationActionRestart || request.Action == v2alpha1.OperationActionSkip) {
 		return o.ask(by.administrator, op, request, opts...)
 	}
 	return err
@@ -155,7 +179,7 @@ func (o *operationServiceImpl) listRemovals(ctx context.Context, opts apisv1.Lis
 		}
 	}
 	if by.administrator != nil {
-		return o.listRemovalsAs(by.administrator, by, opts, found, actsOnAddon)
+		return o.listRemovalsAs(by.administrator, by, opts, found, func(op *v2alpha1.Operation) bool { return o.lent(by, op) })
 	}
 	return nil
 }
@@ -180,18 +204,18 @@ func (o *operationServiceImpl) listRemovalsAs(ctx context.Context, by removalAcc
 		}
 	}
 	added := found.operations[before:]
-	var addons, others []*apisv1.OperationBase
+	var lent, others []*apisv1.OperationBase
 	for _, base := range added {
-		if actsOnAddon(&base.Operation) {
-			addons = append(addons, base)
+		if actsOnAddon(&base.Operation) || removesCluster(&base.Operation) {
+			lent = append(lent, base)
 		} else {
 			others = append(others, base)
 		}
 	}
-	if err := o.fillListed(ctx, others); err != nil || len(addons) == 0 {
+	if err := o.fillListed(ctx, others); err != nil || len(lent) == 0 {
 		return err
 	}
-	return o.fillListed(by.acting(ctx, &addons[0].Operation), addons)
+	return o.fillListed(by.acting(ctx, &lent[0].Operation), lent)
 }
 
 func removalBase(op *v2alpha1.Operation) *apisv1.OperationBase {
@@ -218,7 +242,7 @@ func (o *operationServiceImpl) findRemoval(ctx context.Context, name string) (co
 	if err != nil {
 		return nil, nil, err
 	}
-	if !actsOnAddon(&base.Operation) {
+	if !o.lent(by, &base.Operation) {
 		return nil, nil, bcode.ErrOperationNotExist
 	}
 	return by.acting(by.administrator, &base.Operation), base, nil

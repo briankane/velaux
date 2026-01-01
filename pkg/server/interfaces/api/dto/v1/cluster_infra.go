@@ -698,11 +698,11 @@ type ClusterPoolStatus struct {
 
 // ClusterPoolMember is a cluster of a pool, and the blueprint revision that it is on.
 type ClusterPoolMember struct {
-	v1beta1.ClusterPoolMember
+	kvfleet.PoolMember
 
-	Revision string `json:"revision,omitempty"`
-	// Operations are what the pool ran on it, for the last change of each kind.
-	Operations []kvfleet.PoolRun `json:"operations,omitempty"`
+	// Removal and Upgrade are what it waits for, as for any cluster.
+	Removal *Removal        `json:"removal,omitempty"`
+	Upgrade *ClusterUpgrade `json:"upgrade,omitempty"`
 }
 
 // ListClusterPoolsResponse is every ClusterPool.

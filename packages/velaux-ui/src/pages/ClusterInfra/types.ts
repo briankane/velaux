@@ -623,6 +623,9 @@ export interface Pool {
       revision?: string;
       // operations are what the pool ran on it, for the last change of each kind.
       operations?: PoolRun[];
+      // removal and upgrade are what it waits for, as for any cluster.
+      removal?: FleetCluster['removal'];
+      upgrade?: FleetCluster['upgrade'];
     }>;
     // requirements are what its clusters' blueprint requires. No cluster is made until all are met.
     requirements?: RequirementStatus[];

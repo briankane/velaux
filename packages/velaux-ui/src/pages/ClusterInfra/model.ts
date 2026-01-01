@@ -133,6 +133,21 @@ export const memberLabel = (p: MemberPhase) => memberLabels[p] || p;
 // waitedFor is the Operation of its pool that a cluster waits for.
 export const waitedFor = (runs?: PoolRun[]) => runs?.find((r) => r.waits);
 
+// heldRun is the platform's Operation that the removal or the upgrade of a cluster waits for, as one of its pool's is. It is
+// named by itself, as its template is only known once it is read.
+export const heldRun = ({ removal, upgrade }: Pick<FleetCluster, 'removal' | 'upgrade'>): PoolRun | undefined => {
+  const held = removal || upgrade;
+  return held?.operation && removal?.state !== 'Going'
+    ? {
+        operation: held.operation,
+        when: removal ? 'beforeRemove' : 'beforeUpdate',
+        template: held.operation,
+        result: held.state === 'Failed' ? 'Failed' : 'Running',
+        waits: true,
+      }
+    : undefined;
+};
+
 // progress is how many of a pool's clusters there are to be, those that are made, and those with all of their blueprint set up.
 export function progress({ status }: Pool): { all: number; made: number; ready: number } {
   const stay = (status.members || []).filter((m) => m.phase !== 'Leaving');
