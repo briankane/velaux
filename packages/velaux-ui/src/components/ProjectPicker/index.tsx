@@ -1,12 +1,13 @@
 import { Select } from '@alifd/next';
 import { connect } from 'dva';
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AiOutlineProject } from 'react-icons/ai';
 
 import type { LoginUserInfo } from '@velaux/data';
+import { getProjectList } from '../../api/project';
 import i18n from '../../i18n';
 import { locale } from '../../utils/locale';
-import { allProjects, askedProject, resolveProject, seesAllProjects } from '../../utils/currentProject';
+import { allProjects, askedProject, projectsToPick, resolveProject, seesAllProjects } from '../../utils/currentProject';
 import './index.less';
 
 type Props = {
@@ -19,11 +20,28 @@ type Props = {
 // ProjectPicker sets the project every view is scoped to, from those the user may open.
 const ProjectPickerView = (props: Props) => {
   const { userInfo, current, resolved, dispatch } = props;
-  const projects = useMemo(() => userInfo?.projects || [], [userInfo?.projects]);
+  const own = userInfo?.projects;
   const all = seesAllProjects(userInfo);
+  // Every project, for those who may see them all: undefined until it is read, and empty where it can't be.
+  const [every, setEvery] = useState<Array<{ name: string; alias?: string }> | undefined>();
+  const projects = useMemo(() => projectsToPick<{ name: string; alias?: string }>(own, every), [own, every]);
 
   useEffect(() => {
-    if (!userInfo?.name) {
+    if (!all) {
+      return undefined;
+    }
+    let live = true;
+    Promise.resolve(getProjectList({ page: 0, pageSize: 0 })).then(
+      (res: any) => live && setEvery(res?.projects || []),
+      () => live && setEvery([])
+    );
+    return () => {
+      live = false;
+    };
+  }, [all, own]);
+
+  useEffect(() => {
+    if (!userInfo?.name || (all && !every)) {
       return;
     }
     const want = resolved ? current : askedProject();
@@ -35,7 +53,7 @@ const ProjectPickerView = (props: Props) => {
     if (!resolved || project !== current) {
       dispatch({ type: 'currentProject/setProject', payload: project });
     }
-  }, [userInfo?.name, projects, all, resolved, current, dispatch]);
+  }, [userInfo?.name, projects, every, all, resolved, current, dispatch]);
 
   if (!userInfo?.name || projects.length === 0) {
     return null;

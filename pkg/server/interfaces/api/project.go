@@ -48,6 +48,7 @@ type project struct {
 	Store datastore.DataStore `inject:"datastore"`
 	// PermissionSetService answers which permission sets apply in a project.
 	PermissionSetService service.PermissionSetService `inject:""`
+	AppTemplateService   service.AppTemplateService   `inject:""`
 }
 
 // NewProject new project
@@ -244,6 +245,8 @@ func (n *project) GetWebServiceRoute() *restful.WebService {
 		Param(ws.PathParameter("projectName", "identifier of the project").DataType("string").Required(true)).
 		Returns(200, "OK", apis.ListGrantsResponse{}).
 		Writes(apis.ListGrantsResponse{}))
+
+	n.appTemplateRoutes(ws, tags)
 
 	ws.Route(ws.GET("/{projectName}/config_templates").To(n.getConfigTemplates).
 		Doc("get the templates which are in a project").

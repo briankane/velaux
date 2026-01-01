@@ -1,0 +1,63 @@
+.template-version {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.template-version-pick,
+.template-version-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.template-version-label {
+  color: #0f172a;
+  font-weight: 500;
+}
+
+.template-version-pick .next-select {
+  min-width: 200px;
+}
+
+.template-notice {
+  margin-bottom: 16px;
+}
+
+.template-change {
+  display: grid;
+  grid-template-columns: minmax(140px, 220px) 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 7px 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.template-change-name {
+  color: #64748b;
+}
+
+.template-change-values {
+  overflow-wrap: anywhere;
+  del {
+    color: #b42318;
+  }
+  ins {
+    color: #067647;
+    text-decoration: none;
+  }
+}
+
+.template-changes-rest {
+  margin: 12px 0 0;
+  color: #64748b;
+  &:empty {
+    display: none;
+  }
+}
+
+.template-notice {
+  margin-bottom: 16px;
+}

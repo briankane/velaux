@@ -147,6 +147,9 @@ type Props = {
   // addon is the addon version the form enables, whose own Config templates
   // make the Secrets its fields name before it is installed.
   addon?: AddonRef;
+  // project is the project whose Configs the fields offer, for a form with no
+  // application yet.
+  project?: string;
   // submitted says the page hosting the form has tried to save it. Until it
   // has, a field shows its errors only once it has been changed.
   submitted?: boolean;
@@ -992,6 +995,7 @@ class UISchema extends Component<Props, State> {
                 source={param.style?.optionsFrom || ''}
                 appName={this.props.expressions?.appName}
                 addon={this.props.addon}
+                project={this.props.project}
                 disabled={disableEdit}
                 placeholder={param.style?.placeholder}
                 {...init(param.jsonKey, {
@@ -1364,6 +1368,7 @@ class UISchema extends Component<Props, State> {
                   source={secretSource}
                   freeText
                   appName={this.props.expressions?.appName}
+                  project={this.props.project}
                   disabled={disableEdit}
                   placeholder={i18n.t('Please select a config or input a secret name').toString()}
                   {...init(param.jsonKey, {
@@ -1570,6 +1575,7 @@ class UISchema extends Component<Props, State> {
                     expressions={this.props.expressions}
                     providedAddons={this.props.providedAddons}
                     addon={this.props.addon}
+                    project={this.props.project}
                     mode={this.props.mode}
                     deployed={this.props.deployed}
                   />
@@ -1653,6 +1659,7 @@ class UISchema extends Component<Props, State> {
                   uiSchema={param.subParameters}
                   providedAddons={this.props.providedAddons}
                   addon={this.props.addon}
+                  project={this.props.project}
                   registerForm={(form: Field) => {
                     this.onRegisterForm(param.jsonKey, form);
                   }}

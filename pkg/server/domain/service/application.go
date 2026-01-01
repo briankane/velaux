@@ -1201,6 +1201,9 @@ func (c *applicationServiceImpl) renderOAMApplication(ctx context.Context, appMo
 		Name:      deployAppName,
 		Namespace: env.Namespace,
 	}, originalApp); err == nil {
+		if originalApp.Spec.Template != nil {
+			return nil, RefuseFromTemplate(originalApp.Spec.Template)
+		}
 		application.ResourceVersion = originalApp.ResourceVersion
 		keepLiveReconciliation(application, originalApp)
 	}
@@ -2240,6 +2243,9 @@ func (c *applicationServiceImpl) RollbackWithRevision(ctx context.Context, appli
 	appCR, err := c.GetApplicationCRInEnv(ctx, application, revision.EnvName)
 	if err != nil {
 		return nil, err
+	}
+	if appCR != nil && appCR.Spec.Template != nil {
+		return nil, RefuseFromTemplate(appCR.Spec.Template)
 	}
 	var publishVersion = utils.GenerateVersion(revision.WorkflowName)
 	noRevision := false

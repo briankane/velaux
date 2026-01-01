@@ -40,6 +40,11 @@ describe('config distribution for a picked Config', () => {
     expect(reachesAll(got, existing)).to.equal(false);
   });
 
+  it('leaves out the namespace the Config is already in', () => {
+    const got = distributionTargets([binding(['local', 'team-a'], ['eu', 'team-a'])], undefined, 'team-a');
+    expect(got).to.deep.equal([{ clusterName: 'eu', namespace: 'team-a' }]);
+  });
+
   it('needs no new distribution when every target is already reached', () => {
     const existing = { name: 'distribute-hf-token', targets: [{ clusterName: 'local', namespace: 'shop-dev' }] };
     const got = distributionTargets([binding(['local', 'shop-dev'])], existing);

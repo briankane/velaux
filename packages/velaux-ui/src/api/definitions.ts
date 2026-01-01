@@ -186,7 +186,8 @@ export function detailTraitDefinition(params: { project: string; name: string; r
   }).then((res) => res);
 }
 
-// listDefinitionRevisions lists a definition's revisions, newest first.
+// listDefinitionRevisions lists a definition's revisions, newest first. One a template may use and the
+// project may not is not found, which the caller handles.
 export function listDefinitionRevisions(params: {
   project: string;
   where?: DefinitionWhere;
@@ -194,5 +195,8 @@ export function listDefinitionRevisions(params: {
   type: string;
 }) {
   const _url = `${base + definition}/${typeKey(params.name)}/revisions`;
-  return get(_url, { params: { type: params.type, ...inProject(params.project, params.where) } }).then((res) => res);
+  return get(_url, {
+    params: { type: params.type, ...inProject(params.project, params.where) },
+    customError: true,
+  }).then((res) => res);
 }

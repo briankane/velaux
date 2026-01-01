@@ -39,6 +39,7 @@ import SourceStatusList from './components/SourceStatusList';
 import TriggerStatusList from './components/TriggerStatusList';
 import Reconciliation from './components/Reconciliation';
 import { AiOutlineQuestionCircle } from 'react-icons/ai';
+import { specLocked } from '../ApplicationTemplate/settings';
 
 type Props = {
   dispatch: ({}) => {};
@@ -376,7 +377,7 @@ class ApplicationStatusPage extends React.Component<Props, State> {
           <div className="noticeAction">
             <Button
               loading={deployLoading}
-              disabled={applicationDetail?.readOnly}
+              disabled={specLocked(applicationDetail)}
               onClick={() => this.onDeploy()}
               type="primary"
             >

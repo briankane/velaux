@@ -9,6 +9,7 @@ import {
   getPolicyList,
   getApplicationEnvbinding,
 } from '../api/application';
+import { getApplicationTemplate } from '../api/appTemplate';
 import { getComponentDefinitions } from '../api/definitions';
 import { getProjectList } from '../api/project';
 import { listWorkflow } from '../api/workflows';
@@ -29,6 +30,8 @@ export default {
     componentDetails: {},
     envbinding: [],
     workflows: [],
+    // applicationTemplate is the template the open application is made from, as the hub has it now.
+    applicationTemplate: undefined,
   },
   reducers: {
     update(state, { type, payload }) {
@@ -98,6 +101,12 @@ export default {
         componentDetails: payload,
       };
     },
+    updateApplicationTemplate(state, { type, payload }) {
+      return {
+        ...state,
+        applicationTemplate: payload,
+      };
+    },
     updateWorkflow(state, { type, payload }) {
       return {
         ...state,
@@ -135,6 +144,13 @@ export default {
       if (action.callback && result) {
         action.callback(result);
       }
+    },
+    // getApplicationTemplate leaves the template out where it can't be read: the page has its name and version.
+    *getApplicationTemplate(action, { call, put }) {
+      const { appName } = action.payload;
+      yield put({ type: 'updateApplicationTemplate', payload: undefined });
+      const template = yield call(() => getApplicationTemplate(appName).catch(() => undefined));
+      yield put({ type: 'updateApplicationTemplate', payload: template });
     },
     *getApplicationEnvbinding(action, { call, put }) {
       const { appName } = action.payload;

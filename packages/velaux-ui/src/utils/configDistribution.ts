@@ -1,7 +1,7 @@
 import type { TargetCluster } from '@velaux/data';
 
 type BindingTarget = { cluster?: { clusterName: string; namespace?: string } };
-type Binding = { targets?: BindingTarget[] };
+export type Binding = { targets?: BindingTarget[] };
 type Distribution = { name: string; targets?: TargetCluster[] };
 
 // distributionName is the distribution a project Config is sent out by, the
@@ -11,13 +11,15 @@ export function distributionName(config: string): string {
 }
 
 // distributionTargets are where a Config picked for an application goes: the
-// application's targets added to those its distribution already reaches, each once.
-export function distributionTargets(bindings: Binding[], existing?: Distribution): TargetCluster[] {
+// application's targets added to those its distribution already reaches, each once,
+// leaving out home, the namespace on the hub the Config is in.
+export function distributionTargets(bindings: Binding[], existing?: Distribution, home?: string): TargetCluster[] {
   const targets: TargetCluster[] = [];
   const seen = new Set<string>();
   const add = (t: TargetCluster) => {
     const key = `${t.clusterName || ''}/${t.namespace}`;
-    if (t.namespace && !seen.has(key)) {
+    const atHome = t.namespace === home && (!t.clusterName || t.clusterName === 'local');
+    if (t.namespace && !atHome && !seen.has(key)) {
       seen.add(key);
       targets.push({ clusterName: t.clusterName, namespace: t.namespace });
     }
