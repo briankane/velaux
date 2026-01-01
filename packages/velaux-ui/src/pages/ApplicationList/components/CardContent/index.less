@@ -1,0 +1,260 @@
+.card-content-wrapper {
+  padding: 16px;
+  padding-bottom: 0;
+  border: none;
+  .next-card {
+    border: none;
+    border-radius: 8px;
+  }
+  .next-card-show-divider .next-card-body {
+    padding: 0;
+  }
+  .appplan-card-top {
+    height: 120px;
+    background: #ddd6ff;
+    img {
+      width: 60px;
+    }
+  }
+  .content-wrapper {
+    padding: 20px 10px 0 10px;
+    background: #f7f6fb;
+    .content-title {
+      font-weight: 500;
+      font-size: 18px;
+    }
+    .content-main {
+      display: -webkit-box;
+      height: 70px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+    .content-labels {
+      display: -webkit-box;
+      height: 70px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+    .content-foot {
+      padding: 16px 0 24px;
+    }
+  }
+}
+
+.table-content-label {
+  display: -webkit-box;
+  height: 25px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.app-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 16px;
+  padding: 20px 0;
+}
+
+// An application card, its left edge in the colour of its health, fading out towards the bottom.
+.app-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px 18px 12px 22px;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #e8ecf1;
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition:
+    box-shadow 0.15s,
+    border-color 0.15s;
+  &::before {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 5px;
+    background: linear-gradient(to bottom, var(--tone) 0%, var(--tone) 45%, transparent 100%);
+    content: '';
+  }
+  &:hover {
+    border-color: #d5dce5;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+  }
+}
+
+.app-card-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.app-card-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  color: #64748b;
+  font-size: 17px;
+  background: #f8fafc;
+  border: 1px solid #eef2f6;
+  border-radius: 8px;
+  img {
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+  }
+}
+
+.app-card-title {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  a,
+  a:link,
+  a:visited {
+    overflow: hidden;
+    color: #0f172a;
+    font-weight: 600;
+    font-size: 15px;
+    line-height: 20px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    &:hover {
+      color: var(--primary-color, #1b58f4);
+    }
+  }
+}
+
+.app-card-sub {
+  display: flex;
+  gap: 6px;
+  overflow: hidden;
+  color: #64748b;
+  font-size: 12px;
+  white-space: nowrap;
+  span + span::before {
+    margin-right: 6px;
+    content: '·';
+  }
+}
+
+.app-card-more {
+  flex: none;
+  margin-right: -6px;
+  color: #94a3b8;
+  font-size: 18px;
+  cursor: pointer;
+  &:hover {
+    color: #0f172a;
+  }
+}
+
+// Components on the left, the workflow phase on the right.
+.app-card-status {
+  display: flex;
+  gap: 16px;
+  align-items: flex-end;
+  .app-components {
+    flex: 1;
+    min-width: 0;
+  }
+  .app-workflow {
+    font-size: 12px;
+    line-height: 18px;
+  }
+}
+
+.app-card-description {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #475569;
+  font-size: 13px;
+  line-height: 19px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.app-card-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.app-card-label {
+  padding: 0 6px;
+  color: #1d4ed8;
+  font-size: 11px;
+  line-height: 18px;
+  background: #eff6ff;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+// Envs on the left, when it changed on the right.
+.app-card-foot {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid #f1f5f9;
+  .app-envs {
+    min-width: 0;
+  }
+}
+
+.app-card-meta {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  margin-left: auto;
+  color: #94a3b8;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.app-card-readonly {
+  color: #b45309;
+}
+
+// The table view; the table itself takes the page's card style.
+.app-table {
+  margin-top: 20px;
+  overflow: auto;
+  .app-table-nowrap {
+    white-space: nowrap;
+  }
+}
+
+.app-table-name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  a {
+    font-weight: 600;
+  }
+}
+
+.app-table-alias {
+  padding: 1px 8px;
+  color: #475569;
+  font-size: 12px;
+  white-space: nowrap;
+  background: #f1f5f9;
+  border-radius: 999px;
+}
+
