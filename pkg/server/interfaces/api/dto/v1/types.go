@@ -873,10 +873,15 @@ type ApplicationResourceInfo struct {
 
 // ComponentBase component  base model
 type ComponentBase struct {
-	Name          string                        `json:"name"`
-	Alias         string                        `json:"alias"`
-	Description   string                        `json:"description"`
-	Labels        map[string]string             `json:"labels,omitempty"`
+	Name        string            `json:"name"`
+	Alias       string            `json:"alias"`
+	Description string            `json:"description"`
+	Labels      map[string]string `json:"labels,omitempty"`
+	// Type is the component's type, named as a component's detail names it.
+	Type string `json:"type"`
+	// ComponentType is the component's type.
+	//
+	// Deprecated: use Type.
 	ComponentType string                        `json:"componentType"`
 	Main          bool                          `json:"main"`
 	Icon          string                        `json:"icon,omitempty"`

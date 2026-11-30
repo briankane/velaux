@@ -424,6 +424,9 @@ export interface ApplicationComponentBase {
   alias?: string;
   description?: string;
   labels?: Record<string, string>;
+  // type is the component's type, as a component's detail names it.
+  type: string;
+  /** @deprecated use type */
   componentType: string;
   creator?: string;
   main: boolean;
