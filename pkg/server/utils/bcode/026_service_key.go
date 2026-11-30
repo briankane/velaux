@@ -38,7 +38,7 @@ var (
 	// ErrIdentityInvalid is an identity token the hub cannot verify, or one that has ended
 	ErrIdentityInvalid = NewBcode(401, 26009, "the user's identity token is not one this hub trusts; sign in again")
 	// ErrPortalTrustInvalid is a portal trust setting that cannot be used
-	ErrPortalTrustInvalid = NewBcode(400, 26011, "the portal trust needs https issuers with their audiences, a base64 Ed25519 portal key, and existing service accounts for jobs")
+	ErrPortalTrustInvalid = NewBcode(400, 26011, "the portal trust needs https issuers with their audiences, a base64 Ed25519 portal key, and, for jobs, service accounts or names a new one may have")
 	// ErrServiceKeyPermissions is a key asked for with permissions or labels it cannot have
 	ErrServiceKeyPermissions = NewBcode(400, 26015, "a personal or service access key names the permission sets it is limited to, such as applications-read (or applications:read), and on a Global Portal the hubs-* sets and any hub labels as key=value; a portal access key names neither")
 	// ErrServiceKeyAction is a key used for something none of its permission sets allows

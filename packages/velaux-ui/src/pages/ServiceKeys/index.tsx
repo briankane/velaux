@@ -703,14 +703,14 @@ class ServiceKeys extends Component<Props, State> {
                   label={<Translation>Accounts CI jobs may act as</Translation>}
                   help={
                     this.state.serviceAccounts.length
-                      ? 'The Global Portal may map a job only to one of these. Each acts with its own roles here, so grant them only what a job should do.'
-                      : 'No service accounts yet. Make one on the Users page, as a new user of the service account kind.'
+                      ? 'The Global Portal may map a job only to one of these. Each acts with its own roles here, so grant them only what a job should do. A name this hub lacks is made here as a service account with no roles.'
+                      : "No service accounts yet. Type the name of the Global Portal's account to make it here with no roles, or make one on the Users page."
                   }
                 >
                   <Select
-                    mode="multiple"
+                    mode="tag"
                     locale={locale().Select}
-                    placeholder="Choose service accounts"
+                    placeholder="Choose or type service accounts"
                     dataSource={this.state.serviceAccounts.map((u) => ({
                       value: u.name,
                       label: u.alias ? `${u.alias} (${u.name})` : u.name,

@@ -441,7 +441,7 @@ func TestAHubPinsJobIssuersAndAccounts(t *testing.T) {
 	for name, req := range map[string]apisv1.PortalTrust{
 		"an issuer that is not https": {JobIssuers: []apisv1.JobIssuer{{Issuer: "http://ci.example.com", Audience: "velaux"}}},
 		"no audience":                 {JobIssuers: []apisv1.JobIssuer{{Issuer: "https://ci.example.com"}}},
-		"no such account":             {JobAccounts: []string{"nobody"}},
+		"a name no user may have":     {JobAccounts: []string{"Not A Name!"}},
 		"a person":                    {JobAccounts: []string{"fionnuala"}},
 	} {
 		_, err := svc.UpdatePortalTrust(ctx, req)
@@ -454,4 +454,22 @@ func TestAHubPinsJobIssuersAndAccounts(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"deployer"}, got.JobAccounts)
 	assert.Equal(t, "velaux", got.JobIssuers[0].Audience)
+}
+
+// An account pinned before the portal has called as it is made then, as the
+// portal's first call would make it, so the first job call works.
+func TestPinningAJobAccountTheHubHasNotSeenMakesIt(t *testing.T) {
+	ctx := context.Background()
+	svc := trustSvc(t, apisv1.PortalTrust{})
+	got, err := svc.UpdatePortalTrust(ctx, apisv1.PortalTrust{
+		JobIssuers:  []apisv1.JobIssuer{{Issuer: "https://token.actions.githubusercontent.com", Audience: "velaux"}},
+		JobAccounts: []string{"builder"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"builder"}, got.JobAccounts)
+	made := &model.User{Name: "builder"}
+	require.NoError(t, svc.Store.Get(ctx, made))
+	assert.True(t, made.Service, "a service account")
+	assert.True(t, made.FromPortal, "the portal's account of that name")
+	assert.Empty(t, made.UserRoles, "with no roles until an admin gives it some")
 }

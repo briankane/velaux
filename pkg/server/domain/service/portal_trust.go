@@ -189,9 +189,15 @@ func (p *portalTrustServiceImpl) UpdatePortalTrust(ctx context.Context, req apis
 		}
 		issuers = append(issuers, model.JobIssuer{Issuer: j.Issuer, Audience: j.Audience})
 	}
+	// An account this hub does not have yet is made below, once every check passes.
+	var toMake []string
 	for _, name := range req.JobAccounts {
 		u := &model.User{Name: name}
-		if p.Store.Get(ctx, u) != nil || !u.Service {
+		err := p.Store.Get(ctx, u)
+		switch {
+		case errors.Is(err, datastore.ErrRecordNotExist) && validUserName(name):
+			toMake = append(toMake, name)
+		case err != nil || !u.Service:
 			return nil, bcode.ErrPortalTrustInvalid
 		}
 	}
@@ -203,6 +209,11 @@ func (p *portalTrustServiceImpl) UpdatePortalTrust(ctx context.Context, req apis
 	if (len(p.installConnectors) > 0 && !slices.Equal(req.AllowedConnectors, p.installConnectors)) ||
 		(len(p.installGroups) > 0 && !slices.Equal(req.RequiredGroups, p.installGroups)) {
 		return nil, bcode.ErrPortalTrustSetByInstall
+	}
+	for _, name := range toMake {
+		if _, err := p.portalServiceAccount(ctx, name); err != nil {
+			return nil, err
+		}
 	}
 	t := model.NewPortalTrust()
 	exists := p.Store.Get(ctx, t) == nil
