@@ -1,0 +1,229 @@
+/*
+Copyright 2026 The KubeVela Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+
+	pkgaddon "github.com/oam-dev/kubevela/pkg/addon"
+
+	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
+	apiutils "github.com/kubevela/velaux/pkg/server/utils"
+	"github.com/kubevela/velaux/pkg/server/utils/bcode"
+)
+
+// PlanAddon plans enabling addon name with req's values against this cluster,
+// installing nothing. The package is read as enabling reads it; the declared
+// APIs are looked up on the hub, as the CLI does.
+func (u *addonServiceImpl) PlanAddon(ctx context.Context, name string, req apis.EnableAddonRequest) (*apis.AddonPlanResponse, error) {
+	registries, err := u.RegistryDS.ListRegistries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range registries {
+		if req.RegistryName != "" && r.Name != req.RegistryName {
+			continue
+		}
+		pkg, err := pkgaddon.LoadInstallPackage(apiutils.AsVelaUXAdmin(ctx), u.KubeClient, r, u.addonRegistryCache, name, req.Version)
+		if errors.Is(err, pkgaddon.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		planned, err := pkgaddon.PlanFor(ctx, u.KubeClient.RESTMapper(), pkg, req.Args, nil)
+		if err != nil {
+			return &apis.AddonPlanResponse{Error: err.Error()}, nil
+		}
+		return planRows(planned, u.dependencyInstalled(ctx), u.requirementMet(ctx, planned)), nil
+	}
+	return nil, bcode.ErrAddonNotExist
+}
+
+// dependencyInstalled reports whether an addon is enabled, and at which version.
+func (u *addonServiceImpl) dependencyInstalled(ctx context.Context) func(string) (bool, string) {
+	return func(name string) (bool, string) {
+		status, err := pkgaddon.GetAddonStatus(ctx, u.KubeClient, name)
+		if err != nil || status.AddonPhase == string(apis.AddonPhaseDisabled) {
+			return false, ""
+		}
+		return true, status.InstalledVersion
+	}
+}
+
+// requirementMet checks one planned requirement against this cluster, as the
+// enable would check it.
+func (u *addonServiceImpl) requirementMet(ctx context.Context, pkg *pkgaddon.InstallPackage) func(pkgaddon.PlannedRequirement) error {
+	return func(r pkgaddon.PlannedRequirement) error {
+		if r.From == pkgaddon.MetadataFileName {
+			return pkgaddon.ValidateSystemRequirements(ctx, &pkgaddon.SystemRequirements{VelaVersion: r.Vela, KubernetesVersion: r.Kubernetes}, u.KubeClient, u.discoveryClient)
+		}
+		one := &pkgaddon.Plan{Requirements: []pkgaddon.PlannedRequirement{r}, APIs: pkg.Plan.APIs}
+		return pkgaddon.CheckConditionalRequirements(ctx, u.KubeClient, u.discoveryClient, pkg, one)
+	}
+}
+
+// planRows lays a planned package out as rows: what applies, each with what
+// the enable does with it, and what metadata.cue names for other scenarios as
+// skipped.
+func planRows(pkg *pkgaddon.InstallPackage, installed func(string) (bool, string), met func(pkgaddon.PlannedRequirement) error) *apis.AddonPlanResponse {
+	plan := pkg.Plan
+	c := pkg.Conditions
+	labels := func(names []string) string {
+		out := make([]string, 0, len(names))
+		for _, n := range names {
+			if c != nil && c.Scenarios[n].Label != "" {
+				out = append(out, c.Scenarios[n].Label)
+			} else {
+				out = append(out, n)
+			}
+		}
+		return strings.Join(out, " or ")
+	}
+	why := func(from string, scenarios []string) string {
+		if len(scenarios) == 0 {
+			return "from " + from
+		}
+		return "for " + labels(scenarios)
+	}
+	only := func(scenarios []string) string {
+		if len(scenarios) == 0 {
+			return ""
+		}
+		return "only for " + labels(scenarios)
+	}
+
+	res := &apis.AddonPlanResponse{Ready: true}
+	for _, r := range plan.Requirements {
+		row := apis.AddonPlanRow{Name: requirementName(pkg, r), Status: apis.AddonPlanMet, Reason: why(r.From, r.Scenarios)}
+		if err := met(r); err != nil {
+			row.Status, row.Reason, res.Ready = apis.AddonPlanIncompatible, err.Error(), false
+		}
+		res.Requirements = append(res.Requirements, row)
+	}
+
+	planned := map[string]bool{}
+	for _, d := range plan.Dependencies {
+		planned[d.Name] = true
+		row := apis.AddonPlanRow{Name: d.Name, Detail: d.Version, Status: apis.AddonPlanInstall, Reason: why(d.From, d.Scenarios)}
+		if ok, version := installed(d.Name); ok {
+			row.Status, row.Detail = apis.AddonPlanInstalled, version
+		}
+		res.Addons = append(res.Addons, row)
+	}
+	if c != nil {
+		for _, d := range c.Dependencies {
+			if !planned[d.Name] {
+				planned[d.Name] = true
+				res.Addons = append(res.Addons, apis.AddonPlanRow{Name: d.Name, Detail: d.Version, Status: apis.AddonPlanSkip, Reason: only(d.Scenarios)})
+			}
+		}
+	}
+
+	for _, name := range sortedNames(plan.Crates) {
+		lines := plan.Crates[name].Lines
+		row := apis.AddonPlanRow{Name: name, Status: apis.AddonPlanSkip}
+		for _, line := range sortedNames(lines) {
+			l := apis.AddonPlanRow{Name: line, Status: apis.AddonPlanSkip}
+			if lines[line] {
+				l.Status, row.Status = apis.AddonPlanInstall, apis.AddonPlanInstall
+			}
+			if c != nil {
+				for _, cl := range c.Crates[name].Lines {
+					if cl.APIVersion == line {
+						if lines[line] {
+							l.Reason = why("", cl.Scenarios)
+						} else {
+							l.Reason = only(cl.Scenarios)
+						}
+					}
+				}
+			}
+			row.Lines = append(row.Lines, l)
+		}
+		res.Crates = append(res.Crates, row)
+	}
+
+	scenariosOf := map[string][]string{}
+	if c != nil {
+		for _, d := range c.Definitions {
+			scenariosOf[d.Name] = d.Scenarios
+		}
+	}
+	for _, name := range sortedNames(plan.Definitions) {
+		row := apis.AddonPlanRow{Name: name, Status: apis.AddonPlanSkip, Reason: only(scenariosOf[name])}
+		if plan.Definitions[name] {
+			row.Status, row.Reason = apis.AddonPlanInstall, why("", scenariosOf[name])
+		}
+		res.Definitions = append(res.Definitions, row)
+	}
+
+	for _, name := range sortedNames(plan.APIs) {
+		served := "not served"
+		if plan.APIs[name] {
+			served = "served"
+		}
+		what := name
+		if c != nil {
+			if ref, ok := c.APIs[name]; ok {
+				what = fmt.Sprintf("%s (%s)", name, strings.TrimPrefix(ref.Kind+"."+ref.Group, "."))
+			}
+		}
+		res.Checked = append(res.Checked, what+" "+served)
+	}
+	return res
+}
+
+// requirementName is a requirement as a person reads it.
+func requirementName(pkg *pkgaddon.InstallPackage, r pkgaddon.PlannedRequirement) string {
+	var parts []string
+	if r.Vela != "" {
+		parts = append(parts, "KubeVela "+r.Vela)
+	}
+	if r.Kubernetes != "" {
+		parts = append(parts, "Kubernetes "+r.Kubernetes)
+	}
+	if r.API != "" {
+		api := r.API
+		if pkg.Conditions != nil {
+			if ref, ok := pkg.Conditions.APIs[r.API]; ok {
+				api = ref.Kind + " API"
+				if ref.Group != "" {
+					api = ref.Kind + " API (" + ref.Group + ")"
+				}
+			}
+		}
+		parts = append(parts, api)
+	}
+	if len(r.FeatureGates) > 0 {
+		parts = append(parts, "feature gates "+strings.Join(r.FeatureGates, ", "))
+	}
+	return strings.Join(parts, ", ")
+}
+
+func sortedNames[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}

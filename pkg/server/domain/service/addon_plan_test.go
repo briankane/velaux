@@ -1,0 +1,91 @@
+/*
+Copyright 2026 The KubeVela Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package service
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	pkgaddon "github.com/oam-dev/kubevela/pkg/addon"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
+)
+
+const planParameters = `
+parameter: {
+	installWith: *"vela" | "flux" | "argo"
+	llm:         *false | bool
+}
+`
+
+const planMetadata = `
+scenarios: {
+	flux: {label: "Installed with Flux", when: parameter.installWith == "flux", example: parameter: installWith: "flux"}
+	argo: {label: "Installed with Argo CD", when: parameter.installWith == "argo", example: parameter: installWith: "argo"}
+	llm: {label: "LLM serving", when: parameter.llm, example: parameter: llm: true}
+}
+system: {
+	apis: argoApp: {group: "argoproj.io", kind: "Application"}
+	conditional: [{api: "argoApp", scenario: "argo"}]
+}
+dependencies: [{name: "fluxcd", scenario: "flux"}, {name: "argocd", scenario: "argo"}]
+definitions: [{name: "kserve/v1alpha1/llm-inference-service", scenario: "llm"}]
+crates: kserve: lines: [{apiVersion: "v1alpha1", scenario: "llm"}]
+`
+
+func plannedPackage(t *testing.T, args map[string]any, apis map[string]bool) *pkgaddon.InstallPackage {
+	t.Helper()
+	c, err := pkgaddon.ParseConditions("kserve", planMetadata, planParameters)
+	require.NoError(t, err)
+	pkg := &pkgaddon.InstallPackage{Meta: pkgaddon.Meta{Name: "kserve", Version: "0.15.0", Dependencies: []*pkgaddon.Dependency{{Name: "cert-manager"}}}}
+	pkg.Conditions = c
+	pkg.Imports = []pkgaddon.CrateImport{{Crate: "kserve", Enabled: true}}
+	pkg.Parameters = planParameters
+	plan, err := pkgaddon.PlanAddon(context.Background(), pkg, args, apis)
+	require.NoError(t, err)
+	pkg.Plan = plan
+	return pkg
+}
+
+func TestPlanRows(t *testing.T) {
+	installed := func(name string) (bool, string) { return name == "cert-manager", "1.16.0" }
+	met := func(pkgaddon.PlannedRequirement) error { return nil }
+
+	res := planRows(plannedPackage(t, map[string]any{"installWith": "flux", "llm": true}, map[string]bool{"argoApp": false}), installed, met)
+	assert.True(t, res.Ready)
+	assert.Equal(t, []apis.AddonPlanRow{
+		{Name: "cert-manager", Detail: "1.16.0", Status: apis.AddonPlanInstalled, Reason: "from metadata.yaml"},
+		{Name: "fluxcd", Status: apis.AddonPlanInstall, Reason: "for Installed with Flux"},
+		{Name: "argocd", Status: apis.AddonPlanSkip, Reason: "only for Installed with Argo CD"},
+	}, res.Addons, "what another scenario would add is shown skipped")
+	require.Len(t, res.Crates, 1)
+	assert.Equal(t, apis.AddonPlanInstall, res.Crates[0].Status)
+	assert.Equal(t, []apis.AddonPlanRow{{Name: "v1alpha1", Status: apis.AddonPlanInstall, Reason: "for LLM serving"}}, res.Crates[0].Lines)
+	assert.Equal(t, []apis.AddonPlanRow{{Name: "kserve/v1alpha1/llm-inference-service", Status: apis.AddonPlanInstall, Reason: "for LLM serving"}}, res.Definitions)
+	assert.Equal(t, []string{"argoApp (Application.argoproj.io) not served"}, res.Checked)
+	assert.Empty(t, res.Requirements, "the Argo CD API is required only when installed with Argo CD")
+
+	refuse := func(pkgaddon.PlannedRequirement) error { return errors.New("the cluster does not serve it") }
+	res = planRows(plannedPackage(t, map[string]any{"installWith": "argo"}, map[string]bool{"argoApp": false}), installed, refuse)
+	assert.False(t, res.Ready)
+	assert.Equal(t, []apis.AddonPlanRow{{Name: "Application API (argoproj.io)", Status: apis.AddonPlanIncompatible, Reason: "the cluster does not serve it"}}, res.Requirements)
+	assert.Equal(t, apis.AddonPlanSkip, res.Definitions[0].Status)
+	assert.Equal(t, "only for LLM serving", res.Definitions[0].Reason)
+}

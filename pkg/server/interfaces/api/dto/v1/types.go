@@ -193,6 +193,53 @@ type DetailAddonResponse struct {
 	Definitions       []*AddonDefinition `json:"definitions"`
 	RegistryName      string             `json:"registryName,omitempty"`
 	AvailableVersions []string           `json:"availableVersions"`
+	// Conditions are what the addon's metadata.cue installs under which
+	// scenario, as written; nil for an addon without one.
+	Conditions *addon.Conditions `json:"conditions,omitempty"`
+}
+
+// AddonPlanStatus is what an enable does with one row of its plan.
+type AddonPlanStatus string
+
+const (
+	// AddonPlanInstall is installed by the enable.
+	AddonPlanInstall AddonPlanStatus = "install"
+	// AddonPlanInstalled is an addon dependency already enabled.
+	AddonPlanInstalled AddonPlanStatus = "installed"
+	// AddonPlanSkip doesn't apply to the values given.
+	AddonPlanSkip AddonPlanStatus = "skip"
+	// AddonPlanMet is a requirement the cluster meets.
+	AddonPlanMet AddonPlanStatus = "met"
+	// AddonPlanIncompatible is a requirement the cluster does not meet, which
+	// refuses the enable.
+	AddonPlanIncompatible AddonPlanStatus = "incompatible"
+)
+
+// AddonPlanRow is one requirement, addon, crate, crate line or definition of
+// a plan, with what the enable does with it and why.
+type AddonPlanRow struct {
+	Name   string          `json:"name"`
+	Detail string          `json:"detail,omitempty"`
+	Status AddonPlanStatus `json:"status"`
+	Reason string          `json:"reason,omitempty"`
+	// Lines are a crate's API lines.
+	Lines []AddonPlanRow `json:"lines,omitempty"`
+}
+
+// AddonPlanResponse is what enabling an addon with some values would install,
+// against this cluster.
+type AddonPlanResponse struct {
+	// Ready is whether every requirement is met.
+	Ready        bool           `json:"ready"`
+	Requirements []AddonPlanRow `json:"requirements,omitempty"`
+	Addons       []AddonPlanRow `json:"addons,omitempty"`
+	Crates       []AddonPlanRow `json:"crates,omitempty"`
+	Definitions  []AddonPlanRow `json:"definitions,omitempty"`
+	// Checked are the cluster facts the plan read, such as an API served.
+	Checked []string `json:"checked,omitempty"`
+	// Error is why the values given cannot be planned, such as a parameter
+	// that does not match the addon's schema.
+	Error string `json:"error,omitempty"`
 }
 
 // AddonDefinition is definition an addon can provide

@@ -66,6 +66,7 @@ type AddonService interface {
 	StatusAddon(ctx context.Context, name string) (*apis.AddonStatusResponse, error)
 	GetAddon(ctx context.Context, name string, registry string, version string) (*apis.DetailAddonResponse, error)
 	EnableAddon(ctx context.Context, name string, args apis.EnableAddonRequest) error
+	PlanAddon(ctx context.Context, name string, args apis.EnableAddonRequest) (*apis.AddonPlanResponse, error)
 	DisableAddon(ctx context.Context, name string, force bool) error
 	ListEnabledAddon(ctx context.Context) ([]*apis.AddonBaseStatus, error)
 	UpdateAddon(ctx context.Context, name string, args apis.EnableAddonRequest) error
@@ -114,6 +115,7 @@ func AddonImpl2AddonRes(impl *pkgaddon.UIData, config *rest.Config) (*apis.Detai
 		Definitions:       defs,
 		RegistryName:      impl.RegistryName,
 		AvailableVersions: impl.AvailableVersions,
+		Conditions:        impl.Conditions,
 	}, nil
 }
 
