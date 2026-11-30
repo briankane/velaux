@@ -626,6 +626,9 @@ export interface ComponentDefinitionsBase {
   type?: string;
   workloadType?: string;
   unusableIn?: string[];
+  // currentLine marks the highest ranking stable line of a crate's definition
+  // installed in more than one line.
+  currentLine?: boolean;
 }
 
 export interface ApplicationPolicyBase {

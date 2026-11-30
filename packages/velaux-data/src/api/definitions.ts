@@ -47,6 +47,12 @@ export interface DefinitionBase {
   abstract?: boolean;
   // extends names the definition this one is built on.
   extends?: string;
+  // deprecated marks a definition labelled deprecated, listed only on the
+  // Definitions pages.
+  deprecated?: boolean;
+  // currentLine marks the highest ranking stable line of a crate's definition
+  // installed in more than one line.
+  currentLine?: boolean;
 }
 
 export interface LabelSelectorRequirement {

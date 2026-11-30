@@ -16,6 +16,7 @@ limitations under the License.
 package utils
 
 import (
+	"sort"
 	"strings"
 	"testing"
 
@@ -93,4 +94,22 @@ func TestTypeOfDefinition(t *testing.T) {
 
 	assert.Equal(t, "odd-name", TypeOfDefinition(def("odd-name", crateSpec, nil, nil)),
 		"a crate's definition whose short name cannot be found keeps its object name")
+}
+
+func TestOrderDefinitionTypes(t *testing.T) {
+	types := []string{"shop/v1/storefront", "statefulset", "shop/v10/storefront", "shop/v2/storefront", "shop/v2alpha1/storefront",
+		"shop/v1beta2/storefront", "shop/v1/cart", "crate", "shop/v3alpha1/storefront"}
+	sort.SliceStable(types, func(i, j int) bool { return DefinitionTypeLess(types[i], types[j]) })
+	assert.Equal(t, []string{
+		"crate",
+		"shop/v1/cart",
+		"shop/v10/storefront", "shop/v2/storefront", "shop/v1/storefront", "shop/v1beta2/storefront", "shop/v3alpha1/storefront", "shop/v2alpha1/storefront",
+		"statefulset",
+	}, types, "a crate's lines of one name together, stable above beta above alpha, newest first")
+}
+
+func TestIsStableLine(t *testing.T) {
+	assert.True(t, IsStableLine("v10"))
+	assert.False(t, IsStableLine("v2beta1"))
+	assert.False(t, IsStableLine("v3alpha1"))
 }

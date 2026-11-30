@@ -24,6 +24,7 @@ import { Translation } from '../../../../components/Translation';
 import DefinitionPropertiesForm from '../../../../components/DefinitionPropertiesForm';
 import { propertiesRule } from '../../../../utils/definitionPlugin';
 import i18n from '../../../../i18n';
+import { definitionOption } from '../../../../utils/utils';
 import type { ApplicationComponent, DefinitionDetail, Trait, DefinitionBase, EnvBinding } from '@velaux/data';
 import { deployNamespaces, isUsable } from '../../../../utils/restrictions';
 
@@ -259,7 +260,7 @@ class TraitDialog extends React.Component<Props, State> {
     const { traitDefinitions } = this.state;
     return (traitDefinitions || [])
       .filter(isUsable)
-      .map((item) => ({ label: item.type || item.name, value: item.type || item.name }));
+      .map((item) => definitionOption(item, i18n.t('current')));
   }
 
   // onDetailsTraitDefinition loads a trait type's form, at the version it is

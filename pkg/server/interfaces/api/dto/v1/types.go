@@ -1143,6 +1143,12 @@ type DefinitionBase struct {
 	Abstract bool `json:"abstract,omitempty"`
 	// Extends names the definition this one is built on.
 	Extends string `json:"extends,omitempty"`
+	// Deprecated marks a definition labelled deprecated: listed only for those
+	// asking for every definition, so no new item picks it.
+	Deprecated bool `json:"deprecated,omitempty"`
+	// CurrentLine marks the highest ranking stable line of a crate's definition
+	// installed in more than one line.
+	CurrentLine bool `json:"currentLine,omitempty"`
 }
 
 // DefinitionUsageResponse is how much each namespace uses a definition, against

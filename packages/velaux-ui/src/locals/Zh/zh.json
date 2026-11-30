@@ -1225,5 +1225,8 @@
   "Cloud Shell runs on the hub": "Cloud Shell 在 Hub 上运行",
   "Cloud Shell opens on {{hub}} itself, not through the Global Portal. You may need to sign in there.": "Cloud Shell 在 {{hub}} 本身打开，而不是通过全局门户。你可能需要在那里登录。",
   "Open {{hub}}": "打开 {{hub}}",
-  "This hub has no address to open": "此 Hub 没有可打开的地址"
+  "This hub has no address to open": "此 Hub 没有可打开的地址",
+  "current": "当前",
+  "Current": "当前",
+  "Deprecated": "已弃用"
 }

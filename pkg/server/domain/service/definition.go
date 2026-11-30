@@ -27,6 +27,7 @@ import (
 
 	"github.com/oam-dev/kubevela/pkg/appfile"
 	"github.com/oam-dev/kubevela/pkg/definition/nsrestrict"
+	"github.com/oam-dev/kubevela/pkg/features"
 	"github.com/oam-dev/kubevela/pkg/utils/addon"
 	"github.com/oam-dev/kubevela/pkg/utils/filters"
 	"github.com/oam-dev/kubevela/pkg/utils/schema"
@@ -41,6 +42,7 @@ import (
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	k8stypes "k8s.io/apimachinery/pkg/types"
+	utilfeature "k8s.io/apiserver/pkg/util/feature"
 	"k8s.io/klog/v2"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -154,14 +156,7 @@ func (d *definitionServiceImpl) ListDefinitions(ctx context.Context, ops Definit
 }
 
 func (d *definitionServiceImpl) listDefinitions(ctx context.Context, list *unstructured.UnstructuredList, kind string, ops DefinitionQueryOption) ([]*apisv1.DefinitionBase, error) {
-	matchLabels := metav1.LabelSelector{
-		MatchExpressions: []metav1.LabelSelectorRequirement{
-			{
-				Key:      types.LabelDefinitionDeprecated,
-				Operator: metav1.LabelSelectorOpDoesNotExist,
-			},
-		},
-	}
+	matchLabels := metav1.LabelSelector{}
 	if ops.Scope != "" {
 		var filterScope string
 		if ops.Scope == "Application" {
@@ -209,7 +204,45 @@ func (d *definitionServiceImpl) listDefinitions(ctx context.Context, list *unstr
 	if len(ops.Namespaces) > 0 {
 		markUnusableIn(ctx, d.ServerKubeClient, defs, ops.Namespaces)
 	}
+	orderDefinitions(defs)
 	return defs, nil
+}
+
+// orderDefinitions sorts defs by type, a crate's lines of one definition together
+// and highest ranking first, with deprecated ones last, and marks the current
+// line of each crate definition installed in more than one.
+func orderDefinitions(defs []*apisv1.DefinitionBase) {
+	typeOf := func(d *apisv1.DefinitionBase) string {
+		if d.Type != "" {
+			return d.Type
+		}
+		return d.Name
+	}
+	sort.SliceStable(defs, func(i, j int) bool {
+		if defs[i].Deprecated != defs[j].Deprecated {
+			return !defs[i].Deprecated
+		}
+		return utils.DefinitionTypeLess(typeOf(defs[i]), typeOf(defs[j]))
+	})
+	lines := map[string][]*apisv1.DefinitionBase{}
+	for _, d := range defs {
+		t, ok := utils.ParseDefinitionType(typeOf(d))
+		if ok && t.Crate != "" && !d.Deprecated {
+			key := d.Scope + "/" + t.Crate + "/" + t.Name
+			lines[key] = append(lines[key], d)
+		}
+	}
+	for _, group := range lines {
+		if len(group) < 2 {
+			continue
+		}
+		for _, d := range group {
+			if t, _ := utils.ParseDefinitionType(typeOf(d)); utils.IsStableLine(t.Line) {
+				d.CurrentLine = true
+				break
+			}
+		}
+	}
 }
 
 // listIn lists the definitions of kind in namespace that ops asks for.
@@ -241,6 +274,17 @@ func (d *definitionServiceImpl) listIn(ctx context.Context, cli client.Client, l
 		// KubeVela refuses an Application that names an abstract definition, so it
 		// is listed only for those asking for every definition, as a hidden one is.
 		if definition.Abstract && !ops.QueryAll {
+			continue
+		}
+		if definition.Deprecated && !ops.QueryAll {
+			continue
+		}
+		if !usableInScope(definition, kind, ops.Scope) {
+			continue
+		}
+		// KubeVela renders the addon and crate components only with their feature
+		// gates on, and ships the definitions either way.
+		if kind == kindComponentDefinition && namespace == types.DefaultKubeVelaNS && !componentGateOn(def.GetName()) && !ops.QueryAll {
 			continue
 		}
 		defs = append(defs, definition)
@@ -329,6 +373,7 @@ func convertDefinitionBase(def unstructured.Unstructured, kind string) (*apisv1.
 		}(),
 		Restrictions: nsrestrict.OfUnstructured(def),
 	}
+	_, definition.Deprecated = def.GetLabels()[types.LabelDefinitionDeprecated]
 	// Read from the object, not the typed spec: older KubeVela types predate them.
 	definition.Abstract, _, _ = unstructured.NestedBool(def.Object, "spec", "abstract")
 	definition.Extends, _, _ = unstructured.NestedString(def.Object, "spec", "extends")
@@ -841,4 +886,28 @@ func scopeOfNamespace(namespace string) string {
 		return definitionScopeGlobal
 	}
 	return definitionScopeProject
+}
+
+// componentGateOn reports whether the KubeVela feature gate the system
+// component named name renders behind, if any, is on, as the controller has it.
+func componentGateOn(name string) bool {
+	switch name {
+	case "crate":
+		return utilfeature.DefaultFeatureGate.Enabled(features.EnableCrateComponent)
+	case "addon":
+		return utilfeature.DefaultFeatureGate.Enabled(features.EnableAddonComponent)
+	default:
+		return true
+	}
+}
+
+// usableInScope reports whether a definition of kind may be offered for scope.
+// A WorkflowRun cannot run a crate's step: the workflow controller resolves a
+// step type by object name only, never crate/line/name.
+func usableInScope(def *apisv1.DefinitionBase, kind, scope string) bool {
+	if kind != kindWorkflowStepDefinition || scope != "WorkflowRun" {
+		return true
+	}
+	t, ok := utils.ParseDefinitionType(def.Type)
+	return !ok || t.Crate == ""
 }

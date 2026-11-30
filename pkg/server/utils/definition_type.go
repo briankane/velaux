@@ -16,6 +16,8 @@ limitations under the License.
 package utils
 
 import (
+	"regexp"
+	"strconv"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -98,4 +100,62 @@ func TypeOfDefinition(def *unstructured.Unstructured) string {
 		return name
 	}
 	return crate + "/" + line + "/" + short
+}
+
+// crateLine is a crate's API line: v<N>, v<N>beta<M> or v<N>alpha<M>.
+var crateLine = regexp.MustCompile(`^v(\d+)(?:(alpha|beta)(\d+))?$`)
+
+// lineRank orders a line as KEP-2.20 ranks them: stability class first (stable,
+// then beta, then alpha), then N, then M, higher ranking first.
+func lineRank(line string) (class, major, minor int) {
+	m := crateLine.FindStringSubmatch(line)
+	if m == nil {
+		return 0, 0, 0
+	}
+	major, _ = strconv.Atoi(m[1])
+	minor, _ = strconv.Atoi(m[3])
+	switch m[2] {
+	case "":
+		class = 3
+	case "beta":
+		class = 2
+	default:
+		class = 1
+	}
+	return class, major, minor
+}
+
+// IsStableLine reports whether a crate line is a stable one, v<N>.
+func IsStableLine(line string) bool {
+	class, _, _ := lineRank(line)
+	return class == 3
+}
+
+// definitionGroup is what a type is ordered by: crate/name for a crate's, so its
+// lines sit together, and the type itself for any other.
+func definitionGroup(typ string) (group, line string) {
+	t, ok := ParseDefinitionType(typ)
+	if !ok || t.Crate == "" {
+		return typ, ""
+	}
+	return t.Crate + "/" + t.Name, t.Line
+}
+
+// DefinitionTypeLess orders types for a list: by name, a crate's by crate and
+// name, with the lines of one crate definition highest ranking first.
+func DefinitionTypeLess(a, b string) bool {
+	ga, la := definitionGroup(a)
+	gb, lb := definitionGroup(b)
+	if ga != gb {
+		return ga < gb
+	}
+	ca, ma, na := lineRank(la)
+	cb, mb, nb := lineRank(lb)
+	if ca != cb {
+		return ca > cb
+	}
+	if ma != mb {
+		return ma > mb
+	}
+	return na > nb
 }

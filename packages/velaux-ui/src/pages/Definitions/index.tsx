@@ -196,6 +196,16 @@ class Definitions extends Component<Props, State> {
               <Link to={`/definitions/${definitionType}/${v}/doc${definitionPlaceQuery(this.place(record))}`}>
                 {record.type || v}
               </Link>
+              {record.deprecated && (
+                <Tag size="small" className="definition-deprecated">
+                  <Translation>Deprecated</Translation>
+                </Tag>
+              )}
+              {record.currentLine && (
+                <Tag size="small" className="definition-current">
+                  <Translation>Current</Translation>
+                </Tag>
+              )}
               {record.abstract && (
                 <Tag size="small" className="definition-abstract">
                   <Translation>Abstract</Translation>
