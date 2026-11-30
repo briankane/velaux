@@ -118,6 +118,8 @@
   "CPU": "CPU",
   "Cancel": "取消",
   "Check the details": "查看更多细节",
+  "Search step types": "搜索步骤类型",
+  "No step type matches": "没有匹配的步骤类型",
   "Full docs on kubevela.io": "kubevela.io 上的完整文档",
   "Addon status is ": "插件状态是 ",
   "Click to add Workflow Step": "添加工作流步骤",

@@ -403,6 +403,7 @@ class TraitDialog extends React.Component<Props, State> {
               >
                 <Select
                   className="select"
+                  showSearch
                   disabled={isEditTrait ? true : false}
                   placeholder={i18n.t('Please select').toString()}
                   {...init(`type`, {
