@@ -228,3 +228,23 @@ func TestDetailStillReachesAnAddonsStatus(t *testing.T) {
 	assert.True(t, ra.Match([]*model.Permission{{Resources: []string{"addon:*"}, Actions: []string{actionDetail}}}),
 		"a role holding addon detail keeps its status")
 }
+
+// An environment's status and resources are actions of their own, which
+// detail already covers, so whoever reads an environment's detail keeps them.
+func TestDetailCoversAnEnvironmentsStatusAndResources(t *testing.T) {
+	on := func(actions ...string) []*model.Permission {
+		return []*model.Permission{{Resources: []string{"project:shop/application:cart/envBinding:*"}, Actions: actions}}
+	}
+	may := func(policies []*model.Permission, action string) bool {
+		r := &RequestResourceAction{}
+		r.SetResourceWithName("project:shop/application:cart/envBinding:prod", func(string) string { return "" })
+		r.SetActions([]string{action})
+		return r.Match(policies)
+	}
+	for _, action := range []string{"status", "resources"} {
+		assert.True(t, may(on("detail"), action), "detail covers %s", action)
+	}
+	assert.True(t, may(on("status"), "status"))
+	assert.False(t, may(on("status"), "resources"), "status alone is not the resources")
+	assert.False(t, may(on("status"), "detail"), "nor the detail")
+}

@@ -509,7 +509,7 @@ func (c *application) GetWebServiceRoute() *restful.WebService {
 	ws.Route(ws.GET("/{appName}/envs/{envName}/status").To(c.getApplicationStatus).
 		Doc("get application status").
 		Metadata(restfulspec.KeyOpenAPITags, tags).
-		Filter(c.RbacService.CheckPerm("envBinding", "detail")).
+		Filter(c.RbacService.CheckPerm("envBinding", "status")).
 		Filter(c.appCheckFilter).
 		Filter(c.envCheckFilter).
 		Param(ws.PathParameter("appName", "identifier of the application ").DataType("string")).
@@ -521,7 +521,7 @@ func (c *application) GetWebServiceRoute() *restful.WebService {
 	ws.Route(ws.GET("/{appName}/envs/{envName}/resources").To(c.getAppliedResources).
 		Doc("what an env's Application applied: each object and its cluster").
 		Metadata(restfulspec.KeyOpenAPITags, tags).
-		Filter(c.RbacService.CheckPerm("envBinding", "detail")).
+		Filter(c.RbacService.CheckPerm("envBinding", "resources")).
 		Filter(c.appCheckFilter).
 		Filter(c.envCheckFilter).
 		Param(ws.PathParameter("appName", "identifier of the application").DataType("string")).
@@ -545,7 +545,7 @@ func (c *application) GetWebServiceRoute() *restful.WebService {
 	ws.Route(ws.GET("/{appName}/envs/{envName}/resource-tree").To(c.getApplicationResourceTree).
 		Doc("the resources an env deploys, with kstatus health for the kinds KubeVela does not check itself").
 		Metadata(restfulspec.KeyOpenAPITags, tags).
-		Filter(c.RbacService.CheckPerm("envBinding", "detail")).
+		Filter(c.RbacService.CheckPerm("envBinding", "resources")).
 		Filter(c.appCheckFilter).
 		Filter(c.envCheckFilter).
 		Param(ws.PathParameter("appName", "identifier of the application ").DataType("string")).
@@ -560,7 +560,7 @@ func (c *application) GetWebServiceRoute() *restful.WebService {
 	ws.Route(ws.GET("/{appName}/status").To(c.getApplicationStatusFromAllEnvs).
 		Doc("get application status from all envs").
 		Metadata(restfulspec.KeyOpenAPITags, tags).
-		Filter(c.RbacService.CheckPerm("envBinding", "detail")).
+		Filter(c.RbacService.CheckPerm("envBinding", "status")).
 		Filter(c.appCheckFilter).
 		Param(ws.PathParameter("appName", "identifier of the application ").DataType("string")).
 		Returns(200, "OK", apis.ApplicationStatusListResponse{}).

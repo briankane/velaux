@@ -51,9 +51,9 @@ hub GET /api/v1/applications/{appName}/components/{compName}/traits/{traitType} 
 hub GET /api/v1/applications/{appName}/envs envBinding:list
 hub GET /api/v1/applications/{appName}/envs/{envName}/dataflows envBinding:detail
 hub GET /api/v1/applications/{appName}/envs/{envName}/records envBinding/record:list
-hub GET /api/v1/applications/{appName}/envs/{envName}/resource-tree envBinding:detail
-hub GET /api/v1/applications/{appName}/envs/{envName}/resources envBinding:detail
-hub GET /api/v1/applications/{appName}/envs/{envName}/status envBinding:detail
+hub GET /api/v1/applications/{appName}/envs/{envName}/resource-tree envBinding:resources
+hub GET /api/v1/applications/{appName}/envs/{envName}/resources envBinding:resources
+hub GET /api/v1/applications/{appName}/envs/{envName}/status envBinding:status
 hub GET /api/v1/applications/{appName}/expressions/env application:detail
 hub GET /api/v1/applications/{appName}/policies policy:list
 hub GET /api/v1/applications/{appName}/policies/{policyName} policy:detail
@@ -63,7 +63,7 @@ hub GET /api/v1/applications/{appName}/revisions/{revision} revision:detail
 hub GET /api/v1/applications/{appName}/sources source:list
 hub GET /api/v1/applications/{appName}/sources/{sourceName} source:detail
 hub GET /api/v1/applications/{appName}/statistics application:detail
-hub GET /api/v1/applications/{appName}/status envBinding:detail
+hub GET /api/v1/applications/{appName}/status envBinding:status
 hub GET /api/v1/applications/{appName}/triggers trigger:list
 hub GET /api/v1/applications/{appName}/workflows application/workflow:list
 hub GET /api/v1/applications/{appName}/workflows/{workflowName} application/workflow:detail
