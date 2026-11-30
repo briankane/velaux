@@ -311,7 +311,7 @@ func (p *portalTrustServiceImpl) Identify(ctx context.Context, token, keyID stri
 		}
 		if !inRequiredGroups(t, claims.Groups) {
 			klog.Warningf("identity token for %s refused: in none of the required groups %v", claims.Email, t.RequiredGroups)
-			return nil, "", groupsRefusal(t)
+			return nil, "", bcode.ErrIdentityGroups
 		}
 		user, err := p.userByEmail(ctx, claims.Email)
 		if err != nil {
@@ -339,7 +339,7 @@ func (p *portalTrustServiceImpl) Identify(ctx context.Context, token, keyID stri
 		}
 		if !c.Service && !inRequiredGroups(t, nil) {
 			klog.Warningf("portal-signed identity for %s refused: it carries no groups, and this hub requires one of %v", c.Email, t.RequiredGroups)
-			return nil, "", groupsRefusal(t)
+			return nil, "", bcode.ErrIdentityGroups
 		}
 		var user *model.User
 		if c.Service {
@@ -631,11 +631,6 @@ func inRequiredGroups(t *model.PortalTrust, groups []string) bool {
 		}
 	}
 	return false
-}
-
-// groupsRefusal names the groups that would have done.
-func groupsRefusal(t *model.PortalTrust) *bcode.Bcode {
-	return bcode.ErrIdentityGroups.SetMessage("this hub takes only members of one of these groups: " + strings.Join(t.RequiredGroups, ", "))
 }
 
 // portalTokenGroupsKept is how long a token's groups are remembered as

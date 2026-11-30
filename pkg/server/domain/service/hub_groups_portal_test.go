@@ -102,7 +102,8 @@ func TestThePortalDoesNotCallAHubAUserCannotEnter(t *testing.T) {
 	var refused *bcode.Bcode
 	require.ErrorAs(t, err, &refused)
 	assert.Equal(t, bcode.ErrIdentityGroups.BusinessCode, refused.BusinessCode)
-	assert.Contains(t, refused.Message, "us-access")
+	assert.NotContains(t, refused.Message, "us-access", "the refusal never names the groups")
+	assert.Contains(t, refused.Message, "takes only members of certain groups")
 	assert.Equal(t, before, found["us"].calls(), "the hub is never asked")
 }
 
@@ -122,7 +123,10 @@ func TestAllHubsLeavesOutHubsAUserCannotEnter(t *testing.T) {
 	assert.Equal(t, before, found["us"].calls(), "us is not read for her")
 
 	_, err = all.AllHubsApplications(ctx, "fionnuala", HubRead{Hub: "us"})
-	assert.ErrorContains(t, err, "us-access", "nor when it is the one hub asked for")
+	var refused *bcode.Bcode
+	require.ErrorAs(t, err, &refused, "nor when it is the one hub asked for")
+	assert.Equal(t, bcode.ErrIdentityGroups.BusinessCode, refused.BusinessCode)
+	assert.NotContains(t, refused.Message, "us-access")
 }
 
 func TestAGroupsRefusalRereadsTheHub(t *testing.T) {

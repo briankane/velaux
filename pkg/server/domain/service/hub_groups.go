@@ -19,7 +19,6 @@ package service
 import (
 	"context"
 	"slices"
-	"strings"
 	"time"
 
 	"k8s.io/klog/v2"
@@ -73,7 +72,9 @@ func (h *hubServiceImpl) ClosedTo(ctx context.Context, name, user string) error 
 	if hub, err := h.get(ctx, name); err == nil && hub.Alias != "" {
 		shown = hub.Alias
 	}
-	return bcode.ErrIdentityGroups.SetMessage(shown + " takes only members of one of these groups: " + strings.Join(required, ", "))
+	// The groups are logged here, never told to the caller: an outsider would learn which group to get into.
+	klog.Infof("hub %q closed to %q: in none of its required groups %v", name, user, required)
+	return bcode.ErrIdentityGroups.SetMessage(shown + " takes only members of certain groups, and you are in none of them")
 }
 
 func (h *hubServiceImpl) HubRefusedGroups(name string) {

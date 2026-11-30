@@ -54,7 +54,9 @@ func TestAHubTakesOnlyMembersOfItsRequiredGroups(t *testing.T) {
 	var refused *bcode.Bcode
 	require.ErrorAs(t, err, &refused)
 	assert.Equal(t, bcode.ErrIdentityGroups.BusinessCode, refused.BusinessCode)
-	assert.Contains(t, refused.Message, "eu-access, eu-contractors", "the refusal says which groups would do")
+	for _, g := range []string{"eu-access", "eu-contractors"} {
+		assert.NotContains(t, refused.Message, g, "the refusal never tells an outsider which group to get into")
+	}
 	assert.Zero(t, usersWithEmail(t, svc, "dubhaltach@example.com"), "and the hub keeps no record of them")
 
 	user, _, err := svc.Identify(ctx, viaConnector(t, idp, "sadhbh@example.com", "okta", "eu-contractors", "platform-admins"), "key1")
