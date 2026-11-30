@@ -37,6 +37,8 @@ import { checkPermission } from '../utils/permission';
 import { getPluginSrv } from './PluginService';
 import { ExperimentalReleases, isExperimentalOn } from '../utils/experimental';
 import { isPortalRoot, menuAt, pageMode, whenServerMode } from '../utils/hubBase';
+import { pageRefusal } from '../utils/pageRefusal';
+import type { PageRefusal } from '../utils/pageRefusal';
 import type { PageMode } from '../utils/hubBase';
 import { customisationService } from './CustomisationService';
 import { menuShown } from '../utils/menus';
@@ -455,6 +457,7 @@ export interface MenuService {
 
   loadSidebarMenus(user: LoginUserInfo): LeftMenu[];
   pageMode(portalRoot: boolean): PageMode;
+  pageRefusal(user?: LoginUserInfo): PageRefusal | undefined;
 
   loadProjectMenus(p: Project): Menu[];
 
@@ -591,6 +594,12 @@ export class MenuWrapper implements MenuService {
   // pageMode is whether the current page belongs where it was opened.
   pageMode(portalRoot: boolean): PageMode {
     return pageMode(this.menus, locationService.getPathName(), portalRoot);
+  }
+
+  // pageRefusal is why the current page is refused as a whole, if it is.
+  pageRefusal(user?: LoginUserInfo): PageRefusal | undefined {
+    const shown = this.menus.map((m) => menuAt(m, isPortalRoot())).filter((m): m is Menu => !!m);
+    return pageRefusal(shown, locationService.getPathName(), user);
   }
 
   matchMenu(menu: Menu): boolean {

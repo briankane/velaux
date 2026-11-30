@@ -2,6 +2,7 @@ import { ConfigProvider } from '@alifd/next';
 import React, { useEffect, useState } from 'react';
 import LayoutRouter from './LayoutRouter';
 import { ScimExpiryNotice } from '../components/ScimExpiryNotice';
+import { Refused } from '../components/Refused';
 import { WrongMode } from '../components/WrongMode';
 import LeftMenu from './LeftMenu';
 import Header from './Header';
@@ -14,6 +15,7 @@ import { locationService } from '../services/LocationService';
 import { menuService } from '../services/MenuService';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { isPortalRoot, whenServerMode } from '../utils/hubBase';
+import { onHubRefused } from '../utils/pageRefusal';
 import { ErrorShow } from '../components/ErrorShow';
 
 // sidebarCollapsedKey remembers the sidebar minimised to icons across pages
@@ -45,6 +47,9 @@ export default function MainLayout(props: any) {
   // portalRoot is a portal's own page, where a hub's search has nothing to find.
   const [portalRoot, setPortalRoot] = useState(false);
   const [modeKnown, setModeKnown] = useState(false);
+  // refusals counts the hub's refusals, so one arriving after the page mounts replaces it.
+  const [, setRefusals] = useState(0);
+  useEffect(() => onHubRefused(() => setRefusals((n) => n + 1)), []);
   useEffect(() => {
     whenServerMode().then(() => {
       setPortalRoot(isPortalRoot());
@@ -97,6 +102,8 @@ export default function MainLayout(props: any) {
                   {/* No page mounts before the server says what it is, so one opened in the wrong mode never calls its APIs. */}
                   {!modeKnown ? null : menuService.pageMode(portalRoot) !== 'ok' ? (
                     <WrongMode mode={menuService.pageMode(portalRoot)} path={path} />
+                  ) : menuService.pageRefusal(props.userInfo) ? (
+                    <Refused refusal={menuService.pageRefusal(props.userInfo)!} />
                   ) : (
                     <LayoutRouter></LayoutRouter>
                   )}

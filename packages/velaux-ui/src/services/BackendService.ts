@@ -8,6 +8,7 @@ import { getToken } from '../utils/storage';
 import { handleError } from '../utils/errors';
 import { hubBase } from '../utils/hubBase';
 import { wantsCustomError } from '../api/customError';
+import { hubRefused, noteRefusedRead } from '../utils/pageRefusal';
 
 const domainObj = getDomain();
 let baseURL = hubBase() + domainObj.APIBASE;
@@ -19,6 +20,9 @@ export const handleAPIError = (err: any, customError: boolean) => {
   const { data, status } = err;
   if (customError) {
     throw data;
+  } else if (status === 403 && hubRefused()) {
+    // The page shows the hub's refusal; each read it refuses needs no toast.
+    return;
   } else if (data && data.BusinessCode) {
     handleError(data);
   } else {
@@ -121,6 +125,9 @@ export class BackendWrapper implements BackendSrv {
           // ended password session, or an ended session: sign in again.
           return ResetLogin.getInstance(data.BusinessCode).reset;
         } else {
+          if (config?.method === 'get') {
+            noteRefusedRead(config.url || '', error.response.status, data);
+          }
           return Promise.reject(error.response || error);
         }
       }
