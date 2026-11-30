@@ -732,7 +732,7 @@ class AddonDetailDialog extends React.Component<Props, State> {
                   <Table.Column
                     dataIndex="type"
                     align="left"
-                    width="160px"
+                    width="190px"
                     cell={(v: string) => {
                       return <Translation className="addon-definition-type">{v}</Translation>;
                     }}
