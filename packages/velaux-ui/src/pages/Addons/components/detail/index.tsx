@@ -49,6 +49,7 @@ import type {
   NameAlias,
   Endpoint,
 } from '@velaux/data';
+import { addonDocsURL } from '../../../../utils/addonDocs';
 import { locale } from '../../../../utils/locale';
 
 import 'github-markdown-css/github-markdown-light.css';
@@ -421,6 +422,7 @@ class AddonDetailDialog extends React.Component<Props, State> {
         item.uiType = 'Password';
       }
     });
+    const docsURL = addonDocsURL(addonDetailInfo?.name || '', addonDetailInfo?.registryName);
     const buttons: React.ReactNode[] = [];
 
     const workflowStatus = addonsStatus?.status;
@@ -743,7 +745,16 @@ class AddonDetailDialog extends React.Component<Props, State> {
             <Card
               contentHeight="auto"
               locale={locale().Card}
-              title={<Translation>README</Translation>}
+              title={
+                <span>
+                  <Translation>README</Translation>
+                  {docsURL && (
+                    <a className="addon-docs-link" target="_blank" href={docsURL} rel="noopener noreferrer">
+                      <Translation>Full docs on kubevela.io</Translation>
+                    </a>
+                  )}
+                </span>
+              }
               style={{ marginTop: '16px' }}
             >
               {addonDetailInfo?.detail && (
