@@ -27,6 +27,7 @@ import (
 	pkgaddon "github.com/oam-dev/kubevela/pkg/addon"
 	"github.com/oam-dev/kubevela/pkg/crate"
 	crateservice "github.com/oam-dev/kubevela/pkg/crate/service"
+	"github.com/oam-dev/kubevela/pkg/features"
 	"github.com/oam-dev/kubevela/pkg/oam"
 	"github.com/oam-dev/kubevela/pkg/registry/component"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -104,6 +105,13 @@ func (s *releaseInstallServiceImpl) ApplyInstall(ctx context.Context, kind, name
 			return nil, bcode.ErrInstallUnsupported.SetMessage(fmt.Sprintf("this hub has no %s component definition; installing one needs KubeVela v1.12.0-alpha.3 or later with EnableAddonComponent or EnableCrateComponent", kind))
 		}
 		return nil, err
+	}
+	if !componentGateOn(kind) {
+		gate := features.EnableAddonComponent
+		if kind == "crate" {
+			gate = features.EnableCrateComponent
+		}
+		return nil, bcode.ErrInstallUnsupported.SetMessage(fmt.Sprintf("this hub's KubeVela has the %s feature gate off, so it would not install the %s", gate, kind))
 	}
 	if _, err := registries(s.KubeClient).GetRegistry(ctx, req.Registry); err != nil {
 		if apierrors.IsNotFound(err) {

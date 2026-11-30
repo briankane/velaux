@@ -25,6 +25,7 @@ import (
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/common"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/pkg/crate"
+	"github.com/oam-dev/kubevela/pkg/features"
 	"github.com/oam-dev/kubevela/pkg/oam"
 	"github.com/oam-dev/kubevela/pkg/registry/component"
 	common2 "github.com/oam-dev/kubevela/pkg/utils/common"
@@ -32,6 +33,8 @@ import (
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	utilfeature "k8s.io/apiserver/pkg/util/feature"
+	featuregatetesting "k8s.io/component-base/featuregate/testing"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -42,6 +45,8 @@ import (
 
 func installHub(t *testing.T, objs ...client.Object) (*releaseInstallServiceImpl, client.Client) {
 	t.Helper()
+	featuregatetesting.SetFeatureGateDuringTest(t, utilfeature.DefaultFeatureGate, features.EnableAddonComponent, true)
+	featuregatetesting.SetFeatureGateDuringTest(t, utilfeature.DefaultFeatureGate, features.EnableCrateComponent, true)
 	cli := fake.NewClientBuilder().WithScheme(common2.Scheme).WithObjects(objs...).Build()
 	return &releaseInstallServiceImpl{KubeClient: cli, fetchVersion: servesEveryVersion}, cli
 }
@@ -142,6 +147,19 @@ func TestACrateInstallNeedsTheCrateComponent(t *testing.T) {
 	assert.Equal(t, bcode.ErrInstallInvalid, err, "module is not a kind")
 }
 
+func TestAnInstallNeedsItsComponentGateOn(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := installHub(t, componentDef("crate"), componentDef("addon"))
+	featuregatetesting.SetFeatureGateDuringTest(t, utilfeature.DefaultFeatureGate, features.EnableCrateComponent, false)
+	_, err := svc.ApplyInstall(ctx, "crate", "foo", install("1.5.0", "r1"), true)
+	var bc *bcode.Bcode
+	require.ErrorAs(t, err, &bc)
+	assert.Equal(t, bcode.ErrInstallUnsupported.BusinessCode, bc.BusinessCode)
+	assert.Contains(t, bc.Message, "EnableCrateComponent", "KubeVela ships the crate component with its gate off")
+	_, err = svc.ApplyInstall(ctx, "addon", "foo", install("1.5.0", "r1"), true)
+	assert.Equal(t, bcode.ErrInstallRegistryMissing, err, "the addon gate is its own")
+}
+
 func TestAnInstallMadeOutsideReleasesIsDrift(t *testing.T) {
 	ctx := context.Background()
 	byHand := &v1beta1.Application{
@@ -170,6 +188,7 @@ func TestAnInstallMadeOutsideReleasesIsDrift(t *testing.T) {
 
 func TestADryRunInstallIsCheckedByTheHubsWebhook(t *testing.T) {
 	ctx := context.Background()
+	featuregatetesting.SetFeatureGateDuringTest(t, utilfeature.DefaultFeatureGate, features.EnableAddonComponent, true)
 	var dryRuns []string
 	refuse := func(obj client.Object, dryRun bool) error {
 		if _, ok := obj.(*v1beta1.Application); !ok {
