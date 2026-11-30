@@ -245,6 +245,8 @@ type AddonPlanResponse struct {
 
 // AddonDefinition is definition an addon can provide
 type AddonDefinition struct {
+	// Name is the type Applications write: crate/line/name for a crate-backed
+	// definition, the object name for any other.
 	Name string `json:"name,omitempty"`
 	// can be component/trait...definition
 	DefType     string `json:"type,omitempty"`
