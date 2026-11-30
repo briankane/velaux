@@ -156,7 +156,6 @@ func (u *addonServiceImpl) Init(ctx context.Context) error {
 func (u *addonServiceImpl) GetAddon(ctx context.Context, name string, registry string, version string) (*apis.DetailAddonResponse, error) {
 	var addon *pkgaddon.UIData
 	var from pkgaddon.Registry
-	var err error
 	if registry == "" {
 		registries, err := u.RegistryDS.ListRegistries(ctx)
 		if err != nil {
@@ -168,7 +167,7 @@ func (u *addonServiceImpl) GetAddon(ctx context.Context, name string, registry s
 				return nil, err
 			}
 			if addon != nil {
-				from = r
+				from, registry = r, r.Name
 				break
 			}
 		}
@@ -190,7 +189,7 @@ func (u *addonServiceImpl) GetAddon(ctx context.Context, name string, registry s
 
 	addon.UISchema = renderAddonCustomUISchema(ctx, u.KubeClient, name, addonDefaultUISchema(addon))
 
-	a, err := AddonImpl2AddonRes(addon, u.KubeConfig)
+	a, err := addonDetail(addon, registry, u.KubeConfig)
 	if err != nil {
 		return nil, err
 	}
@@ -202,6 +201,16 @@ func (u *addonServiceImpl) GetAddon(ctx context.Context, name string, registry s
 	} else {
 		klog.V(4).Infof("crate definitions of addon %s not listed: %v", name, err)
 	}
+	return a, nil
+}
+
+// addonDetail is the addon's detail as read from registry.
+func addonDetail(addon *pkgaddon.UIData, registry string, config *rest.Config) (*apis.DetailAddonResponse, error) {
+	a, err := AddonImpl2AddonRes(addon, config)
+	if err != nil {
+		return nil, err
+	}
+	a.RegistryName = registry
 	return a, nil
 }
 

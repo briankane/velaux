@@ -91,3 +91,9 @@ func TestAddonDefinitionsNamedAsApplicationsWriteThem(t *testing.T) {
 		"cert-manager/v1alpha1/issuer":    "ComponentDefinition",
 	}, names)
 }
+
+func TestAddonDetailNamesItsRegistry(t *testing.T) {
+	res, err := addonDetail(&pkgaddon.UIData{Meta: pkgaddon.Meta{Name: "fluxcd"}}, "experimental", nil)
+	require.NoError(t, err)
+	assert.Equal(t, "experimental", res.RegistryName, "the drawer's experimental notice and docs link read it")
+}
