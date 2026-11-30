@@ -788,7 +788,7 @@ func (d *dexHandlerImpl) login(ctx context.Context) (*apisv1.UserBase, error) {
 		d.ensureDefaultProject(ctx, userBase.Name)
 	}
 
-	// Sync group-based project/role mappings from the velaux-rbac-cm ConfigMap
+	// Sync group-based project/role mappings from the group mapping ConfigMap
 	if d.groupMappingService != nil {
 		if err := d.groupMappingService.SyncUserGroupMappings(ctx, userBase.Name, groups); err != nil {
 			klog.Errorf("failed to sync group mappings for user %s: %s", userBase.Name, err.Error())

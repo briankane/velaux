@@ -38,7 +38,8 @@ import (
 )
 
 const (
-	// GroupMappingConfigMapName is the name of the ConfigMap that stores group-to-project/role mappings
+	// GroupMappingConfigMapName is the ConfigMap holding the group mappings
+	// unless the server is given another.
 	GroupMappingConfigMapName = "velaux-rbac-cm"
 	// GroupMappingConfigMapKey is the data key within the ConfigMap
 	GroupMappingConfigMapKey = "groups"
@@ -65,31 +66,42 @@ type GroupMappingService interface {
 	// PlatformRolesFor is the platform roles groups grant, and whether the
 	// mapping names any platform roles at all.
 	PlatformRolesFor(ctx context.Context, groups []string) ([]string, bool, error)
-	// Init ensures the velaux-rbac-cm ConfigMap exists.
+	// Init ensures the group mapping ConfigMap exists.
 	Init(ctx context.Context) error
 }
 
 type groupMappingServiceImpl struct {
 	Store      datastore.DataStore `inject:"datastore"`
 	KubeClient client.Client       `inject:"kubeClient"`
+	// ConfigMapName is the ConfigMap in vela-system this server keeps its
+	// mappings in; empty is GroupMappingConfigMapName.
+	ConfigMapName string
 }
 
-// NewGroupMappingService creates a new GroupMappingService instance.
-func NewGroupMappingService() GroupMappingService {
-	return &groupMappingServiceImpl{}
+// NewGroupMappingService creates a GroupMappingService keeping its mappings
+// in the ConfigMap named.
+func NewGroupMappingService(configMapName string) GroupMappingService {
+	return &groupMappingServiceImpl{ConfigMapName: configMapName}
+}
+
+func (g *groupMappingServiceImpl) name() string {
+	if g.ConfigMapName == "" {
+		return GroupMappingConfigMapName
+	}
+	return g.ConfigMapName
 }
 
 func (g *groupMappingServiceImpl) Init(ctx context.Context) error {
 	cm := &corev1.ConfigMap{}
 	if err := g.KubeClient.Get(ctx, types.NamespacedName{
-		Name:      GroupMappingConfigMapName,
+		Name:      g.name(),
 		Namespace: velatypes.DefaultKubeVelaNS,
 	}, cm); err != nil {
 		if kerrors.IsNotFound(err) {
 			// Create the ConfigMap with empty data
 			cm = &corev1.ConfigMap{
 				ObjectMeta: metav1.ObjectMeta{
-					Name:      GroupMappingConfigMapName,
+					Name:      g.name(),
 					Namespace: velatypes.DefaultKubeVelaNS,
 				},
 				Data: map[string]string{
@@ -101,12 +113,12 @@ func (g *groupMappingServiceImpl) Init(ctx context.Context) error {
 					return err
 				}
 			}
-			klog.Info("Created velaux-rbac-cm ConfigMap with empty group mappings")
+			klog.Infof("Created ConfigMap %s with empty group mappings", g.name())
 			return nil
 		}
 		return err
 	}
-	klog.Info("velaux-rbac-cm ConfigMap already exists")
+	klog.Infof("ConfigMap %s already exists", g.name())
 	return nil
 }
 
@@ -146,13 +158,13 @@ func (g *groupMappingServiceImpl) UpdateGroupMappings(ctx context.Context, req a
 	// Get or create the ConfigMap
 	cm := &corev1.ConfigMap{}
 	if err := g.KubeClient.Get(ctx, types.NamespacedName{
-		Name:      GroupMappingConfigMapName,
+		Name:      g.name(),
 		Namespace: velatypes.DefaultKubeVelaNS,
 	}, cm); err != nil {
 		if kerrors.IsNotFound(err) {
 			cm = &corev1.ConfigMap{
 				ObjectMeta: metav1.ObjectMeta{
-					Name:      GroupMappingConfigMapName,
+					Name:      g.name(),
 					Namespace: velatypes.DefaultKubeVelaNS,
 				},
 				Data: map[string]string{
@@ -196,7 +208,7 @@ func (g *groupMappingServiceImpl) syncGroupMappings(ctx context.Context, userNam
 	if len(oidcGroups) > 0 {
 		mapping, err := g.readConfigMap(ctx)
 		if errors.Is(err, bcode.ErrGroupMappingConfigNotFound) {
-			klog.V(4).Info("velaux-rbac-cm ConfigMap not found, skipping group mapping sync")
+			klog.V(4).Infof("ConfigMap %s not found, skipping group mapping sync", g.name())
 			return nil
 		}
 		if err != nil {
@@ -283,10 +295,10 @@ func groupProjectRoles(pu *model.ProjectUser, granted []string) (roles, fromGrou
 	return roles, fromGroups
 }
 
-// readConfigMap reads and parses the velaux-rbac-cm ConfigMap.
+// readConfigMap reads and parses the group mapping ConfigMap.
 func (g *groupMappingServiceImpl) PlatformRolesFor(ctx context.Context, groups []string) ([]string, bool, error) {
 	cm := &corev1.ConfigMap{}
-	err := g.KubeClient.Get(ctx, types.NamespacedName{Name: GroupMappingConfigMapName, Namespace: velatypes.DefaultKubeVelaNS}, cm)
+	err := g.KubeClient.Get(ctx, types.NamespacedName{Name: g.name(), Namespace: velatypes.DefaultKubeVelaNS}, cm)
 	if kerrors.IsNotFound(err) {
 		return nil, false, nil
 	}
@@ -299,7 +311,7 @@ func (g *groupMappingServiceImpl) PlatformRolesFor(ctx context.Context, groups [
 	}
 	var mapping map[string][]string
 	if err := yaml.Unmarshal([]byte(data), &mapping); err != nil {
-		klog.Errorf("failed to parse %s in velaux-rbac-cm: %s", GroupPlatformRolesConfigMapKey, err.Error())
+		klog.Errorf("failed to parse %s in %s: %s", GroupPlatformRolesConfigMapKey, g.name(), err.Error())
 		return nil, false, bcode.ErrGroupMappingInvalidConfig
 	}
 	var roles []string
@@ -347,7 +359,7 @@ func groupPlatformRoles(user *model.User, granted []string) (roles, fromGroups [
 func (g *groupMappingServiceImpl) readConfigMap(ctx context.Context) (*model.GroupRoleMapping, error) {
 	cm := &corev1.ConfigMap{}
 	if err := g.KubeClient.Get(ctx, types.NamespacedName{
-		Name:      GroupMappingConfigMapName,
+		Name:      g.name(),
 		Namespace: velatypes.DefaultKubeVelaNS,
 	}, cm); err != nil {
 		if kerrors.IsNotFound(err) {
@@ -365,7 +377,7 @@ func (g *groupMappingServiceImpl) readConfigMap(ctx context.Context) (*model.Gro
 	}
 
 	if err := yaml.Unmarshal([]byte(cm.Data[GroupMappingConfigMapKey]), mapping); err != nil {
-		klog.Errorf("failed to parse velaux-rbac-cm ConfigMap: %s", err.Error())
+		klog.Errorf("failed to parse ConfigMap %s: %s", g.name(), err.Error())
 		return nil, bcode.ErrGroupMappingInvalidConfig
 	}
 
