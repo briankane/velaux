@@ -41,20 +41,22 @@ const Row = (props: { row: AddonPlanRow; prefix?: string; nested?: boolean }) =>
   );
 };
 
-const Section = (props: { title: string; rows?: AddonPlanRow[] }) => {
+const Section = (props: { title?: string; rows?: AddonPlanRow[] }) => {
   if (!props.rows || props.rows.length === 0) {
     return null;
   }
   return (
     <div className="addon-plan-section">
-      <div className="addon-plan-title">
-        <Translation>{props.title}</Translation>
-      </div>
+      {props.title && (
+        <div className="addon-plan-title">
+          <Translation>{props.title}</Translation>
+        </div>
+      )}
       {props.rows.map((row) => (
         <React.Fragment key={row.name}>
           <Row row={row} />
           {row.lines?.map((line) => (
-            <Row key={`${row.name}/${line.name}`} row={line} prefix="line" nested />
+            <Row key={`${row.name}/${line.name}`} row={line} prefix="API Line" nested />
           ))}
         </React.Fragment>
       ))}
@@ -91,25 +93,33 @@ export function planSummary(plan?: AddonPlan): string {
   return parts.join(' · ');
 }
 
-// AddonPlanCard is what enabling the addon with the form's values would
-// install, against this cluster.
+// AddonPlanCard is what enabling the addon with the form's values needs from
+// this cluster, and what it would install.
 export const AddonPlanCard = (props: { plan?: AddonPlan; loading: boolean }) => {
   const { plan, loading } = props;
+  const planned = plan && !plan.error;
   return (
-    <div className="addon-plan">
-      <div className="addon-plan-header">
-        <span className="addon-plan-heading">
-          <Translation>What will be installed</Translation>
-        </span>
-        {plan && !plan.error && (
-          <StatusBadge tone={plan.ready ? 'healthy' : 'failed'} label={plan.ready ? 'ready to enable' : "can't enable"} />
-        )}
-      </div>
-      <Loading visible={loading} style={{ width: '100%' }}>
+    <Loading visible={loading} style={{ width: '100%' }}>
+      {planned && plan.requirements && plan.requirements.length > 0 && (
+        <div className="addon-plan">
+          <div className="addon-plan-header">
+            <span className="addon-plan-heading">
+              <Translation>Requirements</Translation>
+            </span>
+            <StatusBadge tone={plan.ready ? 'healthy' : 'failed'} label={plan.ready ? 'ready to enable' : "can't enable"} />
+          </div>
+          <Section rows={plan.requirements} />
+        </div>
+      )}
+      <div className="addon-plan">
+        <div className="addon-plan-header">
+          <span className="addon-plan-heading">
+            <Translation>What will be installed</Translation>
+          </span>
+        </div>
         {plan?.error && <div className="addon-plan-error">{plan.error}</div>}
-        {plan && !plan.error && (
+        {planned && (
           <div>
-            <Section title="Requirements" rows={plan.requirements} />
             <Section title="Addons" rows={plan.addons} />
             <Section title="Crates" rows={plan.crates} />
             <Section title="Definitions" rows={plan.definitions} />
@@ -120,7 +130,7 @@ export const AddonPlanCard = (props: { plan?: AddonPlan; loading: boolean }) => 
             )}
           </div>
         )}
-      </Loading>
-    </div>
+      </div>
+    </Loading>
   );
 };
