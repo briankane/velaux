@@ -315,7 +315,7 @@ const AnnoDefinitionCategory = "custom.definition.oam.dev/category"
 func convertDefinitionBase(def unstructured.Unstructured, kind string) (*apisv1.DefinitionBase, error) {
 	definition := &apisv1.DefinitionBase{
 		Name:        def.GetName(),
-		Type:        utils.TypeOfDefinition(def.GetName(), def.GetLabels()),
+		Type:        utils.TypeOfDefinition(&def),
 		Alias:       def.GetAnnotations()[types.AnnoDefinitionAlias],
 		Description: def.GetAnnotations()[types.AnnoDefinitionDescription],
 		Icon:        def.GetAnnotations()[types.AnnoDefinitionIcon],

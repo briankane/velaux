@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
 func TestParseDefinitionType(t *testing.T) {
@@ -58,14 +59,38 @@ func TestDefinitionTypeKey(t *testing.T) {
 }
 
 func TestTypeOfDefinition(t *testing.T) {
-	labels := map[string]string{
+	def := func(name string, spec map[string]interface{}, labels, annos map[string]string) *unstructured.Unstructured {
+		u := &unstructured.Unstructured{Object: map[string]interface{}{"spec": spec}}
+		u.SetName(name)
+		u.SetLabels(labels)
+		u.SetAnnotations(annos)
+		return u
+	}
+	crateSpec := map[string]interface{}{"crate": "kserve", "apiVersion": "v1alpha1"}
+	stamped := map[string]string{
 		"definition.oam.dev/crate":             "kserve",
 		"definition.oam.dev/crate-api-version": "v1alpha1",
 		"definition.oam.dev/name":              "inference-service",
 	}
-	assert.Equal(t, "kserve/v1alpha1/inference-service", TypeOfDefinition("kserve-v1alpha1-inference-service", labels))
-	assert.Equal(t, "webservice", TypeOfDefinition("webservice", nil))
-	delete(labels, "definition.oam.dev/name")
-	assert.Equal(t, "kserve-v1alpha1-inference-service", TypeOfDefinition("kserve-v1alpha1-inference-service", labels),
-		"without all three labels it is not addressed as a crate's")
+
+	assert.Equal(t, "webservice", TypeOfDefinition(def("webservice", map[string]interface{}{}, nil, nil)))
+	assert.Equal(t, "kserve/v1alpha1/inference-service",
+		TypeOfDefinition(def("kserve-v1alpha1-inference-service", crateSpec, stamped, nil)), "as the crate render service installs it")
+	assert.Equal(t, "kserve/v1alpha1/inference-service",
+		TypeOfDefinition(def("kserve-v1alpha1-inference-service", crateSpec, nil, nil)), "as an addon writes one by hand: spec fields, no labels")
+	assert.Equal(t, "kserve/v1alpha1/inference-service",
+		TypeOfDefinition(def("kserve-v1alpha1-inference-service", map[string]interface{}{}, stamped, nil)), "labels alone, from KubeVela before the spec fields")
+
+	long := strings.Repeat("n", 80)
+	truncated := map[string]string{
+		"definition.oam.dev/crate":             "kserve",
+		"definition.oam.dev/crate-api-version": "v1alpha1",
+		"definition.oam.dev/name":              long[:54] + "-1a2b3c4d",
+	}
+	assert.Equal(t, "kserve/v1alpha1/"+long,
+		TypeOfDefinition(def("kserve-v1alpha1-"+long, crateSpec, truncated, map[string]string{"definition.oam.dev/crate-full-name": "kserve-v1alpha1-" + long})),
+		"the full name outlives the label's 63 characters")
+
+	assert.Equal(t, "odd-name", TypeOfDefinition(def("odd-name", crateSpec, nil, nil)),
+		"a crate's definition whose short name cannot be found keeps its object name")
 }

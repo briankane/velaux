@@ -18,6 +18,7 @@ package utils
 import (
 	"strings"
 
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/oam-dev/kubevela/apis/types"
@@ -68,12 +69,32 @@ func DefinitionTypeKey(typ string) string {
 	return t.Object
 }
 
-// TypeOfDefinition is how an Application names the definition object called name
-// with labels: crate/line/name for a crate's, which KubeVela refuses by the
-// object's own name, and the name itself for any other.
-func TypeOfDefinition(name string, labels map[string]string) string {
-	crate, line, short := labels[types.LabelDefinitionCrate], labels[types.LabelDefinitionCrateAPIVersion], labels[types.LabelDefinitionName]
-	if crate == "" || line == "" || short == "" {
+// TypeOfDefinition is how an Application names def: crate/line/name for a
+// crate's, which KubeVela refuses by the object's own name, and the object's name
+// for any other. A crate's definition is known by spec.crate and spec.apiVersion,
+// or the labels the crate render service stamps; its short name comes from the
+// full-name annotation, since the name label is cut to 63 characters, then the
+// label, then the object name after its crate-line- prefix.
+func TypeOfDefinition(def *unstructured.Unstructured) string {
+	name, labels := def.GetName(), def.GetLabels()
+	crate, _, _ := unstructured.NestedString(def.Object, "spec", "crate")
+	line, _, _ := unstructured.NestedString(def.Object, "spec", "apiVersion")
+	if crate == "" || line == "" {
+		crate, line = labels[types.LabelDefinitionCrate], labels[types.LabelDefinitionCrateAPIVersion]
+	}
+	if crate == "" || line == "" {
+		return name
+	}
+	prefix := crate + "-" + line + "-"
+	short := ""
+	if full := def.GetAnnotations()[types.AnnoDefinitionCrateFullName]; strings.HasPrefix(full, prefix) {
+		short = strings.TrimPrefix(full, prefix)
+	} else if l := labels[types.LabelDefinitionName]; l != "" {
+		short = l
+	} else if strings.HasPrefix(name, prefix) {
+		short = strings.TrimPrefix(name, prefix)
+	}
+	if short == "" {
 		return name
 	}
 	return crate + "/" + line + "/" + short
