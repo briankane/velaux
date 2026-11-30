@@ -16,6 +16,7 @@ import type { ExpressionEnv } from '../../../../extends/ExpressionEditor';
 import { detailTraitDefinition, getTraitDefinitions } from '../../../../api/definitions';
 import { VersionSelect } from '../../../../components/VersionSelect';
 import { joinType, splitType } from '../../../../utils/definitionVersion';
+import { typeShortName } from '../../../../utils/definitionType';
 import { AwaitingType } from '../../../../components/AwaitingType';
 import ModalWithFooter from '../../../../components/ModalWithFooter';
 import { If } from '../../../../components/If';
@@ -175,7 +176,7 @@ class TraitDialog extends React.Component<Props, State> {
           const podDisruptive: any = {};
           res.definitions?.map((def) => {
             if (def.trait?.podDisruptive) {
-              podDisruptive[def.name] = true;
+              podDisruptive[def.type || def.name] = true;
             }
           });
           this.setState({
@@ -256,7 +257,9 @@ class TraitDialog extends React.Component<Props, State> {
 
   transTraitDefinitions() {
     const { traitDefinitions } = this.state;
-    return (traitDefinitions || []).filter(isUsable).map((item) => ({ label: item.name, value: item.name }));
+    return (traitDefinitions || [])
+      .filter(isUsable)
+      .map((item) => ({ label: item.type || item.name, value: item.type || item.name }));
   }
 
   // onDetailsTraitDefinition loads a trait type's form, at the version it is
@@ -294,7 +297,7 @@ class TraitDialog extends React.Component<Props, State> {
   };
 
   setAlias = (traitType: string) => {
-    let alias = traitType;
+    let alias = typeShortName(traitType);
     switch (traitType) {
       case 'scaler':
         alias = i18n.t('Manual Scaler');

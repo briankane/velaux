@@ -619,6 +619,8 @@ export interface ApplicationQuery {
 
 export interface ComponentDefinitionsBase {
   name: string;
+  // type is how an Application names it: its name, or crate/line/name for a crate's.
+  type?: string;
   workloadType?: string;
   unusableIn?: string[];
 }

@@ -65,8 +65,9 @@ func (c *application) GetWebServiceRoute() *restful.WebService {
 		Param(ws.QueryParameter("targetName", "Name of the application delivery target").DataType("string")).
 		Param(ws.QueryParameter("withStatus", "Fill each application's status summary").DataType("boolean")).
 		Param(ws.QueryParameter("addons", "exclude leaves out the applications addons install; only lists them alone").DataType("string")).
-		// This api will filter the app by user's permissions
-		// Filter(c.RbacService.CheckPerm("application", "list")).
+		// The handler lists only the applications of projects the user may
+		// read; a key's sets must also allow listing them.
+		Filter(KeyMayList(c.RbacService, "application")).
 		Returns(200, "OK", apis.ListApplicationResponse{}).
 		Returns(400, "Bad Request", bcode.Bcode{}).
 		Writes(apis.ListApplicationResponse{}))
@@ -300,6 +301,17 @@ func (c *application) GetWebServiceRoute() *restful.WebService {
 		Returns(400, "Bad Request", bcode.Bcode{}).
 		Writes(apis.ListApplicationSourceResponse{}))
 
+	ws.Route(ws.GET("/{appName}/sources/{sourceName}").To(c.detailApplicationSource).
+		Doc("detail a source of an application").
+		Filter(c.RbacService.CheckPerm("source", "detail")).
+		Filter(c.appCheckFilter).
+		Param(ws.PathParameter("appName", "identifier of the application").DataType("string")).
+		Param(ws.PathParameter("sourceName", "identifier of the source").DataType("string")).
+		Metadata(restfulspec.KeyOpenAPITags, tags).
+		Returns(200, "OK", apis.SourceBase{}).
+		Returns(404, "Not Found", bcode.Bcode{}).
+		Writes(apis.SourceBase{}))
+
 	ws.Route(ws.POST("/{appName}/sources").To(c.createApplicationSource).
 		Doc("add a source to an application").
 		Filter(c.RbacService.CheckPerm("source", "create")).
@@ -345,6 +357,31 @@ func (c *application) GetWebServiceRoute() *restful.WebService {
 		Returns(200, "OK", apis.DetailPolicyResponse{}).
 		Returns(400, "Bad Request", bcode.Bcode{}).
 		Writes(apis.DetailPolicyResponse{}))
+
+	ws.Route(ws.GET("/{appName}/components/{compName}/traits").To(c.listApplicationTraits).
+		Doc("list the traits of a component").
+		Filter(c.RbacService.CheckPerm("trait", "list")).
+		Filter(c.appCheckFilter).
+		Filter(c.componentCheckFilter).
+		Param(ws.PathParameter("appName", "identifier of the application").DataType("string")).
+		Param(ws.PathParameter("compName", "identifier of the component").DataType("string")).
+		Metadata(restfulspec.KeyOpenAPITags, tags).
+		Returns(200, "OK", apis.ListApplicationTraitsResponse{}).
+		Returns(404, "Not Found", bcode.Bcode{}).
+		Writes(apis.ListApplicationTraitsResponse{}))
+
+	ws.Route(ws.GET("/{appName}/components/{compName}/traits/{traitType}").To(c.detailApplicationTrait).
+		Doc("detail a trait of a component").
+		Filter(c.RbacService.CheckPerm("trait", "detail")).
+		Filter(c.appCheckFilter).
+		Filter(c.componentCheckFilter).
+		Param(ws.PathParameter("appName", "identifier of the application").DataType("string")).
+		Param(ws.PathParameter("compName", "identifier of the component").DataType("string")).
+		Param(ws.PathParameter("traitType", "identifier of the type of trait").DataType("string")).
+		Metadata(restfulspec.KeyOpenAPITags, tags).
+		Returns(200, "OK", apis.ApplicationTrait{}).
+		Returns(400, "Bad Request", bcode.Bcode{}).
+		Writes(apis.ApplicationTrait{}))
 
 	ws.Route(ws.POST("/{appName}/components/{compName}/traits").To(c.addApplicationTrait).
 		Doc("add trait for a component").
@@ -480,6 +517,18 @@ func (c *application) GetWebServiceRoute() *restful.WebService {
 		Returns(200, "OK", apis.ApplicationStatusResponse{}).
 		Returns(400, "Bad Request", bcode.Bcode{}).
 		Writes(apis.ApplicationStatusResponse{}))
+
+	ws.Route(ws.GET("/{appName}/envs/{envName}/resources").To(c.getAppliedResources).
+		Doc("what an env's Application applied: each object and its cluster").
+		Metadata(restfulspec.KeyOpenAPITags, tags).
+		Filter(c.RbacService.CheckPerm("envBinding", "detail")).
+		Filter(c.appCheckFilter).
+		Filter(c.envCheckFilter).
+		Param(ws.PathParameter("appName", "identifier of the application").DataType("string")).
+		Param(ws.PathParameter("envName", "identifier of the application envbinding").DataType("string")).
+		Returns(200, "OK", apis.ListAppliedResourcesResponse{}).
+		Returns(400, "Bad Request", bcode.Bcode{}).
+		Writes(apis.ListAppliedResourcesResponse{}))
 
 	ws.Route(ws.GET("/{appName}/envs/{envName}/dataflows").To(c.getApplicationDataFlows).
 		Doc("what moves between the sources and components an env deploys").
@@ -1469,6 +1518,54 @@ func (c *application) getApplicationStatus(req *restful.Request, res *restful.Re
 	if err := res.WriteEntity(apis.ApplicationStatusResponse{Status: status, EnvName: req.PathParameter("envName")}); err != nil {
 		bcode.ReturnError(req, res, err)
 		return
+	}
+}
+
+func (c *application) getAppliedResources(req *restful.Request, res *restful.Response) {
+	app := req.Request.Context().Value(&apis.CtxKeyApplication).(*model.Application)
+	resources, err := c.ApplicationService.GetAppliedResources(req.Request.Context(), app, req.PathParameter("envName"))
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	if err := res.WriteEntity(apis.ListAppliedResourcesResponse{Resources: resources}); err != nil {
+		bcode.ReturnError(req, res, err)
+	}
+}
+
+func (c *application) listApplicationTraits(req *restful.Request, res *restful.Response) {
+	app := req.Request.Context().Value(&apis.CtxKeyApplication).(*model.Application)
+	traits, err := c.ApplicationService.ListApplicationTraits(req.Request.Context(), app, req.PathParameter("compName"))
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	if err := res.WriteEntity(apis.ListApplicationTraitsResponse{Traits: traits}); err != nil {
+		bcode.ReturnError(req, res, err)
+	}
+}
+
+func (c *application) detailApplicationTrait(req *restful.Request, res *restful.Response) {
+	app := req.Request.Context().Value(&apis.CtxKeyApplication).(*model.Application)
+	trait, err := c.ApplicationService.DetailApplicationTrait(req.Request.Context(), app, req.PathParameter("compName"), req.PathParameter("traitType"))
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	if err := res.WriteEntity(trait); err != nil {
+		bcode.ReturnError(req, res, err)
+	}
+}
+
+func (c *application) detailApplicationSource(req *restful.Request, res *restful.Response) {
+	app := req.Request.Context().Value(&apis.CtxKeyApplication).(*model.Application)
+	source, err := c.ApplicationService.DetailSource(req.Request.Context(), app, req.PathParameter("sourceName"))
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	if err := res.WriteEntity(source); err != nil {
+		bcode.ReturnError(req, res, err)
 	}
 }
 

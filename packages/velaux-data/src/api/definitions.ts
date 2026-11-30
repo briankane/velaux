@@ -14,7 +14,10 @@ export interface DefinitionBase {
   scope?: 'project' | 'global';
   // overridden: a global definition the project has one of its name for.
   overridden?: boolean;
+  // name is the definition object's; type is how an Application names it, its
+  // name or crate/line/name for a crate's.
   name: string;
+  type?: string;
   alias?: string;
   description?: string;
   icon?: string;

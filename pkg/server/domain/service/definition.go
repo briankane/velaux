@@ -51,6 +51,7 @@ import (
 
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
+	"github.com/kubevela/velaux/pkg/server/utils"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
 
@@ -82,6 +83,9 @@ type DefinitionService interface {
 	AddDefinitionUISchema(ctx context.Context, name, defType string, schema []*schema.UIParameter) ([]*schema.UIParameter, error)
 	// UpdateDefinitionStatus update the status of definition
 	UpdateDefinitionStatus(ctx context.Context, name string, status apisv1.UpdateDefinitionStatusRequest) (*apisv1.DetailDefinitionResponse, error)
+	// ApplyDefinition makes a global definition's spec the one given, as a
+	// whole; on a dry run it only says what it would change.
+	ApplyDefinition(ctx context.Context, name string, req apisv1.ApplyDefinitionRequest, dryRun bool) (*apisv1.ApplyDefinitionResponse, error)
 }
 
 // DefinitionHidden means the definition can not be used in VelaUX
@@ -156,12 +160,6 @@ func (d *definitionServiceImpl) listDefinitions(ctx context.Context, list *unstr
 				Key:      types.LabelDefinitionDeprecated,
 				Operator: metav1.LabelSelectorOpDoesNotExist,
 			},
-			// Modules are in development, and KubeVela refuses a module's type by its
-			// definition's name (it takes module/version/name), so they are not offered.
-			{
-				Key:      types.LabelDefinitionModule,
-				Operator: metav1.LabelSelectorOpDoesNotExist,
-			},
 		},
 	}
 	if ops.Scope != "" {
@@ -187,7 +185,7 @@ func (d *definitionServiceImpl) listDefinitions(ctx context.Context, list *unstr
 	if err != nil {
 		return nil, err
 	}
-	global, err := d.listIn(ctx, d.KubeClient, list.DeepCopy(), kind, types.DefaultKubeVelaNS, selector, ops)
+	global, err := d.listIn(ctx, d.ServerKubeClient, list.DeepCopy(), kind, types.DefaultKubeVelaNS, selector, ops)
 	if err != nil {
 		return nil, err
 	}
@@ -317,6 +315,7 @@ const AnnoDefinitionCategory = "custom.definition.oam.dev/category"
 func convertDefinitionBase(def unstructured.Unstructured, kind string) (*apisv1.DefinitionBase, error) {
 	definition := &apisv1.DefinitionBase{
 		Name:        def.GetName(),
+		Type:        utils.TypeOfDefinition(def.GetName(), def.GetLabels()),
 		Alias:       def.GetAnnotations()[types.AnnoDefinitionAlias],
 		Description: def.GetAnnotations()[types.AnnoDefinitionDescription],
 		Icon:        def.GetAnnotations()[types.AnnoDefinitionIcon],
@@ -401,7 +400,7 @@ func (d *definitionServiceImpl) DetailDefinitionAt(ctx context.Context, name, de
 	if err != nil {
 		return nil, err
 	}
-	if err := place.cli.Get(ctx, k8stypes.NamespacedName{Namespace: place.namespace, Name: name}, def); err != nil {
+	if err := place.read.Get(ctx, k8stypes.NamespacedName{Namespace: place.namespace, Name: name}, def); err != nil {
 		if apierrors.IsNotFound(err) {
 			return nil, bcode.ErrDefinitionNotFound
 		}
@@ -417,7 +416,7 @@ func (d *definitionServiceImpl) DetailDefinitionAt(ctx context.Context, name, de
 		schemaName = fmt.Sprintf("%s-%s", schemaName, version)
 	}
 	var cm v1.ConfigMap
-	if err := place.cli.Get(ctx, k8stypes.NamespacedName{Namespace: place.namespace, Name: schemaName}, &cm); err != nil {
+	if err := place.read.Get(ctx, k8stypes.NamespacedName{Namespace: place.namespace, Name: schemaName}, &cm); err != nil {
 		if !apierrors.IsNotFound(err) {
 			return nil, err
 		}
@@ -441,7 +440,7 @@ func (d *definitionServiceImpl) DetailDefinitionAt(ctx context.Context, name, de
 			defaultUISchema = renderDefaultUISchema(schema)
 		}
 		// patch from custom ui schema
-		definition.UISchema = renderCustomUISchema(ctx, place.cli, place.namespace, name, defType, defaultUISchema)
+		definition.UISchema = renderCustomUISchema(ctx, place.read, place.namespace, name, defType, defaultUISchema)
 	}
 	if data, ok := cm.Data[types.SourceOutputSchema]; ok {
 		output := &openapi3.Schema{}
@@ -508,12 +507,12 @@ func (d *definitionServiceImpl) AddDefinitionUISchema(ctx context.Context, name,
 		return nil, err
 	}
 	var cm v1.ConfigMap
-	if err := place.cli.Get(ctx, k8stypes.NamespacedName{
+	if err := place.write.Get(ctx, k8stypes.NamespacedName{
 		Namespace: place.namespace,
 		Name:      fmt.Sprintf("%s-uischema-%s", defType, name),
 	}, &cm); err != nil {
 		if apierrors.IsNotFound(err) {
-			err = place.cli.Create(ctx, &v1.ConfigMap{
+			err = place.write.Create(ctx, &v1.ConfigMap{
 				ObjectMeta: metav1.ObjectMeta{
 					Namespace: place.namespace,
 					Name:      fmt.Sprintf("%s-uischema-%s", defType, name),
@@ -528,7 +527,7 @@ func (d *definitionServiceImpl) AddDefinitionUISchema(ctx context.Context, name,
 		}
 	} else {
 		cm.Data[types.UISchema] = string(dataBate)
-		err := place.cli.Update(ctx, &cm)
+		err := place.write.Update(ctx, &cm)
 		if err != nil {
 			return nil, err
 		}
@@ -553,7 +552,7 @@ func (d *definitionServiceImpl) UpdateDefinitionStatus(ctx context.Context, name
 	if err != nil {
 		return nil, err
 	}
-	if err := place.cli.Get(ctx, k8stypes.NamespacedName{Namespace: place.namespace, Name: name}, def); err != nil {
+	if err := place.write.Get(ctx, k8stypes.NamespacedName{Namespace: place.namespace, Name: name}, def); err != nil {
 		if apierrors.IsNotFound(err) {
 			return nil, bcode.ErrDefinitionNotFound
 		}
@@ -564,7 +563,7 @@ func (d *definitionServiceImpl) UpdateDefinitionStatus(ctx context.Context, name
 		labels := def.GetLabels()
 		delete(labels, types.LabelDefinitionHidden)
 		def.SetLabels(labels)
-		if err := place.cli.Update(ctx, def); err != nil {
+		if err := place.write.Update(ctx, def); err != nil {
 			return nil, err
 		}
 	}
@@ -575,7 +574,7 @@ func (d *definitionServiceImpl) UpdateDefinitionStatus(ctx context.Context, name
 		}
 		labels[types.LabelDefinitionHidden] = DefinitionHidden
 		def.SetLabels(labels)
-		if err := place.cli.Update(ctx, def); err != nil {
+		if err := place.write.Update(ctx, def); err != nil {
 			return nil, err
 		}
 	}
@@ -817,7 +816,7 @@ func (d *definitionServiceImpl) ListDefinitionRevisions(ctx context.Context, nam
 		return nil, err
 	}
 	var list v1beta1.DefinitionRevisionList
-	if err := place.cli.List(ctx, &list, client.InNamespace(place.namespace)); err != nil {
+	if err := place.read.List(ctx, &list, client.InNamespace(place.namespace)); err != nil {
 		return nil, err
 	}
 	revisions := []apisv1.DefinitionRevision{}

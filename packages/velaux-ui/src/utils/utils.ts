@@ -88,13 +88,14 @@ export function transComponentDefinitions(componentDefinitions: ComponentDefinit
       children: [],
     },
   ];
-  (componentDefinitions || []).filter(isUsable).map((item: { name: string; workloadType?: string }) => {
+  (componentDefinitions || []).filter(isUsable).map((item: { name: string; type?: string; workloadType?: string }) => {
+    const type = item.type || item.name;
     if (item.workloadType === 'configurations.terraform.core.oam.dev') {
-      cloud[0].children.push({ label: item.name, value: item.name });
+      cloud[0].children.push({ label: type, value: type });
     } else if (defaultCoreDataSource.includes(item.name)) {
-      core[0].children.push({ label: item.name, value: item.name });
+      core[0].children.push({ label: type, value: type });
     } else {
-      custom[0].children.push({ label: item.name, value: item.name });
+      custom[0].children.push({ label: type, value: type });
     }
   });
   return [...core, ...custom, ...cloud].filter((group) => group.children.length > 0);
