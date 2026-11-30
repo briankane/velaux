@@ -1,4 +1,4 @@
-import type { EnableAddonRequest } from '@velaux/data';
+import type { AddonPlan, EnableAddonRequest } from '@velaux/data';
 import { getDomain } from '../utils/common';
 
 import { addons, addonRegistries, enabledAddon } from './productionLink';
@@ -67,4 +67,13 @@ export function getAddonsStatus(params: { name: string }) {
 
 export function getEnabledAddons(params: any) {
   return get(base + enabledAddon, params);
+}
+
+// planAddon is what enabling an addon with these values would install, with
+// nothing installed.
+export function planAddon(params: EnableAddonRequest): Promise<AddonPlan> {
+  const gurl = `${base + addons}/${params.name}/plan`;
+  return post(gurl, { args: params.properties, version: params.version, registryName: params.registry }, true).then(
+    (res) => res
+  );
 }

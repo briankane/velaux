@@ -94,3 +94,27 @@ export interface EnableAddonRequest {
   clusters?: string[];
   registry?: string;
 }
+
+// AddonPlanStatus is what an enable does with one row of its plan.
+export type AddonPlanStatus = 'install' | 'installed' | 'skip' | 'met' | 'incompatible';
+
+// AddonPlanRow is one requirement, addon, crate, crate line or definition of a
+// plan, with what the enable does with it and why.
+export interface AddonPlanRow {
+  name: string;
+  detail?: string;
+  status: AddonPlanStatus;
+  reason?: string;
+  lines?: AddonPlanRow[];
+}
+
+// AddonPlan is what enabling an addon with some values would install.
+export interface AddonPlan {
+  ready: boolean;
+  requirements?: AddonPlanRow[];
+  addons?: AddonPlanRow[];
+  crates?: AddonPlanRow[];
+  definitions?: AddonPlanRow[];
+  checked?: string[];
+  error?: string;
+}

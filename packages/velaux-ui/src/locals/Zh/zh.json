@@ -1228,5 +1228,19 @@
   "This hub has no address to open": "此 Hub 没有可打开的地址",
   "current": "当前",
   "Current": "当前",
-  "Deprecated": "已弃用"
+  "Deprecated": "已弃用",
+  "What will be installed": "将要安装的内容",
+  "Requirements": "要求",
+  "Crates": "Crates",
+  "Skip": "跳过",
+  "Met": "满足",
+  "Incompatible": "不兼容",
+  "ready to enable": "可以启用",
+  "can't enable": "无法启用",
+  "Cluster checked": "已检查集群",
+  "line": "版本线",
+  "Can't enable: {{count}} requirements not met": "无法启用：{{count}} 项要求未满足",
+  "Will enable {{addons}} first": "将先启用 {{addons}}",
+  "{{count}} conditional definitions": "{{count}} 个条件定义",
+  "Can't enable: a requirement is not met": "无法启用：有一项要求未满足"
 }

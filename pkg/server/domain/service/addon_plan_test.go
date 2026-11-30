@@ -40,14 +40,23 @@ scenarios: {
 	flux: {label: "Installed with Flux", when: parameter.installWith == "flux", example: parameter: installWith: "flux"}
 	argo: {label: "Installed with Argo CD", when: parameter.installWith == "argo", example: parameter: installWith: "argo"}
 	llm: {label: "LLM serving", when: parameter.llm, example: parameter: llm: true}
+	"llm-no-gateway": {
+		label:   "if the cluster has no Gateway API"
+		hidden:  true
+		when:    parameter.llm && !system.apis.gateway
+		example: {parameter: llm: true, apis: gateway: false}
+	}
 }
 system: {
-	apis: argoApp: {group: "argoproj.io", kind: "Application"}
+	apis: {
+		argoApp: {group: "argoproj.io", kind: "Application"}
+		gateway: {group: "gateway.networking.k8s.io", kind: "Gateway"}
+	}
 	conditional: [{api: "argoApp", scenario: "argo"}]
 }
-dependencies: [{name: "fluxcd", scenario: "flux"}, {name: "argocd", scenario: "argo"}]
+dependencies: [{name: "fluxcd", scenario: "flux"}, {name: "argocd", scenario: "argo"}, {name: "envoy-gateway", scenario: "llm-no-gateway"}]
 definitions: [{name: "kserve/v1alpha1/llm-inference-service", scenario: "llm"}]
-crates: kserve: lines: [{apiVersion: "v1alpha1", scenario: "llm"}]
+crates: kserve: lines: [{apiVersion: "v1alpha1", scenario: "llm"}, {apiVersion: "v1beta1"}]
 `
 
 func plannedPackage(t *testing.T, args map[string]any, apis map[string]bool) *pkgaddon.InstallPackage {
@@ -68,22 +77,26 @@ func TestPlanRows(t *testing.T) {
 	installed := func(name string) (bool, string) { return name == "cert-manager", "1.16.0" }
 	met := func(pkgaddon.PlannedRequirement) error { return nil }
 
-	res := planRows(plannedPackage(t, map[string]any{"installWith": "flux", "llm": true}, map[string]bool{"argoApp": false}), installed, met)
+	res := planRows(plannedPackage(t, map[string]any{"installWith": "flux", "llm": true}, map[string]bool{"argoApp": false, "gateway": false}), installed, met)
 	assert.True(t, res.Ready)
 	assert.Equal(t, []apis.AddonPlanRow{
 		{Name: "cert-manager", Detail: "1.16.0", Status: apis.AddonPlanInstalled, Reason: "from metadata.yaml"},
 		{Name: "fluxcd", Status: apis.AddonPlanInstall, Reason: "for Installed with Flux"},
+		{Name: "envoy-gateway", Status: apis.AddonPlanInstall, Reason: "if the cluster has no Gateway API"},
 		{Name: "argocd", Status: apis.AddonPlanSkip, Reason: "only for Installed with Argo CD"},
 	}, res.Addons, "what another scenario would add is shown skipped")
 	require.Len(t, res.Crates, 1)
 	assert.Equal(t, apis.AddonPlanInstall, res.Crates[0].Status)
-	assert.Equal(t, []apis.AddonPlanRow{{Name: "v1alpha1", Status: apis.AddonPlanInstall, Reason: "for LLM serving"}}, res.Crates[0].Lines)
+	assert.Equal(t, []apis.AddonPlanRow{
+		{Name: "v1alpha1", Status: apis.AddonPlanInstall, Reason: "for LLM serving"},
+		{Name: "v1beta1", Status: apis.AddonPlanInstall, Reason: "always"},
+	}, res.Crates[0].Lines)
 	assert.Equal(t, []apis.AddonPlanRow{{Name: "kserve/v1alpha1/llm-inference-service", Status: apis.AddonPlanInstall, Reason: "for LLM serving"}}, res.Definitions)
-	assert.Equal(t, []string{"argoApp (Application.argoproj.io) not served"}, res.Checked)
+	assert.Equal(t, []string{"argoApp (Application.argoproj.io) not served", "gateway (Gateway.gateway.networking.k8s.io) not served"}, res.Checked)
 	assert.Empty(t, res.Requirements, "the Argo CD API is required only when installed with Argo CD")
 
 	refuse := func(pkgaddon.PlannedRequirement) error { return errors.New("the cluster does not serve it") }
-	res = planRows(plannedPackage(t, map[string]any{"installWith": "argo"}, map[string]bool{"argoApp": false}), installed, refuse)
+	res = planRows(plannedPackage(t, map[string]any{"installWith": "argo"}, map[string]bool{"argoApp": false, "gateway": true}), installed, refuse)
 	assert.False(t, res.Ready)
 	assert.Equal(t, []apis.AddonPlanRow{{Name: "Application API (argoproj.io)", Status: apis.AddonPlanIncompatible, Reason: "the cluster does not serve it"}}, res.Requirements)
 	assert.Equal(t, apis.AddonPlanSkip, res.Definitions[0].Status)

@@ -98,9 +98,16 @@ func planRows(pkg *pkgaddon.InstallPackage, installed func(string) (bool, string
 		}
 		return strings.Join(out, " or ")
 	}
+	// A hidden scenario's label is a condition ("if the cluster has no
+	// Gateway API"), so it is not prefixed.
 	why := func(from string, scenarios []string) string {
-		if len(scenarios) == 0 {
+		switch {
+		case len(scenarios) == 0 && from == "":
+			return "always"
+		case len(scenarios) == 0:
 			return "from " + from
+		case len(scenarios) == 1 && c != nil && c.Scenarios[scenarios[0]].Hidden:
+			return labels(scenarios)
 		}
 		return "for " + labels(scenarios)
 	}
@@ -144,7 +151,7 @@ func planRows(pkg *pkgaddon.InstallPackage, installed func(string) (bool, string
 		for _, line := range sortedNames(lines) {
 			l := apis.AddonPlanRow{Name: line, Status: apis.AddonPlanSkip}
 			if lines[line] {
-				l.Status, row.Status = apis.AddonPlanInstall, apis.AddonPlanInstall
+				l.Status, row.Status, l.Reason = apis.AddonPlanInstall, apis.AddonPlanInstall, why("", nil)
 			}
 			if c != nil {
 				for _, cl := range c.Crates[name].Lines {
