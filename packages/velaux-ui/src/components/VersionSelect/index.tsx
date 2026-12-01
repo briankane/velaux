@@ -84,7 +84,7 @@ export const VersionSelect = (props: Props) => {
         </div>
       )}
       {line && !value && (
-        <div className="version-select-hint">
+        <div className="version-select-hint version-select-note">
           {i18n.t("Follows the latest of its {{line}} line, whose changes keep to that line's contract.", { line })}
         </div>
       )}
