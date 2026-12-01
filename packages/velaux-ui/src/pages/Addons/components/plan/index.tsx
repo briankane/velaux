@@ -99,6 +99,11 @@ export function planSummary(plan?: AddonPlan): string {
   return parts.join(' · ');
 }
 
+// installs is whether a plan has any addon, crate or definition to show.
+function installs(plan?: AddonPlan): boolean {
+  return [plan?.addons, plan?.crates, plan?.definitions].some((rows) => (rows || []).length > 0);
+}
+
 // AddonPlanCard is what enabling the addon with the form's values needs from
 // this cluster, and what it would install.
 export const AddonPlanCard = (props: { plan?: AddonPlan; loading: boolean }) => {
@@ -120,21 +125,23 @@ export const AddonPlanCard = (props: { plan?: AddonPlan; loading: boolean }) => 
           <Section rows={plan.requirements} />
         </div>
       )}
-      <div className="addon-plan">
-        <div className="addon-plan-header">
-          <span className="addon-plan-heading">
-            <Translation>What will be installed</Translation>
-          </span>
-        </div>
-        {plan?.error && <div className="addon-plan-error">{plan.error}</div>}
-        {planned && (
-          <div>
-            <Section title="Addons" rows={plan.addons} />
-            <Section title="Crates" rows={plan.crates} />
-            <Section title="Definitions" rows={plan.definitions} />
+      {(plan?.error || installs(plan)) && (
+        <div className="addon-plan">
+          <div className="addon-plan-header">
+            <span className="addon-plan-heading">
+              <Translation>What will be installed</Translation>
+            </span>
           </div>
-        )}
-      </div>
+          {plan?.error && <div className="addon-plan-error">{plan.error}</div>}
+          {planned && (
+            <div>
+              <Section title="Addons" rows={plan.addons} />
+              <Section title="Crates" rows={plan.crates} />
+              <Section title="Definitions" rows={plan.definitions} />
+            </div>
+          )}
+        </div>
+      )}
     </Loading>
   );
 };

@@ -20,9 +20,18 @@
   p {
     font-size: 14px;
   }
+  // A long command scrolls inside its block rather than past the drawer.
+  pre {
+    max-width: 100%;
+    overflow-x: auto;
+  }
 }
 .addon-readme li > p {
   font-size: 14px;
+}
+
+.addon-definition-type {
+  white-space: nowrap;
 }
 
 .addon-detail-title {

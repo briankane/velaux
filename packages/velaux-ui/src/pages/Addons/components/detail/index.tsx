@@ -691,11 +691,9 @@ class AddonDetailDialog extends React.Component<Props, State> {
             )}
             {status === 'disabled' && <AddonPlanCard plan={plan} loading={!!planLoading} />}
             {status !== 'disabled' && <AddonDriftCard drift={renderDrift} error={renderDriftError} />}
-            {addonDetailInfo?.dependencies && (
+            {/* A disabled addon's plan lists the addons enabling it enables first. */}
+            {addonDetailInfo?.dependencies && !(status === 'disabled' && plan && !plan.error) && (
               <Card locale={locale().Card} contentHeight="auto" title={<Translation>Dependencies</Translation>}>
-                <Message type="notice" style={{ marginBottom: '16px' }}>
-                  <Translation>Ensure that dependent addon are enabled first.</Translation>
-                </Message>
                 <ul>
                   {addonDetailInfo?.dependencies?.map((item) => {
                     return (
@@ -722,9 +720,11 @@ class AddonDetailDialog extends React.Component<Props, State> {
                 title={<Translation>Definitions</Translation>}
                 style={{ marginTop: '16px' }}
               >
-                <Message type="notice" style={{ marginBottom: '16px' }}>
-                  <Translation>Enable the addon to obtain the following extension capabilities</Translation>
-                </Message>
+                {status === 'disabled' && (
+                  <Message type="notice" style={{ marginBottom: '16px' }}>
+                    <Translation>Enable the addon to obtain the following extension capabilities</Translation>
+                  </Message>
+                )}
                 <Table locale={locale().Table} dataSource={addonDetailInfo?.definitions}>
                   <Table.Column dataIndex="name" align="left" width="140px" title={<Translation>Name</Translation>} />
                   <Table.Column
@@ -732,7 +732,7 @@ class AddonDetailDialog extends React.Component<Props, State> {
                     align="left"
                     width="160px"
                     cell={(v: string) => {
-                      return <Translation>{v}</Translation>;
+                      return <Translation className="addon-definition-type">{v}</Translation>;
                     }}
                     title={<Translation>Type</Translation>}
                   />
