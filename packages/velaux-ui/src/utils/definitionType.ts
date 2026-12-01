@@ -52,3 +52,9 @@ export function typeShortName(type?: string): string {
   const { name } = splitType(type);
   return name.slice(name.lastIndexOf('/') + 1);
 }
+
+// compactType is a type as somewhere short of space shows it: a crate's type
+// by its own name, any other by its name as written, neither with its pin.
+export function compactType(type?: string): string {
+  return crateLineOf(type) ? typeShortName(type) : splitType(type).name;
+}
