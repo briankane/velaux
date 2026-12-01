@@ -84,7 +84,7 @@ func AddonImpl2AddonRes(impl *pkgaddon.UIData, config *rest.Config) (*apis.Detai
 			return nil, fmt.Errorf("convert %s file content to definition fail", def.Name)
 		}
 		defs = append(defs, &apis.AddonDefinition{
-			Name:        apiutils.TypeOfDefinition(obj.GetName(), obj.GetLabels()),
+			Name:        apiutils.TypeOfDefinition(obj),
 			DefType:     obj.GetKind(),
 			Description: obj.GetAnnotations()["definition.oam.dev/description"],
 		})
@@ -97,7 +97,7 @@ func AddonImpl2AddonRes(impl *pkgaddon.UIData, config *rest.Config) (*apis.Detai
 			return nil, errors3.Wrapf(err, "fail to render definition: %s in cue's format", cueDef.Name)
 		}
 		defs = append(defs, &apis.AddonDefinition{
-			Name:        apiutils.TypeOfDefinition(def.GetName(), def.GetLabels()),
+			Name:        apiutils.TypeOfDefinition(&def.Unstructured),
 			DefType:     def.GetKind(),
 			Description: def.GetAnnotations()["definition.oam.dev/description"],
 		})

@@ -50,14 +50,10 @@ spec:
       template: "patch: {}"
 `
 
-const crateBackedCUE = `"cert-manager-v1alpha1-issuer": {
+const crateBackedCUE = `issuer: {
 	type: "component"
 	annotations: {}
-	labels: {
-		"definition.oam.dev/name":              "issuer"
-		"definition.oam.dev/crate":             "cert-manager"
-		"definition.oam.dev/crate-api-version": "v1alpha1"
-	}
+	labels: {}
 	description: "A cert-manager Issuer"
 	attributes: {
 		crate:      "cert-manager"
