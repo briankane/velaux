@@ -68,7 +68,7 @@ func InitServiceBean(c config.Config) []interface{} {
 	return []interface{}{
 		clusterService, rbacService, projectService, envService, targetService, workflowService, oamApplicationService, definitionService, addonService, envBindingService, systemInfoService, helmService, userService,
 		authenticationService, configService, applicationService, webhookService, pipelineService, pipelineRunService,
-		contextService, NewImageService(), NewCloudShellService(), pluginService, velaQLService, expressionService, NewCustomisationService(), reportService,
+		contextService, NewImageService(), NewCloudShellService(), pluginService, velaQLService, expressionService, NewCustomisationService(c.CustomisationConfigMap), reportService,
 		NewPackageService(), NewDefKitService(), NewSharedWorkflowService(), groupMappingService, NewServiceKeyService(c.ServiceKeyLifetime, c.Mode == config.ModePortal), NewScimSecretService(), NewScimService(), NewHubService(c.Datastore.Database, c.HubKeyRenewAt), NewAllHubsService(int64(c.AllHubsCacheMB) << 20), NewReleaseService(), NewArtifactRegistryService(c.Datastore.Database), NewReleaseInstallService(), NewReleaseWatchService(), portalTrustService, NewMachineAccessService(), NewTokenIntegrationService(c.Mode == config.ModePortal), NewPortalIdentityService(c.Datastore.Database, c.Mode == config.ModePortal), permissionSetService,
 	}
 }

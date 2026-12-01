@@ -53,6 +53,9 @@ type Config struct {
 	// RBACConfigMap is the ConfigMap in vela-system holding the group mappings
 	// and the platform roles groups grant.
 	RBACConfigMap string
+	// CustomisationConfigMap is the ConfigMap in vela-system holding how this
+	// VelaUX is branded.
+	CustomisationConfigMap string
 	// monitor metric path
 	MetricPath string
 
@@ -184,12 +187,13 @@ const (
 
 func NewConfig() *Config {
 	return &Config{
-		BindAddr:           "0.0.0.0:8000",
-		MetricPath:         "/metrics",
-		ServiceKeyLifetime: 90 * 24 * time.Hour,
-		HubKeyRenewAt:      67,
-		Mode:               ModeHub,
-		RBACConfigMap:      "velaux-rbac-cm",
+		BindAddr:               "0.0.0.0:8000",
+		MetricPath:             "/metrics",
+		ServiceKeyLifetime:     90 * 24 * time.Hour,
+		HubKeyRenewAt:          67,
+		Mode:                   ModeHub,
+		RBACConfigMap:          "velaux-rbac-cm",
+		CustomisationConfigMap: "velaux-configuration",
 		Datastore: datastore.Config{
 			Type:     "kubeapi",
 			Database: "kubevela",
@@ -280,6 +284,7 @@ func (s *Config) AddFlags(fs *pflag.FlagSet, c *Config) {
 	fs.StringSliceVar(&s.PortalAllowedConnectors, "portal-allowed-connectors", c.PortalAllowedConnectors, "On a hub, the portal's sign-in connectors (such as okta-eu, or local for the portal's own password users) whose users this hub takes through the portal, applied at every start. Unset leaves it to the hub's settings.")
 	fs.StringSliceVar(&s.PortalRequiredGroups, "portal-required-groups", c.PortalRequiredGroups, "On a hub, the login provider groups, one of which a person signed in through the portal must be in for this hub to take them, applied at every start. Unset leaves it to the hub's settings.")
 	fs.StringVar(&s.RBACConfigMap, "rbac-configmap", c.RBACConfigMap, "The ConfigMap in vela-system holding the group mappings and the platform roles groups grant. Give each VelaUX on a cluster its own.")
+	fs.StringVar(&s.CustomisationConfigMap, "customisation-configmap", c.CustomisationConfigMap, "The ConfigMap in vela-system holding how this VelaUX is branded. Give each VelaUX on a cluster its own.")
 	fs.StringVar(&s.MetricPath, "metrics-path", c.MetricPath, "The path to expose the metrics.")
 	fs.StringVar(&s.InitAdminSecret, "init-admin-secret", c.InitAdminSecret, "A Secret, as namespace/name with the keys username, password and email, to make the first admin from at start-up. Set, the first visitor cannot set up the admin.")
 	fs.Var(&s.SSO, "sso", "Sign in through Dex, applied at every start and then not changeable in Platform settings; --sso=false sets local sign-in the same way. Unset leaves it to Platform settings.")

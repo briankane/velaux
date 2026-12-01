@@ -2488,8 +2488,7 @@ type ExpressionIssue struct {
 	Fix string `json:"fix,omitempty"`
 }
 
-// Customisation is how this VelaUX is branded, kept in the
-// velaux-configuration ConfigMap.
+// Customisation is how this VelaUX is branded, kept in the ConfigMap it names.
 type Customisation struct {
 	// PageTitle is the browser tab's title.
 	PageTitle string `json:"pageTitle,omitempty"`
@@ -2518,6 +2517,9 @@ type Customisation struct {
 	// sends it is refused if the ConfigMap has changed since; one without it
 	// saves regardless.
 	ResourceVersion string `json:"resourceVersion,omitempty"`
+	// ConfigMap is the ConfigMap in vela-system the branding is kept in; it is
+	// never stored.
+	ConfigMap string `json:"configMap,omitempty"`
 }
 
 // Term is the singular and plural a renamed word takes.

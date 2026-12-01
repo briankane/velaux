@@ -36,3 +36,17 @@ func TestTheRBACConfigMapIsVelauxRBACCMUnlessNamed(t *testing.T) {
 		assert.Equal(t, want, cfg.RBACConfigMap, args)
 	}
 }
+
+func TestTheBrandingConfigMapIsVelauxConfigurationUnlessNamed(t *testing.T) {
+	for args, want := range map[string]string{"": "velaux-configuration", "--customisation-configmap=velaux-portal-configuration": "velaux-portal-configuration"} {
+		cfg := NewConfig()
+		fs := pflag.NewFlagSet("t", pflag.ContinueOnError)
+		cfg.AddFlags(fs, NewConfig())
+		var parsed []string
+		if args != "" {
+			parsed = []string{args}
+		}
+		assert.NoError(t, fs.Parse(parsed))
+		assert.Equal(t, want, cfg.CustomisationConfigMap, args)
+	}
+}
