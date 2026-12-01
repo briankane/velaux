@@ -66,6 +66,7 @@ import (
 	"github.com/kubevela/velaux/pkg/server/utils/container"
 	"github.com/kubevela/velaux/pkg/server/utils/filters"
 	"github.com/kubevela/velaux/pkg/server/utils/ratelimit"
+	"github.com/kubevela/velaux/pkg/server/utils/servingtls"
 )
 
 const (
@@ -642,5 +643,15 @@ func (s *restServer) startHTTP(ctx context.Context) error {
 	// Start HTTP apiserver
 	klog.Infof("HTTP APIs are being served on: %s, ctx: %s", s.cfg.BindAddr, ctx)
 	server := &http.Server{Addr: s.cfg.BindAddr, Handler: s, ReadHeaderTimeout: 2 * time.Second}
-	return server.ListenAndServe()
+	if s.cfg.TLSSecret == "" {
+		return server.ListenAndServe()
+	}
+	src, err := servingtls.NewSource(ctx, s.KubeClient, types.DefaultKubeVelaNS, s.cfg.TLSSecret, s.cfg.TLSHosts)
+	if err != nil {
+		return err
+	}
+	go src.Run(ctx, time.Hour, func(err error) { klog.Errorf("refresh the serving certificate: %s", err.Error()) })
+	server.TLSConfig = servingtls.ServerConfig(src)
+	klog.Infof("serving https from the Secret %s/%s", types.DefaultKubeVelaNS, s.cfg.TLSSecret)
+	return server.ListenAndServeTLS("", "")
 }
