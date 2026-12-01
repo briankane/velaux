@@ -138,8 +138,8 @@ github.com/blang/semver/v4 v4.0.0 h1:1PFHFE6yCCTv8C1TeyNNarDzntLi7wMI5i/pzqYIsAM
 github.com/blang/semver/v4 v4.0.0/go.mod h1:IbckMUScFkM3pff0VJDNKRiT6TG/YpiHIM2yvyW5YoQ=
 github.com/briandowns/spinner v1.23.0 h1:alDF2guRWqa/FOZZYWjlMIx2L6H0wyewPxo/CH4Pt2A=
 github.com/briandowns/spinner v1.23.0/go.mod h1:rPG4gmXeN3wQV/TsAY4w8lPdIM6RX3yqeBQJSrbXjuE=
-github.com/briankane/kubevela v0.0.0-20261201110022-599abac92297 h1:h+wUA+p7Rzj/DT03ED1298Pd4p4jBQBg/iaVnQRmWYU=
-github.com/briankane/kubevela v0.0.0-20261201110022-599abac92297/go.mod h1:e521iAS+58gfygjM3HEelwR0BMS1n/kh4fKKU03xoz4=
+github.com/briankane/kubevela v0.0.0-20261201122814-45cc24ab0008 h1:8DDw9ZobWwjS8QO15gwLEuRXCAipKUucJeFJEFdTefE=
+github.com/briankane/kubevela v0.0.0-20261201122814-45cc24ab0008/go.mod h1:qQZ73vuyXcXb1ZFe2GeOW3x2Q6bkHrMLWL4V6SPu+wg=
 github.com/buger/jsonparser v1.1.1/go.mod h1:6RYKKt7H4d4+iWqouImQ9R2FZql3VbhNgx27UK13J/0=
 github.com/buger/jsonparser v1.1.2 h1:frqHqw7otoVbk5M8LlE/L7HTnIq2v9RX6EJ48i9AxJk=
 github.com/buger/jsonparser v1.1.2/go.mod h1:6RYKKt7H4d4+iWqouImQ9R2FZql3VbhNgx27UK13J/0=
@@ -642,8 +642,8 @@ github.com/kubevela/pkg v1.11.1-0.20261126171820-6b8007f3ec60 h1:yj/rnNUEEXDvYTv
 github.com/kubevela/pkg v1.11.1-0.20261126171820-6b8007f3ec60/go.mod h1:Iah36AOQVn0WNut6R++rVzt8KlriB8JyliuudW3pBH4=
 github.com/kubevela/prism v1.7.1-0.20261008155615-dba749127f62 h1:gR+vc2o+a7R2DWhcfod0ybEEOYHwQQg7I0zRRTtNKZU=
 github.com/kubevela/prism v1.7.1-0.20261008155615-dba749127f62/go.mod h1:Wplb8RUlONcuQVxybmXn7X1aBRNYrNXcxww8T0AVVwE=
-github.com/kubevela/workflow v0.8.0-alpha.3 h1:9sQIaxdJi8QjgEVyAKpclECMbTRSql9bplDzon7S+jk=
-github.com/kubevela/workflow v0.8.0-alpha.3/go.mod h1:FUWEFx9vVAw+WybR1E1h4CItxNGUjOf/WTMu5mfsMs0=
+github.com/kubevela/workflow v0.8.0-alpha.1.0.20261201111329-0800eb52324f h1:UQ5s+qqbLs766KGmTmn2J8d+QUL5AWfqJHAtsB62+4M=
+github.com/kubevela/workflow v0.8.0-alpha.1.0.20261201111329-0800eb52324f/go.mod h1:EpOJZKYvBj1sWeNN/mFO8e3n3oiKgvCuKr4L0I/YtZ0=
 github.com/kylelemons/godebug v1.1.0 h1:RPNrshWIDI6G2gRW9EHilWtl7Z6Sb1BR0xunSBf0SNc=
 github.com/kylelemons/godebug v1.1.0/go.mod h1:9/0rRGxNHcop5bhtWyNeEfOS8JIWk580+fNqagV/RAw=
 github.com/lann/builder v0.0.0-20180802200727-47ae307949d0 h1:SOEGU9fKiNWd/HOJuq6+3iTQz8KNCLtVX6idSoTLdUw=
