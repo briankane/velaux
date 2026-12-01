@@ -169,7 +169,7 @@ func TestThePodIsReadyOnceItServes(t *testing.T) {
 	assert.Equal(t, float64(8000), at(container(plain, "velaux-server"), "readinessProbe", "tcpSocket", "port"))
 
 	tls := mustRender(t, map[string]any{"serviceTLS": true})
-	assert.Equal(t, float64(8443), at(container(tls, "velaux-server"), "readinessProbe", "tcpSocket", "port"), "hubs and the portal reach each other over HTTPS")
+	assert.Equal(t, float64(8000), at(container(tls, "velaux-server"), "readinessProbe", "tcpSocket", "port"), "a probe on the https port logs a handshake error at every check")
 }
 
 func TestAHubJoiningThePortalHereStartsBeforeThePortalIsInstalled(t *testing.T) {
