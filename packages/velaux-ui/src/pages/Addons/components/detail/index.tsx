@@ -726,7 +726,7 @@ class AddonDetailDialog extends React.Component<Props, State> {
                   </Message>
                 )}
                 <Table className="addon-definitions" locale={locale().Table} dataSource={addonDetailInfo?.definitions}>
-                  <Table.Column dataIndex="name" align="left" width="140px" title={<Translation>Name</Translation>} />
+                  <Table.Column dataIndex="name" align="left" width="260px" title={<Translation>Name</Translation>} />
                   <Table.Column
                     dataIndex="type"
                     align="left"
@@ -736,7 +736,7 @@ class AddonDetailDialog extends React.Component<Props, State> {
                     }}
                     title={<Translation>Type</Translation>}
                   />
-                  <Table.Column dataIndex="description" align="center" title={<Translation>Description</Translation>} />
+                  <Table.Column dataIndex="description" align="left" title={<Translation>Description</Translation>} />
                 </Table>
               </Card>
             )}

@@ -154,9 +154,24 @@ func TestThePlanListsEveryCrateAndItsDefinitions(t *testing.T) {
 	assert.Equal(t, []apis.AddonPlanRow{{Name: "v1", Status: apis.AddonPlanInstall, Reason: "always"}}, res.Crates[2].Lines, "a crate metadata.cue does not name installs every line")
 
 	assert.Equal(t, []apis.AddonPlanRow{
-		{Name: "kserve/v1alpha1/llm-inference-service", Status: apis.AddonPlanSkip, Reason: "only for LLM serving"},
+		{Name: "kserve-extras/v1/autoscale", Detail: "TraitDefinition", Status: apis.AddonPlanInstall, Reason: "always"},
+		{Name: "kserve/v1alpha1/llm-inference-service", Detail: "ComponentDefinition", Status: apis.AddonPlanSkip, Reason: "only for LLM serving"},
 		{Name: "kserve/v1alpha1/llm-route", Detail: "TraitDefinition", Status: apis.AddonPlanSkip, Reason: "only for LLM serving"},
 		{Name: "kserve/v1beta1/inference-service", Detail: "ComponentDefinition", Status: apis.AddonPlanInstall, Reason: "always"},
-		{Name: "kserve-extras/v1/autoscale", Detail: "TraitDefinition", Status: apis.AddonPlanInstall, Reason: "always"},
-	}, res.Definitions, "a crate's definitions follow their line; one metadata.cue names keeps its own row")
+	}, res.Definitions, "sorted by name; a crate's definitions follow their line, one metadata.cue names keeps its own row with its kind")
+}
+
+func TestAnAddonsCrateDefinitionsAreNamedInFull(t *testing.T) {
+	described := crateDefinition("TraitDefinition", "autoscale")
+	described["metadata"].(map[string]interface{})["annotations"] = map[string]interface{}{"definition.oam.dev/description": "Scale a model"}
+	pkg := &pkgaddon.InstallPackage{InlineCrates: []*crate.Crate{{Name: "kserve", Lines: map[string]crate.Line{
+		"v1beta1":  {Definitions: []map[string]interface{}{crateDefinition("ComponentDefinition", "inference-service"), described}},
+		"v1alpha1": {Definitions: []map[string]interface{}{crateDefinition("ComponentDefinition", "llm")}},
+	}}}}
+	assert.Equal(t, []*apis.AddonDefinition{
+		{Name: "kserve/v1alpha1/llm", DefType: "ComponentDefinition"},
+		{Name: "kserve/v1beta1/autoscale", DefType: "TraitDefinition", Description: "Scale a model"},
+		{Name: "kserve/v1beta1/inference-service", DefType: "ComponentDefinition"},
+	}, crateDefinitions(pkg))
+	assert.Empty(t, crateDefinitions(nil))
 }

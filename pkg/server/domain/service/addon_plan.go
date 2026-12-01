@@ -220,22 +220,26 @@ func planRows(pkg *pkgaddon.InstallPackage, installed func(string) (bool, string
 	}
 
 	// A crate's definitions follow their line, unless metadata.cue names one,
-	// which keeps the row above.
+	// which keeps the row above and gains its kind.
+	named := map[string]int{}
+	for i, row := range res.Definitions {
+		named[row.Name] = i
+	}
 	for _, name := range sortedNames(inline) {
 		for _, line := range sortedNames(inline[name].Lines) {
 			l := lineRows[name+"/"+line]
-			var defs []apis.AddonPlanRow
 			for _, d := range inline[name].Lines[line].Definitions {
 				obj := unstructured.Unstructured{Object: d}
 				full := name + "/" + line + "/" + obj.GetName()
-				if _, named := plan.Definitions[full]; !named {
-					defs = append(defs, apis.AddonPlanRow{Name: full, Detail: obj.GetKind(), Status: l.Status, Reason: l.Reason})
+				if i, ok := named[full]; ok {
+					res.Definitions[i].Detail = obj.GetKind()
+					continue
 				}
+				res.Definitions = append(res.Definitions, apis.AddonPlanRow{Name: full, Detail: obj.GetKind(), Status: l.Status, Reason: l.Reason})
 			}
-			sort.Slice(defs, func(i, j int) bool { return defs[i].Name < defs[j].Name })
-			res.Definitions = append(res.Definitions, defs...)
 		}
 	}
+	sort.SliceStable(res.Definitions, func(i, j int) bool { return res.Definitions[i].Name < res.Definitions[j].Name })
 	return res
 }
 

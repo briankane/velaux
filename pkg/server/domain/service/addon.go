@@ -155,6 +155,7 @@ func (u *addonServiceImpl) Init(ctx context.Context) error {
 // GetAddon will get addon information
 func (u *addonServiceImpl) GetAddon(ctx context.Context, name string, registry string, version string) (*apis.DetailAddonResponse, error) {
 	var addon *pkgaddon.UIData
+	var from pkgaddon.Registry
 	var err error
 	if registry == "" {
 		registries, err := u.RegistryDS.ListRegistries(ctx)
@@ -167,6 +168,7 @@ func (u *addonServiceImpl) GetAddon(ctx context.Context, name string, registry s
 				return nil, err
 			}
 			if addon != nil {
+				from = r
 				break
 			}
 		}
@@ -179,6 +181,7 @@ func (u *addonServiceImpl) GetAddon(ctx context.Context, name string, registry s
 		if err != nil && !errors.Is(err, pkgaddon.ErrNotExist) {
 			return nil, err
 		}
+		from = addonRegistry
 	}
 
 	if addon == nil {
@@ -191,7 +194,38 @@ func (u *addonServiceImpl) GetAddon(ctx context.Context, name string, registry s
 	if err != nil {
 		return nil, err
 	}
+	// The definitions an addon's crates ship are read from its package, which
+	// the UI data leaves out. A package that does not load leaves them out
+	// too, rather than failing the drawer.
+	if pkg, err := pkgaddon.LoadInstallPackage(apiutils.AsVelaUXAdmin(ctx), u.KubeClient, from, u.addonRegistryCache, name, addon.Version); err == nil {
+		a.Definitions = append(a.Definitions, crateDefinitions(pkg)...)
+	} else {
+		klog.V(4).Infof("crate definitions of addon %s not listed: %v", name, err)
+	}
 	return a, nil
+}
+
+// crateDefinitions are the definitions an addon's crates ship, each named in
+// full as crate/line/name, which is how an Application writes its type.
+func crateDefinitions(pkg *pkgaddon.InstallPackage) []*apis.AddonDefinition {
+	if pkg == nil {
+		return nil
+	}
+	var defs []*apis.AddonDefinition
+	for _, c := range pkg.InlineCrates {
+		for line, l := range c.Lines {
+			for _, d := range l.Definitions {
+				obj := unstructured.Unstructured{Object: d}
+				defs = append(defs, &apis.AddonDefinition{
+					Name:        c.Name + "/" + line + "/" + obj.GetName(),
+					DefType:     obj.GetKind(),
+					Description: obj.GetAnnotations()["definition.oam.dev/description"],
+				})
+			}
+		}
+	}
+	sort.Slice(defs, func(i, j int) bool { return defs[i].Name < defs[j].Name })
+	return defs
 }
 
 func (u *addonServiceImpl) StatusAddon(ctx context.Context, name string) (*apis.AddonStatusResponse, error) {
