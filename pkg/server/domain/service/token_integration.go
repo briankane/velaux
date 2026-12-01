@@ -249,6 +249,9 @@ func (s *tokenIntegrationServiceImpl) CreateTokenIntegration(ctx context.Context
 		return nil, err
 	}
 	if err := s.Store.Add(ctx, in); err != nil {
+		if errors.Is(err, datastore.ErrRecordExist) {
+			return nil, bcode.ErrTokenIntegrationExists
+		}
 		return nil, err
 	}
 	klog.Infof("token integration %s created for issuer %s", in.Name, in.Issuer)
@@ -301,6 +304,17 @@ func (s *tokenIntegrationServiceImpl) fill(ctx context.Context, in *model.TokenI
 	}
 	if req.CABundle != "" && !x509.NewCertPool().AppendCertsFromPEM([]byte(req.CABundle)) {
 		return bcode.ErrTokenIntegrationInvalid
+	}
+	// A token is matched to the first integration trusting its issuer and
+	// audience, so a second would never see a token.
+	all, err := s.list(ctx)
+	if err != nil {
+		return err
+	}
+	for _, other := range all {
+		if other.Name != in.Name && other.Issuer == strings.TrimSpace(req.Issuer) && other.Audience == strings.TrimSpace(req.Audience) {
+			return bcode.ErrTokenIntegrationSameIssuer
+		}
 	}
 	access, err := machineAccess(ctx, s.Store)
 	if err != nil {

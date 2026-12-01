@@ -104,7 +104,7 @@ func TestAnIntegrationDroppedFromTheInstallGoes(t *testing.T) {
 	ctx := context.Background()
 	idp := newIdP(t)
 	svc, store := githubLike(t, idp)
-	require.NoError(t, svc.ApplyInstalled(ctx, []apisv1.TokenIntegration{hubJoiner(idp)}))
+	require.NoError(t, svc.ApplyInstalled(ctx, []apisv1.TokenIntegration{beside(hubJoiner(idp))}))
 
 	require.NoError(t, svc.ApplyInstalled(ctx, nil))
 
@@ -130,7 +130,8 @@ func TestAnInstallNeverTakesOverWhatWasMadeHere(t *testing.T) {
 	people.Name, people.Rules[0].Account = "people", "admin"
 	require.NoError(t, store.Add(ctx, &model.User{Name: "admin"}))
 
-	err := svc.ApplyInstalled(ctx, []apisv1.TokenIntegration{taken, people, hubJoiner(idp)})
+	people.Audience = "api://people"
+	err := svc.ApplyInstalled(ctx, []apisv1.TokenIntegration{taken, people, beside(hubJoiner(idp))})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `"github": made here`)
 	assert.Contains(t, err.Error(), `"admin" is not a service account`)
@@ -236,7 +237,7 @@ func TestOnlyTheInstallsIntegrationsActAsItsAccounts(t *testing.T) {
 	svc := &tokenIntegrationServiceImpl{Store: store, Portal: true}
 	require.NoError(t, svc.ApplyInstalled(ctx, []apisv1.TokenIntegration{hubJoiner(idp)}))
 	byHand := hubJoiner(idp)
-	byHand.Name, byHand.Rules[0].Claims[0].Value = "by-hand", "acme/tools"
+	byHand.Name, byHand.Audience, byHand.Rules[0].Claims[0].Value = "by-hand", "api://tools", "acme/tools"
 
 	_, err := svc.CreateTokenIntegration(ctx, byHand)
 	assert.Equal(t, bcode.ErrTokenAccountInstalled, err, "the install disables the account when it drops it")
@@ -290,4 +291,42 @@ func TestTheInitAdminSecretStillAppliesBesideTheInstallsAccounts(t *testing.T) {
 
 	_, err := s.users.GetUser(ctx, "platform")
 	assert.NoError(t, err, "only service accounts exist, so the first admin is still to be made")
+}
+
+func TestASecondIntegrationForOneIssuerAndAudienceIsRefused(t *testing.T) {
+	ctx := context.Background()
+	idp := newIdP(t)
+	_, store := serviceKeys(t)
+	require.NoError(t, (&permissionSetServiceImpl{Store: store}).Init(ctx))
+	require.NoError(t, store.Add(ctx, &model.User{Name: "other-bot", Service: true}))
+	svc := &tokenIntegrationServiceImpl{Store: store, Portal: true}
+	require.NoError(t, svc.ApplyInstalled(ctx, []apisv1.TokenIntegration{hubJoiner(idp)}))
+	shadow := hubJoiner(idp)
+	shadow.Name, shadow.Rules[0].Account, shadow.Rules[0].Claims[0].Value = "aaa-shadow", "other-bot", "acme/other"
+
+	_, err := svc.CreateTokenIntegration(ctx, shadow)
+	assert.Equal(t, bcode.ErrTokenIntegrationSameIssuer, err, "it would take the install's tokens, sorting first")
+
+	_, err = svc.SignIn(ctx, idp.token(t, gh("acme/platform", "refs/heads/main")))
+	assert.NoError(t, err)
+}
+
+func TestAnIntegrationNamedAsOneThatExistsIsAConflict(t *testing.T) {
+	ctx := context.Background()
+	idp := newIdP(t)
+	svc, _ := githubLike(t, idp)
+	again := hubJoiner(idp)
+	again.Name, again.Audience, again.Rules[0].Account = "github", "api://elsewhere", "ci-bot"
+	again.Rules[0].Permissions = []string{model.KeyReadApplications}
+
+	_, err := svc.CreateTokenIntegration(ctx, again)
+
+	assert.Equal(t, bcode.ErrTokenIntegrationExists, err)
+}
+
+// beside is in with an audience of its own, so it can sit beside githubLike's
+// integration for the same issuer.
+func beside(in apisv1.TokenIntegration) apisv1.TokenIntegration {
+	in.Audience = "api://install"
+	return in
 }
