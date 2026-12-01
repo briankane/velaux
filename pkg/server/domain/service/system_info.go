@@ -79,11 +79,14 @@ type systemInfoServiceImpl struct {
 	login string
 	// publicURL is the address users reach VelaUX at.
 	publicURL string
+	// keyNamespace is where the session signing key's Secret is; empty is
+	// vela-system.
+	keyNamespace string
 }
 
 // NewSystemInfoService return a systemInfoCollectionService
-func NewSystemInfoService(login, publicURL string) SystemInfoService {
-	return &systemInfoServiceImpl{login: login, publicURL: publicURL}
+func NewSystemInfoService(login, publicURL, keyNamespace string) SystemInfoService {
+	return &systemInfoServiceImpl{login: login, publicURL: publicURL, keyNamespace: keyNamespace}
 }
 
 func (u systemInfoServiceImpl) Get(ctx context.Context) (*model.SystemInfo, error) {
@@ -334,7 +337,7 @@ func (u systemInfoServiceImpl) Init(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	key, err := loadTokenSigningKey(ctx, u.KubeClient, info.InstallID)
+	key, err := u.loadSigningKey(ctx, info.InstallID)
 	if err != nil {
 		return err
 	}
@@ -400,18 +403,26 @@ const (
 	installAnnotation     = "velaux.oam.dev/install"
 )
 
-// tokenSigningKeyName is the Secret holding install's token signing key.
-func tokenSigningKeyName(install string) types.NamespacedName {
+// tokenSigningKeyName is the Secret in ns, or vela-system when empty, holding
+// install's token signing key.
+func tokenSigningKeyName(ns, install string) types.NamespacedName {
+	if ns == "" {
+		ns = velatypes.DefaultKubeVelaNS
+	}
 	sum := sha256.Sum256([]byte(install))
-	return types.NamespacedName{Name: tokenSigningKeyPrefix + hex.EncodeToString(sum[:8]), Namespace: velatypes.DefaultKubeVelaNS}
+	return types.NamespacedName{Name: tokenSigningKeyPrefix + hex.EncodeToString(sum[:8]), Namespace: ns}
+}
+
+func (u systemInfoServiceImpl) loadSigningKey(ctx context.Context, install string) (string, error) {
+	return loadTokenSigningKey(ctx, u.KubeClient, u.keyNamespace, install)
 }
 
 // loadTokenSigningKey returns install's token signing key, creating its Secret
 // on first start. A key found in an older system info record is not reused,
 // since it may have been read.
-func loadTokenSigningKey(ctx context.Context, cli client.Client, install string) (string, error) {
+func loadTokenSigningKey(ctx context.Context, cli client.Client, ns, install string) (string, error) {
 	ctx = utils.AsVelaUXAdmin(ctx)
-	name := tokenSigningKeyName(install)
+	name := tokenSigningKeyName(ns, install)
 	secret := &corev1.Secret{}
 	err := cli.Get(ctx, name, secret)
 	if err == nil {
@@ -436,7 +447,7 @@ func loadTokenSigningKey(ctx context.Context, cli client.Client, install string)
 	if err := cli.Create(ctx, secret); err != nil {
 		if kerrors.IsAlreadyExists(err) {
 			// Another replica created it first; use its key.
-			return loadTokenSigningKey(ctx, cli, install)
+			return loadTokenSigningKey(ctx, cli, ns, install)
 		}
 		return "", err
 	}

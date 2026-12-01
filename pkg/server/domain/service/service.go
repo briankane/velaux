@@ -42,7 +42,13 @@ func InitServiceBean(c config.Config) []interface{} {
 	addonService := NewAddonService(c.AddonCacheTime)
 	envBindingService := NewEnvBindingService()
 	portalTrustService := NewPortalTrustService(c.PortalAllowedConnectors, c.PortalRequiredGroups)
-	systemInfoService := NewSystemInfoService(c.LoginMode(), c.PublicURL)
+	// A portal keeps its signing key beside its other Secrets, in its datastore
+	// namespace, so it needs no read of Secrets in vela-system it cannot name.
+	keyNamespace := ""
+	if c.Mode == config.ModePortal {
+		keyNamespace = c.Datastore.Database
+	}
+	systemInfoService := NewSystemInfoService(c.LoginMode(), c.PublicURL, keyNamespace)
 	helmService := NewHelmService()
 	userService := NewUserService(c.InitAdminSecret, c.LoginMode())
 	authenticationService := NewAuthenticationService()
