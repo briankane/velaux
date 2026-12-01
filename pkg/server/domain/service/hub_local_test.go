@@ -71,5 +71,7 @@ func TestThePortalKeepsAJoinTokenForItsLocalHubUntilItJoins(t *testing.T) {
 	joined, err = local.Keep(ctx)
 	require.NoError(t, err)
 	assert.True(t, joined)
-	assert.Nil(t, localToken(t, cli), "no token is left lying about once the hub has joined")
+	sec = localToken(t, cli)
+	require.NotNil(t, sec, "kept, so a restarted hub can still mount it")
+	assert.Empty(t, sec.Data["token"], "no token is left lying about once the hub has joined")
 }

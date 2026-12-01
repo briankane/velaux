@@ -24,7 +24,6 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
@@ -53,16 +52,28 @@ type LocalHub struct {
 }
 
 // Keep writes a join token to the Secret while the hub has not joined,
-// replacing it before it expires, and removes the Secret once the hub has
-// joined. It reports whether the hub has joined.
+// replacing it before it expires, and empties it once the hub has joined.
+// It reports whether the hub has joined.
 func (l LocalHub) Keep(ctx context.Context) (bool, error) {
 	key := client.ObjectKey{Namespace: l.Namespace, Name: l.Secret}
 	_, err := l.Hubs.GetHub(ctx, l.Hub)
 	switch {
 	case err == nil:
-		sec := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: l.Namespace, Name: l.Secret}}
-		if err := l.Client.Delete(ctx, sec); err != nil && !apierrors.IsNotFound(err) {
-			return true, fmt.Errorf("remove the local hub's join token %s: %w", key, err)
+		// The Secret stays, emptied, so a restarted hub still mounts it.
+		sec := &corev1.Secret{}
+		if err := l.Client.Get(ctx, key, sec); err != nil {
+			if apierrors.IsNotFound(err) {
+				return true, nil
+			}
+			return true, fmt.Errorf("read the local hub's join token %s: %w", key, err)
+		}
+		if len(sec.Data["token"]) == 0 {
+			return true, nil
+		}
+		sec.Data = map[string][]byte{"token": nil}
+		delete(sec.Annotations, annotationJoinTokenExpires)
+		if err := l.Client.Update(ctx, sec); err != nil {
+			return true, fmt.Errorf("clear the local hub's join token %s: %w", key, err)
 		}
 		return true, nil
 	case !errors.Is(err, bcode.ErrHubNotFound):

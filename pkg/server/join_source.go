@@ -25,9 +25,6 @@ import (
 	"github.com/kubevela/velaux/pkg/server/domain/service"
 )
 
-// errNoJoinToken is a join with no token to present yet.
-var errNoJoinToken = errors.New("no join token yet")
-
 // joinSource is where a hub's join reads its token and the portal's CA, each
 // attempt: files mounted from Secrets the portal may write after the hub
 // starts, else the flags and environment fixed at start.
@@ -45,9 +42,6 @@ func (j joinSource) attempt() (service.JoinConfig, error) {
 		if token, err = j.file(c.TokenFile); err != nil {
 			return service.JoinConfig{}, err
 		}
-	}
-	if token == "" {
-		return service.JoinConfig{}, errNoJoinToken
 	}
 	ca := firstOf(c.PortalCABundle, j.getenv(config.PortalCABundleEnv))
 	if c.PortalCAFile != "" {

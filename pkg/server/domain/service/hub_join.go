@@ -136,6 +136,10 @@ type JoinConfig struct {
 	PortalCABundle string
 }
 
+// ErrNoJoinToken is a hub that has not joined its portal and has no token to
+// join with yet.
+var ErrNoJoinToken = errors.New("no join token yet")
+
 // JoinPortal adds this hub to a portal, once: it makes a service key for the
 // portal, presents it with the join token, and trusts what the portal answers.
 // A refused join leaves no key behind.
@@ -154,6 +158,9 @@ func (p *portalTrustServiceImpl) JoinPortal(ctx context.Context, cfg JoinConfig)
 	client, err := portalClient(cfg.PortalCABundle)
 	if err != nil {
 		return err
+	}
+	if cfg.Token == "" {
+		return ErrNoJoinToken
 	}
 	key, err := p.ServiceKeys.CreateServiceKey(ctx, "portal-join", apisv1.CreateServiceKeyRequest{
 		Name: "portal", Scope: model.ServiceKeyScopePortal, AllowedFrom: cfg.AllowedFrom,

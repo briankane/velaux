@@ -324,3 +324,19 @@ func TestAHubTriesAgainWhileThePortalCannotReachIt(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, list.Keys, "and it leaves no key behind")
 }
+
+func TestAJoinedHubNeedsNoTokenAndAnUnjoinedOneWaitsForOne(t *testing.T) {
+	ctx := context.Background()
+	keys, store := serviceKeys(t)
+	trust := &portalTrustServiceImpl{Store: store, ServiceKeys: keys}
+	portal := &fakePortal{}
+	join := JoinConfig{PortalURL: portal.serve(t).URL, Name: "local", URL: "https://velaux-server.vela-system.svc:8443"}
+
+	assert.ErrorIs(t, trust.JoinPortal(ctx, join), ErrNoJoinToken)
+	assert.Empty(t, portal.joins, "nothing is sent without a token")
+
+	join.Token = "vjt_1_s"
+	require.NoError(t, trust.JoinPortal(ctx, join))
+	join.Token = ""
+	assert.NoError(t, trust.JoinPortal(ctx, join), "a hub that has joined needs no token after a restart")
+}

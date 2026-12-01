@@ -17,7 +17,6 @@ limitations under the License.
 package server
 
 import (
-	"errors"
 	"io/fs"
 	"testing"
 
@@ -43,13 +42,14 @@ func TestAJoinReadsItsTokenAndPortalCAFromFilesEachTime(t *testing.T) {
 		getenv:   func(string) string { return "" },
 		readFile: files(m),
 	}
-	_, err := src.attempt()
-	assert.True(t, errors.Is(err, errNoJoinToken), "the portal has not written the token yet")
+	cfg, err := src.attempt()
+	require.NoError(t, err)
+	assert.Empty(t, cfg.Token, "the portal has not written the token yet")
 	assert.True(t, src.retriesRefusals(), "a token from a file may be renewed")
 
 	m["/join/token"] = "vjt_1_s\n"
 	m["/portal-ca/ca.crt"] = "-----BEGIN CERTIFICATE-----\n"
-	cfg, err := src.attempt()
+	cfg, err = src.attempt()
 	require.NoError(t, err)
 	assert.Equal(t, "vjt_1_s", cfg.Token)
 	assert.Equal(t, "-----BEGIN CERTIFICATE-----\n", cfg.PortalCABundle)
