@@ -94,7 +94,7 @@ export function planSummary(plan?: AddonPlan): string {
   });
   const defs = (plan.definitions || []).filter((d) => d.status === 'install').length;
   if (defs > 0) {
-    parts.push(i18n.t('{{count}} conditional definitions', { count: defs }));
+    parts.push(i18n.t('{{count}} definitions', { count: defs }));
   }
   return parts.join(' · ');
 }

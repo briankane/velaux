@@ -22,7 +22,10 @@ import (
 	"sort"
 	"strings"
 
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+
 	pkgaddon "github.com/oam-dev/kubevela/pkg/addon"
+	"github.com/oam-dev/kubevela/pkg/crate"
 
 	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	apiutils "github.com/kubevela/velaux/pkg/server/utils"
@@ -144,45 +147,60 @@ func planRows(pkg *pkgaddon.InstallPackage, installed func(string) (bool, string
 		}
 	}
 
-	for _, name := range sortedNames(plan.Crates) {
-		lines := plan.Crates[name].Lines
-		if len(lines) == 0 {
-			// A crate whose plan names no lines installs every line it has.
-			lines = map[string]bool{}
-			for _, inline := range pkg.InlineCrates {
-				if inline.Name == name {
-					for line := range inline.Lines {
-						lines[line] = true
-					}
-				}
-			}
-			row := apis.AddonPlanRow{Name: name, Status: apis.AddonPlanInstall, Reason: why("", nil), Parameters: plan.CrateParameters(name)}
-			for _, line := range sortedNames(lines) {
-				row.Lines = append(row.Lines, apis.AddonPlanRow{Name: line, Status: apis.AddonPlanInstall, Reason: why("", nil)})
-			}
-			res.Crates = append(res.Crates, row)
-			continue
+	// Every crate the addon ships or imports gets a row. A crate whose plan
+	// names no lines installs every line it has; an imported one's lines are
+	// read when it is fetched. Parameters come from the values posted, so
+	// they are shown to whoever planned with them and never stored.
+	inline := map[string]*crate.Crate{}
+	for _, ic := range pkg.InlineCrates {
+		inline[ic.Name] = ic
+	}
+	imported := map[string]pkgaddon.CrateImport{}
+	for _, imp := range pkg.Imports {
+		if imp.Enabled {
+			imported[imp.Crate] = imp
 		}
-		// Parameters come from the values posted, so they are shown to
-		// whoever planned with them and never stored.
+	}
+	crateNames := map[string]bool{}
+	for _, m := range []map[string]bool{keysOf(plan.Crates), keysOf(inline), keysOf(imported)} {
+		for name := range m {
+			crateNames[name] = true
+		}
+	}
+	lineRows := map[string]apis.AddonPlanRow{}
+	for _, name := range sortedNames(crateNames) {
 		row := apis.AddonPlanRow{Name: name, Status: apis.AddonPlanSkip, Parameters: plan.CrateParameters(name)}
-		for _, line := range sortedNames(lines) {
-			l := apis.AddonPlanRow{Name: line, Status: apis.AddonPlanSkip}
-			if lines[line] {
-				l.Status, row.Status, l.Reason = apis.AddonPlanInstall, apis.AddonPlanInstall, why("", nil)
-			}
-			if c != nil {
-				for _, cl := range c.Crates[name].Lines {
-					if cl.APIVersion == line {
-						if lines[line] {
-							l.Reason = why("", cl.Scenarios)
-						} else {
-							l.Reason = only(cl.Scenarios)
+		lines := plan.Crates[name].Lines
+		switch {
+		case len(lines) > 0:
+			for _, line := range sortedNames(lines) {
+				l := apis.AddonPlanRow{Name: line, Status: apis.AddonPlanSkip}
+				if lines[line] {
+					l.Status, row.Status, l.Reason = apis.AddonPlanInstall, apis.AddonPlanInstall, why("", nil)
+				}
+				if c != nil {
+					for _, cl := range c.Crates[name].Lines {
+						if cl.APIVersion == line {
+							if lines[line] {
+								l.Reason = why("", cl.Scenarios)
+							} else {
+								l.Reason = only(cl.Scenarios)
+							}
 						}
 					}
 				}
+				row.Lines = append(row.Lines, l)
 			}
-			row.Lines = append(row.Lines, l)
+		case inline[name] != nil:
+			row.Status, row.Reason = apis.AddonPlanInstall, why("", nil)
+			for _, line := range sortedNames(inline[name].Lines) {
+				row.Lines = append(row.Lines, apis.AddonPlanRow{Name: line, Status: apis.AddonPlanInstall, Reason: why("", nil)})
+			}
+		default:
+			row.Status, row.Reason, row.Detail = apis.AddonPlanInstall, why("", nil), imported[name].Version
+		}
+		for _, l := range row.Lines {
+			lineRows[name+"/"+l.Name] = l
 		}
 		res.Crates = append(res.Crates, row)
 	}
@@ -200,7 +218,34 @@ func planRows(pkg *pkgaddon.InstallPackage, installed func(string) (bool, string
 		}
 		res.Definitions = append(res.Definitions, row)
 	}
+
+	// A crate's definitions follow their line, unless metadata.cue names one,
+	// which keeps the row above.
+	for _, name := range sortedNames(inline) {
+		for _, line := range sortedNames(inline[name].Lines) {
+			l := lineRows[name+"/"+line]
+			var defs []apis.AddonPlanRow
+			for _, d := range inline[name].Lines[line].Definitions {
+				obj := unstructured.Unstructured{Object: d}
+				full := name + "/" + line + "/" + obj.GetName()
+				if _, named := plan.Definitions[full]; !named {
+					defs = append(defs, apis.AddonPlanRow{Name: full, Detail: obj.GetKind(), Status: l.Status, Reason: l.Reason})
+				}
+			}
+			sort.Slice(defs, func(i, j int) bool { return defs[i].Name < defs[j].Name })
+			res.Definitions = append(res.Definitions, defs...)
+		}
+	}
 	return res
+}
+
+// keysOf is a map's keys as a set.
+func keysOf[V any](m map[string]V) map[string]bool {
+	out := make(map[string]bool, len(m))
+	for k := range m {
+		out[k] = true
+	}
+	return out
 }
 
 // requirementName is a requirement as a person reads it.

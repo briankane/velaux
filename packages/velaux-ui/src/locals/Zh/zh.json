@@ -1241,7 +1241,7 @@
   "Cluster checked": "已检查集群",
   "Can't enable: {{count}} requirements not met": "无法启用：{{count}} 项要求未满足",
   "Will enable {{addons}} first": "将先启用 {{addons}}",
-  "{{count}} conditional definitions": "{{count}} 个条件定义",
+  "{{count}} definitions": "{{count}} 个定义",
   "Can't enable: a requirement is not met": "无法启用：有一项要求未满足",
   "API Line": "API 版本线",
   "Cluster changed since this addon rendered": "自插件渲染以来集群已变化",

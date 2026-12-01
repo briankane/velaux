@@ -129,3 +129,34 @@ func TestACrateWithParametersButNoLineConditionsInstalls(t *testing.T) {
 		{Name: "v1beta1", Status: apis.AddonPlanInstall, Reason: "always"},
 	}, res.Crates[0].Lines, "a crate the addon ships lists its lines")
 }
+
+func crateDefinition(kind, name string) map[string]interface{} {
+	return map[string]interface{}{"kind": kind, "metadata": map[string]interface{}{"name": name}}
+}
+
+func TestThePlanListsEveryCrateAndItsDefinitions(t *testing.T) {
+	installed := func(string) (bool, string) { return false, "" }
+	met := func(pkgaddon.PlannedRequirement) error { return nil }
+	pkg := plannedPackage(t, map[string]any{"installWith": "flux"})
+	pkg.InlineCrates = []*crate.Crate{{Name: "kserve", Lines: map[string]crate.Line{
+		"v1alpha1": {Definitions: []map[string]interface{}{crateDefinition("ComponentDefinition", "llm-inference-service"), crateDefinition("TraitDefinition", "llm-route")}},
+		"v1beta1":  {Definitions: []map[string]interface{}{crateDefinition("ComponentDefinition", "inference-service")}},
+	}}, {Name: "kserve-extras", Lines: map[string]crate.Line{"v1": {Definitions: []map[string]interface{}{crateDefinition("TraitDefinition", "autoscale")}}}}}
+	pkg.Imports = append(pkg.Imports, pkgaddon.CrateImport{Crate: "gateway-api", Version: "1.2.0", Enabled: true}, pkgaddon.CrateImport{Crate: "off", Enabled: false})
+
+	res := planRows(pkg, installed, met)
+	names := []string{}
+	for _, c := range res.Crates {
+		names = append(names, c.Name)
+	}
+	assert.Equal(t, []string{"gateway-api", "kserve", "kserve-extras"}, names, "every crate the addon ships or imports, sorted; a disabled import is left out")
+	assert.Equal(t, apis.AddonPlanRow{Name: "gateway-api", Detail: "1.2.0", Status: apis.AddonPlanInstall, Reason: "always"}, res.Crates[0], "an imported crate's lines are read when it is fetched")
+	assert.Equal(t, []apis.AddonPlanRow{{Name: "v1", Status: apis.AddonPlanInstall, Reason: "always"}}, res.Crates[2].Lines, "a crate metadata.cue does not name installs every line")
+
+	assert.Equal(t, []apis.AddonPlanRow{
+		{Name: "kserve/v1alpha1/llm-inference-service", Status: apis.AddonPlanSkip, Reason: "only for LLM serving"},
+		{Name: "kserve/v1alpha1/llm-route", Detail: "TraitDefinition", Status: apis.AddonPlanSkip, Reason: "only for LLM serving"},
+		{Name: "kserve/v1beta1/inference-service", Detail: "ComponentDefinition", Status: apis.AddonPlanInstall, Reason: "always"},
+		{Name: "kserve-extras/v1/autoscale", Detail: "TraitDefinition", Status: apis.AddonPlanInstall, Reason: "always"},
+	}, res.Definitions, "a crate's definitions follow their line; one metadata.cue names keeps its own row")
+}
