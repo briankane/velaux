@@ -55,7 +55,17 @@ func (u *addonServiceImpl) PlanAddon(ctx context.Context, name string, req apis.
 		if err != nil {
 			return &apis.AddonPlanResponse{Error: err.Error()}, nil
 		}
-		return planRows(planned, u.dependencyInstalled(ctx), u.requirementMet(ctx, planned)), nil
+		res := planRows(planned, u.dependencyInstalled(ctx), u.requirementMet(ctx, planned))
+		// Upgrading an enabled addon is checked against its upgrade rules, as
+		// the enable checks it; a fresh enable is not.
+		if _, _, err := pkgaddon.CheckUpgrade(ctx, u.KubeClient, planned, req.Args, pkgaddon.UpgradeInputs{Acknowledged: req.Acknowledge}); err != nil {
+			if check, ok := upgradeCheckOf(err); ok {
+				res.Upgrade, res.Ready = check, false
+			} else {
+				res.Error, res.Ready = err.Error(), false
+			}
+		}
+		return res, nil
 	}
 	return nil, bcode.ErrAddonNotExist
 }

@@ -143,6 +143,9 @@ type EnableAddonRequest struct {
 	Version string `json:"version,omitempty"`
 	// RegistryName specify the registry name
 	RegistryName string `json:"registryName,omitempty"`
+	// Acknowledge names the breaking upgrade boundaries the user accepts
+	// crossing.
+	Acknowledge []string `json:"acknowledge,omitempty"`
 }
 
 // ListAddonResponse defines the format for addon list response
@@ -241,6 +244,37 @@ type AddonPlanResponse struct {
 	// Error is why the values given cannot be planned, such as a parameter
 	// that does not match the addon's schema.
 	Error string `json:"error,omitempty"`
+	// Upgrade is set when upgrading the enabled addon to this plan crosses
+	// breaking boundaries not yet acknowledged.
+	Upgrade *AddonUpgradeCheck `json:"upgrade,omitempty"`
+}
+
+// AddonUpgradeCheck is what an upgrade asks the user to accept.
+type AddonUpgradeCheck struct {
+	// From and To are the versions the addon's upgrade rules compare.
+	From       string                 `json:"from"`
+	To         string                 `json:"to"`
+	Boundaries []AddonUpgradeBoundary `json:"boundaries"`
+	// Definitions are the definitions the upgrade leaves out that
+	// Applications use.
+	Definitions []AddonUpgradeDefinition `json:"definitions,omitempty"`
+}
+
+// AddonUpgradeBoundary is one breaking boundary an upgrade crosses.
+type AddonUpgradeBoundary struct {
+	Name    string `json:"name"`
+	From    string `json:"from"`
+	To      string `json:"to"`
+	Message string `json:"message"`
+}
+
+// AddonUpgradeDefinition is a definition an upgrade leaves out, with the
+// Applications using it as namespace/name.
+type AddonUpgradeDefinition struct {
+	// Name is the type Applications write.
+	Name   string   `json:"name"`
+	Kind   string   `json:"kind"`
+	UsedBy []string `json:"usedBy,omitempty"`
 }
 
 // AddonDefinition is definition an addon can provide

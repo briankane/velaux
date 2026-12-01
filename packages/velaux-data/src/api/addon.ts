@@ -96,6 +96,8 @@ export interface EnableAddonRequest {
   properties: Record<string, any>;
   clusters?: string[];
   registry?: string;
+  // acknowledge names the breaking upgrade boundaries the user accepts crossing.
+  acknowledge?: string[];
 }
 
 // AddonPlanStatus is what an enable does with one row of its plan.
@@ -121,6 +123,34 @@ export interface AddonPlan {
   crates?: AddonPlanRow[];
   definitions?: AddonPlanRow[];
   error?: string;
+  // upgrade is set when upgrading the enabled addon to this plan crosses
+  // breaking boundaries not yet acknowledged.
+  upgrade?: AddonUpgradeCheck;
+}
+
+// AddonUpgradeCheck is what an upgrade asks the user to accept.
+export interface AddonUpgradeCheck {
+  from: string;
+  to: string;
+  boundaries: AddonUpgradeBoundary[];
+  // definitions are the definitions the upgrade leaves out that Applications use.
+  definitions?: AddonUpgradeDefinition[];
+}
+
+// AddonUpgradeBoundary is one breaking boundary an upgrade crosses.
+export interface AddonUpgradeBoundary {
+  name: string;
+  from: string;
+  to: string;
+  message: string;
+}
+
+// AddonUpgradeDefinition is a definition an upgrade leaves out, with the
+// Applications using it as namespace/name.
+export interface AddonUpgradeDefinition {
+  name: string;
+  kind: string;
+  usedBy?: string[];
 }
 
 // AddonFactChange is one cluster fact as an addon rendered with it and as it

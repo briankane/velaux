@@ -494,7 +494,7 @@ func (u *addonServiceImpl) EnableAddon(ctx context.Context, name string, args ap
 			continue
 		}
 		// TODO: response the additional info to velaux users
-		_, err = pkgaddon.EnableAddon(ctx, name, args.Version, u.KubeClient, u.discoveryClient, u.Apply, u.KubeConfig, r, args.Args, u.addonRegistryCache, pkgaddon.FilterDependencyRegistries(i, registries))
+		_, err = pkgaddon.EnableAddon(ctx, name, args.Version, u.KubeClient, u.discoveryClient, u.Apply, u.KubeConfig, r, args.Args, u.addonRegistryCache, pkgaddon.FilterDependencyRegistries(i, registries), pkgaddon.AcknowledgeBreaking(args.Acknowledge...))
 		if err == nil {
 			return nil
 		}
@@ -504,16 +504,8 @@ func (u *addonServiceImpl) EnableAddon(ctx context.Context, name string, args ap
 			// one registry return addon not exist error, should not break other registry func
 			continue
 		}
-		if strings.Contains(err.Error(), "specified version") {
-			return bcode.ErrAddonInvalidVersion.SetMessage(err.Error())
-		}
-
-		// wrap this error with special bcode
-		if errors.As(err, &pkgaddon.VersionUnMatchError{}) {
-			return bcode.ErrAddonSystemVersionMismatch.SetMessage(err.Error())
-		}
 		// except `addon not found`, other errors should return directly
-		return err
+		return enableError(err)
 	}
 	return bcode.ErrAddonNotExist
 }
@@ -573,19 +565,15 @@ func (u *addonServiceImpl) UpdateAddon(ctx context.Context, name string, args ap
 
 	for i, r := range registries {
 		// TODO: response the additional info to velaux users
-		_, err = pkgaddon.EnableAddon(ctx, name, args.Version, u.KubeClient, u.discoveryClient, u.Apply, u.KubeConfig, r, args.Args, u.addonRegistryCache, pkgaddon.FilterDependencyRegistries(i, registries))
+		_, err = pkgaddon.EnableAddon(ctx, name, args.Version, u.KubeClient, u.discoveryClient, u.Apply, u.KubeConfig, r, args.Args, u.addonRegistryCache, pkgaddon.FilterDependencyRegistries(i, registries), pkgaddon.AcknowledgeBreaking(args.Acknowledge...))
 		if err == nil {
 			return nil
 		}
 		if errors.Is(err, pkgaddon.ErrNotExist) {
 			continue
 		}
-		// wrap this error with special bcode
-		if errors.As(err, &pkgaddon.VersionUnMatchError{}) {
-			return bcode.ErrAddonSystemVersionMismatch
-		}
 		// except `addon not found`, other errors should return directly
-		return err
+		return enableError(err)
 	}
 	return bcode.ErrAddonNotExist
 }

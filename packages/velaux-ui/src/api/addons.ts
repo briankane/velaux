@@ -48,6 +48,9 @@ export function enableAddon(params: EnableAddonRequest) {
   if (params.clusters) {
     req.clusters = params.clusters;
   }
+  if (params.acknowledge?.length) {
+    req.acknowledge = params.acknowledge;
+  }
   return post(gurl, req).then((res) => res);
 }
 
@@ -56,6 +59,9 @@ export function upgradeAddon(params: EnableAddonRequest) {
   const req: any = { args: params.properties, version: params.version };
   if (params.clusters) {
     req.clusters = params.clusters;
+  }
+  if (params.acknowledge?.length) {
+    req.acknowledge = params.acknowledge;
   }
   return put(gurl, req).then((res) => res);
 }
@@ -73,7 +79,14 @@ export function getEnabledAddons(params: any) {
 // nothing installed.
 export function planAddon(params: EnableAddonRequest): Promise<AddonPlan> {
   const gurl = `${base + addons}/${params.name}/plan`;
-  return post(gurl, { args: params.properties, version: params.version, registryName: params.registry }, true).then(
-    (res) => res
-  );
+  return post(
+    gurl,
+    {
+      args: params.properties,
+      version: params.version,
+      registryName: params.registry,
+      acknowledge: params.acknowledge,
+    },
+    true
+  ).then((res) => res);
 }

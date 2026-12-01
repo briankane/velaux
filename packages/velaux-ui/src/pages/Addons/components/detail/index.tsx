@@ -43,12 +43,14 @@ import type {
   AddonRenderDrift,
   AddonManager,
   AddonStatus,
+  AddonUpgradeCheck,
   EnableAddonRequest,
   ApplicationStatus,
   UIParam,
   NameAlias,
   Endpoint,
 } from '@velaux/data';
+import { UpgradeAcknowledgeDialog } from '../../../../components/UpgradeAcknowledgeDialog';
 import { addonDocsURL } from '../../../../utils/addonDocs';
 import { locale } from '../../../../utils/locale';
 
@@ -94,6 +96,9 @@ type State = {
   planLoading?: boolean;
   renderDrift?: AddonRenderDrift;
   renderDriftError?: string;
+  // upgradeCheck holds an upgrade waiting for its breaking boundaries to be
+  // accepted, with the request that started it.
+  upgradeCheck?: { check: AddonUpgradeCheck; params: EnableAddonRequest };
 };
 
 class AddonDetailDialog extends React.Component<Props, State> {
@@ -305,11 +310,27 @@ class AddonDetailDialog extends React.Component<Props, State> {
       if (this.state.addonDetailInfo?.deployTo?.runtimeCluster) {
         params.clusters = this.state.clusters;
       }
-      upgradeAddon(params).then(() => {
+      planAddon(params)
+        .then((plan) => {
+          if (plan?.upgrade) {
+            this.setState({ upgradeLoading: false, upgradeCheck: { check: plan.upgrade, params } });
+            return;
+          }
+          this.upgradeAddon(params);
+        })
+        .catch(() => this.setState({ upgradeLoading: false }));
+    });
+  };
+
+  upgradeAddon = (params: EnableAddonRequest) => {
+    this.setState({ upgradeLoading: true, upgradeCheck: undefined });
+    upgradeAddon(params)
+      .then(() => {
         this.loadAddonStatus();
+      })
+      .finally(() => {
         this.setState({ upgradeLoading: false });
       });
-    });
   };
 
   enableAddon = async (properties: any) => {
@@ -388,6 +409,7 @@ class AddonDetailDialog extends React.Component<Props, State> {
       status,
       statusLoading,
       upgradeLoading,
+      upgradeCheck,
       enableLoading,
       addonsStatus,
       managedBy,
@@ -771,6 +793,14 @@ class AddonDetailDialog extends React.Component<Props, State> {
           </Loading>
         </DrawerWithFooter>
 
+        {upgradeCheck && (
+          <UpgradeAcknowledgeDialog
+            addon={addonDetailInfo?.name || this.props.addonName}
+            check={upgradeCheck.check}
+            onAccept={(acknowledge) => this.upgradeAddon({ ...upgradeCheck.params, acknowledge })}
+            onClose={() => this.setState({ upgradeCheck: undefined })}
+          />
+        )}
         {showStatusVisible && (
           <StatusShow
             loading={statusLoading}
