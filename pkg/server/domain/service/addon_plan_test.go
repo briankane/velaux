@@ -22,6 +22,7 @@ import (
 	"testing"
 
 	pkgaddon "github.com/oam-dev/kubevela/pkg/addon"
+	"github.com/oam-dev/kubevela/pkg/crate"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -60,7 +61,12 @@ crates: kserve: {
 
 func plannedPackage(t *testing.T, args map[string]any) *pkgaddon.InstallPackage {
 	t.Helper()
-	c, err := pkgaddon.ParseConditions("kserve", planMetadata, planParameters)
+	return plannedWith(t, planMetadata, args)
+}
+
+func plannedWith(t *testing.T, metadata string, args map[string]any) *pkgaddon.InstallPackage {
+	t.Helper()
+	c, err := pkgaddon.ParseConditions("kserve", metadata, planParameters)
 	require.NoError(t, err)
 	pkg := &pkgaddon.InstallPackage{Meta: pkgaddon.Meta{Name: "kserve", Version: "0.15.0", Dependencies: []*pkgaddon.Dependency{{Name: "cert-manager"}}}}
 	pkg.Conditions = c
@@ -100,4 +106,26 @@ func TestPlanRows(t *testing.T) {
 	assert.Equal(t, []apis.AddonPlanRow{{Name: "KubeVela >=1.12.0", Status: apis.AddonPlanIncompatible, Reason: "the cluster does not serve it"}}, res.Requirements)
 	assert.Equal(t, apis.AddonPlanSkip, res.Definitions[0].Status)
 	assert.Equal(t, "only for LLM serving", res.Definitions[0].Reason)
+}
+
+func TestACrateWithParametersButNoLineConditionsInstalls(t *testing.T) {
+	installed := func(string) (bool, string) { return false, "" }
+	met := func(pkgaddon.PlannedRequirement) error { return nil }
+	pkg := plannedWith(t, `crates: kserve: parameters: {serving: parameter.llm, gpus: parameter.gpus}`, map[string]any{"gpus": 3})
+
+	res := planRows(pkg, installed, met)
+	require.Len(t, res.Crates, 1)
+	assert.Equal(t, apis.AddonPlanRow{
+		Name:       "kserve",
+		Status:     apis.AddonPlanInstall,
+		Reason:     "always",
+		Parameters: map[string]interface{}{"serving": false, "gpus": int64(3)},
+	}, res.Crates[0], "with no line conditions every line of the crate installs")
+
+	pkg.InlineCrates = []*crate.Crate{{Name: "kserve", Lines: map[string]crate.Line{"v1beta1": {}, "v1alpha1": {}}}}
+	res = planRows(pkg, installed, met)
+	assert.Equal(t, []apis.AddonPlanRow{
+		{Name: "v1alpha1", Status: apis.AddonPlanInstall, Reason: "always"},
+		{Name: "v1beta1", Status: apis.AddonPlanInstall, Reason: "always"},
+	}, res.Crates[0].Lines, "a crate the addon ships lists its lines")
 }

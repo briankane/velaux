@@ -146,6 +146,23 @@ func planRows(pkg *pkgaddon.InstallPackage, installed func(string) (bool, string
 
 	for _, name := range sortedNames(plan.Crates) {
 		lines := plan.Crates[name].Lines
+		if len(lines) == 0 {
+			// A crate whose plan names no lines installs every line it has.
+			lines = map[string]bool{}
+			for _, inline := range pkg.InlineCrates {
+				if inline.Name == name {
+					for line := range inline.Lines {
+						lines[line] = true
+					}
+				}
+			}
+			row := apis.AddonPlanRow{Name: name, Status: apis.AddonPlanInstall, Reason: why("", nil), Parameters: plan.CrateParameters(name)}
+			for _, line := range sortedNames(lines) {
+				row.Lines = append(row.Lines, apis.AddonPlanRow{Name: line, Status: apis.AddonPlanInstall, Reason: why("", nil)})
+			}
+			res.Crates = append(res.Crates, row)
+			continue
+		}
 		// Parameters come from the values posted, so they are shown to
 		// whoever planned with them and never stored.
 		row := apis.AddonPlanRow{Name: name, Status: apis.AddonPlanSkip, Parameters: plan.CrateParameters(name)}
