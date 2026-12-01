@@ -103,9 +103,11 @@ type restServer struct {
 	dataStore     datastore.DataStore
 	PluginService service.PluginService `inject:""`
 	KubeClient    client.Client         `inject:"kubeClient"`
-	KubeConfig    *rest.Config          `inject:"kubeConfig"`
-	RBACService   service.RBACService   `inject:""`
-	UserService   service.UserService   `inject:""`
+	// ServerKubeClient acts as VelaUX's own ServiceAccount, for the serving Secret.
+	ServerKubeClient client.Client       `inject:"serverKubeClient"`
+	KubeConfig       *rest.Config        `inject:"kubeConfig"`
+	RBACService      service.RBACService `inject:""`
+	UserService      service.UserService `inject:""`
 	// ServiceKeyService checks the keys machines call VelaUX with.
 	ServiceKeyService service.ServiceKeyService `inject:""`
 	// TokenIntegrationService signs machines in with their providers' tokens.
@@ -646,7 +648,7 @@ func (s *restServer) startHTTP(ctx context.Context) error {
 	if s.cfg.TLSSecret == "" {
 		return server.ListenAndServe()
 	}
-	src, err := servingtls.NewSource(ctx, s.KubeClient, types.DefaultKubeVelaNS, s.cfg.TLSSecret, s.cfg.TLSHosts)
+	src, err := servingtls.NewSource(ctx, s.ServerKubeClient, types.DefaultKubeVelaNS, s.cfg.TLSSecret, s.cfg.TLSHosts)
 	if err != nil {
 		return err
 	}
