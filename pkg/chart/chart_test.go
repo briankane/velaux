@@ -157,3 +157,8 @@ func TestAPortalCreatesNothingInVelaSystem(t *testing.T) {
 	assert.NotNil(t, r.get("ConfigMap", "vela-system", "velaux-portal-configuration"))
 	assert.NotNil(t, r.get("Lease", "vela-system", "apiserver-lock-release-watches"))
 }
+
+func TestAPortalShipsNoLongLivedToken(t *testing.T) {
+	r := mustRender(t, map[string]any{"mode": "portal"})
+	assert.Nil(t, r.get("Secret", "vela-system", "kubevela-ux-portal-token"))
+}
