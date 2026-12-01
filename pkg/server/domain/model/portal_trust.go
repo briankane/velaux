@@ -56,9 +56,10 @@ type PortalTrust struct {
 	// RequiredGroups are the groups, one of which a person the portal signs
 	// in must be in for the hub to take them; empty is anyone.
 	RequiredGroups []string `json:"requiredGroups,omitempty" gorm:"serializer:json"`
-	// JoinedPortal is the portal this hub joined with a join token, so it
-	// joins once.
+	// JoinedPortal is the portal this hub joined with a join token, and
+	// JoinedWith that token's hash: it joins again only with another token.
 	JoinedPortal string `json:"joinedPortal,omitempty"`
+	JoinedWith   string `json:"joinedWith,omitempty"`
 }
 
 // JobIssuer is a CI provider whose job tokens a hub accepts through its portal.

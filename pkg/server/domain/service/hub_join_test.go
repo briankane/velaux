@@ -340,3 +340,43 @@ func TestAJoinedHubNeedsNoTokenAndAnUnjoinedOneWaitsForOne(t *testing.T) {
 	join.Token = ""
 	assert.NoError(t, trust.JoinPortal(ctx, join), "a hub that has joined needs no token after a restart")
 }
+
+func TestAHubGivenANewJoinTokenJoinsAgain(t *testing.T) {
+	ctx := context.Background()
+	keys, store := serviceKeys(t)
+	trust := &portalTrustServiceImpl{Store: store, ServiceKeys: keys}
+	portal := &fakePortal{}
+	join := JoinConfig{PortalURL: portal.serve(t).URL, Name: "eu-1", URL: "https://eu-1.example.com", Token: "vjt_1_s"}
+	require.NoError(t, trust.JoinPortal(ctx, join))
+
+	require.NoError(t, trust.JoinPortal(ctx, join))
+	assert.Len(t, portal.joins, 1, "the token it joined with is spent: a restart sends nothing")
+
+	join.Token = "vjt_2_s"
+	require.NoError(t, trust.JoinPortal(ctx, join), "a hub the portal removed comes back with a new token")
+	assert.Len(t, portal.joins, 2)
+
+	list, err := keys.ListServiceKeys(ctx)
+	require.NoError(t, err)
+	var portalKeys int
+	for _, k := range list.Keys {
+		if k.Scope == model.ServiceKeyScopePortal {
+			portalKeys++
+		}
+	}
+	assert.Equal(t, 1, portalKeys, "the key the portal no longer holds goes with the old join")
+}
+
+func TestAHubThatJoinedBeforeItsTokenWasRecordedStaysJoined(t *testing.T) {
+	ctx := context.Background()
+	keys, store := serviceKeys(t)
+	trust := &portalTrustServiceImpl{Store: store, ServiceKeys: keys}
+	portal := &fakePortal{}
+	url := portal.serve(t).URL
+	joined := model.NewPortalTrust()
+	joined.JoinedPortal = url
+	require.NoError(t, store.Add(ctx, joined))
+
+	require.NoError(t, trust.JoinPortal(ctx, JoinConfig{PortalURL: url, Name: "eu-1", URL: "https://eu-1.example.com", Token: "vjt_1_spent"}))
+	assert.Empty(t, portal.joins, "the token it still holds is the one it joined with, spent")
+}

@@ -140,15 +140,18 @@ type JoinConfig struct {
 // join with yet.
 var ErrNoJoinToken = errors.New("no join token yet")
 
-// JoinPortal adds this hub to a portal, once: it makes a service key for the
-// portal, presents it with the join token, and trusts what the portal answers.
-// A refused join leaves no key behind.
+// JoinPortal adds this hub to a portal: it makes a service key for the portal,
+// presents it with the join token, and trusts what the portal answers. Once
+// joined it joins again only when given another token, such as after the
+// portal removed it, and the key it made for the earlier join goes. A refused
+// join leaves no key behind.
 func (p *portalTrustServiceImpl) JoinPortal(ctx context.Context, cfg JoinConfig) error {
 	t, err := p.trust(ctx)
 	if err != nil {
 		return err
 	}
-	if t.JoinedPortal == cfg.PortalURL {
+	rejoin := t.JoinedPortal == cfg.PortalURL
+	if rejoin && (cfg.Token == "" || t.JoinedWith == "" || hashSecret(cfg.Token) == t.JoinedWith) {
 		return nil
 	}
 	u, err := url.Parse(cfg.PortalURL)
@@ -184,9 +187,12 @@ func (p *portalTrustServiceImpl) JoinPortal(ctx context.Context, cfg JoinConfig)
 	if err := p.Store.Get(ctx, joined); err != nil {
 		return err
 	}
-	joined.JoinedPortal = cfg.PortalURL
+	joined.JoinedPortal, joined.JoinedWith = cfg.PortalURL, hashSecret(cfg.Token)
 	if err := p.Store.Put(ctx, joined); err != nil {
 		return err
+	}
+	if rejoin {
+		p.dropEarlierPortalKeys(ctx, key.ID)
 	}
 	p.mu.Lock()
 	p.cached = nil
@@ -253,4 +259,22 @@ func portalClient(caBundle string) (*http.Client, error) {
 		Proxy:           http.ProxyFromEnvironment,
 		TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
 	}}, nil
+}
+
+// dropEarlierPortalKeys deletes every portal key but keep, which the portal
+// no longer holds once the hub has joined again.
+func (p *portalTrustServiceImpl) dropEarlierPortalKeys(ctx context.Context, keep string) {
+	list, err := p.ServiceKeys.ListServiceKeys(ctx)
+	if err != nil {
+		klog.Warningf("listing the service keys made for earlier joins: %s", err.Error())
+		return
+	}
+	for _, k := range list.Keys {
+		if k.Scope != model.ServiceKeyScopePortal || k.ID == keep {
+			continue
+		}
+		if err := p.ServiceKeys.DeleteServiceKey(ctx, k.ID); err != nil {
+			klog.Warningf("removing service key %s made for an earlier join: %s", k.ID, err.Error())
+		}
+	}
 }
