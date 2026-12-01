@@ -47,6 +47,11 @@ spec:
               containerPort: 8443
               protocol: TCP
             {{- end }}
+          # Ready once it serves: hubs and the portal reach each other over HTTPS.
+          readinessProbe:
+            tcpSocket:
+              port: {{ if include "velaux.serveTLS" . }}8443{{ else }}8000{{ end }}
+            periodSeconds: 3
           {{- if $joinOther }}
           # The join token stays out of the command line.
           env:

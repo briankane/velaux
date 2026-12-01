@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -124,6 +125,8 @@ type restServer struct {
 	ReleaseWatchService service.ReleaseWatchService `inject:""`
 	// hubForwarder sends /hubs/<hub>/... to that hub, in portal mode.
 	hubForwarder http.Handler
+	// listening is closed once every listener is open.
+	listening chan struct{}
 }
 
 // New create api server with config data
@@ -132,6 +135,7 @@ func New(cfg config.Config) (a APIServer) {
 		webContainer:  restful.NewContainer(),
 		beanContainer: container.NewContainer(),
 		cfg:           cfg,
+		listening:     make(chan struct{}),
 	}
 	return s
 }
@@ -295,6 +299,12 @@ func (s *restServer) Run(ctx context.Context, errChan chan error) error {
 func (s *restServer) joinPortal(ctx context.Context) {
 	j := s.cfg.Join
 	src := joinSource{cfg: j, getenv: os.Getenv, readFile: os.ReadFile}
+	// The portal calls the hub back as it joins.
+	select {
+	case <-ctx.Done():
+		return
+	case <-s.listening:
+	}
 	wait := 10 * time.Second
 	for {
 		cfg, err := src.attempt()
@@ -664,7 +674,7 @@ func (s *restServer) startHTTP(ctx context.Context) error {
 	klog.Infof("HTTP APIs are being served on: %s, ctx: %s", s.cfg.BindAddr, ctx)
 	server := &http.Server{Addr: s.cfg.BindAddr, Handler: s, ReadHeaderTimeout: 2 * time.Second}
 	if s.cfg.TLSSecret == "" {
-		return server.ListenAndServe()
+		return s.serve(ctx, server)
 	}
 	src, err := servingtls.NewSource(ctx, s.ServerKubeClient, types.DefaultKubeVelaNS, s.cfg.TLSSecret, s.cfg.TLSHosts)
 	if err != nil {
@@ -673,9 +683,34 @@ func (s *restServer) startHTTP(ctx context.Context) error {
 	go src.Run(ctx, time.Hour, func(err error) { klog.Errorf("refresh the serving certificate: %s", err.Error()) })
 	secure := &http.Server{Addr: s.cfg.TLSBindAddr, Handler: s, ReadHeaderTimeout: 2 * time.Second, TLSConfig: servingtls.ServerConfig(src)}
 	klog.Infof("HTTPS APIs are being served on: %s, from the Secret %s/%s", s.cfg.TLSBindAddr, types.DefaultKubeVelaNS, s.cfg.TLSSecret)
-	errs := make(chan error, 2)
-	go func() { errs <- server.ListenAndServe() }()
-	go func() { errs <- secure.ListenAndServeTLS("", "") }()
+	return s.serve(ctx, server, secure)
+}
+
+// serve opens a listener for each server, closes s.listening once all are
+// open, and serves until one stops. A server with a TLSConfig serves TLS.
+func (s *restServer) serve(ctx context.Context, servers ...*http.Server) error {
+	listeners := make([]net.Listener, 0, len(servers))
+	for _, srv := range servers {
+		l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", srv.Addr)
+		if err != nil {
+			for _, open := range listeners {
+				_ = open.Close()
+			}
+			return err
+		}
+		listeners = append(listeners, l)
+	}
+	close(s.listening)
+	errs := make(chan error, len(servers))
+	for i, srv := range servers {
+		go func() {
+			if srv.TLSConfig != nil {
+				errs <- srv.ServeTLS(listeners[i], "", "")
+				return
+			}
+			errs <- srv.Serve(listeners[i])
+		}()
+	}
 	return <-errs
 }
 

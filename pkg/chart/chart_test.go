@@ -162,3 +162,11 @@ func TestAPortalShipsNoLongLivedToken(t *testing.T) {
 	r := mustRender(t, map[string]any{"mode": "portal"})
 	assert.Nil(t, r.get("Secret", "vela-system", "kubevela-ux-portal-token"))
 }
+
+func TestThePodIsReadyOnceItServes(t *testing.T) {
+	plain := mustRender(t, map[string]any{"serviceTLS": false})
+	assert.Equal(t, float64(8000), at(container(plain, "velaux-server"), "readinessProbe", "tcpSocket", "port"))
+
+	tls := mustRender(t, map[string]any{"serviceTLS": true})
+	assert.Equal(t, float64(8443), at(container(tls, "velaux-server"), "readinessProbe", "tcpSocket", "port"), "hubs and the portal reach each other over HTTPS")
+}
