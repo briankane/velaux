@@ -63,7 +63,7 @@ var _ = Describe("Test target service functions", func() {
 		}
 		Expect(s.LoginType).Should(Equal("dex"))
 		var secret corev1.Secret
-		Expect(k8sClient.Get(context.TODO(), types.NamespacedName{Name: dexConfigName, Namespace: velatypes.DefaultKubeVelaNS}, &secret)).Should(BeNil())
+		Expect(k8sClient.Get(context.TODO(), types.NamespacedName{Name: DexConfigSecret, Namespace: velatypes.DefaultKubeVelaNS}, &secret)).Should(BeNil())
 		var dc model.DexConfig
 		Expect(yaml.Unmarshal(secret.Data[secretDexConfigKey], &dc)).Should(BeNil())
 		Expect(len(dc.StaticPasswords)).Should(Equal(1))

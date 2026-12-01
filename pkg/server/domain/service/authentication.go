@@ -53,9 +53,12 @@ import (
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
 
+// DexConfigSecret is the Secret in vela-system VelaUX writes Dex's config
+// to, and Dex reads it from.
+var DexConfigSecret = "dex-config"
+
 const (
 	keyDex             = "dex"
-	dexConfigName      = "dex-config"
 	secretDexConfigKey = "config.yaml"
 	dexAddonName       = "addon-dex"
 	jwtIssuer          = "vela-issuer"
@@ -522,7 +525,7 @@ func (a *authenticationServiceImpl) Init(ctx context.Context) error {
 func (a *authenticationServiceImpl) replaceLegacyDexClientSecret(ctx context.Context) error {
 	ctx = apiutils.AsVelaUXAdmin(ctx)
 	secret := &corev1.Secret{}
-	if err := a.KubeClient.Get(ctx, types.NamespacedName{Name: dexConfigName, Namespace: velatypes.DefaultKubeVelaNS}, secret); err != nil {
+	if err := a.KubeClient.Get(ctx, types.NamespacedName{Name: DexConfigSecret, Namespace: velatypes.DefaultKubeVelaNS}, secret); err != nil {
 		return client.IgnoreNotFound(err)
 	}
 	dexConfig := &model.DexConfig{}
@@ -579,7 +582,7 @@ func initDexConfig(ctx context.Context, kubeClient client.Client, velaAddress st
 
 	secret := &corev1.Secret{}
 	if err := kubeClient.Get(ctx, types.NamespacedName{
-		Name:      dexConfigName,
+		Name:      DexConfigSecret,
 		Namespace: velatypes.DefaultKubeVelaNS,
 	}, secret); err != nil || secret.Data == nil {
 		if !kerrors.IsNotFound(err) {
@@ -591,7 +594,7 @@ func initDexConfig(ctx context.Context, kubeClient client.Client, velaAddress st
 		}
 		secret = &corev1.Secret{
 			ObjectMeta: metav1.ObjectMeta{
-				Name:      dexConfigName,
+				Name:      DexConfigSecret,
 				Namespace: velatypes.DefaultKubeVelaNS,
 			},
 			Type: corev1.SecretTypeOpaque,
@@ -647,7 +650,7 @@ func getDexConfig(ctx context.Context, kubeClient client.Client) (*model.DexConf
 	ctx = apiutils.AsVelaUXAdmin(ctx)
 	dexConfigSecret := &corev1.Secret{}
 	if err := kubeClient.Get(ctx, types.NamespacedName{
-		Name:      dexConfigName,
+		Name:      DexConfigSecret,
 		Namespace: velatypes.DefaultKubeVelaNS,
 	}, dexConfigSecret); err != nil {
 		if kerrors.IsNotFound(err) {

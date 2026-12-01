@@ -58,7 +58,7 @@ func TestTheDexConfigCarriesNoClientSecret(t *testing.T) {
 func dexClientSecret(t *testing.T, cli client.Client) string {
 	t.Helper()
 	secret := &corev1.Secret{}
-	require.NoError(t, cli.Get(context.Background(), types.NamespacedName{Name: dexConfigName, Namespace: velatypes.DefaultKubeVelaNS}, secret))
+	require.NoError(t, cli.Get(context.Background(), types.NamespacedName{Name: DexConfigSecret, Namespace: velatypes.DefaultKubeVelaNS}, secret))
 	stored := &model.DexConfig{}
 	require.NoError(t, yaml.Unmarshal(secret.Data[secretDexConfigKey], stored))
 	return stored.StaticClients[0].Secret
@@ -107,7 +107,7 @@ func TestStartupReplacesTheSharedDexClientSecret(t *testing.T) {
 func setDexClientSecret(t *testing.T, cli client.Client, value string) {
 	t.Helper()
 	secret := &corev1.Secret{}
-	require.NoError(t, cli.Get(context.Background(), types.NamespacedName{Name: dexConfigName, Namespace: velatypes.DefaultKubeVelaNS}, secret))
+	require.NoError(t, cli.Get(context.Background(), types.NamespacedName{Name: DexConfigSecret, Namespace: velatypes.DefaultKubeVelaNS}, secret))
 	stored := &model.DexConfig{}
 	require.NoError(t, yaml.Unmarshal(secret.Data[secretDexConfigKey], stored))
 	stored.StaticClients[0].Secret = value
@@ -115,4 +115,16 @@ func setDexClientSecret(t *testing.T, cli client.Client, value string) {
 	require.NoError(t, err)
 	secret.Data[secretDexConfigKey] = data
 	require.NoError(t, cli.Update(context.Background(), secret))
+}
+
+func TestTheDexConfigIsKeptInTheSecretNamed(t *testing.T) {
+	defer func(old string) { DexConfigSecret = old }(DexConfigSecret)
+	DexConfigSecret = "sso-dex"
+	cli := dexClient(t)
+	_, err := initDexConfig(context.Background(), cli, "http://velaux.example.com")
+	require.NoError(t, err)
+	require.NoError(t, cli.Get(context.Background(), types.NamespacedName{Name: "sso-dex", Namespace: velatypes.DefaultKubeVelaNS}, &corev1.Secret{}),
+		"a Dex installed under another release reads its config from the Secret it was given")
+	_, err = getDexConfig(context.Background(), cli)
+	require.NoError(t, err)
 }

@@ -102,6 +102,8 @@ type Config struct {
 	PluginConfig PluginConfig
 
 	DexServerURL string
+	// DexConfigSecret is the Secret in vela-system holding Dex's config.
+	DexConfigSecret string
 
 	// ExitOnLostLeader will exit the process if this server lost the leader election, set this to true for debugging
 	ExitOnLostLeader bool
@@ -246,6 +248,7 @@ func NewConfig() *Config {
 			CustomPluginPath: []string{"plugins"},
 		},
 		DexServerURL:     "http://dex.vela-system:5556",
+		DexConfigSecret:  "dex-config",
 		ExitOnLostLeader: true,
 	}
 }
@@ -342,7 +345,8 @@ func (s *Config) AddFlags(fs *pflag.FlagSet, c *Config) {
 	fs.Float64Var(&s.RateLimits.SourceSignInsPerMinute, "rate-limit-source-sign-ins", c.RateLimits.SourceSignInsPerMinute, "the sign-in tries a minute from one address, for any name, counted by each replica on its own; 0 is no limit.")
 	fs.IntVar(&s.RateLimits.SourceSignInBurst, "rate-limit-source-sign-in-burst", c.RateLimits.SourceSignInBurst, "the sign-in tries from one address at once, for any name.")
 	fs.StringVar(&s.WorkflowVersion, "workflow-version", c.WorkflowVersion, "the version of workflow to meet controller requirement.")
-	fs.StringVar(&s.DexServerURL, "dex-server", c.DexServerURL, "the URL of the dex server.")
+	fs.StringVar(&s.DexServerURL, "dex-server", c.DexServerURL, "The address of Dex's Service, which VelaUX proxies /dex to.")
+	fs.StringVar(&s.DexConfigSecret, "dex-config-secret", c.DexConfigSecret, "The Secret in vela-system VelaUX writes Dex's config to, and Dex reads it from.")
 	fs.StringArrayVar(&s.PluginConfig.CustomPluginPath, "plugin-path", c.PluginConfig.CustomPluginPath, "the path of the plugin directory")
 	fs.BoolVar(&s.ExitOnLostLeader, "exit-on-lost-leader", c.ExitOnLostLeader, "exit the process if this server lost the leader election")
 	fs.StringVar(&s.Mode, "mode", c.Mode, "what this VelaUX serves: hub (one KubeVela control plane) or portal (many hubs)")

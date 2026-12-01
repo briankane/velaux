@@ -501,7 +501,7 @@ func (h *hubServiceImpl) TrustForHubs(ctx context.Context) (*apisv1.PortalTrust,
 		return trust, nil
 	}
 	var secret corev1.Secret
-	err = h.KubeClient.Get(utils.AsVelaUXAdmin(ctx), client.ObjectKey{Namespace: velatypes.DefaultKubeVelaNS, Name: dexConfigName}, &secret)
+	err = h.KubeClient.Get(utils.AsVelaUXAdmin(ctx), client.ObjectKey{Namespace: velatypes.DefaultKubeVelaNS, Name: DexConfigSecret}, &secret)
 	switch {
 	case apierrors.IsNotFound(err):
 		return trust, nil

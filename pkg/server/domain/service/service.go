@@ -31,6 +31,9 @@ var needInitData []DataInit
 
 // InitServiceBean init all service instance
 func InitServiceBean(c config.Config) []interface{} {
+	if c.DexConfigSecret != "" {
+		DexConfigSecret = c.DexConfigSecret
+	}
 	clusterService := NewClusterService()
 	rbacService := NewRBACService()
 	projectService := NewProjectService()
