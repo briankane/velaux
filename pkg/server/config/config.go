@@ -34,9 +34,11 @@ import (
 type Config struct {
 	// api server bind address
 	BindAddr string
-	// TLSSecret is the Secret in vela-system VelaUX serves https from; empty
-	// serves plain http.
+	// TLSSecret is the Secret in vela-system VelaUX also serves https from,
+	// on TLSBindAddr; empty serves plain http only.
 	TLSSecret string
+	// TLSBindAddr is where https is served beside BindAddr's http.
+	TLSBindAddr string
 	// TLSHosts are the names VelaUX is reached by, which a certificate it
 	// makes is issued for.
 	TLSHosts []string
@@ -194,6 +196,7 @@ const (
 func NewConfig() *Config {
 	return &Config{
 		BindAddr:               "0.0.0.0:8000",
+		TLSBindAddr:            "0.0.0.0:8443",
 		MetricPath:             "/metrics",
 		ServiceKeyLifetime:     90 * 24 * time.Hour,
 		HubKeyRenewAt:          67,
@@ -284,7 +287,8 @@ func (s *Config) Validate() []error {
 // AddFlags adds flags to the specified FlagSet
 func (s *Config) AddFlags(fs *pflag.FlagSet, c *Config) {
 	fs.StringVar(&s.BindAddr, "bind-addr", c.BindAddr, "The bind address used to serve the http APIs.")
-	fs.StringVar(&s.TLSSecret, "tls-secret", c.TLSSecret, "A Secret in vela-system to serve https from: its tls.crt and tls.key, or, when it does not exist, a CA and a certificate for --tls-hosts that VelaUX makes and renews there. Unset serves plain http.")
+	fs.StringVar(&s.TLSSecret, "tls-secret", c.TLSSecret, "A Secret in vela-system to also serve https from, on --tls-bind-addr: its tls.crt and tls.key, or, when it does not exist, a CA and a certificate for --tls-hosts that VelaUX makes and renews there. Unset serves plain http only.")
+	fs.StringVar(&s.TLSBindAddr, "tls-bind-addr", c.TLSBindAddr, "The bind address https is served on, with --tls-secret, beside --bind-addr's http.")
 	fs.StringSliceVar(&s.TLSHosts, "tls-hosts", c.TLSHosts, "The names VelaUX is reached by, such as velaux-server.vela-system.svc, for the certificate --tls-secret makes.")
 	fs.StringSliceVar(&s.TrustedProxies, "trusted-proxies", c.TrustedProxies, "Networks (CIDRs) of the proxies in front of VelaUX, whose X-Forwarded-For names the caller a service key's networks are checked against.")
 	fs.DurationVar(&s.ServiceKeyLifetime, "service-key-lifetime", c.ServiceKeyLifetime, "The longest a service key made on this VelaUX lives, and how long one lives unless asked for less.")

@@ -651,7 +651,10 @@ func (s *restServer) startHTTP(ctx context.Context) error {
 		return err
 	}
 	go src.Run(ctx, time.Hour, func(err error) { klog.Errorf("refresh the serving certificate: %s", err.Error()) })
-	server.TLSConfig = servingtls.ServerConfig(src)
-	klog.Infof("serving https from the Secret %s/%s", types.DefaultKubeVelaNS, s.cfg.TLSSecret)
-	return server.ListenAndServeTLS("", "")
+	secure := &http.Server{Addr: s.cfg.TLSBindAddr, Handler: s, ReadHeaderTimeout: 2 * time.Second, TLSConfig: servingtls.ServerConfig(src)}
+	klog.Infof("HTTPS APIs are being served on: %s, from the Secret %s/%s", s.cfg.TLSBindAddr, types.DefaultKubeVelaNS, s.cfg.TLSSecret)
+	errs := make(chan error, 2)
+	go func() { errs <- server.ListenAndServe() }()
+	go func() { errs <- secure.ListenAndServeTLS("", "") }()
+	return <-errs
 }
