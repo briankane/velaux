@@ -18,6 +18,7 @@ package servingtls
 
 import (
 	"context"
+	"errors"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
@@ -34,6 +35,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
 
 var hosts = []string{"velaux-server.vela-system.svc", "velaux-server.vela-system.svc.cluster.local"}
@@ -221,4 +223,28 @@ func caOf(t *testing.T, sec *corev1.Secret) *x509.Certificate {
 	c, err := x509.ParseCertificate(b.Bytes)
 	require.NoError(t, err)
 	return c
+}
+
+func TestAnEmptySecretTheInstallMadeIsFilledIn(t *testing.T) {
+	made := &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "vela-system", Name: "velaux-tls"},
+		Type:       corev1.SecretTypeTLS,
+		Data:       map[string][]byte{corev1.TLSCertKey: {}, corev1.TLSPrivateKeyKey: {}},
+	}
+	s := runtime.NewScheme()
+	_ = corev1.AddToScheme(s)
+	cli := fake.NewClientBuilder().WithScheme(s).WithObjects(made).WithInterceptorFuncs(interceptor.Funcs{
+		Create: func(context.Context, client.WithWatch, client.Object, ...client.CreateOption) error {
+			return errors.New("the portal may not create Secrets in vela-system")
+		},
+	}).Build()
+
+	sec, err := Ensure(context.Background(), cli, "vela-system", "velaux-tls", hosts)
+
+	require.NoError(t, err)
+	assert.Equal(t, hosts[0], leaf(t, sec).Subject.CommonName)
+	assert.Equal(t, "true", sec.Annotations[AnnotationGenerated], "made here, so renewed here")
+	again, err := Ensure(context.Background(), cli, "vela-system", "velaux-tls", hosts)
+	require.NoError(t, err)
+	assert.Equal(t, sec.Data[corev1.TLSCertKey], again.Data[corev1.TLSCertKey])
 }

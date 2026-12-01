@@ -86,6 +86,21 @@ func Ensure(ctx context.Context, cli client.Client, ns, name string, hosts []str
 		return made, nil
 	case err != nil:
 		return nil, fmt.Errorf("read the serving Secret %s/%s: %w", ns, name, err)
+	case empty(sec):
+		// Made empty by the install, which a portal may fill but not create.
+		made, err := generated(ns, name, hosts, nil)
+		if err != nil {
+			return nil, err
+		}
+		if sec.Annotations == nil {
+			sec.Annotations = map[string]string{}
+		}
+		sec.Annotations[AnnotationGenerated] = "true"
+		sec.Data = made.Data
+		if err := cli.Update(ctx, sec); err != nil {
+			return nil, fmt.Errorf("fill the serving Secret %s/%s: %w", ns, name, err)
+		}
+		return sec, nil
 	}
 	cert, err := certOf(sec)
 	if err != nil {
@@ -103,6 +118,16 @@ func Ensure(ctx context.Context, cli client.Client, ns, name string, hosts []str
 		return nil, fmt.Errorf("renew the serving Secret %s/%s: %w", ns, name, err)
 	}
 	return sec, nil
+}
+
+// empty is whether sec holds nothing yet: every key, if any, is empty.
+func empty(sec *corev1.Secret) bool {
+	for _, v := range sec.Data {
+		if len(v) > 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func certOf(sec *corev1.Secret) (*x509.Certificate, error) {
