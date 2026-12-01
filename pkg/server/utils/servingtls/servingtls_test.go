@@ -167,3 +167,16 @@ func TestAClientTrustingTheCAReachesTheServer(t *testing.T) {
 	_, err = http.Get(srv.URL) //nolint:noctx
 	assert.Error(t, err, "a client without the CA is refused")
 }
+
+func TestTheCAOfAServingSecretIsReadForAPeer(t *testing.T) {
+	cli := newClient()
+	made, err := Ensure(context.Background(), cli, "vela-system", "velaux-tls", hosts)
+	require.NoError(t, err)
+	got, err := CAOf(context.Background(), cli, "vela-system", "velaux-tls")
+	require.NoError(t, err)
+	assert.Equal(t, string(made.Data[CAKey]), got)
+
+	got, err = CAOf(context.Background(), newClient(), "vela-system", "velaux-tls")
+	require.NoError(t, err)
+	assert.Empty(t, got, "no Secret yet, so no CA to give")
+}

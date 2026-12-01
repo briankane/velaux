@@ -297,6 +297,15 @@ func (s *restServer) joinPortal(ctx context.Context) {
 	}
 	wait := 10 * time.Second
 	for {
+		// A hub serving its own certificate gives the portal its CA, unless
+		// the operator gave one.
+		if j.CABundle == "" && s.cfg.TLSSecret != "" {
+			ca, err := servingtls.CAOf(ctx, s.ServerKubeClient, types.DefaultKubeVelaNS, s.cfg.TLSSecret)
+			if err != nil {
+				klog.Warningf("read this hub's CA for the portal: %s", err.Error())
+			}
+			cfg.CABundle = ca
+		}
 		err := s.PortalTrustService.JoinPortal(ctx, cfg)
 		var refused *service.JoinRefusedError
 		switch {

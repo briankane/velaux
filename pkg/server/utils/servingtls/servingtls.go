@@ -302,3 +302,16 @@ func (s *Source) CABundle() []byte {
 func ServerConfig(s *Source) *tls.Config {
 	return &tls.Config{GetCertificate: s.GetCertificate, MinVersion: tls.VersionTLS12}
 }
+
+// CAOf is the CA in the serving Secret ns/name, for a peer to trust; empty
+// when the Secret does not exist or carries none.
+func CAOf(ctx context.Context, cli client.Client, ns, name string) (string, error) {
+	sec := &corev1.Secret{}
+	if err := cli.Get(ctx, client.ObjectKey{Namespace: ns, Name: name}, sec); err != nil {
+		if apierrors.IsNotFound(err) {
+			return "", nil
+		}
+		return "", fmt.Errorf("read the serving Secret %s/%s: %w", ns, name, err)
+	}
+	return string(sec.Data[CAKey]), nil
+}
