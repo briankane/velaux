@@ -140,7 +140,11 @@ type JoinConfig struct {
 	CABundle  string
 	// PortalCABundle is the CA the portal's certificate is checked against.
 	PortalCABundle string
-	AllowedFrom    []string
+	// TokenFile and PortalCAFile are reread at each attempt, for Secrets
+	// mounted before the portal writes them.
+	TokenFile    string
+	PortalCAFile string
+	AllowedFrom  []string
 }
 
 // JoinTokenEnv holds the join token a hub joins its portal with.
@@ -339,6 +343,8 @@ func (s *Config) AddFlags(fs *pflag.FlagSet, c *Config) {
 	fs.StringToStringVar(&s.Join.Labels, "hub-labels", c.Join.Labels, "This hub's labels in the portal it joins, as key=value pairs.")
 	fs.StringVar(&s.Join.CABundle, "hub-ca-bundle", c.Join.CABundle, "The CA bundle the portal checks this hub's certificate against, if it is not one the portal trusts.")
 	fs.StringVar(&s.Join.PortalCABundle, "portal-ca-bundle", c.Join.PortalCABundle, "The CA bundle this hub checks the portal's certificate against when joining it, if it is not one the system trusts; unset reads $"+PortalCABundleEnv+".")
+	fs.StringVar(&s.Join.TokenFile, "portal-join-token-file", c.Join.TokenFile, "A file holding the join token, reread at each attempt, such as a Secret the portal writes; it is used over $"+JoinTokenEnv+", and a refused join is tried again with whatever it holds next.")
+	fs.StringVar(&s.Join.PortalCAFile, "portal-ca-bundle-file", c.Join.PortalCAFile, "A file holding the CA bundle the portal's certificate is checked against, reread at each attempt, such as the ca.crt of the portal's serving Secret.")
 	fs.StringSliceVar(&s.Join.AllowedFrom, "hub-key-allowed-from", c.Join.AllowedFrom, "The networks (CIDRs) the key made for the portal may be used from.")
 	fs.BoolVar(&s.EnableCelExpressions, "enable-cel-expressions", c.EnableCelExpressions, "offer $( ) expression editing in forms; set it to match the controller's EnableCelExpressions feature gate")
 	profiling.AddFlags(fs)

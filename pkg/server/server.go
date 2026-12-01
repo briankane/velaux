@@ -291,27 +291,27 @@ func (s *restServer) Run(ctx context.Context, errChan chan error) error {
 // while the portal cannot be reached, and stopping once the portal answers.
 func (s *restServer) joinPortal(ctx context.Context) {
 	j := s.cfg.Join
-	cfg := service.JoinConfig{
-		PortalURL: j.PortalURL, Token: os.Getenv(config.JoinTokenEnv), Name: j.Name, Alias: j.Alias,
-		URL: j.URL, Labels: j.Labels, CABundle: j.CABundle, AllowedFrom: j.AllowedFrom, PortalCABundle: firstOf(j.PortalCABundle, os.Getenv(config.PortalCABundleEnv)),
-	}
+	src := joinSource{cfg: j, getenv: os.Getenv, readFile: os.ReadFile}
 	wait := 10 * time.Second
 	for {
-		// A hub serving its own certificate gives the portal its CA, unless
-		// the operator gave one.
-		if j.CABundle == "" && s.cfg.TLSSecret != "" {
-			ca, err := servingtls.CAOf(ctx, s.ServerKubeClient, types.DefaultKubeVelaNS, s.cfg.TLSSecret)
-			if err != nil {
-				klog.Warningf("read this hub's CA for the portal: %s", err.Error())
+		cfg, err := src.attempt()
+		if err == nil {
+			// A hub serving its own certificate gives the portal its CA, unless
+			// the operator gave one.
+			if j.CABundle == "" && s.cfg.TLSSecret != "" {
+				ca, caErr := servingtls.CAOf(ctx, s.ServerKubeClient, types.DefaultKubeVelaNS, s.cfg.TLSSecret)
+				if caErr != nil {
+					klog.Warningf("read this hub's CA for the portal: %s", caErr.Error())
+				}
+				cfg.CABundle = ca
 			}
-			cfg.CABundle = ca
+			err = s.PortalTrustService.JoinPortal(ctx, cfg)
 		}
-		err := s.PortalTrustService.JoinPortal(ctx, cfg)
 		var refused *service.JoinRefusedError
 		switch {
 		case err == nil:
 			return
-		case errors.As(err, &refused):
+		case errors.As(err, &refused) && !src.retriesRefusals():
 			klog.Errorf("not joining the portal at %s: %s", j.PortalURL, err.Error())
 			return
 		}
