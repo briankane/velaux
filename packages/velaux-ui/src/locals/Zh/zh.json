@@ -1242,5 +1242,13 @@
   "Will enable {{addons}} first": "将先启用 {{addons}}",
   "{{count}} conditional definitions": "{{count}} 个条件定义",
   "Can't enable: a requirement is not met": "无法启用：有一项要求未满足",
-  "API Line": "API 版本线"
+  "API Line": "API 版本线",
+  "Cluster changed since this addon rendered": "自插件渲染以来集群已变化",
+  "Scenarios": "场景",
+  "API Lines": "API 版本线",
+  "Left out": "不再包含",
+  "next render fails": "下次渲染将失败",
+  "plan unchanged": "计划不变",
+  "plan changes": "计划有变化",
+  "Applies at": "生效于"
 }

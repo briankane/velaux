@@ -195,7 +195,15 @@ func (u *addonServiceImpl) GetAddon(ctx context.Context, name string, registry s
 }
 
 func (u *addonServiceImpl) StatusAddon(ctx context.Context, name string) (*apis.AddonStatusResponse, error) {
-	status, err := pkgaddon.GetAddonStatus(ctx, u.KubeClient, name)
+	// The hub facts and the addon's package are VelaUX's own reads, whoever
+	// asks for the status.
+	admin := apiutils.AsVelaUXAdmin(ctx)
+	status, err := pkgaddon.GetAddonStatus(ctx, u.KubeClient, name, pkgaddon.WithRenderDrift(pkgaddon.DriftInputs{
+		Hub:     pkgaddon.NewCLIHubReader(admin, u.KubeClient, u.KubeConfig),
+		Package: func(_ context.Context, registry, addon, version string) (*pkgaddon.InstallPackage, error) {
+			return pkgaddon.RegistryPackages(u.KubeClient)(admin, registry, addon, version)
+		},
+	}))
 	if err != nil {
 		return nil, bcode.ErrGetAddonApplication
 	}
@@ -233,6 +241,8 @@ func (u *addonServiceImpl) StatusAddon(ctx context.Context, name string) (*apis.
 		AppStatus:        *status.AppStatus,
 		Clusters:         status.Clusters,
 		AllClusters:      allClusters,
+		RenderDrift:      status.RenderDrift,
+		RenderDriftError: status.RenderDriftError,
 	}
 
 	var sec v1.Secret

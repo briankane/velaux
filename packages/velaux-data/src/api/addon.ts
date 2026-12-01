@@ -32,6 +32,8 @@ export interface AddonStatus {
   clusters?: Record<string, AddonClusterInfo>;
   installedVersion: string;
   allClusters?: NameAlias[];
+  renderDrift?: AddonRenderDrift;
+  renderDriftError?: string;
   managedBy?: AddonManager;
 }
 
@@ -117,4 +119,34 @@ export interface AddonPlan {
   definitions?: AddonPlanRow[];
   checked?: string[];
   error?: string;
+}
+
+// AddonFactChange is one cluster fact as an addon rendered with it and as it
+// is now.
+export interface AddonFactChange {
+  fact: string;
+  from: string;
+  to: string;
+}
+
+// AddonPlanDiff is what rendering an addon again would change in its plan.
+export interface AddonPlanDiff {
+  scenariosOn?: string[];
+  scenariosOff?: string[];
+  definitionsAdded?: string[];
+  definitionsLeftOut?: string[];
+  dependenciesAdded?: string[];
+  dependenciesLeftOut?: string[];
+  crateLinesAdded?: string[];
+  crateLinesLeftOut?: string[];
+}
+
+// AddonRenderDrift is how the hub has changed since an addon last rendered.
+export interface AddonRenderDrift {
+  changes: AddonFactChange[];
+  planUnaffected: boolean;
+  plan?: AddonPlanDiff;
+  planUnknown?: string;
+  unmet?: string;
+  appliesAt: string[];
 }

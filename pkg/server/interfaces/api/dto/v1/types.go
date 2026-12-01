@@ -261,6 +261,12 @@ type AddonStatusResponse struct {
 	// the status of multiple clusters
 	Clusters    map[string]map[string]interface{} `json:"clusters,omitempty"`
 	AllClusters []NameAlias                       `json:"allClusters,omitempty"`
+
+	// RenderDrift is how the hub has changed since the addon last rendered
+	// and what rendering it again would change; nil when nothing has.
+	RenderDrift *addon.RenderDrift `json:"renderDrift,omitempty"`
+	// RenderDriftError says why the drift could not be checked.
+	RenderDriftError string `json:"renderDriftError,omitempty"`
 }
 
 // EnablingProgress defines the progress of enabling an addon

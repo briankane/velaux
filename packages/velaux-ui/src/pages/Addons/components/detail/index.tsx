@@ -33,6 +33,7 @@ import i18n from '../../../../i18n';
 import type {
   Addon,
   AddonPlan,
+  AddonRenderDrift,
   AddonManager,
   AddonStatus,
   EnableAddonRequest,
@@ -49,6 +50,7 @@ import { Link } from 'dva/router';
 
 import { getLink } from '../../../../utils/utils';
 import { addonLabel, addonTone } from '../card-conten';
+import { AddonDriftCard } from '../drift';
 import { AddonPlanCard, planSummary } from '../plan';
 import { BiCodeBlock, BiLaptop } from 'react-icons/bi';
 
@@ -82,6 +84,8 @@ type State = {
   schema?: UIParam[];
   plan?: AddonPlan;
   planLoading?: boolean;
+  renderDrift?: AddonRenderDrift;
+  renderDriftError?: string;
 };
 
 class AddonDetailDialog extends React.Component<Props, State> {
@@ -219,6 +223,8 @@ class AddonDetailDialog extends React.Component<Props, State> {
           addonsStatus: res.appStatus,
           managedBy: res.managedBy,
           enabledClusters: enabledClusters,
+          renderDrift: res.renderDrift,
+          renderDriftError: res.renderDriftError,
         }, this.schedulePlan);
       })
       .catch(() => {
@@ -384,6 +390,8 @@ class AddonDetailDialog extends React.Component<Props, State> {
       schema,
       plan,
       planLoading,
+      renderDrift,
+      renderDriftError,
     } = this.state;
     const { showAddon, addonName } = this.props;
     const validator = (rule: Rule, value: any, callback: (error?: string) => void) => {
@@ -672,6 +680,7 @@ class AddonDetailDialog extends React.Component<Props, State> {
               </Card>
             )}
             {status === 'disabled' && <AddonPlanCard plan={plan} loading={!!planLoading} />}
+            {status !== 'disabled' && <AddonDriftCard drift={renderDrift} error={renderDriftError} />}
             {addonDetailInfo?.dependencies && (
               <Card locale={locale().Card} contentHeight="auto" title={<Translation>Dependencies</Translation>}>
                 <Message type="notice" style={{ marginBottom: '16px' }}>
