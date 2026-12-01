@@ -725,7 +725,7 @@ class AddonDetailDialog extends React.Component<Props, State> {
                     <Translation>Enable the addon to obtain the following extension capabilities</Translation>
                   </Message>
                 )}
-                <Table locale={locale().Table} dataSource={addonDetailInfo?.definitions}>
+                <Table className="addon-definitions" locale={locale().Table} dataSource={addonDetailInfo?.definitions}>
                   <Table.Column dataIndex="name" align="left" width="140px" title={<Translation>Name</Translation>} />
                   <Table.Column
                     dataIndex="type"

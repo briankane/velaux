@@ -34,6 +34,12 @@
   white-space: nowrap;
 }
 
+// Names and descriptions break between words, never inside one.
+.addon-definitions .next-table-cell-wrapper {
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
 .addon-detail-title {
   display: inline-flex;
   gap: 10px;
