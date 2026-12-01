@@ -404,6 +404,9 @@ func (u *userServiceImpl) DeleteUser(ctx context.Context, username string) error
 	if err != nil {
 		return err
 	}
+	if user.Installed && !user.RetiredByInstall {
+		return bcode.ErrUserInstalled
+	}
 	if err := u.keepAnAdmin(ctx, user); err != nil {
 		return err
 	}
@@ -732,7 +735,7 @@ func convertUserBase(user *model.User) *apisv1.UserBase {
 		Disabled:      user.Disabled,
 		Service:       user.Service,
 		FromPortal:    user.FromPortal,
-		Installed:     user.Installed,
+		Installed:     user.Installed && !user.RetiredByInstall,
 		SignIn:        user.SignIn,
 		Provisioned:   user.Provisioned,
 		SignInGroups:  user.SignInGroups,
