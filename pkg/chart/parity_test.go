@@ -61,23 +61,34 @@ var sharedValues = map[string]any{
 	"serviceAccountName":   "ux-sa",
 }
 
+var tokenIntegrations = []any{map[string]any{
+	"name": "ci", "type": "github", "issuer": "https://token.actions.githubusercontent.com", "audience": "velaux",
+	"rules": []any{map[string]any{
+		"claims":      []any{map[string]any{"claim": "repository", "value": "acme/platform"}, map[string]any{"claim": "ref", "op": "prefix", "value": "refs/heads/"}},
+		"account":     "hub-joiner",
+		"permissions": []any{"hubs-join"},
+	}},
+}}
+
 // parityCases are the values both the chart and the addon are given; mode
 // picks the addon.
 var parityCases = map[string]map[string]any{
-	"hub defaults":             {},
-	"hub serving https":        {"serviceTLS": true},
-	"hub joining a portal":     {"portal": joinValues, "portalAllowedConnectors": []any{"okta"}, "portalRequiredGroups": []any{"eu"}},
-	"hub beside a portal":      {"joinLocalPortal": true, "localHubName": "this-cluster"},
-	"hub without impersonate":  {"enableImpersonation": false},
-	"hub shared values":        sharedValues,
-	"hub on another namespace": {"database": "ux-records", "nodePort": 31000, "serviceType": "NodePort"},
-	"portal defaults":          {"mode": "portal"},
-	"portal serving https":     {"mode": "portal", "serviceTLS": true},
-	"portal with a local hub":  {"mode": "portal", "localHub": true, "localHubName": "this-cluster", "initAdminSecret": "portal-admin"},
-	"portal tuning":            {"mode": "portal", "hubKeyRenewAt": 50, "allHubsCacheSize": 128},
-	"portal shared values":     merge(sharedValues, map[string]any{"mode": "portal"}),
-	"hub with its own Dex":     {"dexServer": "http://sso-dex.identity:5556", "dexConfigSecret": "sso-dex"},
-	"portal with its own Dex":  {"mode": "portal", "dexServer": "http://sso-dex.identity:5556", "dexConfigSecret": "sso-dex"},
+	"hub defaults":                   {},
+	"hub serving https":              {"serviceTLS": true},
+	"hub joining a portal":           {"portal": joinValues, "portalAllowedConnectors": []any{"okta"}, "portalRequiredGroups": []any{"eu"}},
+	"hub beside a portal":            {"joinLocalPortal": true, "localHubName": "this-cluster"},
+	"hub without impersonate":        {"enableImpersonation": false},
+	"hub shared values":              sharedValues,
+	"hub on another namespace":       {"database": "ux-records", "nodePort": 31000, "serviceType": "NodePort"},
+	"portal defaults":                {"mode": "portal"},
+	"portal serving https":           {"mode": "portal", "serviceTLS": true},
+	"portal with a local hub":        {"mode": "portal", "localHub": true, "localHubName": "this-cluster", "initAdminSecret": "portal-admin"},
+	"portal tuning":                  {"mode": "portal", "hubKeyRenewAt": 50, "allHubsCacheSize": 128},
+	"portal shared values":           merge(sharedValues, map[string]any{"mode": "portal"}),
+	"hub with token integrations":    {"tokenIntegrations": tokenIntegrations},
+	"portal with token integrations": {"mode": "portal", "tokenIntegrations": tokenIntegrations},
+	"hub with its own Dex":           {"dexServer": "http://sso-dex.identity:5556", "dexConfigSecret": "sso-dex"},
+	"portal with its own Dex":        {"mode": "portal", "dexServer": "http://sso-dex.identity:5556", "dexConfigSecret": "sso-dex"},
 }
 
 func merge(a, b map[string]any) map[string]any {
@@ -252,7 +263,7 @@ func chartServer(r rendered, name string) map[string]any {
 }
 
 // comparable drops what only Helm adds: its labels, and the annotation that
-// keeps the datastore namespace. platformRoles is compared as YAML, which
+// keeps the datastore namespace. platformRoles and integrations are compared as YAML, which
 // CUE and Helm indent differently.
 func comparable(obj map[string]any) map[string]any {
 	out := normaliseOrPanic(obj)
@@ -263,6 +274,13 @@ func comparable(obj map[string]any) map[string]any {
 		if len(ann) == 0 {
 			delete(meta, "annotations")
 		}
+	}
+	if ins, ok := at(out, "data", "integrations").(string); ok {
+		var parsed any
+		if err := yaml.Unmarshal([]byte(ins), &parsed); err != nil {
+			panic(err)
+		}
+		out["data"].(map[string]any)["integrations"] = parsed
 	}
 	if roles, ok := at(out, "data", "platformRoles").(string); ok {
 		var parsed any

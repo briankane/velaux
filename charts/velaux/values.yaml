@@ -123,6 +123,22 @@ initAdminSecret: ""
 # every SSO sign-in, such as {platform-admins: [admin]}.
 platformRoles: {}
 
+# Providers whose tokens machines sign in with, such as GitHub Actions, a
+# Kubernetes ServiceAccount or Okta. Each rule acts as a service account the
+# server makes and grants the permission sets named. Applied at start and
+# every 5 minutes, and changed only here; one dropped is removed and its
+# account disabled.
+tokenIntegrations: []
+#  - name: ci
+#    type: github            # okta, github, kubernetes or oidc
+#    issuer: https://token.actions.githubusercontent.com
+#    audience: velaux-portal
+#    rules:
+#      - claims:
+#          - {claim: repository, value: acme/platform}   # op: equals (default), prefix or glob
+#        account: hub-joiner
+#        permissions: [hubs-join]
+
 resources: {}
 nodeSelector: {}
 tolerations: []

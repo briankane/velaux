@@ -28,6 +28,10 @@
 {{- if include "velaux.portal" . }}velaux-portal-configuration{{ else }}velaux-configuration{{ end -}}
 {{- end -}}
 
+{{- define "velaux.tokenIntegrationsConfigMap" -}}
+{{- if include "velaux.portal" . }}velaux-portal-token-integrations{{ else }}velaux-token-integrations{{ end -}}
+{{- end -}}
+
 {{/* The Secret a portal keeps a join token in for the hub on its cluster. */}}
 {{- define "velaux.localHubTokenSecret" -}}velaux-local-hub-join{{- end -}}
 
@@ -125,6 +129,7 @@ app.oam.dev/component: {{ include "velaux.name" . }}
 {{- with $v.portalRequiredGroups }}{{ $c = append $c (printf "--portal-required-groups=%s" (join "," .)) }}{{ end -}}
 {{- end -}}
 {{- with $v.initAdminSecret }}{{ $c = append $c (printf "--init-admin-secret=vela-system/%s" .) }}{{ end -}}
+{{- $c = append $c (printf "--token-integrations-configmap=%s" (include "velaux.tokenIntegrationsConfigMap" .)) -}}
 {{- $c = concat $c (list (printf "--rbac-configmap=%s" (include "velaux.rbacConfigMap" .)) (printf "--customisation-configmap=%s" (include "velaux.brandingConfigMap" .))) -}}
 {{- toYaml $c -}}
 {{- end -}}
