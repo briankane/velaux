@@ -79,14 +79,14 @@ type systemInfoServiceImpl struct {
 	login string
 	// publicURL is the address users reach VelaUX at.
 	publicURL string
-	// keyNamespace is where the session signing key's Secret is; empty is
-	// vela-system.
-	keyNamespace string
+	// secretNamespace is where the session signing key and Dex connectors
+	// are; empty is vela-system.
+	secretNamespace string
 }
 
 // NewSystemInfoService return a systemInfoCollectionService
-func NewSystemInfoService(login, publicURL, keyNamespace string) SystemInfoService {
-	return &systemInfoServiceImpl{login: login, publicURL: publicURL, keyNamespace: keyNamespace}
+func NewSystemInfoService(login, publicURL, secretNamespace string) SystemInfoService {
+	return &systemInfoServiceImpl{login: login, publicURL: publicURL, secretNamespace: secretNamespace}
 }
 
 func (u systemInfoServiceImpl) Get(ctx context.Context) (*model.SystemInfo, error) {
@@ -213,7 +213,7 @@ func (u systemInfoServiceImpl) UpdateSystemInfo(ctx context.Context, sysInfo v1.
 	}
 
 	if sysInfo.LoginType == model.LoginTypeDex {
-		connectors, err := utils.GetDexConnectors(ctx, u.KubeClient)
+		connectors, err := u.dexConnectors(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -368,12 +368,12 @@ func (u systemInfoServiceImpl) applyInstallLogin(ctx context.Context, info *mode
 	info.LoginType, info.SSOOnly = model.LoginTypeLocal, ssoOnly
 	if u.login != LoginLocal {
 		info.LoginType = model.LoginTypeDex
-		connectors, err := utils.GetDexConnectors(ctx, u.KubeClient)
+		connectors, err := u.dexConnectors(ctx)
 		if err != nil {
 			return err
 		}
 		if len(connectors) == 0 {
-			return fmt.Errorf("--sso needs a Dex connector, and there is none in %s", velatypes.DefaultKubeVelaNS)
+			return fmt.Errorf("--sso needs a Dex connector, and there is none in %s", u.connectorNamespace())
 		}
 		allowed := !ssoOnly
 		passwords, err := u.adminPasswords(ctx, allowed)
@@ -413,8 +413,19 @@ func tokenSigningKeyName(ns, install string) types.NamespacedName {
 	return types.NamespacedName{Name: tokenSigningKeyPrefix + hex.EncodeToString(sum[:8]), Namespace: ns}
 }
 
+func (u systemInfoServiceImpl) connectorNamespace() string {
+	if u.secretNamespace == "" {
+		return velatypes.DefaultKubeVelaNS
+	}
+	return u.secretNamespace
+}
+
+func (u systemInfoServiceImpl) dexConnectors(ctx context.Context) ([]map[string]interface{}, error) {
+	return utils.GetDexConnectorsIn(ctx, u.KubeClient, u.connectorNamespace())
+}
+
 func (u systemInfoServiceImpl) loadSigningKey(ctx context.Context, install string) (string, error) {
-	return loadTokenSigningKey(ctx, u.KubeClient, u.keyNamespace, install)
+	return loadTokenSigningKey(ctx, u.KubeClient, u.secretNamespace, install)
 }
 
 // loadTokenSigningKey returns install's token signing key, creating its Secret

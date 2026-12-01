@@ -57,7 +57,7 @@ func TestEachInstallSignsSessionsWithAKeyOfItsOwn(t *testing.T) {
 func TestAPortalKeepsItsSigningKeyInItsOwnNamespace(t *testing.T) {
 	ctx := context.Background()
 	cli := fake.NewClientBuilder().WithScheme(common2.Scheme).Build()
-	svc := systemInfoServiceImpl{KubeClient: cli, keyNamespace: "velaux-portal"}
+	svc := systemInfoServiceImpl{KubeClient: cli, secretNamespace: "velaux-portal"}
 	key, err := svc.loadSigningKey(ctx, "q7wz4m2kcx9tbn5v")
 	require.NoError(t, err)
 
