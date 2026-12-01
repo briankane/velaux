@@ -60,6 +60,9 @@ type PortalTrust struct {
 	// JoinedWith that token's hash: it joins again only with another token.
 	JoinedPortal string `json:"joinedPortal,omitempty"`
 	JoinedWith   string `json:"joinedWith,omitempty"`
+	// JoinedKey is the service key this hub made for the portal at that join,
+	// dropped at the next.
+	JoinedKey string `json:"joinedKey,omitempty"`
 }
 
 // JobIssuer is a CI provider whose job tokens a hub accepts through its portal.

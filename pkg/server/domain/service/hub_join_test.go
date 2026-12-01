@@ -33,6 +33,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
@@ -379,4 +380,52 @@ func TestAHubThatJoinedBeforeItsTokenWasRecordedStaysJoined(t *testing.T) {
 
 	require.NoError(t, trust.JoinPortal(ctx, JoinConfig{PortalURL: url, Name: "eu-1", URL: "https://eu-1.example.com", Token: "vjt_1_spent"}))
 	assert.Empty(t, portal.joins, "the token it still holds is the one it joined with, spent")
+}
+
+func TestJoiningAgainKeepsAPortalKeyMadeByHand(t *testing.T) {
+	ctx := context.Background()
+	keys, store := serviceKeys(t)
+	trust := &portalTrustServiceImpl{Store: store, ServiceKeys: keys}
+	portal := &fakePortal{}
+	join := JoinConfig{PortalURL: portal.serve(t).URL, Name: "eu-1", URL: "https://eu-1.example.com", Token: "vjt_1_s"}
+	require.NoError(t, trust.JoinPortal(ctx, join))
+	byHand, err := keys.CreateServiceKey(ctx, "admin", apisv1.CreateServiceKeyRequest{Name: "added-by-hand", Scope: model.ServiceKeyScopePortal})
+	require.NoError(t, err)
+
+	join.Token = "vjt_2_s"
+	require.NoError(t, trust.JoinPortal(ctx, join))
+
+	assert.ElementsMatch(t, []string{byHand.ID, joinedKey(t, store)}, portalKeyIDs(t, keys), "only the earlier join's key goes")
+}
+
+func TestJoiningAnotherPortalDropsTheFirstPortalsKey(t *testing.T) {
+	ctx := context.Background()
+	keys, store := serviceKeys(t)
+	trust := &portalTrustServiceImpl{Store: store, ServiceKeys: keys}
+	a, b := &fakePortal{}, &fakePortal{}
+	require.NoError(t, trust.JoinPortal(ctx, JoinConfig{PortalURL: a.serve(t).URL, Name: "eu-1", URL: "https://eu-1.example.com", Token: "vjt_1_s"}))
+
+	require.NoError(t, trust.JoinPortal(ctx, JoinConfig{PortalURL: b.serve(t).URL, Name: "eu-1", URL: "https://eu-1.example.com", Token: "vjt_2_s"}))
+
+	assert.Equal(t, []string{joinedKey(t, store)}, portalKeyIDs(t, keys), "the first portal no longer holds this hub")
+}
+
+func joinedKey(t *testing.T, store datastore.DataStore) string {
+	t.Helper()
+	trust := model.NewPortalTrust()
+	require.NoError(t, store.Get(context.Background(), trust))
+	return trust.JoinedKey
+}
+
+func portalKeyIDs(t *testing.T, keys *serviceKeyServiceImpl) []string {
+	t.Helper()
+	list, err := keys.ListServiceKeys(context.Background())
+	require.NoError(t, err)
+	ids := []string{}
+	for _, k := range list.Keys {
+		if k.Scope == model.ServiceKeyScopePortal {
+			ids = append(ids, k.ID)
+		}
+	}
+	return ids
 }

@@ -187,12 +187,16 @@ func (p *portalTrustServiceImpl) JoinPortal(ctx context.Context, cfg JoinConfig)
 	if err := p.Store.Get(ctx, joined); err != nil {
 		return err
 	}
-	joined.JoinedPortal, joined.JoinedWith = cfg.PortalURL, hashSecret(cfg.Token)
+	earlier := joined.JoinedKey
+	joined.JoinedPortal, joined.JoinedWith, joined.JoinedKey = cfg.PortalURL, hashSecret(cfg.Token), key.ID
 	if err := p.Store.Put(ctx, joined); err != nil {
 		return err
 	}
-	if rejoin {
-		p.dropEarlierPortalKeys(ctx, key.ID)
+	if earlier != "" && earlier != key.ID {
+		// The portal this hub joined before no longer holds it.
+		if err := p.ServiceKeys.DeleteServiceKey(ctx, earlier); err != nil && !errors.Is(err, bcode.ErrServiceKeyNotFound) {
+			klog.Warningf("removing service key %s made for an earlier join: %s", earlier, err.Error())
+		}
 	}
 	p.mu.Lock()
 	p.cached = nil
@@ -259,22 +263,4 @@ func portalClient(caBundle string) (*http.Client, error) {
 		Proxy:           http.ProxyFromEnvironment,
 		TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
 	}}, nil
-}
-
-// dropEarlierPortalKeys deletes every portal key but keep, which the portal
-// no longer holds once the hub has joined again.
-func (p *portalTrustServiceImpl) dropEarlierPortalKeys(ctx context.Context, keep string) {
-	list, err := p.ServiceKeys.ListServiceKeys(ctx)
-	if err != nil {
-		klog.Warningf("listing the service keys made for earlier joins: %s", err.Error())
-		return
-	}
-	for _, k := range list.Keys {
-		if k.Scope != model.ServiceKeyScopePortal || k.ID == keep {
-			continue
-		}
-		if err := p.ServiceKeys.DeleteServiceKey(ctx, k.ID); err != nil {
-			klog.Warningf("removing service key %s made for an earlier join: %s", k.ID, err.Error())
-		}
-	}
 }
