@@ -165,6 +165,19 @@ var _ = Describe("Test CR convert to ux", func() {
 		Expect(err).Should(BeNil())
 		Expect(got.Labels[model.LabelSyncAddon]).Should(Equal("fluxcd"))
 
+		By("the application an addon's crate installs through, which the addon's application owns, is the addon's too")
+		crateApp := &v1beta1.Application{}
+		Expect(common2.ReadYamlToObject("testdata/test-app2.yaml", crateApp)).Should(BeNil())
+		crateApp.Name = "crate-fluxcd"
+		crateApp.Namespace = types.DefaultKubeVelaNS
+		crateApp.Labels = map[string]string{oam.LabelAddonName: "fluxcd", oam.LabelOwnerName: "addon-fluxcd"}
+		Expect(cr2ux.AddOrUpdate(context.Background(), crateApp)).Should(BeNil())
+		got, _, err = cr2ux.getApp(context.Background(), crateApp.Name, crateApp.Namespace)
+		Expect(err).Should(BeNil())
+		Expect(got.Labels[model.LabelSyncAddon]).Should(Equal("fluxcd"))
+		Expect(got.Labels[types.LabelSourceOfTruth]).Should(Equal(types.FromInner))
+		Expect(got.Project).ShouldNot(Equal(model.DefaultInitName))
+
 		plain := &v1beta1.Application{}
 		Expect(common2.ReadYamlToObject("testdata/test-app2.yaml", plain)).Should(BeNil())
 		plain.Name = "not-an-addon"
