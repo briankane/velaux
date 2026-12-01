@@ -313,7 +313,7 @@ func (s *tokenIntegrationServiceImpl) fill(ctx context.Context, in *model.TokenI
 	now := time.Now()
 	rules := make([]model.TokenRule, 0, len(req.Rules))
 	for _, r := range req.Rules {
-		rule, err := s.rule(ctx, r, access.Globs)
+		rule, err := s.rule(ctx, r, access.Globs, in.Installed)
 		if err != nil {
 			return err
 		}
@@ -339,7 +339,7 @@ func (s *tokenIntegrationServiceImpl) fill(ctx context.Context, in *model.TokenI
 
 // rule is r checked: claims it can match, a service account made here, and
 // what it may do as a service access key may.
-func (s *tokenIntegrationServiceImpl) rule(ctx context.Context, r apisv1.TokenRule, globs bool) (model.TokenRule, error) {
+func (s *tokenIntegrationServiceImpl) rule(ctx context.Context, r apisv1.TokenRule, globs, installed bool) (model.TokenRule, error) {
 	if len(r.Claims) == 0 {
 		return model.TokenRule{}, bcode.ErrTokenRuleClaims
 	}
@@ -365,7 +365,7 @@ func (s *tokenIntegrationServiceImpl) rule(ctx context.Context, r apisv1.TokenRu
 		return model.TokenRule{}, err
 	}
 	keys := &serviceKeyServiceImpl{Store: s.Store}
-	if err := keys.checkAccount(ctx, apisv1.CreateServiceKeyRequest{Scope: model.ServiceKeyScopeService, Account: r.Account}); err != nil {
+	if err := keys.checkAccountFor(ctx, apisv1.CreateServiceKeyRequest{Scope: model.ServiceKeyScopeService, Account: r.Account}, installed); err != nil {
 		return model.TokenRule{}, err
 	}
 	return model.TokenRule{Claims: claims, Account: r.Account, Permissions: held.Sets, Rules: held.Rules, HubLabels: held.HubLabels}, nil

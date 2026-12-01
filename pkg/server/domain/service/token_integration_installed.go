@@ -18,8 +18,11 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 
 	"k8s.io/klog/v2"
 
@@ -32,18 +35,80 @@ import (
 // installedCreator is the creator of every grant the install makes.
 const installedCreator = "install"
 
+// installedGrantPrefix starts the ID of every grant the install makes; a grant
+// made by hand has a hex ID, so never one of these.
+const installedGrantPrefix = "installed-"
+
 // installedGrantID is the grant giving account set, as the install makes it.
 func installedGrantID(account, set string) string {
-	return "installed-" + account + "-" + set
+	sum := sha256.Sum256([]byte(account + "\x00" + set))
+	return installedGrantPrefix + hex.EncodeToString(sum[:12])
 }
 
 // ApplyInstalled leaves the installed integrations, accounts and grants as ins
 // declares them. What was made here is never taken over: an integration or
-// account of the same name is reported and the rest applied.
+// account of the same name is reported and the rest applied. A declared
+// integration that cannot be applied is disabled, never left as it was.
 func (s *tokenIntegrationServiceImpl) ApplyInstalled(ctx context.Context, ins []apisv1.TokenIntegration) error {
 	var errs []error
-	sets := map[string]map[string]bool{}
+	refused := map[string]bool{}
+	refuse := func(name string, err error) {
+		refused[name] = true
+		errs = append(errs, fmt.Errorf("token integration %q: %w", name, err))
+	}
+	seen := map[string]int{}
 	for _, in := range ins {
+		seen[in.Name]++
+	}
+	for name, n := range seen {
+		if n > 1 {
+			refuse(name, fmt.Errorf("declared %d times", n))
+		}
+	}
+	for _, in := range ins {
+		if refused[in.Name] {
+			continue
+		}
+		if stored, err := s.get(ctx, in.Name); err == nil && !stored.Installed {
+			refuse(in.Name, errors.New("made here, not by the install"))
+		}
+	}
+
+	usable := map[string]bool{}
+	for _, in := range ins {
+		if refused[in.Name] {
+			continue
+		}
+		for _, r := range in.Rules {
+			if _, done := usable[r.Account]; done {
+				continue
+			}
+			err := s.installAccount(ctx, r.Account)
+			usable[r.Account] = err == nil
+			if err != nil {
+				errs = append(errs, err)
+			}
+		}
+	}
+
+	sets := map[string]map[string]bool{}
+	for i, in := range ins {
+		if refused[in.Name] {
+			continue
+		}
+		if !rulesUsable(in, usable) {
+			refuse(in.Name, errors.New("a rule's account cannot be used"))
+			continue
+		}
+		for j := range ins[i].Rules {
+			if ins[i].Rules[j].ID == "" {
+				ins[i].Rules[j].ID = fmt.Sprintf("r%d", j+1)
+			}
+		}
+		if err := s.installIntegration(ctx, ins[i]); err != nil {
+			refuse(in.Name, err)
+			continue
+		}
 		for _, r := range in.Rules {
 			if sets[r.Account] == nil {
 				sets[r.Account] = map[string]bool{}
@@ -53,32 +118,8 @@ func (s *tokenIntegrationServiceImpl) ApplyInstalled(ctx context.Context, ins []
 			}
 		}
 	}
-	usable := map[string]bool{}
-	for account := range sets {
-		if err := s.installAccount(ctx, account); err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		usable[account] = true
-	}
-	if err := s.installGrants(ctx, sets, usable); err != nil {
+	if err := s.installGrants(ctx, sets); err != nil {
 		errs = append(errs, err)
-	}
-
-	declared := map[string]bool{}
-	for i, in := range ins {
-		declared[in.Name] = true
-		if !rulesUsable(in, usable) {
-			continue
-		}
-		for j := range ins[i].Rules {
-			if ins[i].Rules[j].ID == "" {
-				ins[i].Rules[j].ID = fmt.Sprintf("r%d", j+1)
-			}
-		}
-		if err := s.installIntegration(ctx, ins[i]); err != nil {
-			errs = append(errs, fmt.Errorf("token integration %q: %w", in.Name, err))
-		}
 	}
 
 	all, err := s.list(ctx)
@@ -86,13 +127,23 @@ func (s *tokenIntegrationServiceImpl) ApplyInstalled(ctx context.Context, ins []
 		return errors.Join(append(errs, err)...)
 	}
 	for _, in := range all {
-		if in.Installed && !declared[in.Name] {
+		switch {
+		case !in.Installed:
+		case seen[in.Name] == 0:
 			if err := s.Store.Delete(ctx, &model.TokenIntegration{Name: in.Name}); err != nil {
 				errs = append(errs, err)
 				continue
 			}
 			s.forgetVerifier(in.Name)
 			klog.Infof("token integration %s removed: the install no longer declares it", in.Name)
+		case refused[in.Name] && !in.Disabled:
+			in.Disabled = true
+			if err := s.Store.Put(ctx, in); err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			s.forgetVerifier(in.Name)
+			klog.Warningf("token integration %s disabled: the install's declaration of it cannot be applied", in.Name)
 		}
 	}
 	if err := s.retireAccounts(ctx, sets); err != nil {
@@ -111,7 +162,8 @@ func rulesUsable(in apisv1.TokenIntegration, usable map[string]bool) bool {
 }
 
 // installAccount makes account as an installed service account, or enables
-// it again; one made here is left alone.
+// it again when the install retired it; one made here is left alone, as is
+// one an admin disabled.
 func (s *tokenIntegrationServiceImpl) installAccount(ctx context.Context, account string) error {
 	user := &model.User{Name: account}
 	err := s.Store.Get(ctx, user)
@@ -129,21 +181,18 @@ func (s *tokenIntegrationServiceImpl) installAccount(ctx context.Context, accoun
 		return fmt.Errorf("account %q is not a service account", account)
 	case !user.Installed:
 		return fmt.Errorf("service account %q was made here, not by the install", account)
-	case user.Disabled:
-		user.Disabled = false
+	case user.RetiredByInstall:
+		user.Disabled, user.RetiredByInstall = false, false
 		return s.Store.Put(ctx, user)
 	}
 	return nil
 }
 
-// installGrants grants each usable account its sets on every project, and
-// takes back any the install made that it no longer declares.
-func (s *tokenIntegrationServiceImpl) installGrants(ctx context.Context, sets map[string]map[string]bool, usable map[string]bool) error {
+// installGrants grants each account its sets on every project, and takes back
+// any the install made that it no longer declares.
+func (s *tokenIntegrationServiceImpl) installGrants(ctx context.Context, sets map[string]map[string]bool) error {
 	want := map[string]*model.PermissionSetGrant{}
 	for account, names := range sets {
-		if !usable[account] {
-			continue
-		}
 		for set := range names {
 			id := installedGrantID(account, set)
 			want[id] = &model.PermissionSetGrant{ID: id, Set: set, SubjectKind: model.GrantToServiceAccount, SubjectName: account, Project: model.AllProjects, Creator: installedCreator}
@@ -155,10 +204,10 @@ func (s *tokenIntegrationServiceImpl) installGrants(ctx context.Context, sets ma
 	}
 	var errs []error
 	for _, g := range grants {
-		if g.Creator != installedCreator {
+		if !strings.HasPrefix(g.ID, installedGrantPrefix) {
 			continue
 		}
-		if _, ok := want[g.ID]; ok {
+		if w, ok := want[g.ID]; ok && w.Set == g.Set && w.SubjectKind == g.SubjectKind && w.SubjectName == g.SubjectName && w.Project == g.Project {
 			delete(want, g.ID)
 			continue
 		}
@@ -187,10 +236,10 @@ func (s *tokenIntegrationServiceImpl) installIntegration(ctx context.Context, re
 	default:
 		return err
 	}
+	in.Installed = true
 	if err := s.fill(ctx, in, req); err != nil {
 		return err
 	}
-	in.Installed = true
 	if in.CreateTime.IsZero() {
 		if err := s.Store.Add(ctx, in); err != nil && !errors.Is(err, datastore.ErrRecordExist) {
 			return err
@@ -218,7 +267,7 @@ func (s *tokenIntegrationServiceImpl) retireAccounts(ctx context.Context, named 
 		if !user.Installed || user.Disabled || named[user.Name] != nil {
 			continue
 		}
-		user.Disabled = true
+		user.Disabled, user.RetiredByInstall = true, true
 		if err := s.Store.Put(ctx, user); err != nil {
 			errs = append(errs, err)
 			continue

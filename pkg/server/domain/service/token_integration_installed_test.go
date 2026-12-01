@@ -132,7 +132,7 @@ func TestAnInstallNeverTakesOverWhatWasMadeHere(t *testing.T) {
 
 	err := svc.ApplyInstalled(ctx, []apisv1.TokenIntegration{taken, people, hubJoiner(idp)})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), `"github" was made here`)
+	assert.Contains(t, err.Error(), `"github": made here`)
 	assert.Contains(t, err.Error(), `"admin" is not a service account`)
 
 	got, err := svc.GetTokenIntegration(ctx, "github")
@@ -150,4 +150,131 @@ func TestTheFirstAdminCanStillBeSetUpBesideTheInstallsAccounts(t *testing.T) {
 	configured, err := s.users.AdminConfigured(ctx)
 	require.NoError(t, err)
 	assert.False(t, configured.Configured, "a service account is no admin: nobody could set one up")
+}
+
+func TestAnAccountAnAdminDisabledStaysDisabled(t *testing.T) {
+	ctx := context.Background()
+	idp := newIdP(t)
+	_, store := serviceKeys(t)
+	require.NoError(t, (&permissionSetServiceImpl{Store: store}).Init(ctx))
+	svc := &tokenIntegrationServiceImpl{Store: store, Portal: true}
+	require.NoError(t, svc.ApplyInstalled(ctx, []apisv1.TokenIntegration{hubJoiner(idp)}))
+	users := &userServiceImpl{Store: store, SysService: &systemInfoServiceImpl{Store: store}}
+	account := &model.User{Name: "hub-joiner"}
+	require.NoError(t, store.Get(ctx, account))
+	require.NoError(t, users.DisableUser(ctx, account))
+
+	require.NoError(t, svc.ApplyInstalled(ctx, []apisv1.TokenIntegration{hubJoiner(idp)}))
+
+	require.NoError(t, store.Get(ctx, account))
+	assert.True(t, account.Disabled, "only a disable the install made is the install's to undo")
+	_, err := svc.SignIn(ctx, idp.token(t, gh("acme/platform", "refs/heads/main")))
+	assert.Error(t, err)
+}
+
+func TestAnAccountTheInstallRetiredComesBackWhenNamedAgain(t *testing.T) {
+	ctx := context.Background()
+	idp := newIdP(t)
+	_, store := serviceKeys(t)
+	require.NoError(t, (&permissionSetServiceImpl{Store: store}).Init(ctx))
+	svc := &tokenIntegrationServiceImpl{Store: store, Portal: true}
+	require.NoError(t, svc.ApplyInstalled(ctx, []apisv1.TokenIntegration{hubJoiner(idp)}))
+	require.NoError(t, svc.ApplyInstalled(ctx, nil))
+
+	require.NoError(t, svc.ApplyInstalled(ctx, []apisv1.TokenIntegration{hubJoiner(idp)}))
+
+	_, err := svc.SignIn(ctx, idp.token(t, gh("acme/platform", "refs/heads/main")))
+	assert.NoError(t, err)
+}
+
+func TestAChangeThatCannotApplyDisablesTheIntegration(t *testing.T) {
+	ctx := context.Background()
+	idp := newIdP(t)
+	_, store := serviceKeys(t)
+	require.NoError(t, (&permissionSetServiceImpl{Store: store}).Init(ctx))
+	svc := &tokenIntegrationServiceImpl{Store: store, Portal: true}
+	require.NoError(t, svc.ApplyInstalled(ctx, []apisv1.TokenIntegration{hubJoiner(idp)}))
+	tightened := hubJoiner(idp)
+	tightened.Rules[0].Claims = append(tightened.Rules[0].Claims, apisv1.ClaimMatch{Claim: "ref", Op: model.ClaimGlob, Value: "refs/tags/*"})
+
+	require.Error(t, svc.ApplyInstalled(ctx, []apisv1.TokenIntegration{tightened}), "globs are off")
+
+	_, err := svc.SignIn(ctx, idp.token(t, gh("acme/platform", "refs/heads/main")))
+	assert.Error(t, err, "the old, looser rules must not go on signing tokens in")
+	got, err := svc.GetTokenIntegration(ctx, "ci")
+	require.NoError(t, err)
+	assert.True(t, got.Disabled)
+
+	require.NoError(t, svc.ApplyInstalled(ctx, []apisv1.TokenIntegration{hubJoiner(idp)}))
+	got, err = svc.GetTokenIntegration(ctx, "ci")
+	require.NoError(t, err)
+	assert.False(t, got.Disabled, "fixed in the install, it applies again")
+}
+
+func TestARefusedIntegrationGrantsItsAccountNothing(t *testing.T) {
+	ctx := context.Background()
+	idp := newIdP(t)
+	svc, store := githubLike(t, idp)
+	require.NoError(t, (&permissionSetServiceImpl{Store: store}).Init(ctx))
+	taken := hubJoiner(idp)
+	taken.Name, taken.Rules[0].Account = "github", "orphan-bot"
+
+	require.Error(t, svc.ApplyInstalled(ctx, []apisv1.TokenIntegration{taken}))
+
+	grants, err := listGrants(ctx, store, "")
+	require.NoError(t, err)
+	for _, g := range grants {
+		assert.NotEqual(t, "orphan-bot", g.SubjectName, "no installed integration acts as orphan-bot, yet it holds %s", g.Set)
+	}
+}
+
+func TestOnlyTheInstallsIntegrationsActAsItsAccounts(t *testing.T) {
+	ctx := context.Background()
+	idp := newIdP(t)
+	keys, store := serviceKeys(t)
+	require.NoError(t, (&permissionSetServiceImpl{Store: store}).Init(ctx))
+	svc := &tokenIntegrationServiceImpl{Store: store, Portal: true}
+	require.NoError(t, svc.ApplyInstalled(ctx, []apisv1.TokenIntegration{hubJoiner(idp)}))
+	byHand := hubJoiner(idp)
+	byHand.Name, byHand.Rules[0].Claims[0].Value = "by-hand", "acme/tools"
+
+	_, err := svc.CreateTokenIntegration(ctx, byHand)
+	assert.Equal(t, bcode.ErrTokenAccountInstalled, err, "the install disables the account when it drops it")
+	_, err = keys.CreateServiceKey(ctx, "admin", apisv1.CreateServiceKeyRequest{Name: "k", Scope: model.ServiceKeyScopeService, Account: "hub-joiner", Permissions: []string{"applications-read"}})
+	assert.Equal(t, bcode.ErrTokenAccountInstalled, err)
+}
+
+func TestAGrantMadeByAPersonNamedInstallIsKept(t *testing.T) {
+	ctx := context.Background()
+	_, store := serviceKeys(t)
+	sets := &permissionSetServiceImpl{Store: store}
+	require.NoError(t, sets.Init(ctx))
+	g, err := sets.Grant(ctx, "applications-read", model.AllProjects, "install", apisv1.GrantSubject{Kind: model.GrantToUser, Name: "alice"})
+	require.NoError(t, err)
+	svc := &tokenIntegrationServiceImpl{Store: store, Portal: true}
+
+	require.NoError(t, svc.ApplyInstalled(ctx, nil))
+
+	assert.NoError(t, store.Get(ctx, &model.PermissionSetGrant{ID: g.ID}), "a person's grant is not the install's")
+}
+
+func TestInstalledGrantsNeverShareAnID(t *testing.T) {
+	assert.NotEqual(t, installedGrantID("a", "b-c"), installedGrantID("a-b", "c"))
+}
+
+func TestAnIntegrationDeclaredTwiceIsRefused(t *testing.T) {
+	ctx := context.Background()
+	idp := newIdP(t)
+	_, store := serviceKeys(t)
+	require.NoError(t, (&permissionSetServiceImpl{Store: store}).Init(ctx))
+	svc := &tokenIntegrationServiceImpl{Store: store, Portal: true}
+	first, second := hubJoiner(idp), hubJoiner(idp)
+	second.Rules[0].Account, second.Rules[0].Claims[0].Value = "other-bot", "acme/other"
+
+	err := svc.ApplyInstalled(ctx, []apisv1.TokenIntegration{first, second})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "declared 2 times")
+	_, err = svc.GetTokenIntegration(ctx, "ci")
+	assert.Equal(t, bcode.ErrTokenIntegrationNotFound, err, "neither copy applies")
 }
