@@ -355,7 +355,6 @@ replace (
 	github.com/wercker/stern => github.com/oam-dev/stern v1.13.3-0.20261007155744-2c166cd8b945
 	go.uber.org/atomic => go.uber.org/atomic v1.9.0
 	sigs.k8s.io/apiserver-network-proxy/konnectivity-client => sigs.k8s.io/apiserver-network-proxy/konnectivity-client v0.0.36
-	sigs.k8s.io/controller-runtime => sigs.k8s.io/controller-runtime v0.25.1-0.20261003005320-02048c9ac9b1
 )
 
-replace github.com/oam-dev/kubevela => github.com/briankane/kubevela v0.0.0-20261201004010-0f90c2e7ba79
+replace github.com/oam-dev/kubevela => github.com/briankane/kubevela v0.0.0-20261201110022-599abac92297
