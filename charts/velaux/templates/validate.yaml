@@ -1,5 +1,5 @@
 {{- if ne .Release.Namespace "vela-system" }}
-{{- fail "install VelaUX into vela-system: it reads dex-config and its serving and join Secrets there" }}
+{{- fail "install VelaUX into vela-system: it reads its Dex config and its serving and join Secrets there" }}
 {{- end }}
 {{- if not (has .Values.mode (list "hub" "portal")) }}
 {{- fail (printf "mode %q: use hub or portal" .Values.mode) }}

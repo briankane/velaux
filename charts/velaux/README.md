@@ -6,16 +6,26 @@ one or the other for each mode on a cluster: Helm refuses to take over objects a
 
 Install into `vela-system`; the chart refuses any other namespace.
 
+The chart is published with each VelaUX release, its version the release's without the `v` (VelaUX v1.12.0 is chart
+1.12.0, installing the image `oamdev/velaux:v1.12.0`):
+
+```shell
+helm repo add kubevela https://kubevela.github.io/charts
+helm repo update
+```
+
+From a VelaUX checkout, use `./charts/velaux` in place of `kubevela/velaux`.
+
 ## A hub
 
 ```shell
-helm install velaux ./charts/velaux -n vela-system
+helm install velaux kubevela/velaux -n vela-system
 ```
 
 ## A Global Portal
 
 ```shell
-helm install velaux-portal ./charts/velaux -n vela-system --set mode=portal --set publicURL=https://portal.example.com
+helm install velaux-portal kubevela/velaux -n vela-system --set mode=portal --set publicURL=https://portal.example.com
 ```
 
 A hub on another cluster joins it with a join token from the portal's **Manage Hubs** page, kept in a Secret in the
@@ -36,8 +46,8 @@ Two releases, joined with no admin step: the portal keeps a join token for the h
 serving https from a CA it makes for itself.
 
 ```shell
-helm install velaux-portal ./charts/velaux -n vela-system --set mode=portal --set localHub=true
-helm install velaux ./charts/velaux -n vela-system --set joinLocalPortal=true
+helm install velaux-portal kubevela/velaux -n vela-system --set mode=portal --set localHub=true
+helm install velaux kubevela/velaux -n vela-system --set joinLocalPortal=true
 ```
 
 Either order works; the hub's pod starts once the portal has written its Secrets.
