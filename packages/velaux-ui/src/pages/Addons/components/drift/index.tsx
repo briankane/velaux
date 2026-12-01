@@ -1,9 +1,11 @@
 import React from 'react';
 
-import type { AddonPlanDiff, AddonRenderDrift } from '@velaux/data';
+import type { AddonPlanDiff, AddonRenderDrift, AddonScenario } from '@velaux/data';
 import { StatusBadge } from '../../../../components/StatusBadge';
 import type { Tone } from '../../../../components/StatusBadge';
 import { Translation } from '../../../../components/Translation';
+import i18n from '../../../../i18n';
+import { scenarioName, triggerText } from '../../../../utils/addonDrift';
 
 import '../plan/index.less';
 
@@ -21,14 +23,19 @@ const changes: Change[] = [
   { title: 'Definitions', key: 'definitionsLeftOut', label: 'Left out', tone: 'progressing' },
 ];
 
-const PlanChanges = (props: { plan: AddonPlanDiff }) => {
+const PlanChanges = (props: { plan: AddonPlanDiff; scenarios?: Record<string, AddonScenario> }) => {
   const titles = Array.from(new Set(changes.map((c) => c.title)));
   return (
     <div>
       {titles.map((title) => {
         const rows = changes
           .filter((c) => c.title === title)
-          .flatMap((c) => (props.plan[c.key] || []).map((name) => ({ name, change: c })));
+          .flatMap((c) =>
+            (props.plan[c.key] || []).map((name) => ({
+              name: c.title === 'Scenarios' ? scenarioName(name, props.scenarios) : name,
+              change: c,
+            }))
+          );
         if (rows.length === 0) {
           return null;
         }
@@ -52,7 +59,11 @@ const PlanChanges = (props: { plan: AddonPlanDiff }) => {
 
 // AddonDriftCard is how the cluster has changed since the addon last rendered,
 // and what rendering it again would change. Nothing re-renders on its own.
-export const AddonDriftCard = (props: { drift?: AddonRenderDrift; error?: string }) => {
+export const AddonDriftCard = (props: {
+  drift?: AddonRenderDrift;
+  error?: string;
+  scenarios?: Record<string, AddonScenario>;
+}) => {
   const { drift, error } = props;
   if (!drift && !error) {
     return null;
@@ -97,11 +108,11 @@ export const AddonDriftCard = (props: { drift?: AddonRenderDrift; error?: string
               </div>
             </div>
           )}
-          {drift.plan && <PlanChanges plan={drift.plan} />}
+          {drift.plan && <PlanChanges plan={drift.plan} scenarios={props.scenarios} />}
           {drift.planUnknown && <div className="addon-plan-checked">{drift.planUnknown}</div>}
           {drift.appliesAt.length > 0 && (
             <div className="addon-plan-checked">
-              <Translation>Applies at</Translation>: {drift.appliesAt.join('; ')}
+              <Translation>Applies at</Translation>: {drift.appliesAt.map((t) => i18n.t(triggerText(t))).join('; ')}
             </div>
           )}
         </div>

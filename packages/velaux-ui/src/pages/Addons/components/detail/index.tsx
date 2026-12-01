@@ -680,7 +680,13 @@ class AddonDetailDialog extends React.Component<Props, State> {
               </Card>
             )}
             {status === 'disabled' && <AddonPlanCard plan={plan} loading={!!planLoading} />}
-            {status !== 'disabled' && <AddonDriftCard drift={renderDrift} error={renderDriftError} />}
+            {status !== 'disabled' && (
+              <AddonDriftCard
+                drift={renderDrift}
+                error={renderDriftError}
+                scenarios={addonDetailInfo?.conditions?.scenarios}
+              />
+            )}
             {addonDetailInfo?.dependencies && (
               <Card locale={locale().Card} contentHeight="auto" title={<Translation>Dependencies</Translation>}>
                 <Message type="notice" style={{ marginBottom: '16px' }}>

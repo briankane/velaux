@@ -1250,5 +1250,6 @@
   "next render fails": "下次渲染将失败",
   "plan unchanged": "计划不变",
   "plan changes": "计划有变化",
-  "Applies at": "生效于"
+  "Applies at": "生效于",
+  "Saving changed properties": "保存修改后的属性"
 }

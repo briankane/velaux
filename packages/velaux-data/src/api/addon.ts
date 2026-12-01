@@ -22,6 +22,7 @@ export interface Addon {
     kubernetes?: string;
   };
   uxPlugins?: KeyValue<string>;
+  conditions?: { scenarios?: Record<string, AddonScenario> };
 }
 
 export interface AddonStatus {
@@ -148,5 +149,19 @@ export interface AddonRenderDrift {
   plan?: AddonPlanDiff;
   planUnknown?: string;
   unmet?: string;
-  appliesAt: string[];
+  appliesAt: AddonRenderTrigger[];
+}
+
+// AddonRenderTrigger is something that next renders an addon against the
+// cluster; application is the Application that installs it, if one does.
+export interface AddonRenderTrigger {
+  kind: 'AddonUpgrade' | 'AddonEnableChangedParameters' | 'ComponentChange' | 'ApplicationRestart' | 'DefinitionChange' | string;
+  application?: { namespace: string; name: string };
+}
+
+// AddonScenario is a scenario an addon's metadata.cue declares.
+export interface AddonScenario {
+  label?: string;
+  description?: string;
+  hidden?: boolean;
 }
