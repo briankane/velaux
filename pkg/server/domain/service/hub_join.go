@@ -20,6 +20,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/subtle"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -129,6 +131,9 @@ type JoinConfig struct {
 	// AllowedFrom limits the key the hub makes for the portal to the
 	// portal's networks.
 	AllowedFrom []string
+	// PortalCABundle is the CA the portal's certificate is checked against,
+	// when it is not one the system trusts.
+	PortalCABundle string
 }
 
 // JoinPortal adds this hub to a portal, once: it makes a service key for the
@@ -146,13 +151,17 @@ func (p *portalTrustServiceImpl) JoinPortal(ctx context.Context, cfg JoinConfig)
 	if err != nil || u.Host == "" || (u.Scheme != "https" && !(u.Scheme == "http" && isLoopback(u.Hostname()))) {
 		return fmt.Errorf("the portal URL %q must be https (http only for localhost)", cfg.PortalURL)
 	}
+	client, err := portalClient(cfg.PortalCABundle)
+	if err != nil {
+		return err
+	}
 	key, err := p.ServiceKeys.CreateServiceKey(ctx, "portal-join", apisv1.CreateServiceKeyRequest{
 		Name: "portal", Scope: model.ServiceKeyScopePortal, AllowedFrom: cfg.AllowedFrom,
 	})
 	if err != nil {
 		return err
 	}
-	trust, err := postJoin(ctx, cfg, key.Key)
+	trust, err := postJoin(ctx, client, cfg, key.Key)
 	if err != nil {
 		if derr := p.ServiceKeys.DeleteServiceKey(ctx, key.ID); derr != nil {
 			klog.Warningf("removing service key %s after a refused join: %s", key.ID, derr.Error())
@@ -185,7 +194,7 @@ type JoinRefusedError struct{ Reason string }
 
 func (e *JoinRefusedError) Error() string { return "the portal refused the join: " + e.Reason }
 
-func postJoin(ctx context.Context, cfg JoinConfig, key string) (*apisv1.PortalTrust, error) {
+func postJoin(ctx context.Context, client *http.Client, cfg JoinConfig, key string) (*apisv1.PortalTrust, error) {
 	body, err := json.Marshal(apisv1.JoinHubRequest{
 		Token: cfg.Token, Name: cfg.Name, Alias: cfg.Alias, Labels: cfg.Labels, URL: cfg.URL, Key: key, CABundle: cfg.CABundle,
 	})
@@ -199,7 +208,7 @@ func postJoin(ctx context.Context, cfg JoinConfig, key string) (*apisv1.PortalTr
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	res, err := http.DefaultClient.Do(req)
+	res, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("joining the portal: %w", err)
 	}
@@ -221,4 +230,20 @@ func postJoin(ctx context.Context, cfg JoinConfig, key string) (*apisv1.PortalTr
 		return nil, err
 	}
 	return &trust, nil
+}
+
+// portalClient calls the portal, checking its certificate against caBundle
+// when one is given.
+func portalClient(caBundle string) (*http.Client, error) {
+	if caBundle == "" {
+		return http.DefaultClient, nil
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM([]byte(caBundle)) {
+		return nil, errors.New("--portal-ca-bundle holds no PEM certificate")
+	}
+	return &http.Client{Transport: &http.Transport{
+		Proxy:           http.ProxyFromEnvironment,
+		TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
+	}}, nil
 }

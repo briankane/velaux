@@ -131,18 +131,24 @@ type Config struct {
 // JoinConfig is how a hub adds itself to a portal. The token is read from
 // the VELAUX_PORTAL_JOIN_TOKEN environment variable, kept out of the command line.
 type JoinConfig struct {
-	PortalURL   string
-	Token       string
-	Name        string
-	Alias       string
-	URL         string
-	Labels      map[string]string
-	CABundle    string
-	AllowedFrom []string
+	PortalURL string
+	Token     string
+	Name      string
+	Alias     string
+	URL       string
+	Labels    map[string]string
+	CABundle  string
+	// PortalCABundle is the CA the portal's certificate is checked against.
+	PortalCABundle string
+	AllowedFrom    []string
 }
 
 // JoinTokenEnv holds the join token a hub joins its portal with.
 const JoinTokenEnv = "VELAUX_PORTAL_JOIN_TOKEN"
+
+// PortalCABundleEnv holds the portal's CA when --portal-ca-bundle is unset,
+// so it can come from a Secret.
+const PortalCABundleEnv = "VELAUX_PORTAL_CA_BUNDLE"
 
 // OptionalBool is a boolean flag that knows whether it was given.
 type OptionalBool struct {
@@ -332,6 +338,7 @@ func (s *Config) AddFlags(fs *pflag.FlagSet, c *Config) {
 	fs.StringVar(&s.Join.URL, "hub-url", c.Join.URL, "Where the portal reaches this hub's VelaUX: https, with no path.")
 	fs.StringToStringVar(&s.Join.Labels, "hub-labels", c.Join.Labels, "This hub's labels in the portal it joins, as key=value pairs.")
 	fs.StringVar(&s.Join.CABundle, "hub-ca-bundle", c.Join.CABundle, "The CA bundle the portal checks this hub's certificate against, if it is not one the portal trusts.")
+	fs.StringVar(&s.Join.PortalCABundle, "portal-ca-bundle", c.Join.PortalCABundle, "The CA bundle this hub checks the portal's certificate against when joining it, if it is not one the system trusts; unset reads $"+PortalCABundleEnv+".")
 	fs.StringSliceVar(&s.Join.AllowedFrom, "hub-key-allowed-from", c.Join.AllowedFrom, "The networks (CIDRs) the key made for the portal may be used from.")
 	fs.BoolVar(&s.EnableCelExpressions, "enable-cel-expressions", c.EnableCelExpressions, "offer $( ) expression editing in forms; set it to match the controller's EnableCelExpressions feature gate")
 	profiling.AddFlags(fs)

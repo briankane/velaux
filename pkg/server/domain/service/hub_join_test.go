@@ -19,6 +19,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"net/http"
@@ -162,7 +163,21 @@ type fakePortal struct {
 
 func (f *fakePortal) serve(t *testing.T) *httptest.Server {
 	t.Helper()
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	s := httptest.NewServer(f.handler())
+	t.Cleanup(s.Close)
+	return s
+}
+
+// serveTLS is the portal over https, with a certificate of its own CA.
+func (f *fakePortal) serveTLS(t *testing.T) *httptest.Server {
+	t.Helper()
+	s := httptest.NewTLSServer(f.handler())
+	t.Cleanup(s.Close)
+	return s
+}
+
+func (f *fakePortal) handler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		if r.Method != http.MethodPost || r.URL.Path != "/api/v1/hub_join" {
@@ -178,9 +193,30 @@ func (f *fakePortal) serve(t *testing.T) *httptest.Server {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(apisv1.PortalTrust{PortalKey: fakePortalKey})
-	}))
-	t.Cleanup(s.Close)
-	return s
+	})
+}
+
+func TestAHubJoinsAPortalWhoseCertificateItIsGivenTheCAOf(t *testing.T) {
+	ctx := context.Background()
+	keys, store := serviceKeys(t)
+	trust := &portalTrustServiceImpl{Store: store, ServiceKeys: keys}
+	portal := (&fakePortal{}).serveTLS(t)
+	join := JoinConfig{PortalURL: portal.URL, Token: "vjt_1_s", Name: "local", URL: "https://velaux-server.vela-system.svc:8443"}
+
+	assert.Error(t, trust.JoinPortal(ctx, join), "a certificate from a CA the hub was not given")
+
+	join.PortalCABundle = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: portal.Certificate().Raw}))
+	require.NoError(t, trust.JoinPortal(ctx, join))
+	got, err := trust.GetPortalTrust(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, fakePortalKey, got.PortalKey)
+}
+
+func TestAnUnreadablePortalCABundleIsRefused(t *testing.T) {
+	keys, store := serviceKeys(t)
+	trust := &portalTrustServiceImpl{Store: store, ServiceKeys: keys}
+	err := trust.JoinPortal(context.Background(), JoinConfig{PortalURL: "https://portal.example.com", PortalCABundle: "not pem", Name: "local", URL: "https://hub.example.com"})
+	assert.ErrorContains(t, err, "--portal-ca-bundle")
 }
 
 func TestHubJoinsItsPortal(t *testing.T) {

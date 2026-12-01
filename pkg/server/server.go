@@ -293,7 +293,7 @@ func (s *restServer) joinPortal(ctx context.Context) {
 	j := s.cfg.Join
 	cfg := service.JoinConfig{
 		PortalURL: j.PortalURL, Token: os.Getenv(config.JoinTokenEnv), Name: j.Name, Alias: j.Alias,
-		URL: j.URL, Labels: j.Labels, CABundle: j.CABundle, AllowedFrom: j.AllowedFrom,
+		URL: j.URL, Labels: j.Labels, CABundle: j.CABundle, AllowedFrom: j.AllowedFrom, PortalCABundle: firstOf(j.PortalCABundle, os.Getenv(config.PortalCABundleEnv)),
 	}
 	wait := 10 * time.Second
 	for {
@@ -659,4 +659,14 @@ func (s *restServer) startHTTP(ctx context.Context) error {
 	go func() { errs <- server.ListenAndServe() }()
 	go func() { errs <- secure.ListenAndServeTLS("", "") }()
 	return <-errs
+}
+
+// firstOf is the first value that is set.
+func firstOf(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }
