@@ -89,7 +89,15 @@ func (l LocalHub) Keep(ctx context.Context) (bool, error) {
 	}
 	if exists {
 		if expires, perr := time.Parse(time.RFC3339, sec.Annotations[annotationJoinTokenExpires]); perr == nil && localHubNow().Add(localTokenRenewBefore).Before(expires) {
-			return false, nil
+			// A token used by a join the portal has since removed is still
+			// within its time, but joins nothing.
+			unused, uerr := l.Hubs.JoinTokenUnused(ctx, string(sec.Data["token"]))
+			if uerr != nil {
+				return false, uerr
+			}
+			if unused {
+				return false, nil
+			}
 		}
 	}
 	token, err := l.Hubs.CreateJoinTokenFor(ctx, "local-hub", l.Hub, l.URL)

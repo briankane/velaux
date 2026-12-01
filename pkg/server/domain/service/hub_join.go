@@ -83,6 +83,22 @@ func (h *hubServiceImpl) RevokeJoinToken(ctx context.Context, token string) erro
 	return nil
 }
 
+// JoinTokenUnused is whether token is one a hub could still join with before
+// it expires: made here and not yet used or revoked.
+func (h *hubServiceImpl) JoinTokenUnused(ctx context.Context, token string) (bool, error) {
+	id, _, ok := strings.Cut(strings.TrimPrefix(token, JoinTokenPrefix), "_")
+	if !strings.HasPrefix(token, JoinTokenPrefix) || !ok || id == "" {
+		return false, nil
+	}
+	if err := h.Store.Get(ctx, &model.JoinToken{ID: id}); err != nil {
+		if errors.Is(err, datastore.ErrRecordNotExist) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
 // JoinHub adds the hub a join token is presented for, as CreateHub would,
 // once the portal has reached it with the key it brings, and uses the token up. It answers with what the hub should trust.
 func (h *hubServiceImpl) JoinHub(ctx context.Context, req apisv1.JoinHubRequest) (*apisv1.PortalTrust, error) {

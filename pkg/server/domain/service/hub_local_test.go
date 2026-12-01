@@ -129,3 +129,24 @@ func TestALocalTokenNobodyHoldsIsRevoked(t *testing.T) {
 	_, err = svc.JoinHub(ctx, apisv1.JoinHubRequest{Token: first, Name: "local", URL: local.URL, Key: euKey})
 	assert.Error(t, err, "the token it replaced is revoked, not left working until it expires")
 }
+
+func TestALocalHubRemovedBeforeItsTokenWasClearedGetsANewOne(t *testing.T) {
+	ctx := context.Background()
+	svc, cli := hubs(t)
+	local := LocalHub{Hubs: svc, Client: cli, Namespace: "vela-system", Secret: "velaux-local-hub-join", Hub: "local", URL: "https://velaux-server.vela-system.svc:8443"}
+	_, err := local.Keep(ctx)
+	require.NoError(t, err)
+	spent := string(localToken(t, cli).Data["token"])
+	_, err = svc.JoinHub(ctx, apisv1.JoinHubRequest{Token: spent, Name: "local", URL: local.URL, Key: euKey})
+	require.NoError(t, err)
+
+	require.NoError(t, svc.DeleteHub(ctx, "local"))
+	joined, err := local.Keep(ctx)
+
+	require.NoError(t, err)
+	assert.False(t, joined)
+	fresh := string(localToken(t, cli).Data["token"])
+	assert.NotEqual(t, spent, fresh, "the used token is still within its hour, but joins nothing")
+	_, err = svc.JoinHub(ctx, apisv1.JoinHubRequest{Token: fresh, Name: "local", URL: local.URL, Key: euKey})
+	assert.NoError(t, err)
+}
