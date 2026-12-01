@@ -136,10 +136,18 @@ func (u *userServiceImpl) AdminConfigured(ctx context.Context) (apisv1.AdminConf
 	if err != nil {
 		return apisv1.AdminConfiguredResponse{Configured: true}, err
 	}
+	// Service accounts are machines, made by the install or a portal before
+	// any person: only a person can be the first admin.
+	people := 0
+	for _, e := range users {
+		if !e.(*model.User).Service {
+			people++
+		}
+	}
 	// With an init admin Secret or an SSO install, the first admin only ever
 	// comes from the Secret or the identity provider.
 	ssoInstall := u.login == LoginDex || u.login == LoginSSOOnly
-	if len(users) == 0 && u.initAdminSecret == "" && !ssoInstall {
+	if people == 0 && u.initAdminSecret == "" && !ssoInstall {
 		return apisv1.AdminConfiguredResponse{Configured: false}, nil
 	}
 	return apisv1.AdminConfiguredResponse{Configured: true}, nil

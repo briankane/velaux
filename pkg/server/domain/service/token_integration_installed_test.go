@@ -141,3 +141,13 @@ func TestAnInstallNeverTakesOverWhatWasMadeHere(t *testing.T) {
 	_, err = svc.GetTokenIntegration(ctx, "ci")
 	assert.NoError(t, err, "the rest of the install still applies")
 }
+
+func TestTheFirstAdminCanStillBeSetUpBesideTheInstallsAccounts(t *testing.T) {
+	ctx := context.Background()
+	s := newSignIns(t)
+	require.NoError(t, s.store.Add(ctx, &model.User{Name: "hub-joiner", Service: true, Installed: true}))
+
+	configured, err := s.users.AdminConfigured(ctx)
+	require.NoError(t, err)
+	assert.False(t, configured.Configured, "a service account is no admin: nobody could set one up")
+}
