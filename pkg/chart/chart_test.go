@@ -96,3 +96,37 @@ func TestValuesForTheOtherModeAreRefused(t *testing.T) {
 		})
 	}
 }
+
+func TestValuesOfTheWrongTypeAreRefused(t *testing.T) {
+	for name, values := range map[string]map[string]any{
+		"a quoted boolean":              {"sso": "false"},
+		"a fraction for a burst":        {"rateLimits": map[string]any{"callBurst": 1.5}},
+		"an empty rate":                 {"rateLimits": map[string]any{"sourceSignIns": nil}},
+		"a hub label that is no string": {"portal": map[string]any{"hubLabels": map[string]any{"tier": 1}}},
+		"a numeric image tag":           {"image": map[string]any{"tag": 1.1}},
+		"a renewal point out of range":  {"mode": "portal", "hubKeyRenewAt": 0},
+		"a misspelt service type":       {"serviceType": "Nodeport"},
+		"a node port out of range":      {"nodePort": 99999},
+		"an empty local hub name":       {"localHubName": ""},
+		"an unknown token integration":  {"tokenIntegrations": []any{map[string]any{"name": "x", "type": "foo", "issuer": "https://i", "audience": "a", "rules": []any{}}}},
+		"a pull secret with no name":    {"imagePullSecrets": []any{map[string]any{"nm": "x"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := render(values, "vela-system")
+			assert.Error(t, err)
+		})
+	}
+}
+
+func TestNumbersAreWrittenAsTheAddonWritesThem(t *testing.T) {
+	cmd := command(mustRender(t, map[string]any{"rateLimits": map[string]any{"calls": float64(1000000), "signIns": 2.5, "sourceSignIns": 2.5e3}}), "velaux-server")
+	assert.Contains(t, cmd, "--rate-limit-calls=1000000")
+	assert.Contains(t, cmd, "--rate-limit-sign-ins=2.5")
+	assert.Contains(t, cmd, "--rate-limit-source-sign-ins=2500")
+}
+
+func TestPullSecretsAreTakenByNameOrAsHelmWritesThem(t *testing.T) {
+	r := mustRender(t, map[string]any{"imagePullSecrets": []any{"plain", map[string]any{"name": "regcred"}}})
+	assert.Equal(t, []any{map[string]any{"name": "plain"}, map[string]any{"name": "regcred"}},
+		at(r.get("Deployment", "vela-system", "velaux-server"), "spec", "template", "spec", "imagePullSecrets"))
+}

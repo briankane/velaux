@@ -66,6 +66,11 @@ app.oam.dev/component: {{ include "velaux.name" . }}
   namespace: vela-system
 {{- end -}}
 
+{{/* A number as the addon writes it: whole numbers without an exponent. */}}
+{{- define "velaux.number" -}}
+{{- if eq (float64 .) (float64 (int64 .)) }}{{ int64 . }}{{ else }}{{ . }}{{ end -}}
+{{- end -}}
+
 {{/* The server's command, flag for flag what the addon passes. */}}
 {{- define "velaux.command" -}}
 {{- $v := .Values -}}
@@ -98,11 +103,11 @@ app.oam.dev/component: {{ include "velaux.name" . }}
 {{- $c = append $c (printf "--all-hubs-cache-size=%d" (int64 $v.allHubsCacheSize)) -}}
 {{- end -}}
 {{- with $v.rateLimits -}}
-{{- if hasKey . "calls" }}{{ $c = append $c (printf "--rate-limit-calls=%v" .calls) }}{{ end -}}
+{{- if hasKey . "calls" }}{{ $c = append $c (printf "--rate-limit-calls=%s" (include "velaux.number" (get . "calls"))) }}{{ end -}}
 {{- if hasKey . "callBurst" }}{{ $c = append $c (printf "--rate-limit-call-burst=%d" (int64 .callBurst)) }}{{ end -}}
-{{- if hasKey . "signIns" }}{{ $c = append $c (printf "--rate-limit-sign-ins=%v" .signIns) }}{{ end -}}
+{{- if hasKey . "signIns" }}{{ $c = append $c (printf "--rate-limit-sign-ins=%s" (include "velaux.number" (get . "signIns"))) }}{{ end -}}
 {{- if hasKey . "signInBurst" }}{{ $c = append $c (printf "--rate-limit-sign-in-burst=%d" (int64 .signInBurst)) }}{{ end -}}
-{{- if hasKey . "sourceSignIns" }}{{ $c = append $c (printf "--rate-limit-source-sign-ins=%v" .sourceSignIns) }}{{ end -}}
+{{- if hasKey . "sourceSignIns" }}{{ $c = append $c (printf "--rate-limit-source-sign-ins=%s" (include "velaux.number" (get . "sourceSignIns"))) }}{{ end -}}
 {{- if hasKey . "sourceSignInBurst" }}{{ $c = append $c (printf "--rate-limit-source-sign-in-burst=%d" (int64 .sourceSignInBurst)) }}{{ end -}}
 {{- end -}}
 {{- if and (not $portal) $v.joinLocalPortal -}}
