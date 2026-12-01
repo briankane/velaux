@@ -112,3 +112,20 @@ func TestALocalHubThePortalRemovedGetsANewToken(t *testing.T) {
 	assert.False(t, joined)
 	assert.NotEmpty(t, localToken(t, cli).Data["token"], "the local hub can join again")
 }
+
+func TestALocalTokenNobodyHoldsIsRevoked(t *testing.T) {
+	ctx := context.Background()
+	svc, cli := hubs(t)
+	local := LocalHub{Hubs: svc, Client: cli, Namespace: "vela-system", Secret: "velaux-local-hub-join", Hub: "local", URL: "https://velaux-server.vela-system.svc:8443"}
+	_, err := local.Keep(ctx)
+	require.NoError(t, err)
+	first := string(localToken(t, cli).Data["token"])
+
+	localHubNow = func() time.Time { return time.Now().Add(joinTokenLifetime) }
+	defer func() { localHubNow = time.Now }()
+	_, err = local.Keep(ctx)
+	require.NoError(t, err)
+
+	_, err = svc.JoinHub(ctx, apisv1.JoinHubRequest{Token: first, Name: "local", URL: local.URL, Key: euKey})
+	assert.Error(t, err, "the token it replaced is revoked, not left working until it expires")
+}

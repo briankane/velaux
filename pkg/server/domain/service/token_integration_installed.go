@@ -17,9 +17,11 @@ limitations under the License.
 package service
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -183,7 +185,10 @@ func (s *tokenIntegrationServiceImpl) installAccount(ctx context.Context, accoun
 		return fmt.Errorf("service account %q was made here, not by the install", account)
 	case user.RetiredByInstall:
 		user.Disabled, user.RetiredByInstall = false, false
-		return s.Store.Put(ctx, user)
+		if err := s.Store.Put(ctx, user); err != nil {
+			return err
+		}
+		klog.Infof("service account %s enabled again: the install names it again", account)
 	}
 	return nil
 }
@@ -236,6 +241,7 @@ func (s *tokenIntegrationServiceImpl) installIntegration(ctx context.Context, re
 	default:
 		return err
 	}
+	before, _ := json.Marshal(in)
 	in.Installed = true
 	if err := s.fill(ctx, in, req); err != nil {
 		return err
@@ -247,10 +253,14 @@ func (s *tokenIntegrationServiceImpl) installIntegration(ctx context.Context, re
 		klog.Infof("token integration %s made by the install, for issuer %s", in.Name, in.Issuer)
 		return nil
 	}
+	if after, _ := json.Marshal(in); bytes.Equal(before, after) {
+		return nil
+	}
 	if err := s.Store.Put(ctx, in); err != nil {
 		return err
 	}
 	s.forgetVerifier(in.Name)
+	klog.Infof("token integration %s updated by the install", in.Name)
 	return nil
 }
 

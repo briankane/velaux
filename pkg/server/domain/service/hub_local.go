@@ -96,6 +96,7 @@ func (l LocalHub) Keep(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	replaced := string(sec.Data["token"])
 	sec.Namespace, sec.Name = l.Namespace, l.Secret
 	if sec.Annotations == nil {
 		sec.Annotations = map[string]string{}
@@ -108,7 +109,16 @@ func (l LocalHub) Keep(ctx context.Context) (bool, error) {
 		err = l.Client.Create(ctx, sec)
 	}
 	if err != nil {
+		// Another replica wrote first; the token made here is nobody's.
+		if rerr := l.Hubs.RevokeJoinToken(ctx, token.Token); rerr != nil {
+			err = errors.Join(err, rerr)
+		}
 		return false, fmt.Errorf("write the local hub's join token %s: %w", key, err)
+	}
+	if replaced != "" {
+		if err := l.Hubs.RevokeJoinToken(ctx, replaced); err != nil {
+			return false, fmt.Errorf("revoke the local hub's earlier join token: %w", err)
+		}
 	}
 	return false, nil
 }
