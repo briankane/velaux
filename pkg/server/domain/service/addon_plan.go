@@ -19,12 +19,10 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sort"
 	"strings"
 
 	pkgaddon "github.com/oam-dev/kubevela/pkg/addon"
-	crateservice "github.com/oam-dev/kubevela/pkg/crate/service"
 
 	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	apiutils "github.com/kubevela/velaux/pkg/server/utils"
@@ -32,8 +30,8 @@ import (
 )
 
 // PlanAddon plans enabling addon name with req's values against this cluster,
-// installing nothing. The package is read as enabling reads it; the declared
-// APIs are looked up on the hub, as the CLI does.
+// installing nothing. The package is read as enabling reads it, and the plan
+// depends on the values alone.
 func (u *addonServiceImpl) PlanAddon(ctx context.Context, name string, req apis.EnableAddonRequest) (*apis.AddonPlanResponse, error) {
 	registries, err := u.RegistryDS.ListRegistries(ctx)
 	if err != nil {
@@ -50,7 +48,7 @@ func (u *addonServiceImpl) PlanAddon(ctx context.Context, name string, req apis.
 		if err != nil {
 			return nil, err
 		}
-		planned, err := pkgaddon.PlanFor(ctx, crateservice.HubMapper(u.KubeConfig), pkg, req.Args, nil)
+		planned, err := pkgaddon.PlanFor(ctx, pkg, req.Args)
 		if err != nil {
 			return &apis.AddonPlanResponse{Error: err.Error()}, nil
 		}
@@ -77,7 +75,7 @@ func (u *addonServiceImpl) requirementMet(ctx context.Context, pkg *pkgaddon.Ins
 		if r.From == pkgaddon.MetadataFileName {
 			return pkgaddon.ValidateSystemRequirements(ctx, &pkgaddon.SystemRequirements{VelaVersion: r.Vela, KubernetesVersion: r.Kubernetes}, u.KubeClient, u.discoveryClient)
 		}
-		one := &pkgaddon.Plan{Requirements: []pkgaddon.PlannedRequirement{r}, APIs: pkg.Plan.APIs}
+		one := &pkgaddon.Plan{Requirements: []pkgaddon.PlannedRequirement{r}}
 		return pkgaddon.CheckConditionalRequirements(ctx, u.KubeClient, u.discoveryClient, pkg, one)
 	}
 }
@@ -121,7 +119,7 @@ func planRows(pkg *pkgaddon.InstallPackage, installed func(string) (bool, string
 
 	res := &apis.AddonPlanResponse{Ready: true}
 	for _, r := range plan.Requirements {
-		row := apis.AddonPlanRow{Name: requirementName(pkg, r), Status: apis.AddonPlanMet, Reason: why(r.From, r.Scenarios)}
+		row := apis.AddonPlanRow{Name: requirementName(r), Status: apis.AddonPlanMet, Reason: why(r.From, r.Scenarios)}
 		if err := met(r); err != nil {
 			row.Status, row.Reason, res.Ready = apis.AddonPlanIncompatible, err.Error(), false
 		}
@@ -148,7 +146,9 @@ func planRows(pkg *pkgaddon.InstallPackage, installed func(string) (bool, string
 
 	for _, name := range sortedNames(plan.Crates) {
 		lines := plan.Crates[name].Lines
-		row := apis.AddonPlanRow{Name: name, Status: apis.AddonPlanSkip}
+		// Parameters come from the values posted, so they are shown to
+		// whoever planned with them and never stored.
+		row := apis.AddonPlanRow{Name: name, Status: apis.AddonPlanSkip, Parameters: plan.CrateParameters(name)}
 		for _, line := range sortedNames(lines) {
 			l := apis.AddonPlanRow{Name: line, Status: apis.AddonPlanSkip}
 			if lines[line] {
@@ -183,43 +183,17 @@ func planRows(pkg *pkgaddon.InstallPackage, installed func(string) (bool, string
 		}
 		res.Definitions = append(res.Definitions, row)
 	}
-
-	for _, name := range sortedNames(plan.APIs) {
-		served := "not served"
-		if plan.APIs[name] {
-			served = "served"
-		}
-		what := name
-		if c != nil {
-			if ref, ok := c.APIs[name]; ok {
-				what = fmt.Sprintf("%s (%s)", name, strings.TrimPrefix(ref.Kind+"."+ref.Group, "."))
-			}
-		}
-		res.Checked = append(res.Checked, what+" "+served)
-	}
 	return res
 }
 
 // requirementName is a requirement as a person reads it.
-func requirementName(pkg *pkgaddon.InstallPackage, r pkgaddon.PlannedRequirement) string {
+func requirementName(r pkgaddon.PlannedRequirement) string {
 	var parts []string
 	if r.Vela != "" {
 		parts = append(parts, "KubeVela "+r.Vela)
 	}
 	if r.Kubernetes != "" {
 		parts = append(parts, "Kubernetes "+r.Kubernetes)
-	}
-	if r.API != "" {
-		api := r.API
-		if pkg.Conditions != nil {
-			if ref, ok := pkg.Conditions.APIs[r.API]; ok {
-				api = ref.Kind + " API"
-				if ref.Group != "" {
-					api = ref.Kind + " API (" + ref.Group + ")"
-				}
-			}
-		}
-		parts = append(parts, api)
 	}
 	if len(r.FeatureGates) > 0 {
 		parts = append(parts, "feature gates "+strings.Join(r.FeatureGates, ", "))

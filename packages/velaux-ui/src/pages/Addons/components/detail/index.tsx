@@ -20,7 +20,14 @@ import { AiOutlineInfoCircle } from 'react-icons/ai';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
-import { getAddonsDetails, getAddonsStatus, disableAddon, enableAddon, planAddon, upgradeAddon } from '../../../../api/addons';
+import {
+  getAddonsDetails,
+  getAddonsStatus,
+  disableAddon,
+  enableAddon,
+  planAddon,
+  upgradeAddon,
+} from '../../../../api/addons';
 import { listApplicationServiceEndpoints } from '../../../../api/observation';
 import DrawerWithFooter from '../../../../components/Drawer';
 import Empty from '../../../../components/Empty';
@@ -213,19 +220,22 @@ class AddonDetailDialog extends React.Component<Props, State> {
         if (res.clusters && (!clusters || clusters.length == 0)) {
           clusters = enabledClusters;
         }
-        this.setState({
-          status: res.phase,
-          args: res.args,
-          version: res.installedVersion || this.state.version,
-          allClusters: res.allClusters,
-          statusLoading: false,
-          clusters: clusters || ['local'],
-          addonsStatus: res.appStatus,
-          managedBy: res.managedBy,
-          enabledClusters: enabledClusters,
-          renderDrift: res.renderDrift,
-          renderDriftError: res.renderDriftError,
-        }, this.schedulePlan);
+        this.setState(
+          {
+            status: res.phase,
+            args: res.args,
+            version: res.installedVersion || this.state.version,
+            allClusters: res.allClusters,
+            statusLoading: false,
+            clusters: clusters || ['local'],
+            addonsStatus: res.appStatus,
+            managedBy: res.managedBy,
+            enabledClusters: enabledClusters,
+            renderDrift: res.renderDrift,
+            renderDriftError: res.renderDriftError,
+          },
+          this.schedulePlan
+        );
       })
       .catch(() => {
         this.setState({ statusLoading: false });
@@ -680,13 +690,7 @@ class AddonDetailDialog extends React.Component<Props, State> {
               </Card>
             )}
             {status === 'disabled' && <AddonPlanCard plan={plan} loading={!!planLoading} />}
-            {status !== 'disabled' && (
-              <AddonDriftCard
-                drift={renderDrift}
-                error={renderDriftError}
-                scenarios={addonDetailInfo?.conditions?.scenarios}
-              />
-            )}
+            {status !== 'disabled' && <AddonDriftCard drift={renderDrift} error={renderDriftError} />}
             {addonDetailInfo?.dependencies && (
               <Card locale={locale().Card} contentHeight="auto" title={<Translation>Dependencies</Translation>}>
                 <Message type="notice" style={{ marginBottom: '16px' }}>

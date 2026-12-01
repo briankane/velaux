@@ -109,6 +109,8 @@ export interface AddonPlanRow {
   status: AddonPlanStatus;
   reason?: string;
   lines?: AddonPlanRow[];
+  // parameters are the values the addon passes a crate.
+  parameters?: Record<string, unknown>;
 }
 
 // AddonPlan is what enabling an addon with some values would install.
@@ -118,7 +120,6 @@ export interface AddonPlan {
   addons?: AddonPlanRow[];
   crates?: AddonPlanRow[];
   definitions?: AddonPlanRow[];
-  checked?: string[];
   error?: string;
 }
 
@@ -130,24 +131,9 @@ export interface AddonFactChange {
   to: string;
 }
 
-// AddonPlanDiff is what rendering an addon again would change in its plan.
-export interface AddonPlanDiff {
-  scenariosOn?: string[];
-  scenariosOff?: string[];
-  definitionsAdded?: string[];
-  definitionsLeftOut?: string[];
-  dependenciesAdded?: string[];
-  dependenciesLeftOut?: string[];
-  crateLinesAdded?: string[];
-  crateLinesLeftOut?: string[];
-}
-
 // AddonRenderDrift is how the hub has changed since an addon last rendered.
 export interface AddonRenderDrift {
   changes: AddonFactChange[];
-  planUnaffected: boolean;
-  plan?: AddonPlanDiff;
-  planUnknown?: string;
   unmet?: string;
   appliesAt: AddonRenderTrigger[];
 }
@@ -155,7 +141,13 @@ export interface AddonRenderDrift {
 // AddonRenderTrigger is something that next renders an addon against the
 // cluster; application is the Application that installs it, if one does.
 export interface AddonRenderTrigger {
-  kind: 'AddonUpgrade' | 'AddonEnableChangedParameters' | 'ComponentChange' | 'ApplicationRestart' | 'DefinitionChange' | string;
+  kind:
+    | 'AddonUpgrade'
+    | 'AddonEnableChangedParameters'
+    | 'ComponentChange'
+    | 'ApplicationRestart'
+    | 'DefinitionChange'
+    | string;
   application?: { namespace: string; name: string };
 }
 

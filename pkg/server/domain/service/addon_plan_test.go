@@ -32,6 +32,8 @@ const planParameters = `
 parameter: {
 	installWith: *"vela" | "flux" | "argo"
 	llm:         *false | bool
+	hasGateway:  *true | bool
+	gpus:        *1 | int
 }
 `
 
@@ -43,23 +45,20 @@ scenarios: {
 	"llm-no-gateway": {
 		label:   "if the cluster has no Gateway API"
 		hidden:  true
-		when:    parameter.llm && !system.apis.gateway
-		example: {parameter: llm: true, apis: gateway: false}
+		when:    parameter.llm && !parameter.hasGateway
+		example: parameter: {llm: true, hasGateway: false}
 	}
 }
-system: {
-	apis: {
-		argoApp: {group: "argoproj.io", kind: "Application"}
-		gateway: {group: "gateway.networking.k8s.io", kind: "Gateway"}
-	}
-	conditional: [{api: "argoApp", scenario: "argo"}]
-}
+system: conditional: [{vela: ">=1.12.0", scenario: "argo"}]
 dependencies: [{name: "fluxcd", scenario: "flux"}, {name: "argocd", scenario: "argo"}, {name: "envoy-gateway", scenario: "llm-no-gateway"}]
 definitions: [{name: "kserve/v1alpha1/llm-inference-service", scenario: "llm"}]
-crates: kserve: lines: [{apiVersion: "v1alpha1", scenario: "llm"}, {apiVersion: "v1beta1"}]
+crates: kserve: {
+	lines: [{apiVersion: "v1alpha1", scenario: "llm"}, {apiVersion: "v1beta1"}]
+	parameters: {serving: parameter.llm, gpus: parameter.gpus}
+}
 `
 
-func plannedPackage(t *testing.T, args map[string]any, apis map[string]bool) *pkgaddon.InstallPackage {
+func plannedPackage(t *testing.T, args map[string]any) *pkgaddon.InstallPackage {
 	t.Helper()
 	c, err := pkgaddon.ParseConditions("kserve", planMetadata, planParameters)
 	require.NoError(t, err)
@@ -67,7 +66,7 @@ func plannedPackage(t *testing.T, args map[string]any, apis map[string]bool) *pk
 	pkg.Conditions = c
 	pkg.Imports = []pkgaddon.CrateImport{{Crate: "kserve", Enabled: true}}
 	pkg.Parameters = planParameters
-	plan, err := pkgaddon.PlanAddon(context.Background(), pkg, args, apis)
+	plan, err := pkgaddon.PlanAddon(context.Background(), pkg, args)
 	require.NoError(t, err)
 	pkg.Plan = plan
 	return pkg
@@ -77,7 +76,7 @@ func TestPlanRows(t *testing.T) {
 	installed := func(name string) (bool, string) { return name == "cert-manager", "1.16.0" }
 	met := func(pkgaddon.PlannedRequirement) error { return nil }
 
-	res := planRows(plannedPackage(t, map[string]any{"installWith": "flux", "llm": true}, map[string]bool{"argoApp": false, "gateway": false}), installed, met)
+	res := planRows(plannedPackage(t, map[string]any{"installWith": "flux", "llm": true, "hasGateway": false, "gpus": 2}), installed, met)
 	assert.True(t, res.Ready)
 	assert.Equal(t, []apis.AddonPlanRow{
 		{Name: "cert-manager", Detail: "1.16.0", Status: apis.AddonPlanInstalled, Reason: "from metadata.yaml"},
@@ -91,14 +90,14 @@ func TestPlanRows(t *testing.T) {
 		{Name: "v1alpha1", Status: apis.AddonPlanInstall, Reason: "for LLM serving"},
 		{Name: "v1beta1", Status: apis.AddonPlanInstall, Reason: "always"},
 	}, res.Crates[0].Lines)
+	assert.Equal(t, map[string]interface{}{"serving": true, "gpus": int64(2)}, res.Crates[0].Parameters, "the values the addon passes the crate")
 	assert.Equal(t, []apis.AddonPlanRow{{Name: "kserve/v1alpha1/llm-inference-service", Status: apis.AddonPlanInstall, Reason: "for LLM serving"}}, res.Definitions)
-	assert.Equal(t, []string{"argoApp (Application.argoproj.io) not served", "gateway (Gateway.gateway.networking.k8s.io) not served"}, res.Checked)
-	assert.Empty(t, res.Requirements, "the Argo CD API is required only when installed with Argo CD")
+	assert.Empty(t, res.Requirements, "the KubeVela version is required only when installed with Argo CD")
 
 	refuse := func(pkgaddon.PlannedRequirement) error { return errors.New("the cluster does not serve it") }
-	res = planRows(plannedPackage(t, map[string]any{"installWith": "argo"}, map[string]bool{"argoApp": false, "gateway": true}), installed, refuse)
+	res = planRows(plannedPackage(t, map[string]any{"installWith": "argo"}), installed, refuse)
 	assert.False(t, res.Ready)
-	assert.Equal(t, []apis.AddonPlanRow{{Name: "Application API (argoproj.io)", Status: apis.AddonPlanIncompatible, Reason: "the cluster does not serve it"}}, res.Requirements)
+	assert.Equal(t, []apis.AddonPlanRow{{Name: "KubeVela >=1.12.0", Status: apis.AddonPlanIncompatible, Reason: "the cluster does not serve it"}}, res.Requirements)
 	assert.Equal(t, apis.AddonPlanSkip, res.Definitions[0].Status)
 	assert.Equal(t, "only for LLM serving", res.Definitions[0].Reason)
 }

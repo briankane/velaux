@@ -6,6 +6,7 @@ import { StatusBadge } from '../../../../components/StatusBadge';
 import type { Tone } from '../../../../components/StatusBadge';
 import { Translation } from '../../../../components/Translation';
 import i18n from '../../../../i18n';
+import { parametersText } from '../../../../utils/addonDrift';
 
 import './index.less';
 
@@ -33,6 +34,11 @@ const Row = (props: { row: AddonPlanRow; prefix?: string; nested?: boolean }) =>
         {props.prefix && <span className="addon-plan-prefix">{i18n.t(props.prefix)} </span>}
         {row.name}
         {row.detail && <span className="addon-plan-detail">{row.detail}</span>}
+        {row.parameters && (
+          <span className="addon-plan-detail">
+            {i18n.t('parameters')} {parametersText(row.parameters)}
+          </span>
+        )}
       </span>
       <span tabIndex={0} title={row.reason}>
         <StatusBadge tone={tones[row.status]} label={labels[row.status]} title={row.reason} />
@@ -106,7 +112,10 @@ export const AddonPlanCard = (props: { plan?: AddonPlan; loading: boolean }) => 
             <span className="addon-plan-heading">
               <Translation>Requirements</Translation>
             </span>
-            <StatusBadge tone={plan.ready ? 'healthy' : 'failed'} label={plan.ready ? 'ready to enable' : "can't enable"} />
+            <StatusBadge
+              tone={plan.ready ? 'healthy' : 'failed'}
+              label={plan.ready ? 'ready to enable' : "can't enable"}
+            />
           </div>
           <Section rows={plan.requirements} />
         </div>
@@ -123,11 +132,6 @@ export const AddonPlanCard = (props: { plan?: AddonPlan; loading: boolean }) => 
             <Section title="Addons" rows={plan.addons} />
             <Section title="Crates" rows={plan.crates} />
             <Section title="Definitions" rows={plan.definitions} />
-            {plan.checked && plan.checked.length > 0 && (
-              <div className="addon-plan-checked">
-                <Translation>Cluster checked</Translation>: {plan.checked.join(' · ')}
-              </div>
-            )}
           </div>
         )}
       </div>

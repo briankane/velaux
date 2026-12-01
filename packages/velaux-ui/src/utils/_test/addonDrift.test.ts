@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 
-import { scenarioName, triggerText } from '../addonDrift';
+import { parametersText, triggerText } from '../addonDrift';
 
 describe('triggerText', () => {
   it('names the drawer action for an addon VelaUX or the CLI installed', () => {
@@ -22,13 +22,15 @@ describe('triggerText', () => {
   });
 });
 
-describe('scenarioName', () => {
-  const scenarios = { gateway: { label: 'if the cluster serves the Gateway API', hidden: true }, bare: {} };
-  it('uses the label metadata.cue gives', () => {
-    expect(scenarioName('gateway', scenarios)).to.equal('if the cluster serves the Gateway API');
+describe('parametersText', () => {
+  it('lists the values sorted, as the CLI does', () => {
+    expect(parametersText({ versioned: true, provider: 'gcp' })).to.equal('provider=gcp, versioned=true');
   });
-  it('falls back to the key', () => {
-    expect(scenarioName('bare', scenarios)).to.equal('bare');
-    expect(scenarioName('missing', undefined)).to.equal('missing');
+  it('writes a list or struct as JSON', () => {
+    expect(parametersText({ zones: ['a', 'b'], tags: { team: 'x' } })).to.equal('tags={"team":"x"}, zones=["a","b"]');
+  });
+  it('is empty for none', () => {
+    expect(parametersText(undefined)).to.equal('');
+    expect(parametersText({})).to.equal('');
   });
 });

@@ -1,4 +1,4 @@
-import type { AddonRenderTrigger, AddonScenario } from '@velaux/data';
+import type { AddonRenderTrigger } from '@velaux/data';
 
 // triggerText is what next renders an addon against the cluster, in the
 // terms of the addon drawer.
@@ -19,7 +19,14 @@ export function triggerText(t: AddonRenderTrigger): string {
   return t.kind;
 }
 
-// scenarioName is a scenario's label from metadata.cue, else its key.
-export function scenarioName(key: string, scenarios?: Record<string, AddonScenario>): string {
-  return scenarios?.[key]?.label || key;
+// parametersText is the values an addon passes a crate, sorted, as the CLI
+// writes them: provider=gcp, versioned=true.
+export function parametersText(parameters?: Record<string, unknown>): string {
+  return Object.keys(parameters || {})
+    .sort()
+    .map((k) => {
+      const v = parameters?.[k];
+      return `${k}=${typeof v === 'string' ? v : JSON.stringify(v)}`;
+    })
+    .join(', ');
 }

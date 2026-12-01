@@ -224,6 +224,9 @@ type AddonPlanRow struct {
 	Reason string          `json:"reason,omitempty"`
 	// Lines are a crate's API lines.
 	Lines []AddonPlanRow `json:"lines,omitempty"`
+	// Parameters are the values the addon passes a crate, computed from the
+	// values planned with.
+	Parameters map[string]interface{} `json:"parameters,omitempty"`
 }
 
 // AddonPlanResponse is what enabling an addon with some values would install,
@@ -235,8 +238,6 @@ type AddonPlanResponse struct {
 	Addons       []AddonPlanRow `json:"addons,omitempty"`
 	Crates       []AddonPlanRow `json:"crates,omitempty"`
 	Definitions  []AddonPlanRow `json:"definitions,omitempty"`
-	// Checked are the cluster facts the plan read, such as an API served.
-	Checked []string `json:"checked,omitempty"`
 	// Error is why the values given cannot be planned, such as a parameter
 	// that does not match the addon's schema.
 	Error string `json:"error,omitempty"`
