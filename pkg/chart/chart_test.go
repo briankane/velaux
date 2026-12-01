@@ -1,0 +1,98 @@
+/*
+Copyright 2026 The KubeVela Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package chart
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestTheChartInstallsIntoVelaSystemOnly(t *testing.T) {
+	_, err := render(nil, "default")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "install VelaUX into vela-system")
+}
+
+func TestAHubIsTheDefault(t *testing.T) {
+	r := mustRender(t, nil)
+	assert.NotNil(t, r.get("Deployment", "vela-system", "velaux-server"))
+	assert.Nil(t, r.get("Role", "vela-system", "kubevela:ux:portal"))
+	assert.Equal(t, "oamdev/velaux:v1.9.5", container(r, "velaux-server")["image"], "the chart's appVersion")
+	assert.Equal(t, "velaux-server", at(r.get("Service", "vela-system", "velaux-server"), "metadata", "name"),
+		"a Global Portal on this cluster reaches the hub at this Service's name")
+}
+
+func TestAPortalReadsOnlyTheSecretsInVelaSystemItNames(t *testing.T) {
+	r := mustRender(t, map[string]any{"mode": "portal", "localHub": true, "initAdminSecret": "portal-admin"})
+	rules := at(r.get("Role", "vela-system", "kubevela:ux:portal"), "rules").([]any)
+	var secrets []any
+	for _, rule := range rules {
+		if at(rule, "resources", 0) == "secrets" {
+			secrets = append(secrets, rule)
+		}
+	}
+	assert.Equal(t, []any{
+		map[string]any{"apiGroups": []any{""}, "resources": []any{"secrets"}, "verbs": []any{"create"}},
+		map[string]any{"apiGroups": []any{""}, "resources": []any{"secrets"}, "verbs": []any{"get", "update"},
+			"resourceNames": []any{"dex-config", "velaux-portal-server-tls", "velaux-local-hub-join", "portal-admin"}},
+	}, secrets)
+	assert.Nil(t, r.get("ClusterRoleBinding", "", "kubevela:ux:admin"), "a portal has no cluster-wide grant")
+}
+
+func TestTheDatastoreNamespaceOutlivesTheRelease(t *testing.T) {
+	r := mustRender(t, nil)
+	assert.Equal(t, "keep", at(r.get("Namespace", "", "kubevela"), "metadata", "annotations", "helm.sh/resource-policy"))
+
+	r = mustRender(t, map[string]any{"createStoreNamespace": false})
+	assert.Nil(t, r.get("Namespace", "", "kubevela"), "left to whoever made it, such as the velaux addon")
+	assert.NotNil(t, r.get("Role", "kubevela", "kubevela:ux:store"))
+}
+
+func TestTheIngressServesTLSWhateverItsClass(t *testing.T) {
+	r := mustRender(t, map[string]any{"domain": "ux.example.com", "secretName": "ux-tls"})
+	ing := r.get("Ingress", "vela-system", "velaux-server")
+	assert.Equal(t, "nginx", at(ing, "spec", "ingressClassName"))
+	assert.Equal(t, []any{map[string]any{"hosts": []any{"ux.example.com"}, "secretName": "ux-tls"}}, at(ing, "spec", "tls"))
+}
+
+func TestAPEMBundleIsOneArgument(t *testing.T) {
+	pem := "-----BEGIN CERTIFICATE-----\nMIIB: x\n-----END CERTIFICATE-----\n"
+	r := mustRender(t, map[string]any{"portal": map[string]any{
+		"url": "https://portal.example.com", "hubName": "eu-1", "hubURL": "https://eu-1.example.com",
+		"joinTokenSecret": "portal-join", "hubCABundle": pem,
+	}})
+	assert.Contains(t, command(r, "velaux-server"), "--hub-ca-bundle="+pem)
+}
+
+func TestValuesForTheOtherModeAreRefused(t *testing.T) {
+	for name, values := range map[string]map[string]any{
+		"localHub on a hub":         {"localHub": true},
+		"hubKeyRenewAt on a hub":    {"hubKeyRenewAt": 50},
+		"joinLocalPortal on portal": {"mode": "portal", "joinLocalPortal": true},
+		"portal on a portal":        {"mode": "portal", "portal": map[string]any{"url": "https://p"}},
+		"both ways of joining":      {"joinLocalPortal": true, "portal": map[string]any{"url": "https://p", "hubName": "h", "hubURL": "https://h", "joinTokenSecret": "s"}},
+		"a join missing its token":  {"portal": map[string]any{"url": "https://p", "hubName": "h", "hubURL": "https://h"}},
+		"an unknown mode":           {"mode": "spoke"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := render(values, "vela-system")
+			assert.Error(t, err)
+		})
+	}
+}

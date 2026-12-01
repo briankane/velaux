@@ -1,0 +1,26 @@
+{{- if ne .Release.Namespace "vela-system" }}
+{{- fail "install VelaUX into vela-system: it reads dex-config and its serving and join Secrets there" }}
+{{- end }}
+{{- if not (has .Values.mode (list "hub" "portal")) }}
+{{- fail (printf "mode %q: use hub or portal" .Values.mode) }}
+{{- end }}
+{{- if not (has .Values.dbType (list "kubeapi" "mongodb" "mysql" "postgres")) }}
+{{- fail (printf "dbType %q: use kubeapi, mongodb, mysql or postgres" .Values.dbType) }}
+{{- end }}
+{{- if include "velaux.portal" . }}
+{{- if or .Values.joinLocalPortal .Values.portal .Values.portalAllowedConnectors .Values.portalRequiredGroups }}
+{{- fail "joinLocalPortal, portal, portalAllowedConnectors and portalRequiredGroups are for a hub: set them on the hub's release" }}
+{{- end }}
+{{- else }}
+{{- if or .Values.localHub (not (kindIs "invalid" .Values.hubKeyRenewAt)) (not (kindIs "invalid" .Values.allHubsCacheSize)) }}
+{{- fail "localHub, hubKeyRenewAt and allHubsCacheSize are for a portal: set them on the portal's release, with mode: portal" }}
+{{- end }}
+{{- if and .Values.joinLocalPortal .Values.portal }}
+{{- fail "joinLocalPortal joins the portal on this cluster, portal another one: set one" }}
+{{- end }}
+{{- with .Values.portal }}
+{{- if not (and .url .hubName .hubURL .joinTokenSecret) }}
+{{- fail "portal needs url, hubName, hubURL and joinTokenSecret" }}
+{{- end }}
+{{- end }}
+{{- end }}

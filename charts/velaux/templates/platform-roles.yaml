@@ -1,0 +1,14 @@
+{{- with .Values.platformRoles }}
+# The chart owns only the platformRoles key; VelaUX's UI writes the groups key
+# of the same ConfigMap, which Helm's three-way merge leaves in place.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "velaux.rbacConfigMap" $ }}
+  namespace: vela-system
+  labels:
+    {{- include "velaux.labels" $ | nindent 4 }}
+data:
+  platformRoles: |
+    {{- toYaml . | nindent 4 }}
+{{- end }}
