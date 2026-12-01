@@ -889,6 +889,7 @@
   "No documentation for this definition": "此定义没有文档",
   "No file for this definition": "此定义没有文件",
   "CUE Source": "CUE 源码",
+  "Follows the latest of its {{line}} line, whose changes keep to that line's contract.": "跟随其 {{line}} 线的最新版本，该线的变更遵守其约定。",
   "Pinning a version is recommended, so changes to the definition reach this only when you choose.": "建议固定版本，这样定义的变更只在你选择时才会生效。",
   "Versions": "版本",
   "Fix the highlighted properties first": "请先修正标出的属性",

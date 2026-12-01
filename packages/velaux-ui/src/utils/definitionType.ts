@@ -20,6 +20,13 @@ function truncateName(name: string): string {
   return prefix ? prefix + suffix : name.slice(0, maxObjectName);
 }
 
+// crateLineOf is the line a crate's type follows, or undefined for a type
+// outside any crate.
+export function crateLineOf(type?: string): string | undefined {
+  const parts = splitType(type).name.split('/');
+  return parts.length === 3 && parts.every((p) => p) && crateLine.test(parts[1]) ? parts[1] : undefined;
+}
+
 // definitionObject is the name of the definition object a type resolves to,
 // without its pin.
 export function definitionObject(type?: string): string {

@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 
-import { definitionObject, typeKey, typeShortName } from '../definitionType';
+import { crateLineOf, definitionObject, typeKey, typeShortName } from '../definitionType';
 
 describe('definitionType', () => {
   it('names the object a type resolves to', () => {
@@ -27,5 +27,18 @@ describe('definitionType', () => {
     expect(typeShortName('kserve/v1alpha1/inference-service@v3')).to.equal('inference-service');
     expect(typeShortName('webservice@v2')).to.equal('webservice');
     expect(typeShortName('webservice')).to.equal('webservice');
+  });
+});
+
+describe('crateLineOf', () => {
+  it('is the line a crate type follows', () => {
+    expect(crateLineOf('cert-manager/v1alpha1/certificate')).to.equal('v1alpha1');
+    expect(crateLineOf('cert-manager/v2/certificate@v3')).to.equal('v2');
+  });
+  it('is undefined for a type outside any crate', () => {
+    expect(crateLineOf('webservice')).to.equal(undefined);
+    expect(crateLineOf('webservice@v2')).to.equal(undefined);
+    expect(crateLineOf('a/latest/b')).to.equal(undefined);
+    expect(crateLineOf(undefined)).to.equal(undefined);
   });
 });
