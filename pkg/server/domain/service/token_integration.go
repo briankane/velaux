@@ -119,6 +119,9 @@ type TokenIntegrationService interface {
 	SignIn(ctx context.Context, token string) (*TokenSignIn, error)
 	// TestToken is what a token would sign in as, or why not, signing nothing in.
 	TestToken(ctx context.Context, token string) (*apisv1.TokenTestResult, error)
+	// ApplyInstalled makes the integrations the install declares, their
+	// service accounts and those accounts' grants, as they are in ins.
+	ApplyInstalled(ctx context.Context, ins []apisv1.TokenIntegration) error
 }
 
 // TokenSignIn is a token signed in through an integration's rule.
@@ -257,6 +260,9 @@ func (s *tokenIntegrationServiceImpl) UpdateTokenIntegration(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
+	if in.Installed {
+		return nil, bcode.ErrTokenIntegrationInstalled
+	}
 	if err := s.fill(ctx, in, req); err != nil {
 		return nil, err
 	}
@@ -269,8 +275,12 @@ func (s *tokenIntegrationServiceImpl) UpdateTokenIntegration(ctx context.Context
 }
 
 func (s *tokenIntegrationServiceImpl) DeleteTokenIntegration(ctx context.Context, name string) error {
-	if _, err := s.get(ctx, name); err != nil {
+	in, err := s.get(ctx, name)
+	if err != nil {
 		return err
+	}
+	if in.Installed {
+		return bcode.ErrTokenIntegrationInstalled
 	}
 	if err := s.Store.Delete(ctx, &model.TokenIntegration{Name: name}); err != nil {
 		return err
@@ -365,7 +375,7 @@ func (s *tokenIntegrationServiceImpl) rule(ctx context.Context, r apisv1.TokenRu
 func tokenIntegrationDTO(in *model.TokenIntegration, use model.LastUse) *apisv1.TokenIntegration {
 	out := &apisv1.TokenIntegration{
 		Name: in.Name, Alias: in.Alias, Type: in.Type, Issuer: in.Issuer, Audience: in.Audience,
-		JWKSURL: in.JWKSURL, CABundle: in.CABundle, Disabled: in.Disabled, Rules: []apisv1.TokenRule{},
+		JWKSURL: in.JWKSURL, CABundle: in.CABundle, Disabled: in.Disabled, Installed: in.Installed, Rules: []apisv1.TokenRule{},
 		CreateTime: in.CreateTime, LastUsedAt: use.At, LastUsedBy: use.By,
 	}
 	for _, r := range in.Rules {

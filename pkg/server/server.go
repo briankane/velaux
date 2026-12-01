@@ -270,6 +270,9 @@ func (s *restServer) Run(ctx context.Context, errChan chan error) error {
 	if err := service.InitData(ctx); err != nil {
 		return fmt.Errorf("fail to init database %w", err)
 	}
+	if s.cfg.TokenIntegrationsConfigMap != "" {
+		go s.keepInstalledIntegrations(ctx)
+	}
 	if s.cfg.Join.PortalURL != "" {
 		go s.joinPortal(ctx)
 	}
@@ -345,6 +348,9 @@ func (s *restServer) runPortal(ctx context.Context) error {
 	})
 	if err := service.InitData(ctx); err != nil {
 		return fmt.Errorf("fail to init database %w", err)
+	}
+	if s.cfg.TokenIntegrationsConfigMap != "" {
+		go s.keepInstalledIntegrations(ctx)
 	}
 	s.RegisterAPIRoute()
 	return s.startHTTP(ctx)

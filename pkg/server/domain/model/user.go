@@ -71,6 +71,9 @@ type User struct {
 	// FromPortal marks a service account this hub made for its Global Portal's
 	// account of the same name.
 	FromPortal bool `json:"fromPortal,omitempty"`
+	// Installed marks a service account the install declares, for its token
+	// integrations' rules to act as.
+	Installed bool `json:"installed,omitempty"`
 	// CallLimit is this user's own limit on calls, in place of the server's; nil is the server's.
 	CallLimit *CallLimit `json:"callLimit,omitempty" gorm:"serializer:json"`
 	// TokenGeneration is the generation of the user's tokens: only tokens issued at the

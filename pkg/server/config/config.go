@@ -102,6 +102,9 @@ type Config struct {
 	PluginConfig PluginConfig
 
 	DexServerURL string
+	// TokenIntegrationsConfigMap is the ConfigMap in vela-system listing the
+	// token integrations the install declares; empty declares none.
+	TokenIntegrationsConfigMap string
 	// DexConfigSecret is the Secret in vela-system holding Dex's config.
 	DexConfigSecret string
 
@@ -346,6 +349,7 @@ func (s *Config) AddFlags(fs *pflag.FlagSet, c *Config) {
 	fs.IntVar(&s.RateLimits.SourceSignInBurst, "rate-limit-source-sign-in-burst", c.RateLimits.SourceSignInBurst, "the sign-in tries from one address at once, for any name.")
 	fs.StringVar(&s.WorkflowVersion, "workflow-version", c.WorkflowVersion, "the version of workflow to meet controller requirement.")
 	fs.StringVar(&s.DexServerURL, "dex-server", c.DexServerURL, "The address of Dex's Service, which VelaUX proxies /dex to.")
+	fs.StringVar(&s.TokenIntegrationsConfigMap, "token-integrations-configmap", c.TokenIntegrationsConfigMap, "The ConfigMap in vela-system whose integrations key lists the token integrations the install declares, applied at start and every 5 minutes; they can be changed only there.")
 	fs.StringVar(&s.DexConfigSecret, "dex-config-secret", c.DexConfigSecret, "The Secret in vela-system VelaUX writes Dex's config to, and Dex reads it from.")
 	fs.StringArrayVar(&s.PluginConfig.CustomPluginPath, "plugin-path", c.PluginConfig.CustomPluginPath, "the path of the plugin directory")
 	fs.BoolVar(&s.ExitOnLostLeader, "exit-on-lost-leader", c.ExitOnLostLeader, "exit the process if this server lost the leader election")
