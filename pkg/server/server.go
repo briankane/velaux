@@ -687,7 +687,10 @@ func (s *restServer) startHTTP(ctx context.Context) error {
 }
 
 // serve opens a listener for each server, closes s.listening once all are
-// open, and serves until one stops. A server with a TLSConfig serves TLS.
+// open, and serves until one stops or ctx ends. A server with a TLSConfig
+// serves TLS. When ctx ends, requests under way are answered before it
+// returns, within shutdownGrace: a join the portal has used the token for
+// must reach the hub.
 func (s *restServer) serve(ctx context.Context, servers ...*http.Server) error {
 	listeners := make([]net.Listener, 0, len(servers))
 	for _, srv := range servers {
@@ -711,8 +714,23 @@ func (s *restServer) serve(ctx context.Context, servers ...*http.Server) error {
 			errs <- srv.Serve(listeners[i])
 		}()
 	}
-	return <-errs
+	select {
+	case err := <-errs:
+		return err
+	case <-ctx.Done():
+	}
+	stop, cancel := context.WithTimeout(context.Background(), shutdownGrace)
+	defer cancel()
+	var err error
+	for _, srv := range servers {
+		err = errors.Join(err, srv.Shutdown(stop))
+	}
+	return err
 }
+
+// shutdownGrace is how long requests under way have to finish once the
+// server is stopping, inside the pod's default 30s termination grace.
+const shutdownGrace = 20 * time.Second
 
 // firstOf is the first value that is set.
 func firstOf(values ...string) string {

@@ -77,3 +77,46 @@ func TestServingIsSignalledOnceTheListenerIsOpen(t *testing.T) {
 	require.NoError(t, err, "signalled only once a connection is accepted")
 	_ = conn.Close()
 }
+
+func TestARequestUnderWayIsAnsweredWhenTheServerStops(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	addr := l.Addr().String()
+	require.NoError(t, l.Close())
+	started := make(chan struct{})
+	slow := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		close(started)
+		time.Sleep(300 * time.Millisecond)
+		_, _ = w.Write([]byte("joined"))
+	})
+	s := &restServer{listening: make(chan struct{})}
+	stopped := make(chan error, 1)
+	go func() {
+		stopped <- s.serve(ctx, &http.Server{Addr: addr, Handler: slow, ReadHeaderTimeout: time.Second})
+	}()
+	<-s.listening
+
+	answered := make(chan string, 1)
+	go func() {
+		res, err := http.Get("http://" + addr) //nolint:noctx
+		if err != nil {
+			answered <- err.Error()
+			return
+		}
+		defer res.Body.Close()
+		b := make([]byte, 16)
+		n, _ := res.Body.Read(b)
+		answered <- string(b[:n])
+	}()
+	<-started
+	cancel()
+
+	assert.Equal(t, "joined", <-answered, "a join the portal has taken the token for must reach the hub")
+	select {
+	case err := <-stopped:
+		assert.NoError(t, err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("never stopped")
+	}
+}
