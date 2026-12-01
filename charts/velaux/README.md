@@ -50,7 +50,7 @@ helm install velaux-portal kubevela/velaux -n vela-system --set mode=portal --se
 helm install velaux kubevela/velaux -n vela-system --set joinLocalPortal=true
 ```
 
-Either order works; the hub's pod starts once the portal has written its Secrets.
+Either order works: the hub starts at once and joins when the portal has written its token.
 
 ## Values
 

@@ -32,6 +32,8 @@ import (
 	"github.com/emicklei/go-restful/v3"
 	"github.com/go-openapi/spec"
 	"github.com/julienschmidt/httprouter"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	utilfeature "k8s.io/apiserver/pkg/util/feature"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/leaderelection"
@@ -298,7 +300,16 @@ func (s *restServer) Run(ctx context.Context, errChan chan error) error {
 // while the portal cannot be reached, and stopping once the portal answers.
 func (s *restServer) joinPortal(ctx context.Context) {
 	j := s.cfg.Join
-	src := joinSource{cfg: j, getenv: os.Getenv, readFile: os.ReadFile}
+	src := joinSource{cfg: j, getenv: os.Getenv, readFile: os.ReadFile, readSecret: func(name, key string) (string, error) {
+		sec := &corev1.Secret{}
+		if err := s.ServerKubeClient.Get(ctx, client.ObjectKey{Namespace: types.DefaultKubeVelaNS, Name: name}, sec); err != nil {
+			if apierrors.IsNotFound(err) {
+				return "", nil
+			}
+			return "", fmt.Errorf("read the Secret %s: %w", name, err)
+		}
+		return string(sec.Data[key]), nil
+	}}
 	// The portal calls the hub back as it joins.
 	select {
 	case <-ctx.Done():

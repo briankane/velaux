@@ -17,6 +17,7 @@ limitations under the License.
 package chart
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -169,4 +170,22 @@ func TestThePodIsReadyOnceItServes(t *testing.T) {
 
 	tls := mustRender(t, map[string]any{"serviceTLS": true})
 	assert.Equal(t, float64(8443), at(container(tls, "velaux-server"), "readinessProbe", "tcpSocket", "port"), "hubs and the portal reach each other over HTTPS")
+}
+
+func TestAHubJoiningThePortalHereStartsBeforeThePortalIsInstalled(t *testing.T) {
+	r := mustRender(t, map[string]any{"joinLocalPortal": true})
+
+	assert.Nil(t, at(r.get("Deployment", "vela-system", "velaux-server"), "spec", "template", "spec", "volumes"),
+		"a mounted Secret the portal has not made yet holds the pod in ContainerCreating")
+	cmd := command(r, "velaux-server")
+	assert.Contains(t, cmd, "--portal-join-token-secret=velaux-local-hub-join")
+	assert.Contains(t, cmd, "--portal-ca-secret=velaux-portal-server-tls")
+
+	var names []any
+	for _, rule := range at(r.get("Role", "vela-system", "kubevela:ux:server"), "rules").([]any) {
+		if n, ok := rule.(map[string]any)["resourceNames"].([]any); ok && slices.Contains(rule.(map[string]any)["verbs"].([]any), any("get")) {
+			names = append(names, n...)
+		}
+	}
+	assert.Subset(t, names, []any{"velaux-local-hub-join", "velaux-portal-server-tls"})
 }

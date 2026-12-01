@@ -127,6 +127,15 @@ rules:
     resourceNames: [{{ include "velaux.tlsSecret" . | quote }}]
     verbs: ["get", "update"]
   {{- end }}
+  {{- if .Values.joinLocalPortal }}
+  # The Global Portal on this cluster writes the join token, and its serving
+  # Secret holds the CA its certificate is checked against. Read through the
+  # API, so the hub starts before the portal is installed.
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: [{{ include "velaux.localHubTokenSecret" . | quote }}, "velaux-portal-server-tls"]
+    verbs: ["get"]
+  {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

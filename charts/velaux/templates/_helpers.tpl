@@ -119,7 +119,7 @@ app.oam.dev/component: {{ include "velaux.name" . }}
 {{- if hasKey . "sourceSignInBurst" }}{{ $c = append $c (printf "--rate-limit-source-sign-in-burst=%d" (int64 .sourceSignInBurst)) }}{{ end -}}
 {{- end -}}
 {{- if and (not $portal) $v.joinLocalPortal -}}
-{{- $c = concat $c (list "--portal-url=https://velaux-portal-server.vela-system.svc:8443" (printf "--hub-name=%s" $v.localHubName) "--hub-url=https://velaux-server.vela-system.svc:8443" "--portal-join-token-file=/etc/velaux/portal-join/token" "--portal-ca-bundle-file=/etc/velaux/portal-ca/ca.crt") -}}
+{{- $c = concat $c (list "--portal-url=https://velaux-portal-server.vela-system.svc:8443" (printf "--hub-name=%s" $v.localHubName) "--hub-url=https://velaux-server.vela-system.svc:8443" (printf "--portal-join-token-secret=%s" (include "velaux.localHubTokenSecret" .)) "--portal-ca-secret=velaux-portal-server-tls") -}}
 {{- end -}}
 {{- if and (not $portal) $v.portal -}}
 {{- $c = concat $c (list (printf "--portal-url=%s" $v.portal.url) (printf "--hub-name=%s" $v.portal.hubName) (printf "--hub-url=%s" $v.portal.hubURL)) -}}

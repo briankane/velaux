@@ -70,3 +70,26 @@ func TestAJoinTakesItsTokenFromTheEnvironmentWithoutAFile(t *testing.T) {
 	assert.Equal(t, "flag-ca", cfg.PortalCABundle, "the flag over the environment")
 	assert.False(t, src.retriesRefusals(), "a token fixed at start is refused for good")
 }
+
+func TestAJoinReadsItsTokenAndPortalCAFromSecretsEachTime(t *testing.T) {
+	secrets := map[string]string{}
+	src := joinSource{
+		cfg:      config.JoinConfig{PortalURL: "https://portal", Name: "local", URL: "https://hub", TokenSecret: "velaux-local-hub-join", PortalCASecret: "velaux-portal-server-tls"},
+		getenv:   func(string) string { return "" },
+		readFile: files(nil),
+		readSecret: func(name, key string) (string, error) {
+			return secrets[name+"/"+key], nil
+		},
+	}
+	cfg, err := src.attempt()
+	require.NoError(t, err)
+	assert.Empty(t, cfg.Token, "the portal has not been installed yet, so the hub starts without it")
+	assert.True(t, src.retriesRefusals())
+
+	secrets["velaux-local-hub-join/token"] = "vjt_3_s\n"
+	secrets["velaux-portal-server-tls/ca.crt"] = "-----BEGIN CERTIFICATE-----\n"
+	cfg, err = src.attempt()
+	require.NoError(t, err)
+	assert.Equal(t, "vjt_3_s", cfg.Token)
+	assert.Equal(t, "-----BEGIN CERTIFICATE-----\n", cfg.PortalCABundle)
+}

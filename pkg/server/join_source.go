@@ -26,12 +26,15 @@ import (
 )
 
 // joinSource is where a hub's join reads its token and the portal's CA, each
-// attempt: files mounted from Secrets the portal may write after the hub
-// starts, else the flags and environment fixed at start.
+// attempt: Secrets or files mounted from them, which the portal may write
+// after the hub starts, else the flags and environment fixed at start.
 type joinSource struct {
 	cfg      config.JoinConfig
 	getenv   func(string) string
 	readFile func(string) ([]byte, error)
+	// readSecret is a key of a Secret in vela-system, empty while the Secret
+	// does not exist.
+	readSecret func(name, key string) (string, error)
 }
 
 func (j joinSource) attempt() (service.JoinConfig, error) {
@@ -51,6 +54,19 @@ func (j joinSource) attempt() (service.JoinConfig, error) {
 		}
 		ca = firstOf(fromFile, ca)
 	}
+	if c.TokenSecret != "" {
+		var err error
+		if token, err = j.readSecret(c.TokenSecret, "token"); err != nil {
+			return service.JoinConfig{}, err
+		}
+	}
+	if c.PortalCASecret != "" {
+		fromSecret, err := j.readSecret(c.PortalCASecret, "ca.crt")
+		if err != nil {
+			return service.JoinConfig{}, err
+		}
+		ca = firstOf(fromSecret, ca)
+	}
 	return service.JoinConfig{
 		PortalURL: c.PortalURL, Token: strings.TrimSpace(token), Name: c.Name, Alias: c.Alias,
 		URL: c.URL, Labels: c.Labels, CABundle: c.CABundle, AllowedFrom: c.AllowedFrom, PortalCABundle: ca,
@@ -68,7 +84,7 @@ func (j joinSource) file(path string) (string, error) {
 }
 
 // retriesRefusals is whether a refused join is tried again: a token read
-// from a file may be replaced by a fresh one.
+// from a Secret or file may be replaced by a fresh one.
 func (j joinSource) retriesRefusals() bool {
-	return j.cfg.TokenFile != ""
+	return j.cfg.TokenFile != "" || j.cfg.TokenSecret != ""
 }

@@ -160,7 +160,11 @@ type JoinConfig struct {
 	// mounted before the portal writes them.
 	TokenFile    string
 	PortalCAFile string
-	AllowedFrom  []string
+	// TokenSecret and PortalCASecret name Secrets in vela-system read at each
+	// attempt, missing until the portal on this cluster is installed.
+	TokenSecret    string
+	PortalCASecret string
+	AllowedFrom    []string
 }
 
 // JoinTokenEnv holds the join token a hub joins its portal with.
@@ -371,6 +375,8 @@ func (s *Config) AddFlags(fs *pflag.FlagSet, c *Config) {
 	fs.StringVar(&s.Join.CABundle, "hub-ca-bundle", c.Join.CABundle, "The CA bundle the portal checks this hub's certificate against, if it is not one the portal trusts.")
 	fs.StringVar(&s.Join.PortalCABundle, "portal-ca-bundle", c.Join.PortalCABundle, "The CA bundle this hub checks the portal's certificate against when joining it, if it is not one the system trusts; unset reads $"+PortalCABundleEnv+".")
 	fs.StringVar(&s.Join.TokenFile, "portal-join-token-file", c.Join.TokenFile, "A file holding the join token, reread at each attempt, such as a Secret the portal writes; it is used over $"+JoinTokenEnv+", and a refused join is tried again with whatever it holds next.")
+	fs.StringVar(&s.Join.TokenSecret, "portal-join-token-secret", c.Join.TokenSecret, "A Secret in vela-system whose token key holds the join token, read at each attempt, such as the one the portal on this cluster writes; it is used over the file and $"+JoinTokenEnv+".")
+	fs.StringVar(&s.Join.PortalCASecret, "portal-ca-secret", c.Join.PortalCASecret, "A Secret in vela-system whose ca.crt the portal's certificate is checked against, read at each attempt, such as the portal's serving Secret on this cluster.")
 	fs.StringVar(&s.Join.PortalCAFile, "portal-ca-bundle-file", c.Join.PortalCAFile, "A file holding the CA bundle the portal's certificate is checked against, reread at each attempt, such as the ca.crt of the portal's serving Secret.")
 	fs.StringSliceVar(&s.Join.AllowedFrom, "hub-key-allowed-from", c.Join.AllowedFrom, "The networks (CIDRs) the key made for the portal may be used from.")
 	fs.BoolVar(&s.EnableCelExpressions, "enable-cel-expressions", c.EnableCelExpressions, "offer $( ) expression editing in forms; set it to match the controller's EnableCelExpressions feature gate")

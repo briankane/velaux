@@ -1,5 +1,4 @@
 {{- $portal := include "velaux.portal" . }}
-{{- $joinLocal := and (not $portal) .Values.joinLocalPortal }}
 {{- $joinOther := and (not $portal) .Values.portal }}
 apiVersion: apps/v1
 kind: Deployment
@@ -68,33 +67,10 @@ spec:
                   key: ca.crt
             {{- end }}
           {{- end }}
-          {{- if $joinLocal }}
-          # The Global Portal on this cluster writes the join token, and its
-          # serving Secret holds the CA its certificate is checked against.
-          volumeMounts:
-            - name: portal-join
-              mountPath: /etc/velaux/portal-join
-            - name: portal-ca
-              mountPath: /etc/velaux/portal-ca
-          {{- end }}
           {{- with .Values.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-      {{- if $joinLocal }}
-      volumes:
-        - name: portal-join
-          secret:
-            secretName: {{ include "velaux.localHubTokenSecret" . }}
-            defaultMode: 420
-        - name: portal-ca
-          secret:
-            secretName: velaux-portal-server-tls
-            defaultMode: 420
-            items:
-              - key: ca.crt
-                path: ca.crt
-      {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
