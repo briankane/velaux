@@ -66,7 +66,7 @@ func InitServiceBean(c config.Config) []interface{} {
 	velaQLService := NewVelaQLService()
 	expressionService := NewExpressionService(c.EnableCelExpressions)
 	reportService := NewReportService()
-	groupMappingService := NewGroupMappingService(c.RBACConfigMap)
+	groupMappingService := NewGroupMappingService(c.RBACConfigMap, c.PlatformRolesConfigMap)
 	permissionSetService := NewPermissionSetService()
 	needInitData = []DataInit{pluginService, clusterService, rbacService, targetService, projectService.(DataInit), envService.(DataInit), systemInfoService, addonService, reportService.(DataInit), groupMappingService, userService.(DataInit), portalTrustService.(DataInit), permissionSetService.(DataInit), authenticationService.(DataInit)}
 	if c.Mode == config.ModePortal {

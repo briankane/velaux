@@ -130,3 +130,11 @@ func TestPullSecretsAreTakenByNameOrAsHelmWritesThem(t *testing.T) {
 	assert.Equal(t, []any{map[string]any{"name": "plain"}, map[string]any{"name": "regcred"}},
 		at(r.get("Deployment", "vela-system", "velaux-server"), "spec", "template", "spec", "imagePullSecrets"))
 }
+
+func TestPlatformRolesHaveAConfigMapOfTheirOwn(t *testing.T) {
+	r := mustRender(t, nil)
+	assert.Equal(t, "{}\n", at(r.get("ConfigMap", "vela-system", "velaux-platform-roles"), "data", "platformRoles"),
+		"always made, so dropping platformRoles empties it rather than deleting it")
+	assert.Nil(t, r.get("ConfigMap", "vela-system", "velaux-rbac-cm"), "the UI's group mappings are the server's, never the chart's")
+	assert.Contains(t, command(r, "velaux-server"), "--platform-roles-configmap=velaux-platform-roles")
+}

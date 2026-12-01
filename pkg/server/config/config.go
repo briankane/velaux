@@ -69,6 +69,9 @@ type Config struct {
 	// RBACConfigMap is the ConfigMap in vela-system holding the group mappings
 	// and the platform roles groups grant.
 	RBACConfigMap string
+	// PlatformRolesConfigMap is the ConfigMap in vela-system the install keeps
+	// the platform roles groups grant in; empty reads them from RBACConfigMap.
+	PlatformRolesConfigMap string
 	// CustomisationConfigMap is the ConfigMap in vela-system holding how this
 	// VelaUX is branded.
 	CustomisationConfigMap string
@@ -326,7 +329,8 @@ func (s *Config) AddFlags(fs *pflag.FlagSet, c *Config) {
 	fs.IntVar(&s.HubKeyRenewAt, "hub-key-renew-at", c.HubKeyRenewAt, "In portal mode, how far through its life, in percent, each hub's key is replaced.")
 	fs.StringSliceVar(&s.PortalAllowedConnectors, "portal-allowed-connectors", c.PortalAllowedConnectors, "On a hub, the portal's sign-in connectors (such as okta-eu, or local for the portal's own password users) whose users this hub takes through the portal, applied at every start. Unset leaves it to the hub's settings.")
 	fs.StringSliceVar(&s.PortalRequiredGroups, "portal-required-groups", c.PortalRequiredGroups, "On a hub, the login provider groups, one of which a person signed in through the portal must be in for this hub to take them, applied at every start. Unset leaves it to the hub's settings.")
-	fs.StringVar(&s.RBACConfigMap, "rbac-configmap", c.RBACConfigMap, "The ConfigMap in vela-system holding the group mappings and the platform roles groups grant. Give each VelaUX on a cluster its own.")
+	fs.StringVar(&s.RBACConfigMap, "rbac-configmap", c.RBACConfigMap, "The ConfigMap in vela-system holding the group mappings, and the platform roles groups grant unless --platform-roles-configmap is set. Give each VelaUX on a cluster its own.")
+	fs.StringVar(&s.PlatformRolesConfigMap, "platform-roles-configmap", c.PlatformRolesConfigMap, "The ConfigMap in vela-system the install keeps the platform roles groups grant in, under the key platformRoles.")
 	fs.StringVar(&s.CustomisationConfigMap, "customisation-configmap", c.CustomisationConfigMap, "The ConfigMap in vela-system holding how this VelaUX is branded. Give each VelaUX on a cluster its own.")
 	fs.StringVar(&s.MetricPath, "metrics-path", c.MetricPath, "The path to expose the metrics.")
 	fs.StringVar(&s.InitAdminSecret, "init-admin-secret", c.InitAdminSecret, "A Secret, as namespace/name with the keys username, password and email, to make the first admin from at start-up. Set, the first visitor cannot set up the admin.")

@@ -24,6 +24,10 @@
 {{- if include "velaux.portal" . }}velaux-portal-rbac-cm{{ else }}velaux-rbac-cm{{ end -}}
 {{- end -}}
 
+{{- define "velaux.platformRolesConfigMap" -}}
+{{- if include "velaux.portal" . }}velaux-portal-platform-roles{{ else }}velaux-platform-roles{{ end -}}
+{{- end -}}
+
 {{- define "velaux.brandingConfigMap" -}}
 {{- if include "velaux.portal" . }}velaux-portal-configuration{{ else }}velaux-configuration{{ end -}}
 {{- end -}}
@@ -135,6 +139,6 @@ app.oam.dev/component: {{ include "velaux.name" . }}
 {{- end -}}
 {{- with $v.initAdminSecret }}{{ $c = append $c (printf "--init-admin-secret=vela-system/%s" .) }}{{ end -}}
 {{- $c = append $c (printf "--token-integrations-configmap=%s" (include "velaux.tokenIntegrationsConfigMap" .)) -}}
-{{- $c = concat $c (list (printf "--rbac-configmap=%s" (include "velaux.rbacConfigMap" .)) (printf "--customisation-configmap=%s" (include "velaux.brandingConfigMap" .))) -}}
+{{- $c = concat $c (list (printf "--rbac-configmap=%s" (include "velaux.rbacConfigMap" .)) (printf "--platform-roles-configmap=%s" (include "velaux.platformRolesConfigMap" .)) (printf "--customisation-configmap=%s" (include "velaux.brandingConfigMap" .))) -}}
 {{- toYaml $c -}}
 {{- end -}}
