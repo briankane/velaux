@@ -7,7 +7,16 @@
 {{- if not (has .Values.dbType (list "kubeapi" "mongodb" "mysql" "postgres")) }}
 {{- fail (printf "dbType %q: use kubeapi, mongodb, mysql or postgres" .Values.dbType) }}
 {{- end }}
+{{- $other := ternary "velaux-server" "velaux-portal-server" (eq .Values.mode "portal") }}
+{{- with lookup "apps/v1" "Deployment" "vela-system" $other }}
+{{- if eq (dig "metadata" "annotations" "meta.helm.sh/release-name" "" .) $.Release.Name }}
+{{- fail (printf "this release installed a %s: install a %s as a release of its own" (ternary "hub" "portal" (eq $.Values.mode "portal")) $.Values.mode) }}
+{{- end }}
+{{- end }}
 {{- if include "velaux.portal" . }}
+{{- if eq (include "velaux.storeNamespace" .) "vela-system" }}
+{{- fail "a portal's datastore namespace is its own: VelaUX holds every Secret in it, and vela-system holds KubeVela's" }}
+{{- end }}
 {{- if or .Values.joinLocalPortal .Values.portal .Values.portalAllowedConnectors .Values.portalRequiredGroups }}
 {{- fail "joinLocalPortal, portal, portalAllowedConnectors and portalRequiredGroups are for a hub: set them on the hub's release" }}
 {{- end }}

@@ -43,9 +43,10 @@ gatewayDriver: nginx
 # put there, or a CA and certificate VelaUX makes there for its Service names.
 serviceTLS: false
 
-# Hub only. Act as the signed-in user on the cluster, so their RBAC applies,
-# and keep the ServiceAccount to a narrow role. When false, the ServiceAccount
-# is cluster-admin and every request runs as it.
+# Hub only. Act as the signed-in user on the cluster, so their RBAC applies.
+# The ServiceAccount may impersonate any user or group, so it can still do what
+# any of them can. When false, the ServiceAccount is cluster-admin and every
+# request runs as it.
 enableImpersonation: true
 # Experimental. A hub lets the Global Portal's rollouts install addons and
 # modules; a portal offers Rollouts, switched on in Platform settings.

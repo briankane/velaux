@@ -138,3 +138,8 @@ func TestPlatformRolesHaveAConfigMapOfTheirOwn(t *testing.T) {
 	assert.Nil(t, r.get("ConfigMap", "vela-system", "velaux-rbac-cm"), "the UI's group mappings are the server's, never the chart's")
 	assert.Contains(t, command(r, "velaux-server"), "--platform-roles-configmap=velaux-platform-roles")
 }
+
+func TestAPortalsDatastoreIsNeverVelaSystem(t *testing.T) {
+	_, err := render(map[string]any{"mode": "portal", "database": "vela-system"}, "vela-system")
+	assert.Error(t, err)
+}
