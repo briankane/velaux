@@ -106,6 +106,12 @@ rateLimits: {}
 # settings. Needs publicURL and a Dex connector: in vela-system for a hub, in
 # the datastore namespace for a portal.
 sso: null
+# The address of Dex's Service, which VelaUX proxies /dex to; empty is
+# http://dex.vela-system:5556.
+dexServer: ""
+# The Secret in vela-system VelaUX writes Dex's config to, and Dex reads it
+# from; empty is dex-config.
+dexConfigSecret: ""
 # With sso, no password sign-in anywhere.
 disablePasswordLogin: null
 # The address users reach VelaUX at: Dex's issuer and callback are built from it.

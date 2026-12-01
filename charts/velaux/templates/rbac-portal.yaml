@@ -1,5 +1,5 @@
 {{- if include "velaux.portal" . }}
-{{- $secrets := list "dex-config" }}
+{{- $secrets := list (default "dex-config" .Values.dexConfigSecret) }}
 {{- if include "velaux.serveTLS" . }}{{ $secrets = append $secrets (include "velaux.tlsSecret" .) }}{{ end }}
 {{- if .Values.localHub }}{{ $secrets = append $secrets (include "velaux.localHubTokenSecret" .) }}{{ end }}
 {{- with .Values.initAdminSecret }}{{ $secrets = append $secrets . }}{{ end }}

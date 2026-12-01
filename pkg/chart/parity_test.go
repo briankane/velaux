@@ -76,6 +76,8 @@ var parityCases = map[string]map[string]any{
 	"portal with a local hub":  {"mode": "portal", "localHub": true, "localHubName": "this-cluster", "initAdminSecret": "portal-admin"},
 	"portal tuning":            {"mode": "portal", "hubKeyRenewAt": 50, "allHubsCacheSize": 128},
 	"portal shared values":     merge(sharedValues, map[string]any{"mode": "portal"}),
+	"hub with its own Dex":     {"dexServer": "http://sso-dex.identity:5556", "dexConfigSecret": "sso-dex"},
+	"portal with its own Dex":  {"mode": "portal", "dexServer": "http://sso-dex.identity:5556", "dexConfigSecret": "sso-dex"},
 }
 
 func merge(a, b map[string]any) map[string]any {
