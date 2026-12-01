@@ -278,3 +278,16 @@ func TestAnIntegrationDeclaredTwiceIsRefused(t *testing.T) {
 	_, err = svc.GetTokenIntegration(ctx, "ci")
 	assert.Equal(t, bcode.ErrTokenIntegrationNotFound, err, "neither copy applies")
 }
+
+func TestTheInitAdminSecretStillAppliesBesideTheInstallsAccounts(t *testing.T) {
+	ctx := context.Background()
+	s := newSignIns(t)
+	s.withInitAdminSecret("vela-system/velaux-admin")
+	require.NoError(t, s.store.Add(ctx, &model.User{Name: "hub-joiner", Service: true, Installed: true}))
+	s.addSecret(t, "velaux-admin", map[string]string{"username": "platform", "password": "Sup3rSecret", "email": "platform@example.com"})
+
+	require.NoError(t, s.users.Init(ctx))
+
+	_, err := s.users.GetUser(ctx, "platform")
+	assert.NoError(t, err, "only service accounts exist, so the first admin is still to be made")
+}

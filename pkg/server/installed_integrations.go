@@ -45,8 +45,14 @@ func readInstalledIntegrations(ctx context.Context, cli client.Client, name stri
 		}
 		return nil, false, err
 	}
+	raw, ok := cm.Data[installedIntegrationsKey]
+	if !ok {
+		// Applying nothing would remove every installed integration; the
+		// install writes [] for none.
+		return nil, true, fmt.Errorf("%s/%s has no %s key", types.DefaultKubeVelaNS, name, installedIntegrationsKey)
+	}
 	var ins []apisv1.TokenIntegration
-	if err := yaml.UnmarshalStrict([]byte(cm.Data[installedIntegrationsKey]), &ins); err != nil {
+	if err := yaml.UnmarshalStrict([]byte(raw), &ins); err != nil {
 		return nil, true, fmt.Errorf("%s/%s %s: %w", types.DefaultKubeVelaNS, name, installedIntegrationsKey, err)
 	}
 	return ins, true, nil

@@ -72,3 +72,18 @@ func TestAnInstalledIntegrationWithAFieldItDoesNotKnowIsRefused(t *testing.T) {
 	_, _, err := readInstalledIntegrations(context.Background(), cli, "velaux-token-integrations")
 	assert.ErrorContains(t, err, "issuers")
 }
+
+func TestAConfigMapWithoutTheIntegrationsKeyIsRefused(t *testing.T) {
+	for name, data := range map[string]map[string]string{
+		"a misspelt key": {"integration": "- name: ci\n  type: github\n"},
+		"no data":        nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "velaux-token-integrations", Namespace: "vela-system"}, Data: data}
+			cli := fake.NewClientBuilder().WithObjects(cm).Build()
+			_, found, err := readInstalledIntegrations(context.Background(), cli, "velaux-token-integrations")
+			assert.True(t, found)
+			assert.Error(t, err, "applying it would remove every installed integration")
+		})
+	}
+}

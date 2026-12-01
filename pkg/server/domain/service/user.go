@@ -94,7 +94,7 @@ func (u *userServiceImpl) Init(ctx context.Context) error {
 		return nil
 	}
 	users, err := u.Store.List(ctx, &model.User{}, nil)
-	if err != nil || len(users) > 0 {
+	if err != nil || people(users) > 0 {
 		return err
 	}
 	req, err := u.readInitAdminSecret(ctx)
@@ -130,24 +130,29 @@ func (u *userServiceImpl) readInitAdminSecret(ctx context.Context) (apisv1.InitA
 	return req, nil
 }
 
+// people counts the users who are not service accounts: those are machines,
+// made by the install or a portal before any person, and never the first
+// admin.
+func people(users []datastore.Entity) int {
+	n := 0
+	for _, e := range users {
+		if !e.(*model.User).Service {
+			n++
+		}
+	}
+	return n
+}
+
 // AdminConfigured check if admin user is initialized
 func (u *userServiceImpl) AdminConfigured(ctx context.Context) (apisv1.AdminConfiguredResponse, error) {
 	users, err := u.Store.List(ctx, &model.User{}, nil)
 	if err != nil {
 		return apisv1.AdminConfiguredResponse{Configured: true}, err
 	}
-	// Service accounts are machines, made by the install or a portal before
-	// any person: only a person can be the first admin.
-	people := 0
-	for _, e := range users {
-		if !e.(*model.User).Service {
-			people++
-		}
-	}
 	// With an init admin Secret or an SSO install, the first admin only ever
 	// comes from the Secret or the identity provider.
 	ssoInstall := u.login == LoginDex || u.login == LoginSSOOnly
-	if people == 0 && u.initAdminSecret == "" && !ssoInstall {
+	if people(users) == 0 && u.initAdminSecret == "" && !ssoInstall {
 		return apisv1.AdminConfiguredResponse{Configured: false}, nil
 	}
 	return apisv1.AdminConfiguredResponse{Configured: true}, nil
