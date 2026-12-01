@@ -21,6 +21,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -179,4 +180,45 @@ func TestTheCAOfAServingSecretIsReadForAPeer(t *testing.T) {
 	got, err = CAOf(context.Background(), newClient(), "vela-system", "velaux-tls")
 	require.NoError(t, err)
 	assert.Empty(t, got, "no Secret yet, so no CA to give")
+}
+
+func TestAnIPHostIsCoveredAsAnIPAddress(t *testing.T) {
+	sec, err := Ensure(context.Background(), newClient(), "vela-system", "tls", []string{"10.0.0.5"})
+	require.NoError(t, err)
+	pool := x509.NewCertPool()
+	require.True(t, pool.AppendCertsFromPEM(sec.Data[CAKey]))
+	_, err = leaf(t, sec).Verify(x509.VerifyOptions{DNSName: "10.0.0.5", Roots: pool})
+	assert.NoError(t, err, "a client connecting to https://10.0.0.5 checks IP SANs")
+	assert.True(t, leaf(t, sec).IPAddresses[0].Equal(net.ParseIP("10.0.0.5")))
+}
+
+func TestACertificateRenewedNearTheCAsEndIsUnderANewCA(t *testing.T) {
+	ctx := context.Background()
+	cli := newClient()
+	_, err := Ensure(ctx, cli, "vela-system", "tls", hosts)
+	require.NoError(t, err)
+	late := time.Now().Add(CALifetime - CertLifetime/2)
+	now = func() time.Time { return late }
+	defer func() { now = time.Now }()
+	sec, err := Ensure(ctx, cli, "vela-system", "tls", hosts)
+	require.NoError(t, err)
+	assert.False(t, leaf(t, sec).NotAfter.After(caOf(t, sec).NotAfter), "never valid past its CA")
+
+	later := time.Now().Add(CALifetime + 24*time.Hour)
+	now = func() time.Time { return later }
+	sec, err = Ensure(ctx, cli, "vela-system", "tls", hosts)
+	require.NoError(t, err)
+	pool := x509.NewCertPool()
+	require.True(t, pool.AppendCertsFromPEM(sec.Data[CAKey]))
+	_, err = leaf(t, sec).Verify(x509.VerifyOptions{DNSName: hosts[0], Roots: pool, CurrentTime: later})
+	assert.NoError(t, err)
+}
+
+func caOf(t *testing.T, sec *corev1.Secret) *x509.Certificate {
+	t.Helper()
+	b, _ := pem.Decode(sec.Data[CAKey])
+	require.NotNil(t, b)
+	c, err := x509.ParseCertificate(b.Bytes)
+	require.NoError(t, err)
+	return c
 }

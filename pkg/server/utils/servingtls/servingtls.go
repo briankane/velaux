@@ -31,6 +31,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"net"
 	"slices"
 	"sync"
 	"time"
@@ -38,6 +39,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/klog/v2"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -115,8 +117,14 @@ func needsRenewal(cert *x509.Certificate, hosts []string) bool {
 	if now().Add(RenewBefore).After(cert.NotAfter) {
 		return true
 	}
-	for _, h := range hosts {
+	dns, ips := splitHosts(hosts)
+	for _, h := range dns {
 		if !slices.Contains(cert.DNSNames, h) {
+			return true
+		}
+	}
+	for _, ip := range ips {
+		if !slices.ContainsFunc(cert.IPAddresses, ip.Equal) {
 			return true
 		}
 	}
@@ -133,6 +141,10 @@ func generated(ns, name string, hosts []string, from *corev1.Secret) (*corev1.Se
 	if err != nil {
 		return nil, err
 	}
+	if caCert != nil && now().Add(RenewBefore).After(caCert.NotAfter) {
+		klog.Warningf("the CA in the serving Secret %s/%s nears its end and is replaced: give its new %s to whatever was given the old one", ns, name, CAKey)
+		caCert = nil
+	}
 	if caCert == nil {
 		if caCert, caKey, err = newCA(); err != nil {
 			return nil, err
@@ -143,12 +155,18 @@ func generated(ns, name string, hosts []string, from *corev1.Secret) (*corev1.Se
 		return nil, err
 	}
 	start := now()
+	end := start.Add(CertLifetime)
+	if end.After(caCert.NotAfter) {
+		end = caCert.NotAfter
+	}
+	dns, ips := splitHosts(hosts)
 	tmpl := &x509.Certificate{
 		SerialNumber: serial(),
 		Subject:      pkix.Name{CommonName: hosts[0]},
-		DNSNames:     hosts,
+		DNSNames:     dns,
+		IPAddresses:  ips,
 		NotBefore:    start.Add(-time.Hour),
-		NotAfter:     start.Add(CertLifetime),
+		NotAfter:     end,
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
@@ -174,6 +192,20 @@ func generated(ns, name string, hosts []string, from *corev1.Secret) (*corev1.Se
 			caPrivateKey:            pemOf("EC PRIVATE KEY", caKeyDER),
 		},
 	}, nil
+}
+
+// splitHosts is hosts as the names and the IP addresses a certificate covers.
+func splitHosts(hosts []string) ([]string, []net.IP) {
+	var dns []string
+	var ips []net.IP
+	for _, h := range hosts {
+		if ip := net.ParseIP(h); ip != nil {
+			ips = append(ips, ip)
+		} else {
+			dns = append(dns, h)
+		}
+	}
+	return dns, ips
 }
 
 func caFrom(sec *corev1.Secret) (*x509.Certificate, *ecdsa.PrivateKey, error) {
