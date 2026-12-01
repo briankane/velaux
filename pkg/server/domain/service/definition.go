@@ -28,6 +28,7 @@ import (
 	"github.com/oam-dev/kubevela/pkg/appfile"
 	"github.com/oam-dev/kubevela/pkg/definition/nsrestrict"
 	"github.com/oam-dev/kubevela/pkg/features"
+	"github.com/oam-dev/kubevela/pkg/oam"
 	"github.com/oam-dev/kubevela/pkg/utils/addon"
 	"github.com/oam-dev/kubevela/pkg/utils/filters"
 	"github.com/oam-dev/kubevela/pkg/utils/schema"
@@ -219,15 +220,15 @@ func orderDefinitions(defs []*apisv1.DefinitionBase) {
 		return d.Name
 	}
 	sort.SliceStable(defs, func(i, j int) bool {
-		if defs[i].Deprecated != defs[j].Deprecated {
-			return !defs[i].Deprecated
+		if a, b := endOfLife(defs[i]), endOfLife(defs[j]); a != b {
+			return !a
 		}
 		return utils.DefinitionTypeLess(typeOf(defs[i]), typeOf(defs[j]))
 	})
 	lines := map[string][]*apisv1.DefinitionBase{}
 	for _, d := range defs {
 		t, ok := utils.ParseDefinitionType(typeOf(d))
-		if ok && t.Crate != "" && !d.Deprecated {
+		if ok && t.Crate != "" && !endOfLife(d) {
 			key := d.Scope + "/" + t.Crate + "/" + t.Name
 			lines[key] = append(lines[key], d)
 		}
@@ -276,7 +277,7 @@ func (d *definitionServiceImpl) listIn(ctx context.Context, cli client.Client, l
 		if definition.Abstract && !ops.QueryAll {
 			continue
 		}
-		if definition.Deprecated && !ops.QueryAll {
+		if newUseRefused(definition) && !ops.QueryAll {
 			continue
 		}
 		if !usableInScope(definition, kind, ops.Scope) {
@@ -353,6 +354,17 @@ func getKindAndVersion(defType string) (apiVersion, kind string, err error) {
 	}
 }
 
+// endOfLife reports whether a definition is deprecated or retired.
+func endOfLife(d *apisv1.DefinitionBase) bool {
+	return d.Deprecated || d.Retired
+}
+
+// newUseRefused reports whether admission refuses a new use of a definition:
+// a retired one, or a deprecated one whose new uses are not permitted.
+func newUseRefused(d *apisv1.DefinitionBase) bool {
+	return d.Retired || (d.Deprecated && !d.DeprecatedPermitted)
+}
+
 // AnnoDefinitionCategory TODO : Import this variable from types.AnnoDefinitionCategory
 const AnnoDefinitionCategory = "custom.definition.oam.dev/category"
 
@@ -373,7 +385,9 @@ func convertDefinitionBase(def unstructured.Unstructured, kind string) (*apisv1.
 		}(),
 		Restrictions: nsrestrict.OfUnstructured(def),
 	}
-	_, definition.Deprecated = def.GetLabels()[types.LabelDefinitionDeprecated]
+	lifecycle := oam.LifecycleOf(def.GetLabels(), def.GetAnnotations())
+	definition.Deprecated, definition.DeprecatedPermitted = lifecycle.Deprecated, lifecycle.Permitted
+	definition.DeprecatedBy, definition.Retired = lifecycle.By, lifecycle.Retired
 	// Read from the object, not the typed spec: older KubeVela types predate them.
 	definition.Abstract, _, _ = unstructured.NestedBool(def.Object, "spec", "abstract")
 	definition.Extends, _, _ = unstructured.NestedString(def.Object, "spec", "extends")

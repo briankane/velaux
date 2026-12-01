@@ -1197,9 +1197,18 @@ type DefinitionBase struct {
 	Abstract bool `json:"abstract,omitempty"`
 	// Extends names the definition this one is built on.
 	Extends string `json:"extends,omitempty"`
-	// Deprecated marks a definition labelled deprecated: listed only for those
-	// asking for every definition, so no new item picks it.
+	// Deprecated marks a definition labelled deprecated, or left out by an
+	// addon upgrade. Unless DeprecatedPermitted, a new use of it is refused, so
+	// it is listed only for those asking for every definition.
 	Deprecated bool `json:"deprecated,omitempty"`
+	// DeprecatedPermitted admits a new use of a deprecated definition, with a
+	// warning.
+	DeprecatedPermitted bool `json:"deprecatedPermitted,omitempty"`
+	// DeprecatedBy is the <addon>@<version> whose upgrade left it out.
+	DeprecatedBy string `json:"deprecatedBy,omitempty"`
+	// Retired marks a definition no new use may name, and whose existing
+	// Applications stop reconciling.
+	Retired bool `json:"retired,omitempty"`
 	// CurrentLine marks the highest ranking stable line of a crate's definition
 	// installed in more than one line.
 	CurrentLine bool `json:"currentLine,omitempty"`

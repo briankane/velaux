@@ -1252,5 +1252,10 @@
   "plan unchanged": "计划不变",
   "plan changes": "计划有变化",
   "Applies at": "生效于",
-  "Saving changed properties": "保存修改后的属性"
+  "Saving changed properties": "保存修改后的属性",
+  "Retired": "已退役",
+  "No new use is admitted, and Applications using it stop reconciling.": "不再接受新的使用，使用它的应用将停止调谐。",
+  "New uses are refused unless the Application sets the annotation {{annotation}}.": "除非应用设置注解 {{annotation}}，否则拒绝新的使用。",
+  "New uses are admitted with a warning.": "接受新的使用，但会给出警告。",
+  "Left out by {{by}}.": "由 {{by}} 弃用。"
 }
