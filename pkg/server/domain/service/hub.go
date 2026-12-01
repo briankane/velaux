@@ -68,6 +68,8 @@ type HubService interface {
 	TrustForHubs(ctx context.Context) (*apisv1.PortalTrust, error)
 	// CreateJoinToken makes a token one hub may join the portal with.
 	CreateJoinToken(ctx context.Context, creator string) (*apisv1.CreateJoinTokenResponse, error)
+	// CreateJoinTokenFor makes a token only the hub name at url may join with.
+	CreateJoinTokenFor(ctx context.Context, creator, name, url string) (*apisv1.CreateJoinTokenResponse, error)
 	// JoinHub adds the hub a join token is presented for.
 	JoinHub(ctx context.Context, req apisv1.JoinHubRequest) (*apisv1.PortalTrust, error)
 	UpdateHub(ctx context.Context, name string, req apisv1.UpdateHubRequest) (*apisv1.HubBase, error)

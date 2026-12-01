@@ -689,19 +689,20 @@ func firstOf(values ...string) string {
 	return ""
 }
 
-// keepLocalHubToken keeps a join token for the hub on this cluster until it
-// has joined.
+// keepLocalHubToken keeps a join token for the hub on this cluster whenever
+// it is not joined, including after the portal removes it.
 func (s *restServer) keepLocalHubToken(ctx context.Context) {
-	local := service.LocalHub{Hubs: s.HubService, Client: s.ServerKubeClient, Namespace: types.DefaultKubeVelaNS, Secret: s.cfg.LocalHubTokenSecret, Hub: s.cfg.LocalHub}
+	local := service.LocalHub{Hubs: s.HubService, Client: s.ServerKubeClient, Namespace: types.DefaultKubeVelaNS, Secret: s.cfg.LocalHubTokenSecret, Hub: s.cfg.LocalHub, URL: s.cfg.LocalHubURL}
+	wasJoined := false
 	for {
 		joined, err := local.Keep(ctx)
 		if err != nil {
 			klog.Warningf("keeping the join token of the local hub %s: %s", s.cfg.LocalHub, err.Error())
 		}
-		if joined {
+		if joined && !wasJoined {
 			klog.Infof("the local hub %s has joined", s.cfg.LocalHub)
-			return
 		}
+		wasJoined = joined
 		select {
 		case <-ctx.Done():
 			return

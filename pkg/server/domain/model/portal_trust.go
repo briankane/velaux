@@ -92,6 +92,10 @@ type JoinToken struct {
 	// HubLabels are labels a hub joining with it must carry: those of the
 	// key that minted it.
 	HubLabels []string `json:"hubLabels,omitempty" gorm:"serializer:json"`
+	// Hub and URL, when set, are the only name and address a hub may join
+	// with it.
+	Hub string `json:"hub,omitempty"`
+	URL string `json:"url,omitempty"`
 }
 
 // TableName return custom table name

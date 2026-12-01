@@ -47,8 +47,10 @@ type LocalHub struct {
 	Client    client.Client
 	Namespace string
 	Secret    string
-	// Hub is the name the local hub joins as.
+	// Hub is the name the local hub joins as, and URL the address it gives;
+	// its token joins no other.
 	Hub string
+	URL string
 }
 
 // Keep writes a join token to the Secret while the hub has not joined,
@@ -90,7 +92,7 @@ func (l LocalHub) Keep(ctx context.Context) (bool, error) {
 			return false, nil
 		}
 	}
-	token, err := l.Hubs.CreateJoinToken(ctx, "local-hub")
+	token, err := l.Hubs.CreateJoinTokenFor(ctx, "local-hub", l.Hub, l.URL)
 	if err != nil {
 		return false, err
 	}

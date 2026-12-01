@@ -75,3 +75,40 @@ func TestThePortalKeepsAJoinTokenForItsLocalHubUntilItJoins(t *testing.T) {
 	require.NotNil(t, sec, "kept, so a restarted hub can still mount it")
 	assert.Empty(t, sec.Data["token"], "no token is left lying about once the hub has joined")
 }
+
+func TestTheLocalHubsTokenJoinsOnlyTheLocalHub(t *testing.T) {
+	ctx := context.Background()
+	svc, cli := hubs(t)
+	local := LocalHub{Hubs: svc, Client: cli, Namespace: "vela-system", Secret: "velaux-local-hub-join", Hub: "local", URL: "https://velaux-server.vela-system.svc:8443"}
+	_, err := local.Keep(ctx)
+	require.NoError(t, err)
+	token := string(localToken(t, cli).Data["token"])
+
+	_, err = svc.JoinHub(ctx, apisv1.JoinHubRequest{Token: token, Name: "local", URL: "https://attacker.example.com", Key: euKey})
+	assert.Error(t, err, "anyone who reads the Secret could otherwise join their own server as the local hub")
+	_, err = svc.JoinHub(ctx, apisv1.JoinHubRequest{Token: token, Name: "other", URL: "https://velaux-server.vela-system.svc:8443", Key: euKey})
+	assert.Error(t, err)
+
+	_, err = svc.JoinHub(ctx, apisv1.JoinHubRequest{Token: token, Name: "local", URL: "https://velaux-server.vela-system.svc:8443", Key: euKey})
+	assert.NoError(t, err, "a refused join does not use the token up")
+}
+
+func TestALocalHubThePortalRemovedGetsANewToken(t *testing.T) {
+	ctx := context.Background()
+	svc, cli := hubs(t)
+	local := LocalHub{Hubs: svc, Client: cli, Namespace: "vela-system", Secret: "velaux-local-hub-join", Hub: "local", URL: "https://velaux-server.vela-system.svc:8443"}
+	_, err := local.Keep(ctx)
+	require.NoError(t, err)
+	_, err = svc.JoinHub(ctx, apisv1.JoinHubRequest{Token: string(localToken(t, cli).Data["token"]), Name: "local", URL: local.URL, Key: euKey})
+	require.NoError(t, err)
+	joined, err := local.Keep(ctx)
+	require.NoError(t, err)
+	require.True(t, joined)
+
+	require.NoError(t, svc.DeleteHub(ctx, "local"))
+	joined, err = local.Keep(ctx)
+
+	require.NoError(t, err)
+	assert.False(t, joined)
+	assert.NotEmpty(t, localToken(t, cli).Data["token"], "the local hub can join again")
+}

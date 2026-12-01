@@ -47,6 +47,9 @@ type Config struct {
 	// token in until it has joined.
 	LocalHub            string
 	LocalHubTokenSecret string
+	// LocalHubURL is the address the local hub joins with, the only one its
+	// token is good for.
+	LocalHubURL string
 	// TrustedProxies are the networks of the proxies in front of VelaUX, whose
 	// X-Forwarded-For names the caller.
 	TrustedProxies []string
@@ -252,6 +255,7 @@ func NewConfig() *Config {
 		},
 		DexServerURL:     "http://dex.vela-system:5556",
 		DexConfigSecret:  "dex-config",
+		LocalHubURL:      "https://velaux-server.vela-system.svc:8443",
 		ExitOnLostLeader: true,
 	}
 }
@@ -314,6 +318,7 @@ func (s *Config) AddFlags(fs *pflag.FlagSet, c *Config) {
 	fs.StringVar(&s.TLSSecret, "tls-secret", c.TLSSecret, "A Secret in vela-system to also serve https from, on --tls-bind-addr: its tls.crt and tls.key, or, when it does not exist, a CA and a certificate for --tls-hosts that VelaUX makes and renews there. Unset serves plain http only.")
 	fs.StringVar(&s.TLSBindAddr, "tls-bind-addr", c.TLSBindAddr, "The bind address https is served on, with --tls-secret, beside --bind-addr's http.")
 	fs.StringVar(&s.LocalHub, "local-hub", c.LocalHub, "In portal mode, the name a hub on this cluster joins as; the portal keeps a join token for it in --local-hub-token-secret until it has joined.")
+	fs.StringVar(&s.LocalHubURL, "local-hub-url", c.LocalHubURL, "In portal mode, the address the local hub joins with; its join token is good for no other.")
 	fs.StringVar(&s.LocalHubTokenSecret, "local-hub-token-secret", c.LocalHubTokenSecret, "In portal mode, the Secret in vela-system the local hub's join token is kept in, under the key token.")
 	fs.StringSliceVar(&s.TLSHosts, "tls-hosts", c.TLSHosts, "The names VelaUX is reached by, such as velaux-server.vela-system.svc, for the certificate --tls-secret makes.")
 	fs.StringSliceVar(&s.TrustedProxies, "trusted-proxies", c.TrustedProxies, "Networks (CIDRs) of the proxies in front of VelaUX, whose X-Forwarded-For names the caller a service key's networks are checked against.")

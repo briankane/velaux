@@ -48,6 +48,12 @@ const joinTokenLifetime = time.Hour
 const joinTimeout = 30 * time.Second
 
 func (h *hubServiceImpl) CreateJoinToken(ctx context.Context, creator string) (*apisv1.CreateJoinTokenResponse, error) {
+	return h.CreateJoinTokenFor(ctx, creator, "", "")
+}
+
+// CreateJoinTokenFor makes a token only the hub name at url may join with;
+// an empty name or url leaves that one open.
+func (h *hubServiceImpl) CreateJoinTokenFor(ctx context.Context, creator, name, url string) (*apisv1.CreateJoinTokenResponse, error) {
 	id, err := randomHex(8)
 	if err != nil {
 		return nil, err
@@ -56,7 +62,7 @@ func (h *hubServiceImpl) CreateJoinToken(ctx context.Context, creator string) (*
 	if err != nil {
 		return nil, err
 	}
-	token := &model.JoinToken{ID: id, Hash: hashSecret(secret), Creator: creator, ExpiresAt: time.Now().Add(joinTokenLifetime), HubLabels: HubLabelsOf(ctx)}
+	token := &model.JoinToken{ID: id, Hash: hashSecret(secret), Creator: creator, ExpiresAt: time.Now().Add(joinTokenLifetime), HubLabels: HubLabelsOf(ctx), Hub: name, URL: url}
 	if err := h.Store.Add(ctx, token); err != nil {
 		return nil, err
 	}
@@ -83,6 +89,10 @@ func (h *hubServiceImpl) JoinHub(ctx context.Context, req apisv1.JoinHubRequest)
 	}
 	if !carries(req.Labels, token.HubLabels) {
 		return nil, bcode.ErrServiceKeyHubLabels
+	}
+	if (token.Hub != "" && req.Name != token.Hub) || (token.URL != "" && req.URL != token.URL) {
+		klog.Infof("hub %s at %s refused: join token %s is for hub %s at %s", req.Name, req.URL, id, token.Hub, token.URL)
+		return nil, bcode.ErrJoinTokenInvalid
 	}
 	// The token is claimed by deleting it, which only one join can do, and
 	// put back if the hub is refused.
