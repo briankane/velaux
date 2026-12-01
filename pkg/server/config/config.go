@@ -42,6 +42,11 @@ type Config struct {
 	// TLSHosts are the names VelaUX is reached by, which a certificate it
 	// makes is issued for.
 	TLSHosts []string
+	// LocalHub is the name a hub on a portal's own cluster joins as, and
+	// LocalHubTokenSecret the Secret in vela-system the portal keeps its join
+	// token in until it has joined.
+	LocalHub            string
+	LocalHubTokenSecret string
 	// TrustedProxies are the networks of the proxies in front of VelaUX, whose
 	// X-Forwarded-For names the caller.
 	TrustedProxies []string
@@ -270,6 +275,9 @@ func (s *Config) Validate() []error {
 	if s.Mode != ModeHub && s.Mode != ModePortal {
 		errs = append(errs, fmt.Errorf("unknown mode %q: use %s or %s", s.Mode, ModeHub, ModePortal))
 	}
+	if (s.LocalHub == "") != (s.LocalHubTokenSecret == "") || (s.LocalHub != "" && s.Mode != ModePortal) {
+		errs = append(errs, fmt.Errorf("--local-hub and --local-hub-token-secret go together, on a portal"))
+	}
 	if s.Join.PortalURL != "" && (s.Mode == ModePortal || s.Join.Name == "" || s.Join.URL == "") {
 		errs = append(errs, fmt.Errorf("--portal-url needs --hub-name and --hub-url, and a hub to join it"))
 	}
@@ -299,6 +307,8 @@ func (s *Config) AddFlags(fs *pflag.FlagSet, c *Config) {
 	fs.StringVar(&s.BindAddr, "bind-addr", c.BindAddr, "The bind address used to serve the http APIs.")
 	fs.StringVar(&s.TLSSecret, "tls-secret", c.TLSSecret, "A Secret in vela-system to also serve https from, on --tls-bind-addr: its tls.crt and tls.key, or, when it does not exist, a CA and a certificate for --tls-hosts that VelaUX makes and renews there. Unset serves plain http only.")
 	fs.StringVar(&s.TLSBindAddr, "tls-bind-addr", c.TLSBindAddr, "The bind address https is served on, with --tls-secret, beside --bind-addr's http.")
+	fs.StringVar(&s.LocalHub, "local-hub", c.LocalHub, "In portal mode, the name a hub on this cluster joins as; the portal keeps a join token for it in --local-hub-token-secret until it has joined.")
+	fs.StringVar(&s.LocalHubTokenSecret, "local-hub-token-secret", c.LocalHubTokenSecret, "In portal mode, the Secret in vela-system the local hub's join token is kept in, under the key token.")
 	fs.StringSliceVar(&s.TLSHosts, "tls-hosts", c.TLSHosts, "The names VelaUX is reached by, such as velaux-server.vela-system.svc, for the certificate --tls-secret makes.")
 	fs.StringSliceVar(&s.TrustedProxies, "trusted-proxies", c.TrustedProxies, "Networks (CIDRs) of the proxies in front of VelaUX, whose X-Forwarded-For names the caller a service key's networks are checked against.")
 	fs.DurationVar(&s.ServiceKeyLifetime, "service-key-lifetime", c.ServiceKeyLifetime, "The longest a service key made on this VelaUX lives, and how long one lives unless asked for less.")

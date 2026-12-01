@@ -1,0 +1,75 @@
+/*
+Copyright 2026 The KubeVela Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package service
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
+)
+
+func localToken(t *testing.T, cli client.Client) *corev1.Secret {
+	t.Helper()
+	sec := &corev1.Secret{}
+	if err := cli.Get(context.Background(), client.ObjectKey{Namespace: "vela-system", Name: "velaux-local-hub-join"}, sec); err != nil {
+		if apierrors.IsNotFound(err) {
+			return nil
+		}
+		require.NoError(t, err)
+	}
+	return sec
+}
+
+func TestThePortalKeepsAJoinTokenForItsLocalHubUntilItJoins(t *testing.T) {
+	ctx := context.Background()
+	svc, cli := hubs(t)
+	local := LocalHub{Hubs: svc, Client: cli, Namespace: "vela-system", Secret: "velaux-local-hub-join", Hub: "local"}
+
+	joined, err := local.Keep(ctx)
+	require.NoError(t, err)
+	assert.False(t, joined)
+	sec := localToken(t, cli)
+	require.NotNil(t, sec, "the token is written for the hub to read")
+	token := string(sec.Data["token"])
+
+	_, err = local.Keep(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, token, string(localToken(t, cli).Data["token"]), "a token with time left is kept")
+
+	localHubNow = func() time.Time { return time.Now().Add(joinTokenLifetime) }
+	defer func() { localHubNow = time.Now }()
+	_, err = local.Keep(ctx)
+	require.NoError(t, err)
+	renewed := string(localToken(t, cli).Data["token"])
+	assert.NotEqual(t, token, renewed, "a token near its end is replaced")
+	localHubNow = time.Now
+
+	_, err = svc.JoinHub(ctx, apisv1.JoinHubRequest{Token: renewed, Name: "local", URL: "https://velaux-server.vela-system.svc:8443", Key: euKey})
+	require.NoError(t, err)
+	joined, err = local.Keep(ctx)
+	require.NoError(t, err)
+	assert.True(t, joined)
+	assert.Nil(t, localToken(t, cli), "no token is left lying about once the hub has joined")
+}

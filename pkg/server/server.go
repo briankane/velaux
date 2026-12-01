@@ -333,6 +333,9 @@ func (s *restServer) runPortal(ctx context.Context) error {
 	s.hubForwarder = api.NewHubForwarder(s.HubService, s.PortalIdentityService)
 	go s.HubService.RunHealthChecks(ctx, 30*time.Second)
 	go s.AllHubsService.RunRefresh(ctx, time.Second)
+	if s.cfg.LocalHub != "" {
+		go s.keepLocalHubToken(ctx)
+	}
 	lock, err := s.releaseWatchLock()
 	if err != nil {
 		return err
@@ -678,4 +681,25 @@ func firstOf(values ...string) string {
 		}
 	}
 	return ""
+}
+
+// keepLocalHubToken keeps a join token for the hub on this cluster until it
+// has joined.
+func (s *restServer) keepLocalHubToken(ctx context.Context) {
+	local := service.LocalHub{Hubs: s.HubService, Client: s.ServerKubeClient, Namespace: types.DefaultKubeVelaNS, Secret: s.cfg.LocalHubTokenSecret, Hub: s.cfg.LocalHub}
+	for {
+		joined, err := local.Keep(ctx)
+		if err != nil {
+			klog.Warningf("keeping the join token of the local hub %s: %s", s.cfg.LocalHub, err.Error())
+		}
+		if joined {
+			klog.Infof("the local hub %s has joined", s.cfg.LocalHub)
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(5 * time.Minute):
+		}
+	}
 }
