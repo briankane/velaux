@@ -342,3 +342,7 @@ func TestARuleNamingNoServiceAccountSaysSoAboutTheRule(t *testing.T) {
 
 	assert.Equal(t, bcode.ErrTokenRuleAccount, err, "the key's message talks about keys")
 }
+
+func TestAnInstalledAccountIsShownAsTheInstalls(t *testing.T) {
+	assert.True(t, convertUserBase(&model.User{Name: "hub-joiner", Service: true, Installed: true}).Installed, "the Users page says the install owns it")
+}

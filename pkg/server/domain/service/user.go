@@ -732,6 +732,7 @@ func convertUserBase(user *model.User) *apisv1.UserBase {
 		Disabled:      user.Disabled,
 		Service:       user.Service,
 		FromPortal:    user.FromPortal,
+		Installed:     user.Installed,
 		SignIn:        user.SignIn,
 		Provisioned:   user.Provisioned,
 		SignInGroups:  user.SignInGroups,

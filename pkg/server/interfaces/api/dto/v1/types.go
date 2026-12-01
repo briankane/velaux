@@ -1960,6 +1960,8 @@ type UserBase struct {
 	Service bool `json:"service,omitempty"`
 	// FromPortal is a service account made for a Global Portal's account of the same name.
 	FromPortal bool `json:"fromPortal,omitempty"`
+	// Installed is a service account the install declares for its token integrations.
+	Installed bool `json:"installed,omitempty"`
 	// CallLimit is the user's own limit on calls; absent is the server's.
 	CallLimit *CallLimit `json:"callLimit,omitempty"`
 	// SignIn is how the user last signed in: password, or sso: and the connector.
