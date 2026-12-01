@@ -120,3 +120,14 @@ func TestARequestUnderWayIsAnsweredWhenTheServerStops(t *testing.T) {
 		t.Fatal("never stopped")
 	}
 }
+
+func TestNextJoinWaitStopsAtAMinute(t *testing.T) {
+	want := []time.Duration{20 * time.Second, 40 * time.Second, time.Minute, time.Minute}
+	wait := 10 * time.Second
+	for i, w := range want {
+		wait = nextJoinWait(wait)
+		if wait != w {
+			t.Fatalf("wait %d: got %s, want %s", i+1, wait, w)
+		}
+	}
+}

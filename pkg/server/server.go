@@ -345,10 +345,14 @@ func (s *restServer) joinPortal(ctx context.Context) {
 			return
 		case <-time.After(wait):
 		}
-		if wait < 5*time.Minute {
-			wait *= 2
-		}
+		wait = nextJoinWait(wait)
 	}
+}
+
+// nextJoinWait doubles the wait between join attempts up to a minute, so a hub
+// installed before its portal joins soon after the portal starts.
+func nextJoinWait(wait time.Duration) time.Duration {
+	return min(wait*2, time.Minute)
 }
 
 // runPortal serves a portal: its own data and routes, with no KubeVela
