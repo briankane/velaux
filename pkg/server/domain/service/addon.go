@@ -199,7 +199,7 @@ func (u *addonServiceImpl) StatusAddon(ctx context.Context, name string) (*apis.
 	// asks for the status.
 	admin := apiutils.AsVelaUXAdmin(ctx)
 	status, err := pkgaddon.GetAddonStatus(ctx, u.KubeClient, name, pkgaddon.WithRenderDrift(pkgaddon.DriftInputs{
-		Hub:     pkgaddon.NewCLIHubReader(admin, u.KubeClient, u.KubeConfig),
+		Hub: pkgaddon.NewCLIHubReader(admin, u.KubeClient, u.KubeConfig),
 		Package: func(_ context.Context, registry, addon, version string) (*pkgaddon.InstallPackage, error) {
 			return pkgaddon.RegistryPackages(u.KubeClient)(admin, registry, addon, version)
 		},

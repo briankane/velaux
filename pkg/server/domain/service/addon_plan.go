@@ -24,6 +24,7 @@ import (
 	"strings"
 
 	pkgaddon "github.com/oam-dev/kubevela/pkg/addon"
+	crateservice "github.com/oam-dev/kubevela/pkg/crate/service"
 
 	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	apiutils "github.com/kubevela/velaux/pkg/server/utils"
@@ -49,7 +50,7 @@ func (u *addonServiceImpl) PlanAddon(ctx context.Context, name string, req apis.
 		if err != nil {
 			return nil, err
 		}
-		planned, err := pkgaddon.PlanFor(ctx, u.KubeClient.RESTMapper(), pkg, req.Args, nil)
+		planned, err := pkgaddon.PlanFor(ctx, crateservice.HubMapper(u.KubeConfig), pkg, req.Args, nil)
 		if err != nil {
 			return &apis.AddonPlanResponse{Error: err.Error()}, nil
 		}
