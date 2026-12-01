@@ -756,10 +756,29 @@ func renderUIParameter(key, label string, property *openapi3.SchemaRef, required
 	parameter.Validate.Min = property.Value.Min
 	parameter.Validate.MinLength = property.Value.MinLength
 	parameter.Validate.Pattern = property.Value.Pattern
-	parameter.Validate.Required = slices.Contains(required, property.Value.Title)
+	parameter.Validate.Required = slices.Contains(required, property.Value.Title) && needsInput(property.Value)
 	parameter.Validate.Immutable = isImmutable(property.Value)
 	parameter.Sort = 100
 	return &parameter
+}
+
+// needsInput reports whether a value must be filled in: always for a scalar or
+// list, and for a struct only when some field it requires has no default and
+// needs input itself. CUE marks a struct whose fields all default as required.
+func needsInput(s *openapi3.Schema) bool {
+	if len(s.Properties) == 0 {
+		return true
+	}
+	for _, name := range s.Required {
+		field, ok := s.Properties[name]
+		if !ok || field.Value == nil {
+			return true
+		}
+		if field.Value.Default == nil && needsInput(field.Value) {
+			return true
+		}
+	}
+	return false
 }
 
 // schemaType is a schema's first type, or empty for one that sets none, as CUE
