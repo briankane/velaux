@@ -48,10 +48,9 @@ func TestAPortalReadsOnlyTheSecretsInVelaSystemItNames(t *testing.T) {
 		}
 	}
 	assert.Equal(t, []any{
-		map[string]any{"apiGroups": []any{""}, "resources": []any{"secrets"}, "verbs": []any{"create"}},
 		map[string]any{"apiGroups": []any{""}, "resources": []any{"secrets"}, "verbs": []any{"get", "update"},
-			"resourceNames": []any{"dex-config", "velaux-portal-server-tls", "velaux-local-hub-join", "portal-admin"}},
-	}, secrets)
+			"resourceNames": []any{"velaux-portal-dex-config", "velaux-portal-server-tls", "velaux-local-hub-join", "portal-admin"}},
+	}, secrets, "no create: it could mint a token for any ServiceAccount in vela-system")
 	assert.Nil(t, r.get("ClusterRoleBinding", "", "kubevela:ux:admin"), "a portal has no cluster-wide grant")
 }
 
@@ -142,4 +141,19 @@ func TestPlatformRolesHaveAConfigMapOfTheirOwn(t *testing.T) {
 func TestAPortalsDatastoreIsNeverVelaSystem(t *testing.T) {
 	_, err := render(map[string]any{"mode": "portal", "database": "vela-system"}, "vela-system")
 	assert.Error(t, err)
+}
+
+func TestAPortalCreatesNothingInVelaSystem(t *testing.T) {
+	r := mustRender(t, map[string]any{"mode": "portal", "localHub": true, "serviceTLS": true})
+	for _, rule := range at(r.get("Role", "vela-system", "kubevela:ux:portal"), "rules").([]any) {
+		assert.NotContains(t, at(rule, "verbs"), "create", "%v", rule)
+	}
+	for _, name := range []string{"velaux-portal-dex-config", "velaux-portal-server-tls", "velaux-local-hub-join"} {
+		sec := r.get("Secret", "vela-system", name)
+		require.NotNil(t, sec, "the chart makes %s for the portal to fill", name)
+		assert.Nil(t, sec["data"], "no data, so an upgrade never resets what the portal wrote")
+		assert.Equal(t, "keep", at(sec, "metadata", "annotations", "helm.sh/resource-policy"))
+	}
+	assert.NotNil(t, r.get("ConfigMap", "vela-system", "velaux-portal-configuration"))
+	assert.NotNil(t, r.get("Lease", "vela-system", "apiserver-lock-release-watches"))
 }

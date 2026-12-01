@@ -1,5 +1,5 @@
 {{- if include "velaux.portal" . }}
-{{- $secrets := list (default "dex-config" .Values.dexConfigSecret) }}
+{{- $secrets := list (include "velaux.dexConfigSecret" .) }}
 {{- if include "velaux.serveTLS" . }}{{ $secrets = append $secrets (include "velaux.tlsSecret" .) }}{{ end }}
 {{- if .Values.localHub }}{{ $secrets = append $secrets (include "velaux.localHubTokenSecret" .) }}{{ end }}
 {{- with .Values.initAdminSecret }}{{ $secrets = append $secrets . }}{{ end }}
@@ -17,28 +17,20 @@ rules:
   - apiGroups: [""]
     resources: ["configmaps"]
     verbs: ["get", "list", "watch"]
-  # Its branding, made on the first save; a create cannot be limited by name.
-  - apiGroups: [""]
-    resources: ["configmaps"]
-    verbs: ["create"]
+  # Its branding, made empty by the chart.
   - apiGroups: [""]
     resources: ["configmaps"]
     resourceNames: [{{ include "velaux.brandingConfigMap" . | quote }}]
     verbs: ["update"]
-  # dex-config, its serving Secret and the local hub's join token, each made on
-  # first use; a create cannot be limited by name. Nothing else in vela-system
-  # is read, as on a cluster shared with a hub that includes KubeVela's cluster
-  # credentials.
-  - apiGroups: [""]
-    resources: ["secrets"]
-    verbs: ["create"]
+  # Its Dex config, serving and local hub join Secrets, made empty by the
+  # chart; a create cannot be limited by name, and would let it mint a token
+  # for any ServiceAccount here. Nothing else in vela-system is read, as on a
+  # cluster shared with a hub that includes KubeVela's cluster credentials.
   - apiGroups: [""]
     resources: ["secrets"]
     resourceNames: {{ toJson $secrets }}
     verbs: ["get", "update"]
-  - apiGroups: ["coordination.k8s.io"]
-    resources: ["leases"]
-    verbs: ["create"]
+  # The lease picking the replica that polls release watches, made by the chart.
   - apiGroups: ["coordination.k8s.io"]
     resources: ["leases"]
     resourceNames: ["apiserver-lock-release-watches"]

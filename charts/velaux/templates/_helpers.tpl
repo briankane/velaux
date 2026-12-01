@@ -16,6 +16,10 @@
 {{- if .Values.database }}{{ .Values.database }}{{ else if include "velaux.portal" . }}velaux-portal{{ else }}kubevela{{ end -}}
 {{- end -}}
 
+{{- define "velaux.dexConfigSecret" -}}
+{{- if .Values.dexConfigSecret }}{{ .Values.dexConfigSecret }}{{ else if include "velaux.portal" . }}velaux-portal-dex-config{{ else }}dex-config{{ end -}}
+{{- end -}}
+
 {{- define "velaux.tlsSecret" -}}
 {{ include "velaux.name" . }}-tls
 {{- end -}}
@@ -132,7 +136,7 @@ app.oam.dev/component: {{ include "velaux.name" . }}
 {{- if not (kindIs "invalid" $v.disablePasswordLogin) }}{{ $c = append $c (printf "--disable-password-login=%t" $v.disablePasswordLogin) }}{{ end -}}
 {{- with $v.publicURL }}{{ $c = append $c (printf "--public-url=%s" .) }}{{ end -}}
 {{- with $v.dexServer }}{{ $c = append $c (printf "--dex-server=%s" .) }}{{ end -}}
-{{- with $v.dexConfigSecret }}{{ $c = append $c (printf "--dex-config-secret=%s" .) }}{{ end -}}
+{{- if or $portal $v.dexConfigSecret }}{{ $c = append $c (printf "--dex-config-secret=%s" (include "velaux.dexConfigSecret" .)) }}{{ end -}}
 {{- if not $portal -}}
 {{- with $v.portalAllowedConnectors }}{{ $c = append $c (printf "--portal-allowed-connectors=%s" (join "," .)) }}{{ end -}}
 {{- with $v.portalRequiredGroups }}{{ $c = append $c (printf "--portal-required-groups=%s" (join "," .)) }}{{ end -}}

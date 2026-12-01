@@ -111,7 +111,9 @@ sso: null
 # http://dex.vela-system:5556.
 dexServer: ""
 # The Secret in vela-system VelaUX writes Dex's config to, and Dex reads it
-# from; empty is dex-config.
+# from; empty is dex-config on a hub, the dex addon's, and
+# velaux-portal-dex-config on a portal, so a hub and a portal on one cluster
+# never share one. A portal signing in through the dex addon names dex-config.
 dexConfigSecret: ""
 # With sso, no password sign-in anywhere.
 disablePasswordLogin: null
