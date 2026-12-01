@@ -330,3 +330,15 @@ func beside(in apisv1.TokenIntegration) apisv1.TokenIntegration {
 	in.Audience = "api://install"
 	return in
 }
+
+func TestARuleNamingNoServiceAccountSaysSoAboutTheRule(t *testing.T) {
+	ctx := context.Background()
+	idp := newIdP(t)
+	svc, _ := githubLike(t, idp)
+	in := hubJoiner(idp)
+	in.Name, in.Audience, in.Rules[0].Account = "ci2", "api://ci2", "nobody"
+
+	_, err := svc.CreateTokenIntegration(ctx, in)
+
+	assert.Equal(t, bcode.ErrTokenRuleAccount, err, "the key's message talks about keys")
+}

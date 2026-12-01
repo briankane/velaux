@@ -380,6 +380,9 @@ func (s *tokenIntegrationServiceImpl) rule(ctx context.Context, r apisv1.TokenRu
 	}
 	keys := &serviceKeyServiceImpl{Store: s.Store}
 	if err := keys.checkAccountFor(ctx, apisv1.CreateServiceKeyRequest{Scope: model.ServiceKeyScopeService, Account: r.Account}, installed); err != nil {
+		if errors.Is(err, bcode.ErrServiceKeyAccount) {
+			return model.TokenRule{}, bcode.ErrTokenRuleAccount
+		}
 		return model.TokenRule{}, err
 	}
 	return model.TokenRule{Claims: claims, Account: r.Account, Permissions: held.Sets, Rules: held.Rules, HubLabels: held.HubLabels}, nil
