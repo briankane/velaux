@@ -800,23 +800,12 @@ func isImmutable(s *openapi3.Schema) bool {
 	return immutable
 }
 
-// RenderLabel render option label
-func RenderLabel(source interface{}) string {
-	switch v := source.(type) {
-	case int:
-		return fmt.Sprintf("%d", v)
-	case string:
-		return stringtools.Capitalize(v)
-	default:
-		return stringtools.Capitalize(fmt.Sprintf("%v", v))
-	}
-}
-
-// optionLabel is the label of an enum choice. An empty string is a real choice (the
-// storage trait's emptyDir medium, for one), so it is labelled rather than left blank.
+// optionLabel is the label of an enum choice: the choice as written. An empty
+// string is a real choice (the storage trait's emptyDir medium, for one), so it
+// is labelled rather than left blank.
 func optionLabel(value, defaultValue interface{}) string {
 	if value != "" {
-		return RenderLabel(value)
+		return fmt.Sprint(value)
 	}
 	if defaultValue == "" {
 		return "Default"
