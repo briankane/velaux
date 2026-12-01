@@ -71,6 +71,9 @@ type User struct {
 	// FromPortal marks a service account this hub made for its Global Portal's
 	// account of the same name.
 	FromPortal bool `json:"fromPortal,omitempty"`
+	// ViaPortal marks a person this hub made, with no roles, when they first
+	// came through its Global Portal.
+	ViaPortal bool `json:"viaPortal,omitempty"`
 	// Installed marks a service account the install declares, for its token
 	// integrations' rules to act as.
 	Installed bool `json:"installed,omitempty"`

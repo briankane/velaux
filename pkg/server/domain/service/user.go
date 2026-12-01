@@ -130,13 +130,14 @@ func (u *userServiceImpl) readInitAdminSecret(ctx context.Context) (apisv1.InitA
 	return req, nil
 }
 
-// people counts the users who are not service accounts: those are machines,
-// made by the install or a portal before any person, and never the first
-// admin.
+// people counts the users who could be the first admin: not service
+// accounts, made by the install or a portal before any person, and not those
+// a hub made with no roles when they came through its portal until they are
+// given one.
 func people(users []datastore.Entity) int {
 	n := 0
 	for _, e := range users {
-		if !e.(*model.User).Service {
+		if u := e.(*model.User); !u.Service && (!u.ViaPortal || len(u.UserRoles) > 0) {
 			n++
 		}
 	}
