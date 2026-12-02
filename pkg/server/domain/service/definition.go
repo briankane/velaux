@@ -387,7 +387,7 @@ func convertDefinitionBase(def unstructured.Unstructured, kind string) (*apisv1.
 	}
 	lifecycle := oam.LifecycleOf(def.GetLabels(), def.GetAnnotations())
 	definition.Deprecated, definition.DeprecatedPermitted = lifecycle.Deprecated, lifecycle.Permitted
-	definition.DeprecatedBy, definition.Retired = lifecycle.By, lifecycle.Retired
+	definition.DeprecatedBy, definition.Retired = lifecycle.ByText(), lifecycle.Retired
 	// Read from the object, not the typed spec: older KubeVela types predate them.
 	definition.Abstract, _, _ = unstructured.NestedBool(def.Object, "spec", "abstract")
 	definition.Extends, _, _ = unstructured.NestedString(def.Object, "spec", "extends")

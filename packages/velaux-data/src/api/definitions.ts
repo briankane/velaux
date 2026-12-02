@@ -52,7 +52,7 @@ export interface DefinitionBase {
   deprecated?: boolean;
   // deprecatedPermitted admits a new use of a deprecated definition, with a warning.
   deprecatedPermitted?: boolean;
-  // deprecatedBy is the <addon>@<version> whose upgrade left it out.
+  // deprecatedBy is what left it out, such as "addon fluxcd@4.0.0".
   deprecatedBy?: string;
   // retired marks a definition no new use may name.
   retired?: boolean;

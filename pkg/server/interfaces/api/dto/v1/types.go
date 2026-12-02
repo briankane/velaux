@@ -1240,7 +1240,7 @@ type DefinitionBase struct {
 	// DeprecatedPermitted admits a new use of a deprecated definition, with a
 	// warning.
 	DeprecatedPermitted bool `json:"deprecatedPermitted,omitempty"`
-	// DeprecatedBy is the <addon>@<version> whose upgrade left it out.
+	// DeprecatedBy is what left it out, as a person reads it: "addon fluxcd@4.0.0" or "crate kit@1.0.0".
 	DeprecatedBy string `json:"deprecatedBy,omitempty"`
 	// Retired marks a definition no new use may name, and whose existing
 	// Applications stop reconciling.
