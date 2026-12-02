@@ -251,8 +251,10 @@
 }
 
 // The user's menu, opened by hovering their name at the foot of the sidebar.
-// It renders outside the sidebar, so it takes no sidebar colours.
+// It renders outside the sidebar, so it takes no sidebar colours but the
+// accent, set on it inline from the customisation, for the avatar.
 .user-flyout {
+  --sb-accent: #3b82f6;
   width: 240px;
   padding: 6px;
   background: #fff;

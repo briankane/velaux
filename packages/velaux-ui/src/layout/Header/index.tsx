@@ -298,7 +298,7 @@ class Header extends Component<Props, State> {
                 </div>
               }
             >
-              <div className="user-flyout">
+              <div className="user-flyout" style={{ '--sb-accent': theme['--sb-accent'] } as React.CSSProperties}>
                 <div className="user-flyout-head">
                   <span className="sidebar-avatar">{(userName || '?').slice(0, 1).toUpperCase()}</span>
                   <div>
