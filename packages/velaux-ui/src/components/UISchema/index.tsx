@@ -47,6 +47,7 @@ import { isInstallWithField } from '../../utils/installWith';
 import { locale } from '../../utils/locale';
 import { getValue } from '../../utils/utils';
 import { immutableLocked } from '../../utils/immutable';
+import { fallbackUIType } from '../../utils/fallbackUIType';
 import DefinitionCode from '../DefinitionCode';
 import { If } from '../If';
 
@@ -758,7 +759,9 @@ class UISchema extends Component<Props, State> {
         );
       };
 
-      const item = () => {
+      // item draws the param as uiType, its own unless that is one this VelaUX
+      // does not know.
+      const item = (uiType: string = param.uiType): React.ReactNode => {
         if (isOptionsSource(param.style?.optionsFrom)) {
           return (
             <Form.Item
@@ -785,7 +788,7 @@ class UISchema extends Component<Props, State> {
             </Form.Item>
           );
         }
-        switch (param.uiType) {
+        switch (uiType) {
           case 'Switch':
             const getDefaultSwitchValue = (validate: any) => {
               if (validate.required === true) {
@@ -1561,7 +1564,10 @@ class UISchema extends Component<Props, State> {
               </Form.Item>
             );
           default:
-            return;
+            if (uiType !== param.uiType) {
+              return;
+            }
+            return item(fallbackUIType(param, initValue));
         }
       };
       let colSpan = 24;
