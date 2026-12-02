@@ -26,6 +26,7 @@ import HelmValues from '../../extends/HelmValues';
 import ImageInput from '../../extends/ImageInput';
 import K8sObjectsCode from '../../extends/K8sObjectsCode';
 import KV from '../../extends/KV';
+import KVList from '../../extends/KVList';
 import MemoryNumber from '../../extends/MemoryNumber';
 import PolicySelect from '../../extends/PolicySelect';
 import SecretKeySelect from '../../extends/SecretKeySelect';
@@ -1336,7 +1337,19 @@ class UISchema extends Component<Props, State> {
                 />
               );
             }
-            return <div />;
+            // Items without fields of their own are maps, such as
+            // [...{[string]: string}]: one set of key-value rows each.
+            return getGroup(
+              <KVList
+                key={param.jsonKey}
+                disabled={disableEdit}
+                additionalParameter={param.additionalParameter}
+                {...init(param.jsonKey, {
+                  initValue: initValue,
+                  rules: convertRule(param.validate),
+                })}
+              />
+            );
           case 'StructMap':
             if (param.subParameters && param.subParameters.length > 0) {
               return getGroup(
