@@ -594,8 +594,8 @@ class ComponentDialog extends React.Component<Props, State> {
                   : []
               }
             >
+              <RedirectedNotice detail={definitionDetail} />
               <Row>
-                <RedirectedNotice detail={definitionDetail} />
                 <If condition={definitionDetail}>
                   <DefinitionPropertiesForm
                     context={{ project: this.props.project, appName: this.props.appName }}
