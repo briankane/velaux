@@ -62,7 +62,7 @@ func (d *definitionServiceImpl) definitionReplacing(ctx context.Context, kind, o
 			if appfile.IsTypeReferenceError(err) {
 				return "", DefinitionScope{}, false, bcode.ErrDefinitionRedirectRefused.SetMessage(err.Error())
 			}
-			klog.V(4).InfoS("search for a definition replacing a type failed", "type", old, "err", err)
+			klog.InfoS("search for a definition replacing a type failed", "type", old, "err", err)
 			return "", DefinitionScope{}, false, nil
 		}
 		switch len(claimers) {
