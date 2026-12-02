@@ -1188,6 +1188,10 @@ type DetailDefinitionResponse struct {
 	// OutputSchema is a source definition's `schema`: the value an
 	// Application reads with $(source.<name>).
 	OutputSchema *openapi3.Schema `json:"outputSchema,omitempty"`
+	// RedirectedFrom is the type asked for when no definition is named for it
+	// and this definition, which declares it replaces that type, was found
+	// instead, as KubeVela renders an Application naming it.
+	RedirectedFrom string `json:"redirectedFrom,omitempty"`
 }
 
 // UpdateUISchemaRequest the request body struct about updated ui schema

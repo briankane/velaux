@@ -446,8 +446,30 @@ func (d *definitionServiceImpl) DetailDefinition(ctx context.Context, name, defT
 
 // DetailDefinitionAt is a definition's detail with the parameters of one of its
 // versions: the controller writes each revision's schema beside the latest's,
-// as <type>-schema-<name>-<version>.
+// as <type>-schema-<name>-<version>. A name no definition has, asked for
+// without a version, is the definition replacing it, as KubeVela redirects it.
 func (d *definitionServiceImpl) DetailDefinitionAt(ctx context.Context, name, defType, version string) (*apisv1.DetailDefinitionResponse, error) {
+	detail, err := d.detailDefinitionAt(ctx, name, defType, version)
+	if !errors.Is(err, bcode.ErrDefinitionNotFound) || version != "" {
+		return detail, err
+	}
+	_, kind, _ := getKindAndVersion(defType)
+	claimer, scope, found, rerr := d.definitionReplacing(ctx, kind, name)
+	if rerr != nil {
+		return nil, rerr
+	}
+	if !found {
+		return nil, err
+	}
+	detail, err = d.detailDefinitionAt(WithDefinitionScope(ctx, scope), claimer, defType, "")
+	if err != nil {
+		return nil, err
+	}
+	detail.RedirectedFrom = name
+	return detail, nil
+}
+
+func (d *definitionServiceImpl) detailDefinitionAt(ctx context.Context, name, defType, version string) (*apisv1.DetailDefinitionResponse, error) {
 	def := &unstructured.Unstructured{}
 	apiVersion, kind, err := getKindAndVersion(defType)
 	if err != nil {
