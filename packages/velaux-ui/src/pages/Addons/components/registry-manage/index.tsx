@@ -11,6 +11,7 @@ import type { AddonRegistry } from '@velaux/data';
 import { checkName } from '../../../../utils/common';
 import { handleError } from '../../../../utils/errors';
 import { locale } from '../../../../utils/locale';
+import { experimentalRegistry } from './registries';
 
 const { Row, Col } = Grid;
 
@@ -130,12 +131,7 @@ class RegistryManageDialog extends React.Component<Props, State> {
 
   addExperimental = () => {
     const { syncRegistries } = this.props;
-    createAddonRegistry({
-      name: 'experimental',
-      helm: {
-        url: 'https://addons.kubevela.net/experimental',
-      },
-    })
+    createAddonRegistry(experimentalRegistry)
       .then((res) => {
         if (res) {
           Message.success(<Translation>add success</Translation>);
