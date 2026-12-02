@@ -26,6 +26,7 @@ import (
 	"github.com/kubevela/pkg/util/stringtools"
 
 	"github.com/oam-dev/kubevela/pkg/appfile"
+	"github.com/oam-dev/kubevela/pkg/crate/naming"
 	"github.com/oam-dev/kubevela/pkg/definition/nsrestrict"
 	"github.com/oam-dev/kubevela/pkg/features"
 	"github.com/oam-dev/kubevela/pkg/oam"
@@ -391,6 +392,9 @@ func convertDefinitionBase(def unstructured.Unstructured, kind string) (*apisv1.
 	// Read from the object, not the typed spec: older KubeVela types predate them.
 	definition.Abstract, _, _ = unstructured.NestedBool(def.Object, "spec", "abstract")
 	definition.Extends, _, _ = unstructured.NestedString(def.Object, "spec", "extends")
+	// A claim whose labels and annotation disagree redirects nothing in KubeVela,
+	// so it lists nothing.
+	definition.Replaces, _ = naming.ReplacesOf(def.GetLabels(), def.GetAnnotations())
 	// Set OwnerAddon field
 	for _, ownerRef := range def.GetOwnerReferences() {
 		if strings.HasPrefix(ownerRef.Name, addon.AddonAppPrefix) {

@@ -1254,6 +1254,10 @@ type DefinitionBase struct {
 	Abstract bool `json:"abstract,omitempty"`
 	// Extends names the definition this one is built on.
 	Extends string `json:"extends,omitempty"`
+	// Replaces are the types the definition declares it replaces: an
+	// Application naming one, where no definition has that name, renders this
+	// one instead.
+	Replaces []string `json:"replaces,omitempty"`
 	// Deprecated marks a definition labelled deprecated, or left out by an
 	// addon upgrade. Unless DeprecatedPermitted, a new use of it is refused, so
 	// it is listed only for those asking for every definition.

@@ -74,8 +74,6 @@ export interface DefinitionDetail {
   type?: string;
   // redirectedFrom is the type asked for when no definition is named for it and this one, replacing it, was found instead.
   redirectedFrom?: string;
-  // replaces are the types the definition declares it replaces.
-  replaces?: string[];
 }
 
 export interface UIParam {

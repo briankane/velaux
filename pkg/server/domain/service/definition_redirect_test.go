@@ -24,6 +24,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
@@ -128,4 +130,29 @@ func TestDetailDefinitionFollowsARedirect(t *testing.T) {
 		_, err := d.DetailDefinition(ctx, "web", "component")
 		assert.Equal(t, bcode.ErrDefinitionNotFound, err)
 	})
+}
+
+// A definition lists what it replaces as its annotation names it, and nothing
+// where its labels disagree, as KubeVela then redirects nothing to it.
+func TestDefinitionBaseCarriesReplaces(t *testing.T) {
+	def := func(obj client.Object) unstructured.Unstructured {
+		raw, err := runtime.DefaultUnstructuredConverter.ToUnstructured(obj)
+		require.NoError(t, err)
+		return unstructured.Unstructured{Object: raw}
+	}
+	trait := &v1beta1.TraitDefinition{ObjectMeta: metav1.ObjectMeta{Name: "scaler", Namespace: "vela-system"}}
+
+	got, err := convertDefinitionBase(def(replacing(trait.DeepCopy(), "old-scaler", "scaler-v1")), kindTraitDefinition)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"old-scaler", "scaler-v1"}, got.Replaces)
+
+	got, err = convertDefinitionBase(def(trait.DeepCopy()), kindTraitDefinition)
+	require.NoError(t, err)
+	assert.Empty(t, got.Replaces)
+
+	unlabelled := trait.DeepCopy()
+	unlabelled.SetAnnotations(map[string]string{velatypes.AnnoDefinitionReplaces: "old-scaler"})
+	got, err = convertDefinitionBase(def(unlabelled), kindTraitDefinition)
+	require.NoError(t, err)
+	assert.Empty(t, got.Replaces)
 }
