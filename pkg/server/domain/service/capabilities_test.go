@@ -79,6 +79,8 @@ func TestControllerCapabilities(t *testing.T) {
 		{"an image by digest is assumed to have both", []client.Object{velaCoreDeployment("oamdev/vela-core@sha256:abc", true)}, "", true, true},
 		{"the chart's version label over the image tag", []client.Object{labelledVersion(velaCoreDeployment("oamdev/vela-core:main-3f2a1c", true), "1.10.10")}, "1.10.10", false, false},
 		{"no controller found is assumed to have both", nil, "", true, true},
+		{"a development chart's 0.1.0 is assumed to have both", []client.Object{labelledVersion(velaCoreDeployment("vela-core-test:3f2a1c", true), "0.1.0")}, "0.1.0", true, true},
+		{"the published version over a development chart's label", []client.Object{labelledVersion(velaCoreDeployment("vela-core-test:3f2a1c", true), "0.1.0"), featureGates("v1.10.10")}, "1.10.10", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := capabilitiesOf(t, tc.objs...)

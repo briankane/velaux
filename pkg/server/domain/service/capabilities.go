@@ -34,16 +34,16 @@ var reconciliationSince = semver.MustParse("v1.11.0")
 
 // controllerCapabilities is what the cluster's vela-core can do, read from its
 // version the way an addon's system requirements are. A version that cannot
-// be read, such as a branch build or an image by digest, is assumed to have
-// every capability.
+// be read, such as a branch build, an image by digest or a development chart's
+// 0.1.0, is assumed to have every capability.
 func controllerCapabilities(ctx context.Context, cli client.Client) apisv1.ControllerCapabilities {
 	caps := apisv1.ControllerCapabilities{ReconcileInterval: true, WorkflowRestart: true}
 	if cli == nil {
 		return caps
 	}
 	caps.VelaCoreVersion = cachedKubeVelaVersion(ctx, cli, types.DefaultKubeVelaNS)
-	v, err := semver.NewVersion(caps.VelaCoreVersion)
-	if err != nil || !v.LessThan(reconciliationSince) {
+	v := readableVersion(caps.VelaCoreVersion)
+	if v == nil || !v.LessThan(reconciliationSince) {
 		return caps
 	}
 	caps.ReconcileInterval, caps.WorkflowRestart = false, false
