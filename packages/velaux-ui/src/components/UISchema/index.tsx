@@ -37,6 +37,7 @@ import StructMap from '../../extends/StructMap';
 import ExpressionEditor from '../../extends/ExpressionEditor';
 import { blockingIssue, hasExpression } from '../../extends/ExpressionEditor/completion';
 import { checkDraftExpression, checkExpression } from '../../api/application';
+import { latestByKey } from '../../utils/latest';
 import type { ExpressionEnv } from '../../extends/ExpressionEditor';
 import OptionsFromSelect, { isOptionsSource } from '../../extends/OptionsFromSelect';
 import { checkImageName, replaceUrl } from '../../utils/common';
@@ -329,8 +330,12 @@ class UISchema extends Component<Props, State> {
     return check.then((res: any) => blockingIssue(res?.issues)?.message).catch(() => undefined);
   };
 
+  latestCheck = latestByKey<string | undefined>();
+
+  // checkExpressionRule reports the check of the newest value only: a field checks on every
+  // keystroke, and the answers can arrive out of order.
   checkExpressionRule = (param: UIParam, value: any, callback: (error?: string) => void) => {
-    this.checkOne(param, value).then((error) => callback(error));
+    this.latestCheck(param.jsonKey, this.checkOne(param, value), (error) => callback(error));
   };
 
   // checkExpressions checks every param holding an expression, shown or not: a
