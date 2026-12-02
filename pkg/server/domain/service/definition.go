@@ -450,10 +450,12 @@ func (d *definitionServiceImpl) DetailDefinition(ctx context.Context, name, defT
 
 // DetailDefinitionAt is a definition's detail with the parameters of one of its
 // versions: the controller writes each revision's schema beside the latest's,
-// as <type>-schema-<name>-<version>. A name no definition has, asked for
-// without a version, is the definition replacing it, as KubeVela redirects it.
+// as <type>-schema-<name>-<version>. name is an object name or a type as an
+// Application writes it, a crate's as <crate>/<line>/<name>. A name no
+// definition has, asked for without a version, is the definition replacing
+// it, as KubeVela redirects it; a claim names a crate's type by its reference.
 func (d *definitionServiceImpl) DetailDefinitionAt(ctx context.Context, name, defType, version string) (*apisv1.DetailDefinitionResponse, error) {
-	detail, err := d.detailDefinitionAt(ctx, name, defType, version)
+	detail, err := d.detailDefinitionAt(ctx, naming.DefinitionNameOf(name), defType, version)
 	if !errors.Is(err, bcode.ErrDefinitionNotFound) || version != "" {
 		return detail, err
 	}

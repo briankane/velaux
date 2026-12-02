@@ -32,6 +32,7 @@ import (
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/common"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	velatypes "github.com/oam-dev/kubevela/apis/types"
+	"github.com/oam-dev/kubevela/pkg/crate/naming"
 	common2 "github.com/oam-dev/kubevela/pkg/utils/common"
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
@@ -50,7 +51,7 @@ func replacing(obj client.Object, old ...string) client.Object {
 		annotations = map[string]string{}
 	}
 	for _, o := range old {
-		labels[velatypes.LabelDefinitionReplacesPrefix+o] = "true"
+		labels[naming.ReplacesLabel(o)] = "true"
 	}
 	annotations[velatypes.AnnoDefinitionReplaces] = strings.Join(old, ",")
 	obj.SetLabels(labels)
@@ -60,7 +61,8 @@ func replacing(obj client.Object, old ...string) client.Object {
 
 // redirectFixture: in vela-system, webservice-v2 replaces webservice, worker
 // exists and worker-v2 replaces it too, and two traits both replace
-// old-scaler; the shop project's own shop-web replaces web.
+// old-scaler; the shop project's own shop-web replaces web; the kit crate's
+// v2alpha1 web replaces its v1alpha1 web.
 func redirectFixture(t *testing.T) *definitionServiceImpl {
 	t.Helper()
 	ctx := context.Background()
@@ -80,6 +82,7 @@ func redirectFixture(t *testing.T) *definitionServiceImpl {
 		replacing(trait("scaler-a"), "old-scaler"),
 		replacing(trait("scaler-b"), "old-scaler"),
 		replacing(component("shop", "shop-web"), "web"),
+		replacing(component("vela-system", naming.DefinitionName("kit", "v2alpha1", "web")), "kit/v1alpha1/web"),
 	).Build()
 	store, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, cli)
 	require.NoError(t, err)
@@ -128,6 +131,25 @@ func TestDetailDefinitionFollowsARedirect(t *testing.T) {
 
 	t.Run("a project's definition never redirects outside the project", func(t *testing.T) {
 		_, err := d.DetailDefinition(ctx, "web", "component")
+		assert.Equal(t, bcode.ErrDefinitionNotFound, err)
+	})
+
+	t.Run("a crate reference is its definition object", func(t *testing.T) {
+		got, err := d.DetailDefinition(ctx, "kit/v2alpha1/web", "component")
+		require.NoError(t, err)
+		assert.Equal(t, "kit-v2alpha1-web", got.Name)
+		assert.Empty(t, got.RedirectedFrom)
+	})
+
+	t.Run("a crate reference no definition is installed for is the one replacing it", func(t *testing.T) {
+		got, err := d.DetailDefinition(ctx, "kit/v1alpha1/web", "component")
+		require.NoError(t, err)
+		assert.Equal(t, "kit-v2alpha1-web", got.Name)
+		assert.Equal(t, "kit/v1alpha1/web", got.RedirectedFrom)
+	})
+
+	t.Run("an object name is not the crate reference a claim names", func(t *testing.T) {
+		_, err := d.DetailDefinition(ctx, "kit-v1alpha1-web", "component")
 		assert.Equal(t, bcode.ErrDefinitionNotFound, err)
 	})
 }
