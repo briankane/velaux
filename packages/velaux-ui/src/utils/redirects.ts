@@ -1,4 +1,10 @@
-import type { TypeRedirect } from '@velaux/data';
+import type {
+  ApplicationPolicyDetail,
+  ApplicationSource,
+  Trait,
+  TypeRedirect,
+  UpdatePolicyRequest,
+} from '@velaux/data';
 
 import { definitionObject } from './definitionType';
 import { definitionPlaceQuery } from './definitionPlace';
@@ -74,4 +80,51 @@ export function redirectedForm(
     return undefined;
   }
   return { from: detail.redirectedFrom, to: detail.type || detail.name };
+}
+
+// renamedComponent is the update that renames a component's type to the
+// definition replacing it; its properties stay as written.
+export function renamedComponent(to: string): { useType: string } {
+  return { useType: to };
+}
+
+// renamedTrait is the update that renames a trait's type, sending the rest of
+// the trait as it is.
+export function renamedTrait(trait: Trait, to: string): Trait & { properties: string; useType: string } {
+  return { ...trait, properties: JSON.stringify(trait.properties || {}), useType: to };
+}
+
+// renamedPolicy is the policy update that renames its type, sending the rest
+// of the policy, its workflow bindings included, as it is.
+export function renamedPolicy(policy: ApplicationPolicyDetail, to: string): UpdatePolicyRequest {
+  return {
+    type: to,
+    alias: policy.alias,
+    description: policy.description,
+    envName: policy.envName,
+    properties: JSON.stringify(policy.properties || {}),
+    workflowPolicyBind: policy.workflowPolicyBind,
+  };
+}
+
+// renamedSource is the source update that renames its type, sending the rest
+// of the source as it is.
+export function renamedSource(
+  source: ApplicationSource,
+  to: string
+): { type: string; properties: string; autoUpdate?: boolean } {
+  return {
+    type: to,
+    properties: source.properties ? JSON.stringify(source.properties) : '',
+    autoUpdate: source.autoUpdate,
+  };
+}
+
+// renamedSteps renames every step of type from, in groups too, to the
+// definition replacing it.
+export function renamedSteps<T extends { type: string; subSteps?: T[] }>(steps: T[], from: string, to: string): T[] {
+  return steps.map((s) => {
+    const renamed = s.type === from ? { ...s, type: to } : s;
+    return s.subSteps ? { ...renamed, subSteps: renamedSteps(s.subSteps, from, to) } : renamed;
+  });
 }

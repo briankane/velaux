@@ -31,6 +31,8 @@ type Props = {
   applicationDetail?: ApplicationDetail;
   onDeletePolicy: (name: string) => void;
   onShowPolicy: (name: string) => void;
+  // onUsePolicyType renames a redirected policy type to the definition replacing it.
+  onUsePolicyType?: (name: string, to: string) => void;
 };
 
 const stateTone: Record<PolicyState, Tone> = {
@@ -105,6 +107,11 @@ const PolicyList = (props: Props) => {
                       type={row.type}
                       redirects={redirectsFor(statuses, 'PolicyDefinition', row.type)}
                       project={projectName || ''}
+                      onUse={
+                        applicationDetail?.readOnly || !props.onUsePolicyType
+                          ? undefined
+                          : (to: string) => props.onUsePolicyType?.(row.name, to)
+                      }
                     />
                   )}
                 </span>

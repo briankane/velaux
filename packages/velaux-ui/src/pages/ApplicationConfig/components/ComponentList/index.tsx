@@ -46,6 +46,10 @@ type Props = {
   onAddTrait: (componentName: string) => void;
   onDeleteTrait: (componentName: string, traitName: string) => void;
   changeTraitStats: (isEditTrait: boolean, traitItem: Trait, componentName: string) => void;
+  // onUseComponentType and onUseTraitType rename a redirected type to the
+  // definition replacing it.
+  onUseComponentType?: (componentName: string, to: string) => void;
+  onUseTraitType?: (componentName: string, trait: Trait, to: string) => void;
 };
 
 function typeIcon(com: ApplicationComponentBase) {
@@ -129,6 +133,11 @@ const ComponentList = (props: Props) => {
                     type={com.componentType}
                     redirects={redirectsFor(statuses, 'ComponentDefinition', com.componentType)}
                     project={projectName}
+                    onUse={
+                      application?.readOnly || !props.onUseComponentType
+                        ? undefined
+                        : (to: string) => props.onUseComponentType?.(com.name, to)
+                    }
                   />
                 </span>
               </span>
@@ -168,6 +177,11 @@ const ComponentList = (props: Props) => {
                       type={trait.type}
                       redirects={redirectsFor(statuses, 'TraitDefinition', trait.type)}
                       project={projectName}
+                      onUse={
+                        application?.readOnly || !props.onUseTraitType
+                          ? undefined
+                          : (to: string) => props.onUseTraitType?.(com.name, trait, to)
+                      }
                     />
                     {!application?.readOnly && (
                       <Permission

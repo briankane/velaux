@@ -22,6 +22,8 @@ type Props = {
   statuses?: RedirectStatusIn[];
   onDeleteSource: (name: string) => void;
   onShowSource: (source: ApplicationSource) => void;
+  // onUseSourceType renames a redirected source type to the definition replacing it.
+  onUseSourceType?: (source: ApplicationSource, to: string) => void;
 };
 
 const autoUpdateLabel = (autoUpdate?: boolean) => (autoUpdate === undefined ? 'Default' : autoUpdate ? 'On' : 'Off');
@@ -29,7 +31,7 @@ const autoUpdateLabel = (autoUpdate?: boolean) => (autoUpdate === undefined ? 'D
 // SourceList lists an application's sources as rows: each one's type, whether
 // it re-dispatches on change, and how to read it. A row expands to its
 // properties.
-const SourceList = ({ sources, applicationDetail, statuses, onDeleteSource, onShowSource }: Props) => {
+const SourceList = ({ sources, applicationDetail, statuses, onDeleteSource, onShowSource, onUseSourceType }: Props) => {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const projectName = applicationDetail?.project?.name;
   const toggle = (name: string) => setOpen({ ...open, [name]: !open[name] });
@@ -77,6 +79,11 @@ const SourceList = ({ sources, applicationDetail, statuses, onDeleteSource, onSh
                       type={item.type}
                       redirects={redirectsFor(statuses, 'SourceDefinition', item.type)}
                       project={projectName || ''}
+                      onUse={
+                        applicationDetail?.readOnly || !onUseSourceType
+                          ? undefined
+                          : (to: string) => onUseSourceType(item, to)
+                      }
                     />
                   )}
                 </span>

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Fragment } from 'react';
 import { Link } from 'dva/router';
 
 import i18n from '../../i18n';
@@ -14,6 +14,9 @@ type Props = {
   type: string;
   redirects: RedirectShown[];
   project: string;
+  // onUse renames the type to the definition it is redirected to; unset, the
+  // tag offers no Use.
+  onUse?: (to: string) => void;
 };
 
 // RedirectTag says where KubeVela redirected a type no definition is named
@@ -21,7 +24,7 @@ type Props = {
 // where they differ. A redirect the Application's user is denied is an error,
 // as the type then does not render.
 export const RedirectTag = (props: Props) => {
-  const { kind, type, redirects, project } = props;
+  const { kind, type, redirects, project, onUse } = props;
   if (redirects.length === 0) {
     return null;
   }
@@ -39,17 +42,39 @@ export const RedirectTag = (props: Props) => {
               to: r.redirectedTo,
             });
         return (
-          <Link
-            key={r.redirectedTo + r.denied + (r.envs || []).join()}
-            className={`redirect-tag${r.denied ? ' denied' : ''}`}
-            to={redirectLink(kind, r.redirectedTo, project)}
-            title={title.toString()}
-            onClick={(e: React.MouseEvent) => e.stopPropagation()}
-          >
-            {i18n.t('redirected to {{to}}', { to: compactType(r.redirectedTo) })}
-            {r.denied && ' ' + i18n.t('(not permitted)')}
-            {where}
-          </Link>
+          <Fragment key={r.redirectedTo + r.denied + (r.envs || []).join()}>
+            <Link
+              className={`redirect-tag${r.denied ? ' denied' : ''}`}
+              to={redirectLink(kind, r.redirectedTo, project)}
+              title={title.toString()}
+              onClick={(e: React.MouseEvent) => e.stopPropagation()}
+            >
+              {i18n.t('redirected to {{to}}', { to: compactType(r.redirectedTo) })}
+              {r.denied && ' ' + i18n.t('(not permitted)')}
+              {where}
+            </Link>
+            {onUse && !r.denied && (
+              <button
+                type="button"
+                className="redirect-use"
+                title={i18n
+                  .t(
+                    'Name {{to}} in the application in place of {{type}}, keeping its properties. Deploy to roll it out.',
+                    {
+                      to: r.redirectedTo,
+                      type,
+                    }
+                  )
+                  .toString()}
+                onClick={(e: React.MouseEvent) => {
+                  e.stopPropagation();
+                  onUse(r.redirectedTo);
+                }}
+              >
+                {i18n.t('Use {{to}}', { to: compactType(r.redirectedTo) })}
+              </button>
+            )}
+          </Fragment>
         );
       })}
     </span>

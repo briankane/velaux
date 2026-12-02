@@ -1030,6 +1030,9 @@ type UpdateApplicationComponentRequest struct {
 	Labels      *map[string]string `json:"labels,omitempty"`
 	Properties  *string            `json:"properties,omitempty"`
 	DependsOn   *[]string          `json:"dependsOn" optional:"true"`
+	// UseType renames the component's type, as Use on a redirected type does:
+	// the properties stay as written.
+	UseType *string `json:"useType,omitempty" optional:"true"`
 }
 
 // DetailComponentResponse detail component response body
@@ -1690,6 +1693,8 @@ type UpdateApplicationTraitRequest struct {
 	Alias       string `json:"alias,omitempty" validate:"checkalias" optional:"true"`
 	Description string `json:"description,omitempty" optional:"true"`
 	Properties  string `json:"properties"`
+	// UseType renames the trait's type, as Use on a redirected type does.
+	UseType string `json:"useType,omitempty" optional:"true"`
 }
 
 // ApplicationTrait application trait
