@@ -129,6 +129,14 @@ func (s *sharedWorkflowServiceImpl) CreateSharedWorkflow(ctx context.Context, pr
 	if err != nil {
 		return nil, err
 	}
+	if scope == sharedScopeGlobal {
+		if err := needsWorkflows(ctx, s.ServerKubeClient, func(c apisv1.ControllerCapabilities) bool { return c.GlobalSharedWorkflows }); err != nil {
+			return nil, err
+		}
+	}
+	if err := needsLoops(ctx, s.ServerKubeClient, req.Steps); err != nil {
+		return nil, err
+	}
 	wf := &wfTypesv1alpha1.Workflow{ObjectMeta: metav1.ObjectMeta{Name: req.Name, Namespace: namespace}}
 	if err := setSharedWorkflow(wf, req); err != nil {
 		return nil, err
@@ -148,6 +156,9 @@ func (s *sharedWorkflowServiceImpl) CreateSharedWorkflow(ctx context.Context, pr
 func (s *sharedWorkflowServiceImpl) UpdateSharedWorkflow(ctx context.Context, projectName, scope, name string, req apisv1.SharedWorkflowRequest) (*apisv1.SharedWorkflow, error) {
 	namespace, cli, err := s.target(ctx, projectName, scope)
 	if err != nil {
+		return nil, err
+	}
+	if err := needsLoops(ctx, s.ServerKubeClient, req.Steps); err != nil {
 		return nil, err
 	}
 	wf := &wfTypesv1alpha1.Workflow{}
