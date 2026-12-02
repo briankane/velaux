@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 
-import { redirectLink, redirectsFor } from '../redirects';
+import { redirectedForm, redirectLink, redirectsFor } from '../redirects';
 
 const redirected = (to: string, denied?: boolean) => ({
   redirects: [{ kind: 'ComponentDefinition', type: 'webservice', redirectedTo: to, denied }],
@@ -60,5 +60,24 @@ describe('redirectLink', () => {
   });
   it("links a crate's definition by its object name", () => {
     expect(redirectLink('TraitDefinition', 'kit/v1/scaler', '')).to.equal('/definitions/trait/kit-v1-scaler/doc');
+  });
+});
+
+describe('redirectedForm', () => {
+  it('says nothing of a definition found by its own name', () => {
+    expect(redirectedForm({ name: 'webservice' })).to.equal(undefined);
+    expect(redirectedForm(undefined)).to.equal(undefined);
+  });
+  it('names the type written and the definition whose form is shown', () => {
+    expect(redirectedForm({ name: 'webservice-v2', redirectedFrom: 'webservice' })).to.deep.equal({
+      from: 'webservice',
+      to: 'webservice-v2',
+    });
+  });
+  it("names a crate's definition as Applications name it", () => {
+    expect(redirectedForm({ name: 'kit-v1-scaler', type: 'kit/v1/scaler', redirectedFrom: 'scaler' })).to.deep.equal({
+      from: 'scaler',
+      to: 'kit/v1/scaler',
+    });
   });
 });

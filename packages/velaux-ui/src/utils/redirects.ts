@@ -57,3 +57,21 @@ export function redirectLink(kind: string, redirectedTo: string, project: string
   const type = definitionTypeOfKind[kind] || 'component';
   return `/definitions/${type}/${definitionObject(redirectedTo)}/doc${definitionPlaceQuery({ project })}`;
 }
+
+// RedirectedForm is a form shown for the definition replacing the type
+// written: from is the type as written, to the definition as Applications name it.
+export interface RedirectedForm {
+  from: string;
+  to: string;
+}
+
+// redirectedForm says whether a definition's detail was found by a redirect,
+// as the definition lookup reports it.
+export function redirectedForm(
+  detail: { name: string; type?: string; redirectedFrom?: string } | undefined
+): RedirectedForm | undefined {
+  if (!detail?.redirectedFrom) {
+    return undefined;
+  }
+  return { from: detail.redirectedFrom, to: detail.type || detail.name };
+}
