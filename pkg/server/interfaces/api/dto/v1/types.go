@@ -661,6 +661,23 @@ type ApplicationStatus struct {
 	// ChangedOutsideVelaUX is whether the spec changed after VelaUX last deployed it. KubeVela doesn't roll such a
 	// change out while the publishVersion of that deploy stays.
 	ChangedOutsideVelaUX bool `json:"changedOutsideVelaux,omitempty"`
+	// Redirects are the types the Application names that KubeVela renders with
+	// the definition replacing them, from its Redirected condition.
+	Redirects []TypeRedirect `json:"redirects,omitempty"`
+}
+
+// TypeRedirect is a type an Application names that KubeVela redirected to the
+// definition declaring it replaces it.
+type TypeRedirect struct {
+	// Kind is the kind of definition, such as ComponentDefinition.
+	Kind string `json:"kind"`
+	// Type is the type as the Application writes it.
+	Type string `json:"type"`
+	// RedirectedTo is the replacing definition as Applications name it.
+	RedirectedTo string `json:"redirectedTo"`
+	// Denied is set when the Application's user may not get the replacing
+	// definition, so the type does not render.
+	Denied bool `json:"denied,omitempty"`
 }
 
 // AppliedResource is an object an env's Application applied, and the cluster

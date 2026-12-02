@@ -44,6 +44,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/common"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/condition"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	velatypes "github.com/oam-dev/kubevela/apis/types"
 	"github.com/oam-dev/kubevela/pkg/appfile"
@@ -423,6 +424,7 @@ func applicationStatusFrom(obj *unstructured.Unstructured) (*apisv1.ApplicationS
 		}
 	}
 	status.Dependencies = dependenciesOf(obj, raw)
+	status.Redirects = redirectsOf(status.Conditions)
 	status.Paused = reconciler.IsPaused(obj)
 	annotations := obj.GetAnnotations()
 	status.ReconcileInterval = annotations[oam.AnnotationReconcileInterval]
@@ -438,6 +440,25 @@ func applicationStatusFrom(obj *unstructured.Unstructured) (*apisv1.ApplicationS
 		status.Phase = common.ApplicationDeleting
 	}
 	return status, nil
+}
+
+// redirectedCondition is the condition KubeVela lists an Application's
+// redirected types on; its controller keeps the type unexported.
+const redirectedCondition = "Redirected"
+
+// redirectsOf reads the redirected types off the Redirected condition. KubeVela
+// before 1.12 sets none, so there are none.
+func redirectsOf(conditions []condition.Condition) []apisv1.TypeRedirect {
+	var out []apisv1.TypeRedirect
+	for _, c := range conditions {
+		if c.Type != redirectedCondition || c.Status != corev1.ConditionTrue {
+			continue
+		}
+		for _, r := range appfile.ParseRedirects(c.Message) {
+			out = append(out, apisv1.TypeRedirect{Kind: r.Kind, Type: r.Type, RedirectedTo: r.ReplacedBy, Denied: r.Denied})
+		}
+	}
+	return out
 }
 
 // dependenciesOf is what the Application's components depend on: its
