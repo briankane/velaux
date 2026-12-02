@@ -651,7 +651,7 @@ func (u *userServiceImpl) DetailLoginUserInfo(ctx context.Context) (*apisv1.Logi
 		return nil, bcode.ErrUnauthorized
 	}
 	user, err := u.GetUser(ctx, userName)
-	if !ok {
+	if err != nil {
 		klog.Errorf("get login user model failure %s", err.Error())
 		return nil, bcode.ErrUnauthorized
 	}
