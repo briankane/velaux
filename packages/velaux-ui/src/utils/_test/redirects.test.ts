@@ -4,6 +4,7 @@ import {
   redirectedForm,
   redirectLink,
   redirectsFor,
+  redirectTargetName,
   renamedComponent,
   renamedPolicy,
   renamedSource,
@@ -149,5 +150,16 @@ describe('renaming a redirected type', () => {
       { name: 'b', type: 'deploy' },
       { name: 'g', type: 'step-group', subSteps: [{ name: 'c', type: 'notify' }] },
     ]);
+  });
+});
+
+describe('redirectTargetName', () => {
+  it('is the short name of a type replaced by another name', () => {
+    expect(redirectTargetName('webservice', 'webservice-v2')).to.equal('webservice-v2');
+    expect(redirectTargetName('kit/v1alpha1/web', 'kit/v2alpha1/site')).to.equal('site');
+  });
+  it('adds the line when a crate type moves to the same name on another line', () => {
+    expect(redirectTargetName('kit/v1alpha1/web', 'kit/v2alpha1/web')).to.equal('web (v2alpha1)');
+    expect(redirectTargetName('web', 'kit/v1alpha1/web')).to.equal('web (v1alpha1)');
   });
 });

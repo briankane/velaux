@@ -6,7 +6,7 @@ import type {
   UpdatePolicyRequest,
 } from '@velaux/data';
 
-import { definitionObject } from './definitionType';
+import { compactType, crateLineOf, definitionObject } from './definitionType';
 import { definitionPlaceQuery } from './definitionPlace';
 
 // RedirectStatusIn is an env's status, as far as its redirected types go.
@@ -56,6 +56,15 @@ const definitionTypeOfKind: Record<string, string> = {
   WorkflowStepDefinition: 'workflowstep',
   SourceDefinition: 'source',
 };
+
+// redirectTargetName is the definition a type is redirected to, as a tag
+// names it: by its short name, with its line when the type keeps its name and
+// moves line, so the tag never names the type it is on.
+export function redirectTargetName(from: string, to: string): string {
+  const name = compactType(to);
+  const line = crateLineOf(to);
+  return line && name === compactType(from) ? `${name} (${line})` : name;
+}
 
 // redirectLink is the page of the definition a type of kind is redirected to,
 // found as the project's Applications find it.

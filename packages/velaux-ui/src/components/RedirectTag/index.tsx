@@ -2,9 +2,8 @@ import React, { Fragment } from 'react';
 import { Link } from 'dva/router';
 
 import i18n from '../../i18n';
-import { compactType } from '../../utils/definitionType';
 import type { RedirectShown } from '../../utils/redirects';
-import { redirectLink } from '../../utils/redirects';
+import { redirectLink, redirectTargetName } from '../../utils/redirects';
 import './index.less';
 
 type Props = {
@@ -49,7 +48,7 @@ export const RedirectTag = (props: Props) => {
               title={title.toString()}
               onClick={(e: React.MouseEvent) => e.stopPropagation()}
             >
-              {i18n.t('redirected to {{to}}', { to: compactType(r.redirectedTo) })}
+              {i18n.t('redirected to {{to}}', { to: redirectTargetName(type, r.redirectedTo) })}
               {r.denied && ' ' + i18n.t('(not permitted)')}
               {where}
             </Link>
@@ -71,7 +70,7 @@ export const RedirectTag = (props: Props) => {
                   onUse(r.redirectedTo);
                 }}
               >
-                {i18n.t('Use {{to}}', { to: compactType(r.redirectedTo) })}
+                {i18n.t('Use {{to}}', { to: redirectTargetName(type, r.redirectedTo) })}
               </button>
             )}
           </Fragment>
