@@ -46,6 +46,7 @@ import { checkImageName, replaceUrl } from '../../utils/common';
 import { isInstallWithField } from '../../utils/installWith';
 import { locale } from '../../utils/locale';
 import { getValue } from '../../utils/utils';
+import { asWritten } from '../../utils/i18nOptions';
 import { immutableLocked } from '../../utils/immutable';
 import { fallbackUIType } from '../../utils/fallbackUIType';
 import DefinitionCode from '../DefinitionCode';
@@ -710,14 +711,8 @@ class UISchema extends Component<Props, State> {
         }
       };
 
-      let description = param.description;
-      if (description && description.indexOf('http') == -1 && description.indexOf(':') == -1) {
-        description = i18n.t(description);
-      }
-      let label = param.label;
-      if (label) {
-        label = i18n.t(label);
-      }
+      const description = param.description && asWritten(i18n, param.description);
+      const label = param.label && asWritten(i18n, param.label);
       let initValue = value && value[param.jsonKey];
       if (initValue === undefined) {
         initValue = param.validate?.defaultValue;
