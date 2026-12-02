@@ -34,6 +34,7 @@ import Strings from '../../extends/Strings';
 import Numbers from '../../extends/Numbers';
 import Structs from '../../extends/Structs';
 import StructMap from '../../extends/StructMap';
+import YAMLCode from '../../extends/YAMLCode';
 import ExpressionEditor from '../../extends/ExpressionEditor';
 import { blockingIssue, hasExpression } from '../../extends/ExpressionEditor/completion';
 import { checkDraftExpression, checkExpression } from '../../api/application';
@@ -208,6 +209,9 @@ type State = {
 class UISchema extends Component<Props, State> {
   form: Field;
   registerForm: Record<string, Field>;
+  // yamlErrors holds the parse error of each YAML field whose editor text is
+  // not a map, keeping the form from submitting the value it had before.
+  yamlErrors: Record<string, string> = {};
   // stored holds the values the form opened with. KubeVela locks an immutable
   // parameter only once a value has been deployed, so one that was never set
   // can still be filled in.
@@ -1414,6 +1418,39 @@ class UISchema extends Component<Props, State> {
                       {
                         required: required,
                         message: 'Please enter a valid kubernetes resource yaml code',
+                      },
+                    ],
+                  })}
+                />
+              </Form.Item>
+            );
+          case 'YAML':
+            return (
+              <Form.Item
+                required={required}
+                label={fieldLabel}
+                extra={
+                  <div
+                    className="ui-schema-description"
+                    dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
+                  />
+                }
+                disabled={disableEdit}
+                key={param.jsonKey}
+              >
+                <YAMLCode
+                  disabled={disableEdit}
+                  onError={(error) => {
+                    this.yamlErrors[param.jsonKey] = error;
+                  }}
+                  {...init(param.jsonKey, {
+                    initValue: initValue,
+                    rules: [
+                      ...convertRule(param.validate),
+                      {
+                        validator: (rule: Rule, v: any, callback: (error?: string) => void) => {
+                          callback(this.yamlErrors[param.jsonKey] ? 'Fix the YAML above to save it.' : undefined);
+                        },
                       },
                     ],
                   })}

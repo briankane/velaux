@@ -77,7 +77,9 @@ class StructItem extends React.Component<StructItemProps> {
     params.map((p) => {
       if (!p.disable && p.uiType != 'Ignore' && p.uiType != 'InnerGroup') {
         if (
-          ['Structs', 'Strings', 'CertBase64', 'Group', 'ImageInput', 'K8sObjectsCode', 'KV'].indexOf(p.uiType) > -1
+          ['Structs', 'Strings', 'CertBase64', 'Group', 'ImageInput', 'K8sObjectsCode', 'KV', 'YAML'].indexOf(
+            p.uiType
+          ) > -1
         ) {
           count += 3;
         } else {
