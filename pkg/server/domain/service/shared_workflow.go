@@ -258,8 +258,10 @@ func (s *sharedWorkflowServiceImpl) workflowRefs(ctx context.Context) ([]workflo
 		key := types.NamespacedName{Namespace: env.Namespace, Name: workflow.Ref}
 		local, ok := locals[key]
 		if !ok && env.Namespace != velatypes.DefaultKubeVelaNS {
-			err := s.ServerKubeClient.Get(ctx, key, &wfTypesv1alpha1.Workflow{})
-			if err != nil && !apierrors.IsNotFound(err) {
+			// Read as the user: VelaUX's own role reads Workflows only in the
+			// system namespace. One the user can't read counts as global.
+			err := s.KubeClient.Get(ctx, key, &wfTypesv1alpha1.Workflow{})
+			if err != nil && !apierrors.IsNotFound(err) && !apierrors.IsForbidden(err) {
 				return nil, err
 			}
 			local = err == nil
