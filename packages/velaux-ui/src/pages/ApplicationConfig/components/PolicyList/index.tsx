@@ -7,6 +7,7 @@ import { AiOutlineControl, AiOutlineDelete, AiOutlineDown, AiOutlineEdit, AiOutl
 import Empty from '../../../../components/Empty';
 import Permission from '../../../../components/Permission';
 import { PolicyScopeTag } from '../../../../components/PolicyScopeTag';
+import { RedirectTag } from '../../../../components/RedirectTag';
 import { flattenProperties, PropertyList } from '../../../../components/RowList';
 import { RowAction } from '../../../../components/RowAction';
 import type { Tone } from '../../../../components/StatusBadge';
@@ -14,6 +15,7 @@ import { StatusBadge } from '../../../../components/StatusBadge';
 import { Translation } from '../../../../components/Translation';
 import type { ApplicationDetail, ApplicationEnvStatus, ApplicationPolicyBase, EnvBinding } from '@velaux/data';
 import { locale } from '../../../../utils/locale';
+import { redirectsFor } from '../../../../utils/redirects';
 import type { PolicyRow, PolicyState } from '../../../../utils/policies';
 import { policyRows, policyState, policyStateLabel } from '../../../../utils/policies';
 import './index.less';
@@ -97,6 +99,14 @@ const PolicyList = (props: Props) => {
                 <span>
                   <span className="row-list-title">{row.policy?.alias || row.name}</span>
                   <TypeLabel className="row-list-type" type={row.type} />
+                  {!row.global && row.type && (
+                    <RedirectTag
+                      kind="PolicyDefinition"
+                      type={row.type}
+                      redirects={redirectsFor(statuses, 'PolicyDefinition', row.type)}
+                      project={projectName || ''}
+                    />
+                  )}
                 </span>
               </span>
               <span className="policy-list-scope">

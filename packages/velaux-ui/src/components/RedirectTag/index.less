@@ -1,0 +1,28 @@
+.redirect-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.redirect-tag {
+  padding: 0 6px;
+  color: #1d4ed8;
+  font-weight: 400;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 4px;
+  &:hover {
+    text-decoration: underline;
+  }
+  // The Application's user may not use the replacing definition: the type does not render.
+  &.denied {
+    color: #b91c1c;
+    background: #fef2f2;
+    border-color: #fecaca;
+  }
+}

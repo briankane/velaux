@@ -19,6 +19,7 @@ import { setLoop } from './loop-edit';
 import { LoopEditor } from './loop-editor';
 import { conditionScope, stepScope } from './step-scope';
 
+import type { RedirectShown } from '../../utils/redirects';
 import './index.less';
 
 type Props = {
@@ -33,6 +34,10 @@ type Props = {
   // KubeVela controller runs loops, for a workflow an Application runs.
   loops?: boolean;
   dispatch?: Dispatch<any>;
+  // stepRedirects is where KubeVela redirected a step type, and project the
+  // project whose definitions it links to; unset, steps show no redirects.
+  stepRedirects?: (type: string) => RedirectShown[];
+  project?: string;
   onChange: (steps: WorkflowStep[]) => void;
 };
 type State = {
@@ -224,6 +229,8 @@ class WorkflowStudio extends React.Component<Props, State> {
                 onLink={this.onLink}
                 onUnlink={this.onUnlink}
                 readOnly={this.props.readOnly}
+                stepRedirects={this.props.stepRedirects}
+                project={this.props.project}
               />
             </div>
           </Draggable>

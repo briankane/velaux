@@ -750,6 +750,7 @@ class ApplicationConfig extends Component<Props, State> {
               <SourceList
                 sources={sources}
                 applicationDetail={applicationDetail}
+                statuses={this.props.applicationAllStatus}
                 onDeleteSource={this.onDeleteSource}
                 onShowSource={(source: ApplicationSource) => this.setState({ visibleSource: true, editSource: source })}
               />

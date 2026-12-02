@@ -18,6 +18,8 @@ import type { WorkflowMode, WorkflowStep, WorkflowStepBase } from '@velaux/data'
 
 import i18n from '../../i18n';
 import { locale } from '../../utils/locale';
+import type { RedirectShown } from '../../utils/redirects';
+import { RedirectTag } from '../RedirectTag';
 import type { StepEdge } from '../PipelineGraph/dependencies';
 import { canMove, forwardWaits, stepEdges } from '../PipelineGraph/dependencies';
 import { StepEdges, stepWidth, useStepLayout } from '../PipelineGraph/layout';
@@ -55,6 +57,10 @@ type StudioGraphProps = {
   // readOnly draws the steps with none of the controls that change them.
   readOnly?: boolean;
   onResize?: () => void;
+  // stepRedirects is where KubeVela redirected a step type; project is the
+  // project whose definitions the redirect links to.
+  stepRedirects?: (type: string) => RedirectShown[];
+  project?: string;
 };
 
 // Drag is a line being drawn from a step's port to the pointer, in the graph's
@@ -294,6 +300,8 @@ export const StudioGraph = (props: StudioGraphProps) => {
     onLink,
     onUnlink,
     readOnly,
+    stepRedirects,
+    project,
     onResize,
   } = props;
   // Lines are drawn and removed by hand only where steps run in parallel: in
@@ -550,7 +558,17 @@ export const StudioGraph = (props: StudioGraphProps) => {
                       </span>
                     </>
                   ) : (
-                    <span className="step-type">{step.type}</span>
+                    <span className="step-type">
+                      {step.type}
+                      {stepRedirects && (
+                        <RedirectTag
+                          kind="WorkflowStepDefinition"
+                          type={step.type}
+                          redirects={stepRedirects(step.type)}
+                          project={project || ''}
+                        />
+                      )}
+                    </span>
                   )}
                 </div>
                 {forward
@@ -585,6 +603,8 @@ export const StudioGraph = (props: StudioGraphProps) => {
                       onUnlink={onUnlink}
                       readOnly={readOnly}
                       onResize={nestedResized}
+                      stepRedirects={stepRedirects}
+                      project={project}
                     />
                   </div>
                 )}
