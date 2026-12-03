@@ -870,7 +870,7 @@ class UISchema extends Component<Props, State> {
           return (
             <Form.Item
               required={required}
-              labelAlign={inline ? 'inset' : 'left'}
+              labelAlign="left"
               label={shownLabel}
               key={param.jsonKey}
               extra={descriptionBlock}
@@ -949,7 +949,7 @@ class UISchema extends Component<Props, State> {
             return (
               <Form.Item
                 required={required}
-                labelAlign={inline ? 'inset' : 'left'}
+                labelAlign="left"
                 label={fieldLabel}
                 key={param.jsonKey}
                 extra={descriptionBlock}
@@ -971,7 +971,7 @@ class UISchema extends Component<Props, State> {
             return (
               <Form.Item
                 required={required}
-                labelAlign={inline ? 'inset' : 'left'}
+                labelAlign="left"
                 label={shownLabel}
                 key={param.jsonKey}
                 extra={descriptionBlock}
@@ -999,7 +999,7 @@ class UISchema extends Component<Props, State> {
             return (
               <Form.Item
                 required={required}
-                labelAlign={inline ? 'inset' : 'left'}
+                labelAlign="left"
                 label={fieldLabel}
                 key={param.jsonKey}
                 extra={descriptionBlock}
@@ -1019,7 +1019,7 @@ class UISchema extends Component<Props, State> {
             return (
               <Form.Item
                 required={required}
-                labelAlign={inline ? 'inset' : 'left'}
+                labelAlign="left"
                 label={fieldLabel}
                 key={param.jsonKey}
                 extra={descriptionBlock}
@@ -1041,7 +1041,7 @@ class UISchema extends Component<Props, State> {
             return (
               <Form.Item
                 required={required}
-                labelAlign={inline ? 'inset' : 'left'}
+                labelAlign="left"
                 label={fieldLabel}
                 key={param.jsonKey}
                 extra={descriptionBlock}
@@ -1077,7 +1077,7 @@ class UISchema extends Component<Props, State> {
           case 'Number':
             return (
               <Form.Item
-                labelAlign={inline ? 'inset' : 'left'}
+                labelAlign="left"
                 required={required}
                 label={fieldLabel}
                 key={param.jsonKey}
@@ -1233,7 +1233,7 @@ class UISchema extends Component<Props, State> {
           case 'SecretSelect':
             return (
               <Form.Item
-                labelAlign={inline ? 'inset' : 'left'}
+                labelAlign="left"
                 required={required}
                 label={fieldLabel}
                 extra={descriptionBlock}
@@ -1256,7 +1256,7 @@ class UISchema extends Component<Props, State> {
             return (
               <Form.Item
                 required={required}
-                labelAlign={inline ? 'inset' : 'left'}
+                labelAlign="left"
                 label={fieldLabel}
                 extra={descriptionBlock}
                 disabled={disableEdit}
@@ -1326,7 +1326,7 @@ class UISchema extends Component<Props, State> {
             return (
               <Form.Item
                 required={required}
-                labelAlign={inline ? 'inset' : 'left'}
+                labelAlign="left"
                 label={fieldLabel}
                 extra={descriptionBlock}
                 key={param.jsonKey}
@@ -1354,7 +1354,7 @@ class UISchema extends Component<Props, State> {
             return (
               <Form.Item
                 required={required}
-                labelAlign={inline ? 'inset' : 'left'}
+                labelAlign="left"
                 label={fieldLabel}
                 extra={descriptionBlock}
                 key={param.jsonKey}
@@ -1607,7 +1607,7 @@ class UISchema extends Component<Props, State> {
           case 'PolicySelect':
             return (
               <Form.Item
-                labelAlign={inline ? 'inset' : 'left'}
+                labelAlign="left"
                 required={required}
                 label={fieldLabel}
                 extra={descriptionBlock}
@@ -1626,7 +1626,7 @@ class UISchema extends Component<Props, State> {
           case 'ComponentSelect':
             return (
               <Form.Item
-                labelAlign={inline ? 'inset' : 'left'}
+                labelAlign="left"
                 required={required}
                 label={fieldLabel}
                 extra={descriptionBlock}
@@ -1645,7 +1645,7 @@ class UISchema extends Component<Props, State> {
           case 'ComponentPatches':
             return (
               <Form.Item
-                labelAlign={inline ? 'inset' : 'left'}
+                labelAlign="left"
                 required={required}
                 label={fieldLabel}
                 extra={descriptionBlock}
@@ -1671,7 +1671,7 @@ class UISchema extends Component<Props, State> {
           case 'CertBase64':
             return (
               <Form.Item
-                labelAlign={inline ? 'inset' : 'left'}
+                labelAlign="left"
                 required={required}
                 label={fieldLabel}
                 extra={descriptionBlock}
@@ -1699,7 +1699,7 @@ class UISchema extends Component<Props, State> {
       const expressionItem = () => (
         <Form.Item
           required={required}
-          labelAlign={inline ? 'inset' : 'left'}
+          labelAlign="left"
           label={shownLabel}
           key={param.jsonKey}
           extra={descriptionBlock}
