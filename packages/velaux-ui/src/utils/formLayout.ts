@@ -1,4 +1,4 @@
-// How a generated form lays out its fields.
+// How a generated form lays out its fields, and which fold under Advanced.
 
 import type { UIParam } from '@velaux/data';
 
@@ -38,4 +38,10 @@ export function isShort(param: UIParam): boolean {
     return false;
   }
   return shortTypes.includes(param.uiType) || !!param.style?.optionsFrom;
+}
+
+// hidesAsAdvanced reports whether a param folds away with Advanced off. Only a
+// param marked +ui:advanced does: a form shows every other field, however many.
+export function hidesAsAdvanced(param: UIParam, advancedOn: boolean): boolean {
+  return !!param.style?.advanced && !advancedOn;
 }

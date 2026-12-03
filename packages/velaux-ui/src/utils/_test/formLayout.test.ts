@@ -1,7 +1,7 @@
 import { expect } from 'chai';
 import type { UIParam } from '@velaux/data';
 
-import { isShort } from '../formLayout';
+import { hidesAsAdvanced, isShort } from '../formLayout';
 
 const p = (jsonKey: string, uiType: string, extra: Partial<UIParam> = {}): UIParam => ({
   jsonKey,
@@ -30,6 +30,14 @@ describe('form layout', () => {
     it('keeps a map of switches on its own row', () => {
       const bools = p('gates', 'KV', { additionalParameter: p('v', 'Switch') });
       expect(isShort(bools)).to.equal(false);
+    });
+  });
+
+  describe('hidesAsAdvanced', () => {
+    it('hides only a param marked advanced, however many fields a form has', () => {
+      expect(hidesAsAdvanced(p('a', 'Input'), false)).to.equal(false);
+      expect(hidesAsAdvanced(p('a', 'Input', { style: { colSpan: 0, advanced: true } }), false)).to.equal(true);
+      expect(hidesAsAdvanced(p('a', 'Input', { style: { colSpan: 0, advanced: true } }), true)).to.equal(false);
     });
   });
 });

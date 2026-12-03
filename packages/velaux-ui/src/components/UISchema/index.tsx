@@ -68,7 +68,7 @@ import { RequiresAddonNote, requiresAddonReason } from '../RequiresAddon';
 import DefinitionCode from '../DefinitionCode';
 import Description from './Description';
 import { If } from '../If';
-import { isShort } from '../../utils/formLayout';
+import { hidesAsAdvanced, isShort } from '../../utils/formLayout';
 
 // ExpressionContext says where a form's values are written, so its fields can
 // take $( ) expressions: the application, and the surface (component, trait,
@@ -746,28 +746,11 @@ class UISchema extends Component<Props, State> {
     if (!uiSchema || enableCodeEdit) {
       return this.renderCodeEdit();
     }
-    let onlyShowRequired = false;
-    let couldShowParamCount = 0;
-    uiSchema.map((param) => {
-      if (param.disable) {
-        return;
-      }
-      // Determine whether to continue rendering according to conditions.
-      if (!this.conditionAllowRender(param.conditions)) {
-        return;
-      }
-      couldShowParamCount += 1;
-    });
+    // The Advanced switch shows when a field it folds away is there to fold.
+    const hasAdvanced = uiSchema.some(
+      (param) => !param.disable && param.style?.advanced && this.conditionAllowRender(param.conditions)
+    );
 
-    // if the param's count is small, not hide the params
-    if (couldShowParamCount > 5) {
-      onlyShowRequired = true;
-    }
-    // A schema that marks its advanced params hides exactly those.
-    const explicitAdvanced = uiSchema.some((param) => param.style?.advanced);
-
-    let couldBeDisabledParamCount = 0;
-    let requiredParamCount = 0;
     const items = uiSchema.map((param) => {
       const init = this.form.init;
       const required = param.validate && param.validate.required;
@@ -779,13 +762,7 @@ class UISchema extends Component<Props, State> {
         return;
       }
 
-      if (!required) {
-        couldBeDisabledParamCount += 1;
-      } else {
-        requiredParamCount += 1;
-      }
-
-      if (explicitAdvanced ? param.style?.advanced && !advanced : onlyShowRequired && !required && !advanced) {
+      if (hidesAsAdvanced(param, advanced)) {
         return;
       }
 
@@ -1791,8 +1768,6 @@ class UISchema extends Component<Props, State> {
         </div>
       );
     });
-    const showAdvancedButton =
-      explicitAdvanced || couldBeDisabledParamCount != couldShowParamCount || requiredParamCount === 0;
     return (
       <FormFrameContext.Provider value={{ nested: true, submitted: this.submitted() }}>
         <Form field={this.form} className="ui-schema-container">
@@ -1800,16 +1775,14 @@ class UISchema extends Component<Props, State> {
           <If condition={!disableRenderRow}>
             {this.expressionsToggle()}
             <div className="ui-schema-grid">{this.inSections(uiSchema, items)}</div>
-            <If condition={onlyShowRequired || explicitAdvanced}>
+            <If condition={hasAdvanced}>
               <Divider />
-              <If condition={showAdvancedButton}>
-                <div className="ui-schema-advanced-toggle">
-                  <Switch onChange={this.onChangeAdvanced} size="small" checked={advanced} />
-                  <span className="ui-schema-advanced-label">
-                    <Translation>Advanced Parameters</Translation>
-                  </span>
-                </div>
-              </If>
+              <div className="ui-schema-advanced-toggle">
+                <Switch onChange={this.onChangeAdvanced} size="small" checked={advanced} />
+                <span className="ui-schema-advanced-label">
+                  <Translation>Advanced Parameters</Translation>
+                </span>
+              </div>
             </If>
           </If>
         </Form>
