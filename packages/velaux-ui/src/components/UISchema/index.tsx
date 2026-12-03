@@ -26,6 +26,7 @@ import HelmValues from '../../extends/HelmValues';
 import ImageInput from '../../extends/ImageInput';
 import K8sObjectsCode from '../../extends/K8sObjectsCode';
 import KV from '../../extends/KV';
+import KVList from '../../extends/KVList';
 import MemoryNumber from '../../extends/MemoryNumber';
 import PolicySelect from '../../extends/PolicySelect';
 import SecretKeySelect from '../../extends/SecretKeySelect';
@@ -34,6 +35,7 @@ import Strings from '../../extends/Strings';
 import Numbers from '../../extends/Numbers';
 import Structs from '../../extends/Structs';
 import StructMap from '../../extends/StructMap';
+import YAMLCode from '../../extends/YAMLCode';
 import ExpressionEditor from '../../extends/ExpressionEditor';
 import { blockingIssue, hasExpression } from '../../extends/ExpressionEditor/completion';
 import { checkDraftExpression, checkExpression } from '../../api/application';
@@ -45,7 +47,9 @@ import { checkImageName, replaceUrl } from '../../utils/common';
 import { isInstallWithField } from '../../utils/installWith';
 import { locale } from '../../utils/locale';
 import { getValue } from '../../utils/utils';
+import { asWritten } from '../../utils/i18nOptions';
 import { immutableLocked } from '../../utils/immutable';
+import { fallbackUIType } from '../../utils/fallbackUIType';
 import DefinitionCode from '../DefinitionCode';
 import { If } from '../If';
 
@@ -208,6 +212,9 @@ type State = {
 class UISchema extends Component<Props, State> {
   form: Field;
   registerForm: Record<string, Field>;
+  // yamlErrors holds the parse error of each YAML field whose editor text is
+  // not a map, keeping the form from submitting the value it had before.
+  yamlErrors: Record<string, string> = {};
   // stored holds the values the form opened with. KubeVela locks an immutable
   // parameter only once a value has been deployed, so one that was never set
   // can still be filled in.
@@ -705,14 +712,8 @@ class UISchema extends Component<Props, State> {
         }
       };
 
-      let description = param.description;
-      if (description && description.indexOf('http') == -1 && description.indexOf(':') == -1) {
-        description = i18n.t(description);
-      }
-      let label = param.label;
-      if (label) {
-        label = i18n.t(label);
-      }
+      const description = param.description && asWritten(i18n, param.description);
+      const label = param.label && asWritten(i18n, param.label);
       let initValue = value && value[param.jsonKey];
       if (initValue === undefined) {
         initValue = param.validate?.defaultValue;
@@ -754,7 +755,9 @@ class UISchema extends Component<Props, State> {
         );
       };
 
-      const item = () => {
+      // item draws the param as uiType, its own unless that is one this VelaUX
+      // does not know.
+      const item = (uiType: string = param.uiType): React.ReactNode => {
         if (isOptionsSource(param.style?.optionsFrom)) {
           return (
             <Form.Item
@@ -781,7 +784,7 @@ class UISchema extends Component<Props, State> {
             </Form.Item>
           );
         }
-        switch (param.uiType) {
+        switch (uiType) {
           case 'Switch':
             const getDefaultSwitchValue = (validate: any) => {
               if (validate.required === true) {
@@ -1334,7 +1337,19 @@ class UISchema extends Component<Props, State> {
                 />
               );
             }
-            return <div />;
+            // Items without fields of their own are maps, such as
+            // [...{[string]: string}]: one set of key-value rows each.
+            return getGroup(
+              <KVList
+                key={param.jsonKey}
+                disabled={disableEdit}
+                additionalParameter={param.additionalParameter}
+                {...init(param.jsonKey, {
+                  initValue: initValue,
+                  rules: convertRule(param.validate),
+                })}
+              />
+            );
           case 'StructMap':
             if (param.subParameters && param.subParameters.length > 0) {
               return getGroup(
@@ -1414,6 +1429,39 @@ class UISchema extends Component<Props, State> {
                       {
                         required: required,
                         message: 'Please enter a valid kubernetes resource yaml code',
+                      },
+                    ],
+                  })}
+                />
+              </Form.Item>
+            );
+          case 'YAML':
+            return (
+              <Form.Item
+                required={required}
+                label={fieldLabel}
+                extra={
+                  <div
+                    className="ui-schema-description"
+                    dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
+                  />
+                }
+                disabled={disableEdit}
+                key={param.jsonKey}
+              >
+                <YAMLCode
+                  disabled={disableEdit}
+                  onError={(error) => {
+                    this.yamlErrors[param.jsonKey] = error;
+                  }}
+                  {...init(param.jsonKey, {
+                    initValue: initValue,
+                    rules: [
+                      ...convertRule(param.validate),
+                      {
+                        validator: (rule: Rule, v: any, callback: (error?: string) => void) => {
+                          callback(this.yamlErrors[param.jsonKey] ? 'Fix the YAML above to save it.' : undefined);
+                        },
                       },
                     ],
                   })}
@@ -1524,7 +1572,10 @@ class UISchema extends Component<Props, State> {
               </Form.Item>
             );
           default:
-            return;
+            if (uiType !== param.uiType) {
+              return;
+            }
+            return item(fallbackUIType(param, initValue));
         }
       };
       let colSpan = 24;
