@@ -935,6 +935,33 @@ class UISchema extends Component<Props, State> {
                 />
               </Form.Item>
             );
+          // TextArea is a string written over several lines: a PEM bundle, a
+          // prompt, a template. `+ui:type=TextArea` asks for it.
+          case 'TextArea':
+            return (
+              <Form.Item
+                required={required}
+                labelAlign={inline ? 'inset' : 'left'}
+                label={fieldLabel}
+                key={param.jsonKey}
+                extra={
+                  <div
+                    className="ui-schema-description"
+                    dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
+                  />
+                }
+              >
+                <Input.TextArea
+                  disabled={disableEdit}
+                  autoHeight={{ minRows: 4, maxRows: 16 }}
+                  placeholder={param.style?.placeholder}
+                  {...init(param.jsonKey, {
+                    initValue: initValue,
+                    rules: convertRule(param.validate),
+                  })}
+                />
+              </Form.Item>
+            );
           case 'Password':
             return (
               <Form.Item
