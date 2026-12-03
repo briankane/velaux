@@ -39,6 +39,16 @@ describe('chart source', () => {
     expect(versionOptions(versions, '1.15.0')).to.deep.equal(['1.16.1', 'v1.16.0', '1.15.0']);
   });
 
+  it('offers releases before pre-releases, each newest first', () => {
+    const versions = [
+      { version: '1.16.2' },
+      { version: '1.17.0-rc.1' },
+      { version: '1.17.0-alpha.1' },
+      { version: '1.15.0' },
+    ];
+    expect(versionOptions(versions, '')).to.deep.equal(['1.16.2', '1.15.0', '1.17.0-rc.1', '1.17.0-alpha.1']);
+  });
+
   it('shows every version while the field holds one, and the matches while typing', () => {
     const all = ['v1.16.2', 'v1.16.1', 'v1.15.0'];
     expect(matchingVersions(all, 'v1.16.2')).to.deep.equal(all);

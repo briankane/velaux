@@ -25,14 +25,19 @@ export function chartSource(source?: string): ChartSource | undefined {
 }
 
 // versionOptions are the versions to offer: what is typed first when it is
-// not one of them, then the published ones, newest first and each once.
+// not one of them, then the published ones, each once: releases newest first,
+// then pre-releases newest first.
 export function versionOptions(versions: Array<{ version: string }>, typed: string): string[] {
   const seen = new Set<string>();
   const published = versions
     .map((v) => v.version)
     .filter((v) => !seen.has(v) && seen.add(v))
-    .sort((a, b) => compareVersions(b, a));
+    .sort((a, b) => Number(isPreRelease(a)) - Number(isPreRelease(b)) || compareVersions(b, a));
   return typed && !seen.has(typed) ? [typed, ...published] : published;
+}
+
+function isPreRelease(v: string): boolean {
+  return v.replace(/^v/, '').includes('-');
 }
 
 // compareVersions orders semantic versions by their numbers, a leading v
