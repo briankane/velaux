@@ -51,6 +51,8 @@ import { docsLink } from '../../utils/docsLink';
 import { generatable } from '../../utils/generate';
 import { checkQuantity } from '../../utils/quantity';
 import QuantityInput from '../../extends/QuantityInput';
+import SwitchMap from '../../extends/SwitchMap';
+import { isSwitchMap } from '../../utils/switchMap';
 import GenerateValue from '../../extends/GenerateValue';
 import { conditionsHold, visibleValues, withDefaults } from '../../utils/conditions';
 import { choiceMissingAddon, choiceOptions, paramMissingAddon } from '../../utils/requiresAddon';
@@ -819,6 +821,19 @@ class UISchema extends Component<Props, State> {
                 })}
               />
             </Form.Item>
+          );
+        }
+        if (isSwitchMap(param)) {
+          return getGroup(
+            <SwitchMap
+              disabled={disableEdit}
+              named={param.subParameters}
+              additional={param.uiType === 'KV' || !!param.additional}
+              {...init(param.jsonKey, {
+                initValue: initValue,
+                rules: convertRule(param.validate),
+              })}
+            />
           );
         }
         switch (param.uiType) {
