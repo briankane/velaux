@@ -224,21 +224,18 @@ class Structs extends React.Component<Props, State> {
     }
   };
 
+  // addStructPlanItem adds an item, checking none: its fields show their
+  // errors once changed or saved.
   addStructPlanItem = (option?: GroupOption, value?: any) => {
-    this.field.validate((error: any) => {
-      if (error) {
-        return;
-      }
-      const { structList } = this.state;
-      const key = Date.now().toString();
-      structList.push({
-        key,
-        option: option?.keys,
-        value: value,
-      });
-      this.setState({
-        structList,
-      });
+    const { structList } = this.state;
+    const key = Date.now().toString();
+    structList.push({
+      key,
+      option: option?.keys,
+      value: value,
+    });
+    this.setState({
+      structList,
     });
   };
 
