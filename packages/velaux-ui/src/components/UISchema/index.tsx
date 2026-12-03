@@ -46,6 +46,9 @@ import { isInstallWithField } from '../../utils/installWith';
 import { locale } from '../../utils/locale';
 import { getValue } from '../../utils/utils';
 import { immutableLocked } from '../../utils/immutable';
+import { enabledAddonNames } from '../../utils/enabledAddons';
+import { paramMissingAddon } from '../../utils/requiresAddon';
+import { RequiresAddonNote } from '../RequiresAddon';
 import DefinitionCode from '../DefinitionCode';
 import { If } from '../If';
 
@@ -110,7 +113,20 @@ type Props = {
   deployed?: boolean;
   parentScope?: Scope;
   expressions?: ExpressionContext;
+  // providedAddons are the addons the form installs itself, such as an addon's
+  // own dependencies, which a parameter that requires one may count on.
+  providedAddons?: string[];
 };
+
+// needsAddons reports whether any parameter, at any depth, requires an addon.
+function needsAddons(schema?: UIParam[]): boolean {
+  return (schema || []).some(
+    (p) =>
+      !!p.style?.requiresAddon ||
+      needsAddons(p.subParameters) ||
+      needsAddons(p.additionalParameter ? [p.additionalParameter] : [])
+  );
+}
 
 // toJSRegExp compiles a CUE (RE2) pattern for the browser. A leading inline
 // flag group such as (?i) becomes a JavaScript flag; a pattern JavaScript
@@ -203,6 +219,9 @@ type State = {
   // expressionKeys records the params switched to or from an expression;
   // others start in expression mode when their value holds one.
   expressionKeys: Record<string, boolean>;
+  // enabledAddons are the addons enabled on the hub, read when a parameter
+  // requires one; unset until read.
+  enabledAddons?: string[];
 };
 
 class UISchema extends Component<Props, State> {
@@ -253,11 +272,24 @@ class UISchema extends Component<Props, State> {
     this.setValues();
     this.reportValidity();
     this.refreshExpressionErrors();
+    this.loadEnabledAddons();
+  };
+
+  loadEnabledAddons = () => {
+    if (!needsAddons(this.props.uiSchema)) {
+      return;
+    }
+    enabledAddonNames().then((enabledAddons) => {
+      if (enabledAddons) {
+        this.setState({ enabledAddons });
+      }
+    });
   };
 
   // A new schema, a new type or version, is judged afresh.
   componentDidUpdate(prev: Props) {
     if (prev.uiSchema !== this.props.uiSchema) {
+      this.loadEnabledAddons();
       this.exprErrors = {};
       this.childInvalid = {};
       this.lastValid = undefined;
@@ -717,10 +749,18 @@ class UISchema extends Component<Props, State> {
       if (initValue === undefined) {
         initValue = param.validate?.defaultValue;
       }
-      const disableEdit = immutableLocked(param, mode, this.props.deployed, this.stored);
+      // A field that requires an addon not enabled is disabled, its label
+      // linking to the addon.
+      const needs = paramMissingAddon(param, this.state.enabledAddons, this.props.providedAddons);
+      const disableEdit = !!needs || immutableLocked(param, mode, this.props.deployed, this.stored);
       // An immutable field is disabled when editing, as KubeVela refuses to change
       // it once deployed; a lock beside its label says so on hover.
-      const fieldLabel: React.ReactNode = disableEdit ? (
+      const fieldLabel: React.ReactNode = needs ? (
+        <span className="ui-schema-locked-label">
+          {label}
+          <RequiresAddonNote addon={needs} />
+        </span>
+      ) : disableEdit ? (
         <span className="ui-schema-locked-label">
           {label}
           <Balloon.Tooltip trigger={<AiOutlineLock className="ui-schema-lock" />} align="t">
@@ -730,12 +770,15 @@ class UISchema extends Component<Props, State> {
       ) : (
         label
       );
+      // shownLabel is the label of a widget with no lock of its own.
+      const shownLabel: React.ReactNode = needs ? fieldLabel : label;
       const getGroup = (children?: React.ReactNode) => {
         return (
           <Group
             hasToggleIcon
             description={description}
-            title={label}
+            title={shownLabel}
+            disableAddon={!!needs}
             closed={true}
             required={required}
             field={this.form}
@@ -760,7 +803,7 @@ class UISchema extends Component<Props, State> {
             <Form.Item
               required={required}
               labelAlign={inline ? 'inset' : 'left'}
-              label={label}
+              label={shownLabel}
               key={param.jsonKey}
               extra={
                 <div
@@ -845,7 +888,7 @@ class UISchema extends Component<Props, State> {
               <Form.Item
                 required={required}
                 labelAlign={inline ? 'inset' : 'left'}
-                label={label}
+                label={shownLabel}
                 key={param.jsonKey}
                 extra={
                   <div
@@ -1266,7 +1309,8 @@ class UISchema extends Component<Props, State> {
                   key={param.jsonKey}
                   hasToggleIcon
                   description={<div dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }} />}
-                  title={label}
+                  title={shownLabel}
+                  disableAddon={!!needs}
                   closed={true}
                   required={required}
                   emptyValue={{}}
@@ -1298,6 +1342,7 @@ class UISchema extends Component<Props, State> {
                     uiSchema={param.subParameters}
                     parentScope={this.scope()}
                     expressions={this.props.expressions}
+                    providedAddons={this.props.providedAddons}
                     mode={this.props.mode}
                     deployed={this.props.deployed}
                   />
@@ -1368,6 +1413,7 @@ class UISchema extends Component<Props, State> {
               return (
                 <UISchema
                   uiSchema={param.subParameters}
+                  providedAddons={this.props.providedAddons}
                   registerForm={(form: Field) => {
                     this.onRegisterForm(param.jsonKey, form);
                   }}
@@ -1534,13 +1580,13 @@ class UISchema extends Component<Props, State> {
       if (param.style?.colSpan) {
         colSpan = param.style?.colSpan;
       }
-      const expressible = this.expressible(param);
+      const expressible = !needs && this.expressible(param);
       const inExpression = this.inExpressionMode(param, initValue);
       const expressionItem = () => (
         <Form.Item
           required={required}
           labelAlign={inline ? 'inset' : 'left'}
-          label={label}
+          label={shownLabel}
           key={param.jsonKey}
           extra={
             <div

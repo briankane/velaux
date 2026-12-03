@@ -91,6 +91,9 @@ export interface UIParam {
     advanced?: boolean;
     section?: string;
     optionsFrom?: string;
+    // requiresAddon names the addon the parameter only works with; the form
+    // shows it disabled until that addon is enabled.
+    requiresAddon?: string;
     expression?: 'never';
   };
   disable?: boolean;
@@ -647,6 +650,8 @@ export interface ComponentDefinitionsBase {
   // currentLine marks the highest ranking stable line of a crate's definition
   // installed in more than one line.
   currentLine?: boolean;
+  // requiresAddon names the addon the definition only works with.
+  requiresAddon?: string;
 }
 
 export interface ApplicationPolicyBase {
