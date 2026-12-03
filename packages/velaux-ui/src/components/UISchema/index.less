@@ -1,13 +1,15 @@
 .ui-schema-container,
 .group-container {
   .next-form-item {
+    margin-bottom: 14px;
     .next-form-item-control {
       width: 100%;
     }
     .next-form-item-label {
       label {
-        color: #333;
-        font-weight: bold;
+        color: #1f2937;
+        font-weight: 600;
+        font-size: 13px;
       }
     }
   }
@@ -95,9 +97,30 @@
   width: 100%;
   margin: 4px 0 8px;
   .ui-schema-advanced-label {
-    color: #333;
-    font-weight: 600;
-    font-size: 14px;
+    color: #4b5563;
+    font-weight: 500;
+    font-size: 13px;
+  }
+}
+
+// The Add button of every list widget: left-aligned and dashed, under its rows.
+// It names Fusion's button type too, to outrank Fusion's own border and fill.
+.next-btn.next-btn-normal.ui-schema-add {
+  color: #1d4ed8;
+  font-weight: 500;
+  background: transparent;
+  border: 1px dashed #9ca3af;
+  border-radius: 6px;
+  // Fusion's own ::before is a zero-width alignment strut; this one is text.
+  &::before {
+    width: auto;
+    height: auto;
+    margin-right: 4px;
+    vertical-align: baseline;
+    content: '+';
+  }
+  &:hover {
+    border-color: #1d4ed8;
   }
 }
 
@@ -108,7 +131,8 @@
 
 .ui-schema-container > .next-divider-hoz {
   width: 100%;
-  margin: 8px 0 12px;
+  margin: 4px 0 8px;
+  border-color: #f3f4f6;
 }
 
 .ui-schema-preview {

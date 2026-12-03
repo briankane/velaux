@@ -343,10 +343,10 @@ class Structs extends React.Component<Props, State> {
         <div className="struct-plan-option">
           <If condition={parameterGroupOption.length === 0}>
             <Button
+              className="ui-schema-add"
               onClick={() => {
                 this.addStructPlanItem();
               }}
-              type="secondary"
             >
               Add
             </Button>
@@ -355,7 +355,11 @@ class Structs extends React.Component<Props, State> {
           <If condition={parameterGroupOption.length !== 0}>
             <Button.Group>
               {splitOptions(parameterGroupOption).common.map((item) => (
-                <Button type="secondary" key={item.keys.join(',')} onClick={() => this.addStructPlanItem(item)}>
+                <Button
+                  className="ui-schema-add"
+                  key={item.keys.join(',')}
+                  onClick={() => this.addStructPlanItem(item)}
+                >
                   {item.label || item.keys.join(':')}
                 </Button>
               ))}
