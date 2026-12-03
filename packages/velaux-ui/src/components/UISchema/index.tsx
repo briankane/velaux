@@ -47,6 +47,7 @@ import { locale } from '../../utils/locale';
 import { getValue } from '../../utils/utils';
 import { immutableLocked } from '../../utils/immutable';
 import { enabledAddonNames } from '../../utils/enabledAddons';
+import { conditionsHold, visibleValues, withDefaults } from '../../utils/conditions';
 import { choiceMissingAddon, choiceOptions, paramMissingAddon } from '../../utils/requiresAddon';
 import { RequiresAddonNote, requiresAddonReason } from '../RequiresAddon';
 import DefinitionCode from '../DefinitionCode';
@@ -251,7 +252,7 @@ class UISchema extends Component<Props, State> {
         }
         const { onChange } = this.props;
         if (onChange) {
-          onChange(values);
+          onChange(visibleValues(this.props.uiSchema, values, this.conditionValue));
         }
         this.reportValidity();
         this.refreshExpressionErrors();
@@ -529,7 +530,10 @@ class UISchema extends Component<Props, State> {
     return scope ? getValue(key, scope.getValues()) : undefined;
   };
 
-  scope = (): Scope => ({ getValues: () => this.form.getValues(), parent: this.props.parentScope });
+  scope = (): Scope => ({
+    getValues: () => withDefaults(this.props.uiSchema, this.form.getValues()),
+    parent: this.props.parentScope,
+  });
 
   // inSections gathers the rendered params of each named section into one
   // collapsible panel, placed where the section's first param is.
@@ -569,47 +573,7 @@ class UISchema extends Component<Props, State> {
     return out;
   };
 
-  conditionAllowRender = (conditions?: ParamCondition[]) => {
-    if (!conditions || conditions.length == 0) {
-      return true;
-    }
-    const action = {
-      disable: 0,
-      enable: 0,
-    };
-    let enableConditionCount = 0;
-    conditions.map((condition) => {
-      const value = this.conditionValue(condition.jsonKey);
-      // the enable conditions count
-      if (condition.action == 'enable' || !condition.action) {
-        enableConditionCount += 1;
-      }
-      switch (condition.op) {
-        case 'in':
-          if (Array.isArray(condition.value) && condition.value.includes(value)) {
-            action[condition.action || 'enable'] += 1;
-          }
-          break;
-        case '!=':
-          if (condition.value != value) {
-            action[condition.action || 'enable'] += 1;
-          }
-          break;
-        default:
-          if (condition.value == value) {
-            action[condition.action || 'enable'] += 1;
-          }
-      }
-    });
-    if (action.disable > 0) {
-      return false;
-    }
-    if (action.enable > 0 && action.enable == enableConditionCount) {
-      return true;
-    }
-    // all condition can not matching or not all enable conditions are matched
-    return false;
-  };
+  conditionAllowRender = (conditions?: ParamCondition[]) => conditionsHold(conditions, this.conditionValue);
 
   renderDocumentURL = () => {
     const { definition } = this.props;
