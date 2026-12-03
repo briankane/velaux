@@ -30,7 +30,6 @@ import (
 	"github.com/oam-dev/kubevela/pkg/definition/nsrestrict"
 	"github.com/oam-dev/kubevela/pkg/features"
 	"github.com/oam-dev/kubevela/pkg/oam"
-	"github.com/oam-dev/kubevela/pkg/utils/addon"
 	"github.com/oam-dev/kubevela/pkg/utils/filters"
 	"github.com/oam-dev/kubevela/pkg/utils/schema"
 
@@ -270,8 +269,11 @@ func (d *definitionServiceImpl) listIn(ctx context.Context, cli client.Client, l
 		return nil, err
 	}
 
+	owners := newOwnerAddons(ctx, d.ServerKubeClient)
 	filteredList := filters.ApplyToList(*list,
-		filters.ByOwnerAddon(ops.OwnerAddon),
+		func(def unstructured.Unstructured) bool {
+			return ops.OwnerAddon == "" || owners.of(def) == ops.OwnerAddon
+		},
 		func(def unstructured.Unstructured) bool {
 			return kind != kindTraitDefinition || traitAppliesTo(ctx, cli, def, ops.AppliedWorkloads)
 		},
@@ -284,6 +286,7 @@ func (d *definitionServiceImpl) listIn(ctx context.Context, cli client.Client, l
 			klog.Errorf("convert definition to base failure %s", err.Error())
 			continue
 		}
+		definition.OwnerAddon = owners.of(def)
 		// A global policy applies itself, and KubeVela fails an Application that
 		// names one, so it is listed only for those asking for every definition.
 		if definition.Policy != nil && definition.Policy.Global && !ops.QueryAll {
@@ -417,14 +420,6 @@ func convertDefinitionBase(def unstructured.Unstructured, kind string) (*apisv1.
 	// A claim whose labels and annotation disagree redirects nothing in KubeVela,
 	// so it lists nothing.
 	definition.Replaces, _ = naming.ReplacesOf(def.GetLabels(), def.GetAnnotations())
-	// Set OwnerAddon field
-	for _, ownerRef := range def.GetOwnerReferences() {
-		if strings.HasPrefix(ownerRef.Name, addon.AddonAppPrefix) {
-			definition.OwnerAddon = addon.AppName2Addon(ownerRef.Name)
-			// We are only interested in one owner addon
-			break
-		}
-	}
 	if kind == kindComponentDefinition {
 		compDef := &v1beta1.ComponentDefinition{}
 		if err := runtime.DefaultUnstructuredConverter.FromUnstructured(def.Object, compDef); err != nil {
@@ -519,6 +514,7 @@ func (d *definitionServiceImpl) detailDefinitionAt(ctx context.Context, name, de
 	if err != nil {
 		return nil, err
 	}
+	base.OwnerAddon = newOwnerAddons(ctx, d.ServerKubeClient).of(*def)
 	base.Namespace, base.Scope = place.namespace, scopeOfNamespace(place.namespace)
 	schemaName := fmt.Sprintf("%s-schema-%s", defType, name)
 	if version != "" {
