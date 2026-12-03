@@ -1,4 +1,7 @@
 import { Balloon, Button, Card, Dialog, Field, Form, Grid, Input, Select, Step } from '@alifd/next';
+import { enabledAddonNames } from '../../utils/enabledAddons';
+import { RequiresAddonNote } from '../RequiresAddon';
+import { missingAddon } from '../../utils/requiresAddon';
 import _ from 'lodash';
 import React from 'react';
 import { AiOutlineSearch } from 'react-icons/ai';
@@ -140,6 +143,8 @@ type State = {
   details?: { name: string; alias?: string; description?: string };
   groupMode?: WorkflowMode;
   forEach: ForEach;
+  // enabledAddons are the addons enabled, for the types that require one.
+  enabledAddons?: string[];
 };
 
 type Stage = 'type' | 'details' | 'items' | 'properties';
@@ -153,6 +158,10 @@ class AddStep extends React.Component<Props, State> {
   constructor(props: Props) {
     super(props);
     this.state = { stage: 0, forEach: { items: [] } };
+  }
+
+  componentDidMount() {
+    enabledAddonNames().then((enabledAddons) => this.setState({ enabledAddons }));
   }
 
   // usable are the types on offer: inside a group, no group.
@@ -254,12 +263,19 @@ class AddStep extends React.Component<Props, State> {
         <Card title={category.title} contentHeight={'auto'} key={category.title} subTitle={category.description}>
           <div className="def-items">
             {category.definitions?.map((def) => {
+              // A type whose addon is not enabled is shown, greyed and not chosen.
+              const needs = missingAddon(def.requiresAddon, this.state.enabledAddons);
               const item = (
-                <div key={def.name} className={`def-item ${selectType?.name === def.name ? 'selected' : ''}`}>
+                <div
+                  key={def.name}
+                  className={`def-item ${selectType?.name === def.name ? 'selected' : ''} ${needs ? 'disabled' : ''}`}
+                >
                   <div
                     className="icon"
                     onClick={() => {
-                      this.setState({ selectType: def, stage: this.state.stage + 1 });
+                      if (!needs) {
+                        this.setState({ selectType: def, stage: this.state.stage + 1 });
+                      }
                     }}
                   >
                     <StepTypeTile type={def.name} />
@@ -267,6 +283,14 @@ class AddStep extends React.Component<Props, State> {
                   <div className="name">{showAlias(def.name, def.alias)}</div>
                 </div>
               );
+              if (needs) {
+                return (
+                  <Balloon key={def.name + 'balloon'} trigger={item}>
+                    {def.description && <div>{def.description}</div>}
+                    <RequiresAddonNote addon={needs} />
+                  </Balloon>
+                );
+              }
               if (def.description) {
                 return (
                   <Balloon key={def.name + 'balloon'} trigger={item}>
