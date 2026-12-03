@@ -98,6 +98,8 @@ export interface UIParam {
     // with; the form offers it disabled until that addon is enabled.
     optionsRequireAddon?: Record<string, string>;
     expression?: 'never';
+    // docs is a page about the parameter, linked as Learn more.
+    docs?: string;
   };
   disable?: boolean;
   conditions?: ParamCondition[];

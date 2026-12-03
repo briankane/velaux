@@ -47,6 +47,7 @@ import { locale } from '../../utils/locale';
 import { getValue } from '../../utils/utils';
 import { immutableLocked } from '../../utils/immutable';
 import { enabledAddonNames } from '../../utils/enabledAddons';
+import { docsLink } from '../../utils/docsLink';
 import { conditionsHold, visibleValues, withDefaults } from '../../utils/conditions';
 import { choiceMissingAddon, choiceOptions, paramMissingAddon } from '../../utils/requiresAddon';
 import { RequiresAddonNote, requiresAddonReason } from '../RequiresAddon';
@@ -705,6 +706,19 @@ class UISchema extends Component<Props, State> {
       if (description && description.indexOf('http') == -1 && description.indexOf(':') == -1) {
         description = i18n.t(description);
       }
+      // descriptionBlock is the field's description, with a Learn more link to
+      // the page its +ui:docs hint names.
+      const docs = docsLink(param.style?.docs);
+      const descriptionBlock = (
+        <div className="ui-schema-description">
+          <span dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }} />
+          {docs && (
+            <a className="ui-schema-docs" href={docs} target="_blank" rel="noopener noreferrer">
+              {i18n.t('Learn more')}
+            </a>
+          )}
+        </div>
+      );
       let label = param.label;
       if (label) {
         label = i18n.t(label);
@@ -748,7 +762,7 @@ class UISchema extends Component<Props, State> {
         return (
           <Group
             hasToggleIcon
-            description={description}
+            description={descriptionBlock}
             title={shownLabel}
             disableAddon={!!needs}
             closed={true}
@@ -777,12 +791,7 @@ class UISchema extends Component<Props, State> {
               labelAlign={inline ? 'inset' : 'left'}
               label={shownLabel}
               key={param.jsonKey}
-              extra={
-                <div
-                  className="ui-schema-description"
-                  dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
-                />
-              }
+              extra={descriptionBlock}
             >
               <OptionsFromSelect
                 source={param.style?.optionsFrom || ''}
@@ -830,12 +839,7 @@ class UISchema extends Component<Props, State> {
                     )}
                   </span>
                 }
-                extra={
-                  <div
-                    className="ui-schema-description"
-                    dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
-                  />
-                }
+                extra={descriptionBlock}
               >
                 <Switch
                   disabled={disableEdit || !!onNeeds}
@@ -853,12 +857,7 @@ class UISchema extends Component<Props, State> {
                 labelAlign={inline ? 'inset' : 'left'}
                 label={fieldLabel}
                 key={param.jsonKey}
-                extra={
-                  <div
-                    className="ui-schema-description"
-                    dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
-                  />
-                }
+                extra={descriptionBlock}
               >
                 <Input
                   disabled={disableEdit}
@@ -878,12 +877,7 @@ class UISchema extends Component<Props, State> {
                 labelAlign={inline ? 'inset' : 'left'}
                 label={shownLabel}
                 key={param.jsonKey}
-                extra={
-                  <div
-                    className="ui-schema-description"
-                    dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
-                  />
-                }
+                extra={descriptionBlock}
               >
                 <Select.AutoComplete
                   disabled={disableEdit}
@@ -908,12 +902,7 @@ class UISchema extends Component<Props, State> {
                 labelAlign={inline ? 'inset' : 'left'}
                 label={fieldLabel}
                 key={param.jsonKey}
-                extra={
-                  <div
-                    className="ui-schema-description"
-                    dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
-                  />
-                }
+                extra={descriptionBlock}
               >
                 <Input.TextArea
                   disabled={disableEdit}
@@ -933,12 +922,7 @@ class UISchema extends Component<Props, State> {
                 labelAlign={inline ? 'inset' : 'left'}
                 label={fieldLabel}
                 key={param.jsonKey}
-                extra={
-                  <div
-                    className="ui-schema-description"
-                    dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
-                  />
-                }
+                extra={descriptionBlock}
               >
                 <Input
                   disabled={disableEdit}
@@ -958,12 +942,7 @@ class UISchema extends Component<Props, State> {
                 labelAlign={inline ? 'inset' : 'left'}
                 label={fieldLabel}
                 key={param.jsonKey}
-                extra={
-                  <div
-                    className="ui-schema-description"
-                    dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
-                  />
-                }
+                extra={descriptionBlock}
               >
                 {isInstallWithField(param.jsonKey) ? (
                   <InstallWithChoice
@@ -1000,12 +979,7 @@ class UISchema extends Component<Props, State> {
                 required={required}
                 label={fieldLabel}
                 key={param.jsonKey}
-                extra={
-                  <div
-                    className="ui-schema-description"
-                    dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
-                  />
-                }
+                extra={descriptionBlock}
               >
                 <Input
                   disabled={disableEdit}
@@ -1046,17 +1020,7 @@ class UISchema extends Component<Props, State> {
             );
           case 'HelmChartSelect':
             return (
-              <Form.Item
-                required={required}
-                label={fieldLabel}
-                extra={
-                  <div
-                    className="ui-schema-description"
-                    dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
-                  />
-                }
-                key={param.jsonKey}
-              >
+              <Form.Item required={required} label={fieldLabel} extra={descriptionBlock} key={param.jsonKey}>
                 <HelmChartSelect
                   disabled={disableEdit}
                   helm={this.props.value}
@@ -1075,17 +1039,7 @@ class UISchema extends Component<Props, State> {
             );
           case 'HelmChartVersionSelect':
             return (
-              <Form.Item
-                required={required}
-                label={fieldLabel}
-                extra={
-                  <div
-                    className="ui-schema-description"
-                    dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
-                  />
-                }
-                key={param.jsonKey}
-              >
+              <Form.Item required={required} label={fieldLabel} extra={descriptionBlock} key={param.jsonKey}>
                 <HelmChartVersionSelect
                   disabled={disableEdit}
                   helm={this.props.value}
@@ -1104,17 +1058,7 @@ class UISchema extends Component<Props, State> {
             );
           case 'HelmRepoSelect':
             return (
-              <Form.Item
-                required={required}
-                label={fieldLabel}
-                extra={
-                  <div
-                    className="ui-schema-description"
-                    dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
-                  />
-                }
-                key={param.jsonKey}
-              >
+              <Form.Item required={required} label={fieldLabel} extra={descriptionBlock} key={param.jsonKey}>
                 <HelmRepoSelect
                   disabled={disableEdit}
                   helm={this.props.value}
@@ -1190,12 +1134,7 @@ class UISchema extends Component<Props, State> {
                 labelAlign={inline ? 'inset' : 'left'}
                 required={required}
                 label={fieldLabel}
-                extra={
-                  <div
-                    className="ui-schema-description"
-                    dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
-                  />
-                }
+                extra={descriptionBlock}
                 disabled={disableEdit}
                 key={param.jsonKey}
               >
@@ -1217,12 +1156,7 @@ class UISchema extends Component<Props, State> {
                 required={required}
                 labelAlign={inline ? 'inset' : 'left'}
                 label={fieldLabel}
-                extra={
-                  <div
-                    className="ui-schema-description"
-                    dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
-                  />
-                }
+                extra={descriptionBlock}
                 disabled={disableEdit}
                 key={param.jsonKey}
               >
@@ -1241,12 +1175,7 @@ class UISchema extends Component<Props, State> {
               <Form.Item
                 required={required}
                 label={fieldLabel}
-                extra={
-                  <div
-                    className="ui-schema-description"
-                    dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
-                  />
-                }
+                extra={descriptionBlock}
                 disabled={disableEdit}
                 key={param.jsonKey}
               >
@@ -1270,12 +1199,7 @@ class UISchema extends Component<Props, State> {
               <Form.Item
                 required={required}
                 label={fieldLabel}
-                extra={
-                  <div
-                    className="ui-schema-description"
-                    dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
-                  />
-                }
+                extra={descriptionBlock}
                 disabled={disableEdit}
                 key={param.jsonKey}
               >
@@ -1299,12 +1223,7 @@ class UISchema extends Component<Props, State> {
               <Form.Item
                 required={required}
                 label={fieldLabel}
-                extra={
-                  <div
-                    className="ui-schema-description"
-                    dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
-                  />
-                }
+                extra={descriptionBlock}
                 disabled={disableEdit}
                 key={param.jsonKey}
               >
@@ -1329,7 +1248,7 @@ class UISchema extends Component<Props, State> {
                 <Group
                   key={param.jsonKey}
                   hasToggleIcon
-                  description={<div dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }} />}
+                  description={descriptionBlock}
                   title={shownLabel}
                   disableAddon={!!needs}
                   closed={true}
@@ -1465,12 +1384,7 @@ class UISchema extends Component<Props, State> {
               <Form.Item
                 required={required}
                 label={fieldLabel}
-                extra={
-                  <div
-                    className="ui-schema-description"
-                    dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
-                  />
-                }
+                extra={descriptionBlock}
                 disabled={disableEdit}
                 key={param.jsonKey}
               >
@@ -1493,12 +1407,7 @@ class UISchema extends Component<Props, State> {
                 labelAlign={inline ? 'inset' : 'left'}
                 required={required}
                 label={fieldLabel}
-                extra={
-                  <div
-                    className="ui-schema-description"
-                    dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
-                  />
-                }
+                extra={descriptionBlock}
                 disabled={disableEdit}
                 key={param.jsonKey}
               >
@@ -1517,12 +1426,7 @@ class UISchema extends Component<Props, State> {
                 labelAlign={inline ? 'inset' : 'left'}
                 required={required}
                 label={fieldLabel}
-                extra={
-                  <div
-                    className="ui-schema-description"
-                    dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
-                  />
-                }
+                extra={descriptionBlock}
                 disabled={disableEdit}
                 key={param.jsonKey}
               >
@@ -1541,12 +1445,7 @@ class UISchema extends Component<Props, State> {
                 labelAlign={inline ? 'inset' : 'left'}
                 required={required}
                 label={fieldLabel}
-                extra={
-                  <div
-                    className="ui-schema-description"
-                    dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
-                  />
-                }
+                extra={descriptionBlock}
                 disabled={disableEdit}
                 key={param.jsonKey}
               >
@@ -1572,12 +1471,7 @@ class UISchema extends Component<Props, State> {
                 labelAlign={inline ? 'inset' : 'left'}
                 required={required}
                 label={fieldLabel}
-                extra={
-                  <div
-                    className="ui-schema-description"
-                    dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
-                  />
-                }
+                extra={descriptionBlock}
                 disabled={disableEdit}
                 key={param.jsonKey}
               >
@@ -1609,12 +1503,7 @@ class UISchema extends Component<Props, State> {
           labelAlign={inline ? 'inset' : 'left'}
           label={shownLabel}
           key={param.jsonKey}
-          extra={
-            <div
-              className="ui-schema-description"
-              dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
-            />
-          }
+          extra={descriptionBlock}
         >
           <ExpressionEditor
             appName={this.props.expressions?.appName || ''}
