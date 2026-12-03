@@ -30,12 +30,31 @@
 }
 
 // Descriptions sit in the extra slot, so a validation message shows beside
-// them; they keep the look of help text.
+// them; they keep the look of help text, one line until more is pressed.
 .ui-schema-description {
-  color: #999;
-  font-size: 12px;
-  line-height: 1.5;
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  min-width: 0;
   margin-top: 4px;
+  color: #6b7280;
+  font-size: 12.5px;
+  line-height: 1.5;
+  .ui-schema-description-text {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  &.clamped .ui-schema-description-text {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .ui-schema-more {
+    flex: none;
+    color: #1d4ed8;
+    font-weight: 500;
+    cursor: pointer;
+  }
 }
 
 .ui-schema-docs {

@@ -66,6 +66,7 @@ import { conditionsHold, visibleValues, withDefaults } from '../../utils/conditi
 import { choiceMissingAddon, choiceOptions, paramMissingAddon } from '../../utils/requiresAddon';
 import { RequiresAddonNote, requiresAddonReason } from '../RequiresAddon';
 import DefinitionCode from '../DefinitionCode';
+import Description from './Description';
 import { If } from '../If';
 
 const { Col, Row } = Grid;
@@ -781,14 +782,16 @@ class UISchema extends Component<Props, State> {
       // the page its +ui:docs hint names.
       const docs = docsLink(param.style?.docs);
       const descriptionBlock = (
-        <div className="ui-schema-description">
-          <span dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }} />
-          {docs && (
-            <a className="ui-schema-docs" href={docs} target="_blank" rel="noopener noreferrer">
-              {i18n.t('Learn more')}
-            </a>
-          )}
-        </div>
+        <Description
+          html={replaceUrl(description || '')}
+          docs={
+            docs && (
+              <a className="ui-schema-docs" href={docs} target="_blank" rel="noopener noreferrer">
+                {i18n.t('Learn more')}
+              </a>
+            )
+          }
+        />
       );
       // generated adds the Generate button of a +ui:generate hint to an
       // input's bound props, writing through the field's own onChange.
@@ -1582,12 +1585,7 @@ class UISchema extends Component<Props, State> {
               <Form.Item
                 required={required}
                 label={fieldLabel}
-                extra={
-                  <div
-                    className="ui-schema-description"
-                    dangerouslySetInnerHTML={{ __html: replaceUrl(description || '') }}
-                  />
-                }
+                extra={descriptionBlock}
                 disabled={disableEdit}
                 key={param.jsonKey}
               >
