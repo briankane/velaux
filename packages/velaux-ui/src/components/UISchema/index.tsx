@@ -5,7 +5,7 @@ import { Translation } from '../Translation';
 import type { ExpressionStep, GroupOption, ParamCondition, UIParam, UIParamValidate, Definition } from '@velaux/data';
 
 import type { Rule } from '@alifd/field';
-import { Balloon, Form, Input, Radio, Select, Field, Switch, Grid, Divider, Collapse } from '@alifd/next';
+import { Balloon, Form, Input, Radio, Select, Field, Switch, Divider, Collapse } from '@alifd/next';
 import { AiOutlineLock } from 'react-icons/ai';
 
 import './index.less';
@@ -68,8 +68,7 @@ import { RequiresAddonNote, requiresAddonReason } from '../RequiresAddon';
 import DefinitionCode from '../DefinitionCode';
 import Description from './Description';
 import { If } from '../If';
-
-const { Col, Row } = Grid;
+import { isShort } from '../../utils/formLayout';
 
 // ExpressionContext says where a form's values are written, so its fields can
 // take $( ) expressions: the application, and the surface (component, trait,
@@ -114,7 +113,6 @@ type Props = {
   value?: any;
   enableCodeEdit?: boolean;
   uiSchema?: UIParam[];
-  maxColSpan?: number;
   onChange?: (params: any) => void;
   // onValidityChange hears whether the form can be saved as it stands: no
   // expression the server finds an error in, no required field left empty.
@@ -636,13 +634,13 @@ class UISchema extends Component<Props, State> {
       }
       placed.add(section);
       out.push(
-        <Col key={`section-${section}`} span={24} style={{ padding: '0 4px', marginBottom: '16px' }}>
+        <div key={`section-${section}`} className="ui-schema-field ui-schema-wide ui-schema-section">
           <Collapse defaultExpandedKeys={[section]}>
             <Collapse.Panel key={section} title={section}>
-              <Row wrap={true}>{sections[section]}</Row>
+              <div className="ui-schema-grid">{sections[section]}</div>
             </Collapse.Panel>
           </Collapse>
-        </Col>
+        </div>
       );
     });
     return out;
@@ -714,7 +712,7 @@ class UISchema extends Component<Props, State> {
 
   render() {
     const { advanced } = this.state;
-    const { uiSchema, inline, maxColSpan, disableRenderRow, value, mode, enableCodeEdit } = this.props;
+    const { uiSchema, inline, disableRenderRow, value, mode, enableCodeEdit } = this.props;
     if (!uiSchema || enableCodeEdit) {
       return this.renderCodeEdit();
     }
@@ -1528,7 +1526,6 @@ class UISchema extends Component<Props, State> {
             return <div />;
           case 'Ignore':
             if (param.subParameters && param.subParameters.length > 0) {
-              const itemCount = param.subParameters?.filter((p) => !p.disable).length || 1;
               return (
                 <UISchema
                   uiSchema={param.subParameters}
@@ -1541,7 +1538,6 @@ class UISchema extends Component<Props, State> {
                     this.reportValidity();
                   }}
                   inline={inline}
-                  maxColSpan={24 / itemCount}
                   parentScope={this.scope()}
                   expressions={this.props.expressions}
                   {...init(param.jsonKey, {
@@ -1698,13 +1694,6 @@ class UISchema extends Component<Props, State> {
             return item(fallbackUIType(param, initValue));
         }
       };
-      let colSpan = 24;
-      if (maxColSpan) {
-        colSpan = maxColSpan;
-      }
-      if (param.style?.colSpan) {
-        colSpan = param.style?.colSpan;
-      }
       const expressible = !needs && this.expressible(param);
       const inExpression = this.inExpressionMode(param, initValue);
       const expressionItem = () => (
@@ -1746,11 +1735,11 @@ class UISchema extends Component<Props, State> {
         </Form.Item>
       );
       return (
-        <Col
+        <div
           key={param.jsonKey}
-          span={colSpan}
-          style={{ padding: '0 4px' }}
-          className={expressible ? 'ui-schema-expressible' : undefined}
+          className={`ui-schema-field ${isShort(param) ? 'ui-schema-short' : 'ui-schema-wide'}${
+            expressible ? ' ui-schema-expressible' : ''
+          }`}
           data-param={param.jsonKey}
         >
           {expressible && (
@@ -1763,7 +1752,7 @@ class UISchema extends Component<Props, State> {
             </span>
           )}
           {inExpression ? expressionItem() : item()}
-        </Col>
+        </div>
       );
     });
     const showAdvancedButton =
@@ -1773,7 +1762,7 @@ class UISchema extends Component<Props, State> {
         <If condition={disableRenderRow}>{items}</If>
         <If condition={!disableRenderRow}>
           {this.expressionsToggle()}
-          <Row wrap={true}>{this.inSections(uiSchema, items)}</Row>
+          <div className="ui-schema-grid">{this.inSections(uiSchema, items)}</div>
           <If condition={onlyShowRequired || explicitAdvanced}>
             <Divider />
             <If condition={showAdvancedButton}>

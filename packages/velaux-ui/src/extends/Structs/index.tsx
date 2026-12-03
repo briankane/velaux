@@ -112,7 +112,6 @@ class StructItem extends React.Component<StructItemProps> {
       uiSchemas = option.map((key: string) => paramMap[key]);
     }
     const paramCount = this.props.table ? 0 : this.getParamCount(uiSchemas);
-    const itemCount = uiSchemas?.filter((p) => !p.disable).length || 1;
     return (
       <div className="struct-item-container">
         <If condition={paramCount > 3}>
@@ -155,7 +154,6 @@ class StructItem extends React.Component<StructItemProps> {
                 ],
               })}
               uiSchema={uiSchemas}
-              maxColSpan={24 / itemCount}
               inline
               ref={this.uiRef}
               parentScope={this.props.parentScope}

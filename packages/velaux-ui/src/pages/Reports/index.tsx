@@ -253,7 +253,6 @@ const ReportsView = (props: { currentProject?: { current: string; resolved: bool
                   uiSchema={report.parameters}
                   definition={{ type: 'report', name: report.id, description: report.description }}
                   mode="new"
-                  maxColSpan={12}
                 />
                 <Button type="primary" onClick={runWithParameters}>
                   <Translation>Run</Translation>

@@ -57,6 +57,28 @@
   }
 }
 
+// Fields sit in a grid: short widgets share a row, as many as fit at 240px or
+// wider, and any other field takes the whole row. A column too narrow for two
+// short fields gives every field a row of its own.
+.ui-schema-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(~'min(240px, 100%)', 1fr));
+  column-gap: 12px;
+  width: 100%;
+  > .ui-schema-wide {
+    grid-column: 1 / -1;
+  }
+}
+
+.ui-schema-field {
+  min-width: 0;
+  padding: 0 4px;
+}
+
+.ui-schema-section {
+  margin-bottom: 16px;
+}
+
 .ui-schema-docs {
   margin-left: 6px;
   white-space: nowrap;
