@@ -49,6 +49,8 @@ import { immutableLocked } from '../../utils/immutable';
 import { enabledAddonNames } from '../../utils/enabledAddons';
 import { docsLink } from '../../utils/docsLink';
 import { generatable } from '../../utils/generate';
+import { checkQuantity } from '../../utils/quantity';
+import QuantityInput from '../../extends/QuantityInput';
 import GenerateValue from '../../extends/GenerateValue';
 import { conditionsHold, visibleValues, withDefaults } from '../../utils/conditions';
 import { choiceMissingAddon, choiceOptions, paramMissingAddon } from '../../utils/requiresAddon';
@@ -1230,6 +1232,34 @@ class UISchema extends Component<Props, State> {
                         required: required,
                         min: 0,
                         message: 'Please enter a valid memory request number',
+                      },
+                    ],
+                  })}
+                />
+              </Form.Item>
+            );
+          case 'CPU':
+          case 'Memory':
+            const kind = param.uiType === 'CPU' ? 'cpu' : 'memory';
+            return (
+              <Form.Item
+                required={required}
+                labelAlign={inline ? 'inset' : 'left'}
+                label={fieldLabel}
+                extra={descriptionBlock}
+                key={param.jsonKey}
+              >
+                <QuantityInput
+                  kind={kind}
+                  disabled={disableEdit}
+                  placeholder={param.style?.placeholder}
+                  {...init(param.jsonKey, {
+                    initValue: initValue,
+                    rules: [
+                      ...(required ? [{ required: true, message: 'This field is required.' }] : []),
+                      {
+                        validator: (rule: Rule, v: any, callback: (error?: string) => void) =>
+                          callback(checkQuantity(v, kind)),
                       },
                     ],
                   })}
