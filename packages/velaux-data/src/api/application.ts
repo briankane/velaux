@@ -91,7 +91,17 @@ export interface UIParam {
     advanced?: boolean;
     section?: string;
     optionsFrom?: string;
+    // requiresAddon names the addon the parameter only works with; the form
+    // shows it disabled until that addon is enabled.
+    requiresAddon?: string;
+    // optionsRequireAddon names, per choice, the addon that choice only works
+    // with; the form offers it disabled until that addon is enabled.
+    optionsRequireAddon?: Record<string, string>;
     expression?: 'never';
+    // docs is a page about the parameter, linked as Learn more.
+    docs?: string;
+    // generate is what the field's Generate button makes, in the browser.
+    generate?: 'password' | 'hex32' | 'bcrypt';
   };
   disable?: boolean;
   conditions?: ParamCondition[];
@@ -112,6 +122,8 @@ export interface ParamCondition {
 export interface GroupOption {
   label: string;
   keys: string[];
+  // advanced offers the option behind More, after the common ones.
+  advanced?: boolean;
 }
 
 export interface UIParamValidate {
@@ -647,6 +659,8 @@ export interface ComponentDefinitionsBase {
   // currentLine marks the highest ranking stable line of a crate's definition
   // installed in more than one line.
   currentLine?: boolean;
+  // requiresAddon names the addon the definition only works with.
+  requiresAddon?: string;
 }
 
 export interface ApplicationPolicyBase {
