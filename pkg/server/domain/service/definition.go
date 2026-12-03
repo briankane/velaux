@@ -104,11 +104,17 @@ type definitionServiceImpl struct {
 
 // DefinitionQueryOption define a set of query options
 type DefinitionQueryOption struct {
-	Type             string `json:"type"`
+	Type string `json:"type"`
+	// AppliedWorkloads lists only the traits KubeVela admits on a component
+	// running this workload, as <plural>.<group>.
 	AppliedWorkloads string `json:"appliedWorkloads"`
-	OwnerAddon       string `json:"sourceAddon"`
-	QueryAll         bool   `json:"queryAll"`
-	Scope            string `json:"scope"`
+	// ComponentType lists only the traits KubeVela admits on a component of
+	// this type, as an Application writes it. It takes precedence over
+	// AppliedWorkloads.
+	ComponentType string `json:"componentType"`
+	OwnerAddon    string `json:"sourceAddon"`
+	QueryAll      bool   `json:"queryAll"`
+	Scope         string `json:"scope"`
 	// Namespaces are the namespaces to report each definition's usability in.
 	Namespaces []string `json:"namespaces"`
 	// Project adds the project's own definitions, from its namespace, to the
@@ -118,7 +124,7 @@ type DefinitionQueryOption struct {
 
 // String return cache key string
 func (d DefinitionQueryOption) String() string {
-	return fmt.Sprintf("type:%s/appliedWorkloads:%s/ownerAddon:%s/queryAll:%v/namespaces:%s", d.Type, d.AppliedWorkloads, d.OwnerAddon, d.QueryAll, strings.Join(d.Namespaces, ","))
+	return fmt.Sprintf("type:%s/appliedWorkloads:%s/componentType:%s/ownerAddon:%s/queryAll:%v/namespaces:%s", d.Type, d.AppliedWorkloads, d.ComponentType, d.OwnerAddon, d.QueryAll, strings.Join(d.Namespaces, ","))
 }
 
 const (
@@ -181,6 +187,17 @@ func (d *definitionServiceImpl) listDefinitions(ctx context.Context, list *unstr
 	selector, err := metav1.LabelSelectorAsSelector(&matchLabels)
 	if err != nil {
 		return nil, err
+	}
+	if kind == kindTraitDefinition && ops.ComponentType != "" {
+		namespace := types.DefaultKubeVelaNS
+		if ops.Project != "" {
+			if namespace, err = projectNamespace(ctx, d.Store, ops.Project); err != nil {
+				return nil, err
+			}
+		}
+		if ops.AppliedWorkloads, err = workloadOfComponentType(ctx, d.ServerKubeClient, namespace, ops.ComponentType); err != nil {
+			return nil, err
+		}
 	}
 	global, err := d.listIn(ctx, d.ServerKubeClient, list.DeepCopy(), kind, types.DefaultKubeVelaNS, selector, ops)
 	if err != nil {
@@ -253,12 +270,11 @@ func (d *definitionServiceImpl) listIn(ctx context.Context, cli client.Client, l
 		return nil, err
 	}
 
-	// Apply filters to list
 	filteredList := filters.ApplyToList(*list,
-		// Filter by applied workload
-		filters.ByAppliedWorkload(ops.AppliedWorkloads),
-		// Filter by which addon installed this definition
 		filters.ByOwnerAddon(ops.OwnerAddon),
+		func(def unstructured.Unstructured) bool {
+			return kind != kindTraitDefinition || traitAppliesTo(ctx, cli, def, ops.AppliedWorkloads)
+		},
 	)
 
 	var defs []*apisv1.DefinitionBase
