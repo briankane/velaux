@@ -183,16 +183,26 @@
   margin-top: 4px;
 }
 
+// A oneOf's choices: one line per label, the buttons wrapping onto further
+// rows when they do not fit, with More after them.
 .ui-schema-one-of {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: flex-start;
   gap: 8px;
   margin: 0 4px 12px;
 }
 
 .ui-schema-one-of .next-radio-group {
   display: inline-flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
+  row-gap: 8px;
+  max-width: 100%;
+}
+
+.ui-schema-one-of .next-radio-button,
+.ui-schema-one-of .next-radio-button .next-radio-label {
+  white-space: nowrap;
 }
 
 .ui-schema-one-of-more.chosen .next-select-inner {
