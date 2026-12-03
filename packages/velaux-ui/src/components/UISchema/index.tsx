@@ -2,10 +2,10 @@ import React, { Component } from 'react';
 
 import { InstallWithChoice } from '../InstallWithChoice';
 import { Translation } from '../Translation';
-import type { ExpressionStep, ParamCondition, UIParam, UIParamValidate, Definition } from '@velaux/data';
+import type { ExpressionStep, GroupOption, ParamCondition, UIParam, UIParamValidate, Definition } from '@velaux/data';
 
 import type { Rule } from '@alifd/field';
-import { Balloon, Form, Input, Select, Field, Switch, Grid, Divider, Collapse } from '@alifd/next';
+import { Balloon, Form, Input, Radio, Select, Field, Switch, Grid, Divider, Collapse } from '@alifd/next';
 import { AiOutlineLock } from 'react-icons/ai';
 
 import './index.less';
@@ -54,6 +54,7 @@ import QuantityInput from '../../extends/QuantityInput';
 import SwitchMap from '../../extends/SwitchMap';
 import ScheduleInput from '../../extends/ScheduleInput';
 import { checkCron, checkDuration } from '../../utils/schedule';
+import { chosenOption, keepForOption, optionParams, splitOptions } from '../../utils/oneOf';
 import { isSwitchMap } from '../../utils/switchMap';
 import GenerateValue from '../../extends/GenerateValue';
 import { conditionsHold, visibleValues, withDefaults } from '../../utils/conditions';
@@ -232,6 +233,8 @@ type State = {
   // enabledAddons are the addons enabled on the hub, read when a parameter
   // requires one; unset until read.
   enabledAddons?: string[];
+  // oneOfChoice is the branch chosen in each +ui:oneOf group, by label.
+  oneOfChoice: Record<string, string>;
 };
 
 class UISchema extends Component<Props, State> {
@@ -275,6 +278,7 @@ class UISchema extends Component<Props, State> {
       secretKeys: [],
       advanced: props.advanced || false,
       expressionKeys: {},
+      oneOfChoice: {},
     };
   }
 
@@ -523,6 +527,59 @@ class UISchema extends Component<Props, State> {
         </span>
         <Switch size="small" checked={on} onChange={(checked: boolean) => expressions.onOptIn(checked)} />
         {held && <div className="ui-schema-expressions-note">Expressions here will be read as plain text.</div>}
+      </div>
+    );
+  };
+
+  // oneOfOption is the branch a +ui:oneOf group shows: the one chosen here,
+  // or else the one its value was written for.
+  oneOfOption = (param: UIParam): GroupOption | undefined => {
+    const options = param.subParameterGroupOption;
+    if (!options || options.length === 0) {
+      return undefined;
+    }
+    const chosen = options.find((o) => o.label === this.state.oneOfChoice[param.jsonKey]);
+    return chosen || chosenOption(options, this.form.getValue(param.jsonKey));
+  };
+
+  // chooseOneOf switches a +ui:oneOf group to another branch, keeping only the
+  // fields the two share.
+  chooseOneOf = (param: UIParam, label: string) => {
+    const option = (param.subParameterGroupOption || []).find((o) => o.label === label);
+    if (!option) {
+      return;
+    }
+    this.form.setValue(param.jsonKey, keepForOption(this.form.getValue(param.jsonKey), option));
+    this.setState({ oneOfChoice: { ...this.state.oneOfChoice, [param.jsonKey]: label } }, () => {
+      this.props.onChange?.(visibleValues(this.props.uiSchema, this.form.getValues(), this.conditionValue));
+    });
+  };
+
+  // oneOfChooser offers a +ui:oneOf group's branches: the common ones as
+  // buttons, the rarer ones under More.
+  oneOfChooser = (param: UIParam, chosen: GroupOption, disabled: boolean) => {
+    const { common, more } = splitOptions(param.subParameterGroupOption || []);
+    const inMore = more.some((o) => o.label === chosen.label);
+    return (
+      <div className="ui-schema-one-of">
+        <Radio.Group
+          shape="button"
+          disabled={disabled}
+          value={inMore ? undefined : chosen.label}
+          onChange={(v: any) => this.chooseOneOf(param, String(v))}
+          dataSource={common.map((o) => ({ label: o.label, value: o.label }))}
+        />
+        {more.length > 0 && (
+          <Select
+            style={{ width: 180 }}
+            className={inMore ? 'ui-schema-one-of-more chosen' : 'ui-schema-one-of-more'}
+            disabled={disabled}
+            placeholder={i18n.t('More')}
+            value={inMore ? chosen.label : undefined}
+            onChange={(v: string) => this.chooseOneOf(param, v)}
+            dataSource={more.map((o) => ({ label: o.label, value: o.label }))}
+          />
+        )}
       </div>
     );
   };
@@ -1337,6 +1394,7 @@ class UISchema extends Component<Props, State> {
             );
           case 'Group':
             if (param.subParameters && param.subParameters.length > 0) {
+              const oneOf = this.oneOfOption(param);
               return (
                 <Group
                   key={param.jsonKey}
@@ -1356,7 +1414,9 @@ class UISchema extends Component<Props, State> {
                     }
                   }}
                 >
+                  {oneOf && this.oneOfChooser(param, oneOf, disableEdit)}
                   <UISchema
+                    key={oneOf ? `${param.jsonKey}-${oneOf.label}` : param.jsonKey}
                     {...init(param.jsonKey, {
                       initValue: initValue,
                       rules: [
@@ -1372,7 +1432,11 @@ class UISchema extends Component<Props, State> {
                       this.childInvalid[param.jsonKey] = !valid;
                       this.reportValidity();
                     }}
-                    uiSchema={param.subParameters}
+                    uiSchema={
+                      oneOf
+                        ? optionParams(param.subParameters, oneOf, param.subParameterGroupOption || [])
+                        : param.subParameters
+                    }
                     parentScope={this.scope()}
                     expressions={this.props.expressions}
                     providedAddons={this.props.providedAddons}

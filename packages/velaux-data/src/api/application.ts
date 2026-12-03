@@ -122,6 +122,8 @@ export interface ParamCondition {
 export interface GroupOption {
   label: string;
   keys: string[];
+  // advanced offers the option behind More, after the common ones.
+  advanced?: boolean;
 }
 
 export interface UIParamValidate {
