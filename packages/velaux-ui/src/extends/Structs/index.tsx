@@ -56,13 +56,16 @@ type StructItemProps = {
   duplicate?: () => string | undefined;
 };
 
-class StructItem extends React.Component<StructItemProps> {
+type StructItemState = {
+  // failures counts the checks that found an error in the item.
+  failures: number;
+};
+
+class StructItem extends React.Component<StructItemProps, StructItemState> {
   uiRef: React.RefObject<UISchema>;
   constructor(props: StructItemProps) {
     super(props);
-    this.state = {
-      structList: [],
-    };
+    this.state = { failures: 0 };
     this.uiRef = React.createRef();
   }
   validator = (rule: Rule, value: any, callback: (error?: string) => void) => {
@@ -71,7 +74,12 @@ class StructItem extends React.Component<StructItemProps> {
       callback(`${dup} is used by another item`);
       return;
     }
-    this.uiRef.current?.validate(callback);
+    this.uiRef.current?.validate((error?: string) => {
+      if (error) {
+        this.setState({ failures: this.state.failures + 1 });
+      }
+      callback(error);
+    });
   };
   getParamCount = (params: UIParam[] | undefined) => {
     let count = 0;
@@ -118,6 +126,7 @@ class StructItem extends React.Component<StructItemProps> {
           <div className="struct-item-content">
             <ArrayItemGroup
               id={id}
+              failures={this.state.failures}
               labelTitle={labelTitle}
               delete={(structId: string) => {
                 this.props.delete(structId);

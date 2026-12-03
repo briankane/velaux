@@ -9,6 +9,9 @@ type Props = {
   loading?: boolean;
   labelTitle: string | React.ReactElement;
   delete: (id: string) => void;
+  // failures counts the checks that found an error in the item; each new one
+  // opens it, so the error shows.
+  failures?: number;
 };
 
 type State = {
@@ -21,6 +24,12 @@ class ArrayItemGroup extends React.Component<Props, State> {
     this.state = {
       closed: true,
     };
+  }
+
+  componentDidUpdate(prev: Props) {
+    if ((this.props.failures || 0) > (prev.failures || 0) && this.state.closed) {
+      this.setState({ closed: false });
+    }
   }
 
   toggleShowClass = () => {
