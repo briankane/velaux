@@ -100,6 +100,8 @@ export interface UIParam {
     expression?: 'never';
     // docs is a page about the parameter, linked as Learn more.
     docs?: string;
+    // generate is what the field's Generate button makes, in the browser.
+    generate?: 'password' | 'hex32' | 'bcrypt';
   };
   disable?: boolean;
   conditions?: ParamCondition[];

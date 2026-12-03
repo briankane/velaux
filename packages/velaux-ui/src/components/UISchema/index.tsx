@@ -48,6 +48,8 @@ import { getValue } from '../../utils/utils';
 import { immutableLocked } from '../../utils/immutable';
 import { enabledAddonNames } from '../../utils/enabledAddons';
 import { docsLink } from '../../utils/docsLink';
+import { generatable } from '../../utils/generate';
+import GenerateValue from '../../extends/GenerateValue';
 import { conditionsHold, visibleValues, withDefaults } from '../../utils/conditions';
 import { choiceMissingAddon, choiceOptions, paramMissingAddon } from '../../utils/requiresAddon';
 import { RequiresAddonNote, requiresAddonReason } from '../RequiresAddon';
@@ -719,6 +721,18 @@ class UISchema extends Component<Props, State> {
           )}
         </div>
       );
+      // generated adds the Generate button of a +ui:generate hint to an
+      // input's bound props, writing through the field's own onChange.
+      const generate = param.style?.generate;
+      const generated = (bound: any) =>
+        generatable(generate)
+          ? {
+              ...bound,
+              addonAfter: (
+                <GenerateValue kind={generate} disabled={disableEdit} onValue={(v: string) => bound.onChange(v)} />
+              ),
+            }
+          : bound;
       let label = param.label;
       if (label) {
         label = i18n.t(label);
@@ -863,10 +877,12 @@ class UISchema extends Component<Props, State> {
                   disabled={disableEdit}
                   autoComplete="off"
                   placeholder={param.style?.placeholder}
-                  {...init(param.jsonKey, {
-                    initValue: initValue,
-                    rules: convertRule(param.validate),
-                  })}
+                  {...generated(
+                    init(param.jsonKey, {
+                      initValue: initValue,
+                      rules: convertRule(param.validate),
+                    })
+                  )}
                 />
               </Form.Item>
             );
@@ -928,10 +944,12 @@ class UISchema extends Component<Props, State> {
                   disabled={disableEdit}
                   htmlType="password"
                   autoComplete="off"
-                  {...init(param.jsonKey, {
-                    initValue: initValue,
-                    rules: convertRule(param.validate),
-                  })}
+                  {...generated(
+                    init(param.jsonKey, {
+                      initValue: initValue,
+                      rules: convertRule(param.validate),
+                    })
+                  )}
                 />
               </Form.Item>
             );
