@@ -198,3 +198,47 @@
 .ui-schema-one-of-more.chosen .next-select-inner {
   border-color: var(--primary-color, #1b58f4);
 }
+
+// A top-level form's tabs: General first, then each section, list and larger
+// group. A tab holding a required field is starred, one holding an error dotted.
+.ui-schema-tablist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 0 4px 16px;
+  border-bottom: 1px solid #e5e7eb;
+  .ui-schema-tab {
+    position: relative;
+    margin-bottom: -1px;
+    padding: 8px 14px;
+    color: #4b5563;
+    font-weight: 500;
+    font-size: 13.5px;
+    white-space: nowrap;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+    &:hover {
+      color: #111827;
+    }
+    &.active {
+      color: #1d4ed8;
+      border-bottom-color: #1d4ed8;
+    }
+    &.has-error::after {
+      position: absolute;
+      top: 6px;
+      right: 4px;
+      width: 7px;
+      height: 7px;
+      background: #dc2626;
+      border-radius: 50%;
+      content: '';
+    }
+  }
+  .ui-schema-tab-required {
+    margin-left: 2px;
+    color: #b91c1c;
+  }
+}

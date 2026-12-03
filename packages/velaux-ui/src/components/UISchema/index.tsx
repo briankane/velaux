@@ -68,7 +68,8 @@ import { RequiresAddonNote, requiresAddonReason } from '../RequiresAddon';
 import DefinitionCode from '../DefinitionCode';
 import Description from './Description';
 import { If } from '../If';
-import { hidesAsAdvanced, isShort } from '../../utils/formLayout';
+import { errorTabs, formTabs, General, hidesAsAdvanced, isShort, tabOf } from '../../utils/formLayout';
+import type { FormTab } from '../../utils/formLayout';
 
 // ExpressionContext says where a form's values are written, so its fields can
 // take $( ) expressions: the application, and the surface (component, trait,
@@ -240,6 +241,10 @@ function convertRule(validate?: UIParamValidate) {
 }
 
 type State = {
+  // tab is the open tab of a top-level form; errorTabs are those holding a
+  // field with an error.
+  tab?: string;
+  errorTabs?: string[];
   secretKeys?: string[];
   advanced: boolean;
   codeError?: string;
@@ -468,7 +473,7 @@ class UISchema extends Component<Props, State> {
     this.form.validate(names, (errors) => {
       const { codeError } = this.state;
       if (errors) {
-        console.log(errors);
+        this.markErrorTabs(Object.keys(errors));
         callback('ui schema validate failure');
         return;
       }
@@ -478,6 +483,7 @@ class UISchema extends Component<Props, State> {
       }
       this.checkExpressions().then((errors) => {
         const keys = Object.keys(errors);
+        this.markErrorTabs(keys);
         if (keys.length === 0) {
           callback();
           return;
@@ -677,6 +683,85 @@ class UISchema extends Component<Props, State> {
   };
 
   conditionAllowRender = (conditions?: ParamCondition[]) => conditionsHold(conditions, this.conditionValue);
+
+  // tabbed says whether the form may draw tabs: only a page's top-level form does.
+  tabbed = () => !this.context.nested && !this.props.inline && !this.props.disableRenderRow;
+
+  // shownParams are the top-level params drawn as the form stands.
+  shownParams = (): UIParam[] =>
+    (this.props.uiSchema || []).filter(
+      (p) => !p.disable && this.conditionAllowRender(p.conditions) && !hidesAsAdvanced(p, this.state.advanced)
+    );
+
+  activeTab = (tabs: FormTab[]): string =>
+    tabs.some((t) => t.name === this.state.tab) ? (this.state.tab as string) : tabs[0].name;
+
+  // markErrorTabs marks the tabs holding the params with errors. After a save
+  // it also opens the first of them, unless the open tab holds one too.
+  markErrorTabs = (keys: string[]) => {
+    if (!this.tabbed()) {
+      return;
+    }
+    const shown = this.shownParams();
+    const tabs = formTabs(shown);
+    if (tabs.length === 0) {
+      return;
+    }
+    const marked = errorTabs(tabs, shown, keys);
+    const open = this.activeTab(tabs);
+    const tab = this.submitted() && marked.length > 0 && !marked.includes(open) ? marked[0] : open;
+    if (tab !== open || marked.join() !== (this.state.errorTabs || []).join()) {
+      this.setState({ tab, errorTabs: marked });
+    }
+  };
+
+  // inTabs draws a top-level form as a row of tabs over one panel each. Every
+  // panel stays mounted, hidden but for the open one, so a save still
+  // validates the fields of the others. A section is a tab here, so its
+  // fields sit in the panel without the section's own collapsible header.
+  inTabs = (uiSchema: UIParam[], items: Array<React.ReactElement | undefined>, tabs: FormTab[]) => {
+    const open = this.activeTab(tabs);
+    const marked = this.state.errorTabs || [];
+    const panels: Record<string, React.ReactElement[]> = {};
+    uiSchema.forEach((param, i) => {
+      const item = items[i];
+      if (item) {
+        const name = tabOf(param);
+        (panels[name] = panels[name] || []).push(item);
+      }
+    });
+    return (
+      <div className="ui-schema-tabs">
+        <div className="ui-schema-tablist" role="tablist">
+          {tabs.map((t) => (
+            <button
+              key={t.name}
+              type="button"
+              role="tab"
+              aria-selected={t.name === open}
+              className={`ui-schema-tab${t.name === open ? ' active' : ''}${
+                marked.includes(t.name) ? ' has-error' : ''
+              }`}
+              onClick={() => this.setState({ tab: t.name })}
+            >
+              {t.name === General ? i18n.t('General') : asWritten(i18n, t.name)}
+              {t.required && <span className="ui-schema-tab-required">*</span>}
+            </button>
+          ))}
+        </div>
+        {tabs.map((t) => (
+          <div
+            key={t.name}
+            role="tabpanel"
+            className="ui-schema-grid"
+            style={t.name === open ? undefined : { display: 'none' }}
+          >
+            {panels[t.name]}
+          </div>
+        ))}
+      </div>
+    );
+  };
 
   renderDocumentURL = () => {
     const { definition } = this.props;
@@ -1768,13 +1853,18 @@ class UISchema extends Component<Props, State> {
         </div>
       );
     });
+    const tabs = this.tabbed() ? formTabs(uiSchema.filter((param, i) => !!items[i])) : [];
     return (
       <FormFrameContext.Provider value={{ nested: true, submitted: this.submitted() }}>
         <Form field={this.form} className="ui-schema-container">
           <If condition={disableRenderRow}>{items}</If>
           <If condition={!disableRenderRow}>
             {this.expressionsToggle()}
-            <div className="ui-schema-grid">{this.inSections(uiSchema, items)}</div>
+            {tabs.length > 0 ? (
+              this.inTabs(uiSchema, items, tabs)
+            ) : (
+              <div className="ui-schema-grid">{this.inSections(uiSchema, items)}</div>
+            )}
             <If condition={hasAdvanced}>
               <Divider />
               <div className="ui-schema-advanced-toggle">
