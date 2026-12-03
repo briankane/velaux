@@ -369,15 +369,21 @@ func newUseRefused(d *apisv1.DefinitionBase) bool {
 // AnnoDefinitionCategory TODO : Import this variable from types.AnnoDefinitionCategory
 const AnnoDefinitionCategory = "custom.definition.oam.dev/category"
 
+// AnnoDefinitionRequiresAddon names the addon a definition only works with,
+// as `+ui:requiresAddon` does for a parameter: the pickers offer it disabled
+// until that addon is enabled.
+const AnnoDefinitionRequiresAddon = "custom.definition.oam.dev/requires-addon"
+
 func convertDefinitionBase(def unstructured.Unstructured, kind string) (*apisv1.DefinitionBase, error) {
 	definition := &apisv1.DefinitionBase{
-		Name:        def.GetName(),
-		Type:        utils.TypeOfDefinition(&def),
-		Alias:       def.GetAnnotations()[types.AnnoDefinitionAlias],
-		Description: def.GetAnnotations()[types.AnnoDefinitionDescription],
-		Icon:        def.GetAnnotations()[types.AnnoDefinitionIcon],
-		Labels:      def.GetLabels(),
-		Category:    def.GetAnnotations()[AnnoDefinitionCategory],
+		Name:          def.GetName(),
+		Type:          utils.TypeOfDefinition(&def),
+		Alias:         def.GetAnnotations()[types.AnnoDefinitionAlias],
+		Description:   def.GetAnnotations()[types.AnnoDefinitionDescription],
+		Icon:          def.GetAnnotations()[types.AnnoDefinitionIcon],
+		Labels:        def.GetLabels(),
+		Category:      def.GetAnnotations()[AnnoDefinitionCategory],
+		RequiresAddon: strings.TrimSpace(def.GetAnnotations()[AnnoDefinitionRequiresAddon]),
 		Status: func() string {
 			if _, exist := def.GetLabels()[types.LabelDefinitionHidden]; exist {
 				return "disable"
