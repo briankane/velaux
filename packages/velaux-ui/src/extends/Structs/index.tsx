@@ -12,6 +12,7 @@ import { chosenOption, optionParams, splitOptions } from '../../utils/oneOf';
 import './index.less';
 import { If } from '../../components/If';
 import { AiOutlineDelete } from 'react-icons/ai';
+import { rowTitle } from '../../utils/rowTitle';
 
 type Props = {
   _key?: string;
@@ -309,18 +310,15 @@ class Structs extends React.Component<Props, State> {
       <div className="struct-plan-container">
         <div className="struct-plan-group">
           <Form field={this.field}>
-            {structList.map((struct: any) => {
+            {structList.map((struct: any, index: number) => {
               const fieldObj: any = this.field.getValues();
               const titleKey = this.props.itemLabel || this.props.rowKey || 'name';
-              const name = fieldObj[`struct${struct.key}`]?.[titleKey] || '';
-              let labelTitle: string | React.ReactElement = label;
-              if (name) {
-                labelTitle = (
-                  <span>
-                    {label}: <span style={{ marginLeft: '8px' }}>{name}</span>
-                  </span>
-                );
-              }
+              const labelTitle = (
+                <span>
+                  {label}:{' '}
+                  <span style={{ marginLeft: '8px' }}>{rowTitle(index, fieldObj[`struct${struct.key}`]?.[titleKey])}</span>
+                </span>
+              );
               return (
                 <StructItem
                   delete={this.removeStructPlanItem}
