@@ -52,6 +52,8 @@ import { generatable } from '../../utils/generate';
 import { checkQuantity } from '../../utils/quantity';
 import QuantityInput from '../../extends/QuantityInput';
 import SwitchMap from '../../extends/SwitchMap';
+import ScheduleInput from '../../extends/ScheduleInput';
+import { checkCron, checkDuration } from '../../utils/schedule';
 import { isSwitchMap } from '../../utils/switchMap';
 import GenerateValue from '../../extends/GenerateValue';
 import { conditionsHold, visibleValues, withDefaults } from '../../utils/conditions';
@@ -1275,6 +1277,34 @@ class UISchema extends Component<Props, State> {
                       {
                         validator: (rule: Rule, v: any, callback: (error?: string) => void) =>
                           callback(checkQuantity(v, kind)),
+                      },
+                    ],
+                  })}
+                />
+              </Form.Item>
+            );
+          case 'Duration':
+          case 'Cron':
+            const scheduleKind = param.uiType === 'Cron' ? 'cron' : 'duration';
+            return (
+              <Form.Item
+                required={required}
+                labelAlign={inline ? 'inset' : 'left'}
+                label={fieldLabel}
+                extra={descriptionBlock}
+                key={param.jsonKey}
+              >
+                <ScheduleInput
+                  kind={scheduleKind}
+                  disabled={disableEdit}
+                  placeholder={param.style?.placeholder}
+                  {...init(param.jsonKey, {
+                    initValue: initValue,
+                    rules: [
+                      ...convertRule(param.validate),
+                      {
+                        validator: (rule: Rule, v: any, callback: (error?: string) => void) =>
+                          callback(scheduleKind === 'cron' ? checkCron(v) : checkDuration(v)),
                       },
                     ],
                   })}
