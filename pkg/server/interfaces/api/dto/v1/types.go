@@ -1231,7 +1231,7 @@ type DefinitionBase struct {
 	Labels      map[string]string `json:"labels"`
 	Category    string            `json:"category"`
 	// RequiresAddon names the addon the definition only works with, from its
-	// custom.definition.oam.dev/requires-addon annotation.
+	// custom.definition.oam.dev/ui-requires-addon annotation.
 	RequiresAddon string `json:"requiresAddon,omitempty"`
 	// WorkloadType the component workload type
 	//

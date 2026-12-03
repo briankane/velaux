@@ -372,7 +372,7 @@ const AnnoDefinitionCategory = "custom.definition.oam.dev/category"
 // AnnoDefinitionRequiresAddon names the addon a definition only works with,
 // as `+ui:requiresAddon` does for a parameter: the pickers offer it disabled
 // until that addon is enabled.
-const AnnoDefinitionRequiresAddon = "custom.definition.oam.dev/requires-addon"
+const AnnoDefinitionRequiresAddon = "custom.definition.oam.dev/ui-requires-addon"
 
 func convertDefinitionBase(def unstructured.Unstructured, kind string) (*apisv1.DefinitionBase, error) {
 	definition := &apisv1.DefinitionBase{

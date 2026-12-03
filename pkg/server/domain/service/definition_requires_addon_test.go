@@ -33,6 +33,10 @@ func TestConvertDefinitionBaseRequiresAddon(t *testing.T) {
 			annotations: map[string]string{AnnoDefinitionRequiresAddon: "keda"},
 			want:        "keda",
 		},
+		"written as a definition author writes it": {
+			annotations: map[string]string{"custom.definition.oam.dev/ui-requires-addon": "keda"},
+			want:        "keda",
+		},
 		"spaces trimmed": {
 			annotations: map[string]string{AnnoDefinitionRequiresAddon: " external-secrets "},
 			want:        "external-secrets",

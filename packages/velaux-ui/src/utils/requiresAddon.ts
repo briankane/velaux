@@ -1,6 +1,6 @@
 // A parameter or definition that only works once another addon is enabled
 // names it: `+ui:requiresAddon=<addon>` on a parameter, the
-// custom.definition.oam.dev/requires-addon annotation on a definition. The
+// custom.definition.oam.dev/ui-requires-addon annotation on a definition. The
 // form shows it disabled, with the reason, until that addon is enabled.
 
 import { isInstallWithField } from './installWith';
