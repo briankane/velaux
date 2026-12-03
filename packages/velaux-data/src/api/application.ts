@@ -94,6 +94,9 @@ export interface UIParam {
     // requiresAddon names the addon the parameter only works with; the form
     // shows it disabled until that addon is enabled.
     requiresAddon?: string;
+    // optionsRequireAddon names, per choice, the addon that choice only works
+    // with; the form offers it disabled until that addon is enabled.
+    optionsRequireAddon?: Record<string, string>;
     expression?: 'never';
   };
   disable?: boolean;

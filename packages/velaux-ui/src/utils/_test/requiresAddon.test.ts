@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 
-import { missingAddon, paramMissingAddon, pickerOption } from '../requiresAddon';
+import { choiceMissingAddon, choiceOptions, missingAddon, paramMissingAddon, pickerOption } from '../requiresAddon';
 
 describe('requires addon', () => {
   it('names the addon when it is not enabled', () => {
@@ -58,6 +58,56 @@ describe('requires addon', () => {
       label: 'keda-scaler (current) (needs keda)',
       value: 'keda-scaler',
       disabled: true,
+    });
+  });
+
+  describe('on one choice', () => {
+    const reason = (addon: string) => `Enable the ${addon} addon to use this`;
+    const param = {
+      jsonKey: 'secretSource',
+      style: { colSpan: 12, optionsRequireAddon: { 'external-secret': 'external-secrets' } },
+    };
+    const options = [
+      { label: 'config', value: 'config' },
+      { label: 'external-secret', value: 'external-secret' },
+    ];
+
+    it('holds back only that choice, with the reason', () => {
+      expect(choiceOptions(param, options, [], [], reason)).to.deep.equal([
+        { label: 'config', value: 'config' },
+        {
+          label: 'external-secret (Enable the external-secrets addon to use this)',
+          value: 'external-secret',
+          disabled: true,
+        },
+      ]);
+      expect(paramMissingAddon(param, [])).to.equal(undefined, 'the field stays editable');
+    });
+
+    it('offers it once the addon is enabled, or the form installs it', () => {
+      expect(choiceOptions(param, options, ['external-secrets'], [], reason)).to.deep.equal(options);
+      expect(choiceOptions(param, options, [], ['external-secrets'], reason)).to.deep.equal(options);
+    });
+
+    it('holds back nothing while the enabled addons are unknown', () => {
+      expect(choiceOptions(param, options, undefined, [], reason)).to.deep.equal(options);
+    });
+
+    it('names the addon a chosen value still needs', () => {
+      expect(choiceMissingAddon(param, 'external-secret', [])).to.equal('external-secrets');
+      expect(choiceMissingAddon(param, 'config', [])).to.equal(undefined);
+      expect(choiceMissingAddon(param, undefined, [])).to.equal(undefined);
+    });
+
+    it('matches a switch or a number by its value as text', () => {
+      const scaling = { jsonKey: 'scaling', style: { optionsRequireAddon: { true: 'keda' } } };
+      expect(choiceMissingAddon(scaling, true, [])).to.equal('keda');
+      expect(choiceMissingAddon(scaling, false, [])).to.equal(undefined);
+    });
+
+    it('leaves an installWith field alone', () => {
+      const installWith = { jsonKey: 'installWith', style: { optionsRequireAddon: { flux: 'fluxcd' } } };
+      expect(choiceMissingAddon(installWith, 'flux', [])).to.equal(undefined);
     });
   });
 });

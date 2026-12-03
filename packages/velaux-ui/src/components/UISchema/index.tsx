@@ -47,8 +47,8 @@ import { locale } from '../../utils/locale';
 import { getValue } from '../../utils/utils';
 import { immutableLocked } from '../../utils/immutable';
 import { enabledAddonNames } from '../../utils/enabledAddons';
-import { paramMissingAddon } from '../../utils/requiresAddon';
-import { RequiresAddonNote } from '../RequiresAddon';
+import { choiceMissingAddon, choiceOptions, paramMissingAddon } from '../../utils/requiresAddon';
+import { RequiresAddonNote, requiresAddonReason } from '../RequiresAddon';
 import DefinitionCode from '../DefinitionCode';
 import { If } from '../If';
 
@@ -753,6 +753,14 @@ class UISchema extends Component<Props, State> {
       // linking to the addon.
       const needs = paramMissingAddon(param, this.state.enabledAddons, this.props.providedAddons);
       const disableEdit = !!needs || immutableLocked(param, mode, this.props.deployed, this.stored);
+      // A stored or default value whose choice needs an addon not enabled is
+      // refused, so the form never submits what KubeVela can't run.
+      const choiceRule: Rule = {
+        validator: (rule: Rule, v: any, callback: (error?: string) => void) => {
+          const addon = choiceMissingAddon(param, v, this.state.enabledAddons, this.props.providedAddons);
+          callback(addon ? requiresAddonReason(addon) : undefined);
+        },
+      };
       // An immutable field is disabled when editing, as KubeVela refuses to change
       // it once deployed; a lock beside its label says so on hover.
       const fieldLabel: React.ReactNode = needs ? (
@@ -834,14 +842,30 @@ class UISchema extends Component<Props, State> {
             };
             const switchResult = init(param.jsonKey, {
               initValue: initValue || getDefaultSwitchValue(param.validate),
-              rules: convertRule(param.validate),
+              rules: [...convertRule(param.validate), choiceRule],
             });
+            // A switch whose on needs an addon can't be turned on until it is
+            // enabled; one already on can still be turned off.
+            const onNeeds = switchResult.value
+              ? undefined
+              : choiceMissingAddon(param, true, this.state.enabledAddons, this.props.providedAddons);
             return (
               <Form.Item
                 className="switch-container"
                 required={required}
                 key={param.jsonKey}
-                label={<span title={description}>{fieldLabel}</span>}
+                label={
+                  <span title={description}>
+                    {onNeeds ? (
+                      <span className="ui-schema-locked-label">
+                        {label}
+                        <RequiresAddonNote addon={onNeeds} />
+                      </span>
+                    ) : (
+                      fieldLabel
+                    )}
+                  </span>
+                }
                 extra={
                   <div
                     className="ui-schema-description"
@@ -850,7 +874,7 @@ class UISchema extends Component<Props, State> {
                 }
               >
                 <Switch
-                  disabled={disableEdit}
+                  disabled={disableEdit || !!onNeeds}
                   id={switchResult.id}
                   onChange={switchResult.onChange}
                   size="medium"
@@ -965,9 +989,15 @@ class UISchema extends Component<Props, State> {
                     locale={locale().Select}
                     {...init(param.jsonKey, {
                       initValue: initValue,
-                      rules: convertRule(param.validate),
+                      rules: [...convertRule(param.validate), choiceRule],
                     })}
-                    dataSource={param.validate && param.validate.options}
+                    dataSource={choiceOptions(
+                      param,
+                      param.validate?.options || [],
+                      this.state.enabledAddons,
+                      this.props.providedAddons || [],
+                      requiresAddonReason
+                    )}
                   />
                 )}
               </Form.Item>
