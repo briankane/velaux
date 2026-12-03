@@ -21,6 +21,7 @@ import { LoopItems } from './loop-items';
 import StepForm from './step-form';
 import { conditionScope, stepScope } from './step-scope';
 import { StepTypeTile } from './step-icon';
+import { stepTypeName } from '../../utils/stepTypeName';
 
 import './index.less';
 import type { Rule } from '@alifd/next/lib/field';
@@ -278,9 +279,9 @@ class AddStep extends React.Component<Props, State> {
                       }
                     }}
                   >
-                    <StepTypeTile type={def.name} />
+                    <StepTypeTile type={stepTypeName(def)} />
                   </div>
-                  <div className="name">{showAlias(def.name, def.alias)}</div>
+                  <div className="name">{showAlias(stepTypeName(def), def.alias)}</div>
                 </div>
               );
               if (needs) {
@@ -321,7 +322,7 @@ class AddStep extends React.Component<Props, State> {
       <Form field={this.field}>
         <Row wrap>
           <Col span={24}>
-            <Item label={i18n.t('Type')} value={selectType && showAlias(selectType.name, selectType.alias)} />
+            <Item label={i18n.t('Type')} value={selectType && showAlias(stepTypeName(selectType), selectType.alias)} />
           </Col>
           <Col span={24}>
             <Item label={i18n.t('Type Description')} value={selectType?.description} />
