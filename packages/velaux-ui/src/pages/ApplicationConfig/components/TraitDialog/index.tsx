@@ -172,7 +172,7 @@ class TraitDialog extends React.Component<Props, State> {
     if (component?.definition) {
       getTraitDefinitions({
         project: this.props.project,
-        appliedWorkload: component?.definition.workload.type,
+        componentType: component.type,
         namespaces: deployNamespaces(this.props.envbinding),
       }).then((res: { definitions?: DefinitionBase[] }) => {
         if (res) {
