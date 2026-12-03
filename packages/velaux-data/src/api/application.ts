@@ -97,6 +97,9 @@ export interface UIParam {
     // optionsRequireAddon names, per choice, the addon that choice only works
     // with; the form offers it disabled until that addon is enabled.
     optionsRequireAddon?: Record<string, string>;
+    // optionLabels names, per choice, the label shown for it in place of the
+    // value.
+    optionLabels?: Record<string, string>;
     expression?: 'never';
     // docs is a page about the parameter, linked as Learn more.
     docs?: string;

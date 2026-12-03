@@ -48,6 +48,7 @@ import { isInstallWithField } from '../../utils/installWith';
 import { locale } from '../../utils/locale';
 import { getValue } from '../../utils/utils';
 import { asWritten } from '../../utils/i18nOptions';
+import { labelledOptions } from '../../utils/optionLabels';
 import { immutableLocked } from '../../utils/immutable';
 import { fallbackUIType } from '../../utils/fallbackUIType';
 import { enabledAddonNames } from '../../utils/enabledAddons';
@@ -980,7 +981,10 @@ class UISchema extends Component<Props, State> {
                   style={{ width: '100%' }}
                   locale={locale().Select}
                   placeholder={param.style?.placeholder}
-                  dataSource={(param.validate?.options || []).map((o) => ({ label: o.label, value: o.value }))}
+                  dataSource={labelledOptions(param, param.validate?.options || []).map((o) => ({
+                    label: o.label,
+                    value: o.value,
+                  }))}
                   {...init(param.jsonKey, {
                     initValue: initValue,
                     rules: convertRule(param.validate),
@@ -1060,7 +1064,7 @@ class UISchema extends Component<Props, State> {
                     })}
                     dataSource={choiceOptions(
                       param,
-                      param.validate?.options || [],
+                      labelledOptions(param, param.validate?.options || []),
                       this.state.enabledAddons,
                       this.props.providedAddons || [],
                       requiresAddonReason
