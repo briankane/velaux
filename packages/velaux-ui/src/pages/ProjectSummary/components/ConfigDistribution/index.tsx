@@ -69,7 +69,9 @@ class ConfigDistributionPage extends Component<Props, State> {
       content: (
         <div className="distribution-delete">
           <p>
-            <Translation>Its copies of the configs are removed from the targets it lists.</Translation>
+            <Translation>
+              Its copies of the configs are removed from the targets it lists, unless you keep them.
+            </Translation>
           </p>
           <Checkbox onChange={(checked: boolean) => (keepCopies = checked)}>
             <Translation>Keep the copies in the targets</Translation>
