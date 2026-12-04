@@ -31,6 +31,7 @@ import (
 	"github.com/oam-dev/kubevela/pkg/utils/apply"
 	"github.com/oam-dev/kubevela/pkg/utils/schema"
 
+	"github.com/kubevela/velaux/pkg/server/domain/model"
 	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
@@ -75,6 +76,7 @@ func NewConfigService() ConfigService {
 type configServiceImpl struct {
 	KubeClient     client.Client    `inject:"kubeClient"`
 	ProjectService ProjectService   `inject:""`
+	TargetService  TargetService    `inject:""`
 	Factory        config.Factory   `inject:"configFactory"`
 	Apply          apply.Applicator `inject:"apply"`
 }
@@ -307,15 +309,15 @@ func (u *configServiceImpl) ListConfigs(ctx context.Context, project string, tem
 	var list []*apis.Config
 	sensitive := u.sensitiveTemplates()
 	scope := ""
-	var projectNamespace string
+	var pro *model.Project
 	listCtx := utils.AsVelaUXAdmin(ctx)
 	if !isGlobal(project) {
 		scope = configScopeProject
-		pro, err := u.ProjectService.GetProject(ctx, project)
+		var err error
+		pro, err = u.ProjectService.GetProject(ctx, project)
 		if err != nil {
 			return nil, err
 		}
-		projectNamespace = pro.GetNamespace()
 		// query the configs belong to the project scope from the system namespace
 		configs, err := u.Factory.ListConfigs(listCtx, pro.GetNamespace(), template, "", true)
 		if err != nil {
@@ -355,8 +357,8 @@ func (u *configServiceImpl) ListConfigs(ctx context.Context, project string, tem
 		return nil, err
 	}
 	for i := range configs {
-		if projectNamespace != "" {
-			if err := u.Factory.MergeDistributionStatus(ctx, configs[i], projectNamespace); err != nil && !errors.Is(err, config.ErrNotFoundDistribution) {
+		if pro != nil {
+			if err := u.mergeDistributionStatus(ctx, configs[i], pro); err != nil && !errors.Is(err, config.ErrNotFoundDistribution) {
 				klog.Warningf("fail to merge the status %s:%s", configs[i].Name, err.Error())
 			}
 		}
@@ -368,58 +370,6 @@ func (u *configServiceImpl) ListConfigs(ctx context.Context, project string, tem
 		list = append(list, item)
 	}
 	return list, nil
-}
-
-// CreateConfigDistribution distribute the configs to the target namespaces.
-func (u *configServiceImpl) CreateConfigDistribution(ctx context.Context, project string, req apis.CreateConfigDistributionRequest) error {
-	pro, err := u.ProjectService.GetProject(ctx, project)
-	if err != nil {
-		return err
-	}
-	if len(req.Configs) == 0 || len(req.Targets) == 0 {
-		return bcode.ErrNoConfigOrTarget
-	}
-	var targets []*config.ClusterTarget
-	for _, t := range req.Targets {
-		if t.Namespace != "" && t.ClusterName != "" {
-			targets = append(targets, &config.ClusterTarget{Namespace: t.Namespace, ClusterName: t.ClusterName})
-		}
-	}
-
-	var configs []*config.NamespacedName
-	for _, t := range req.Configs {
-		if t.Name != "" {
-			configs = append(configs, &config.NamespacedName{Namespace: t.Namespace, Name: t.Name})
-		}
-	}
-	return u.Factory.CreateOrUpdateDistribution(ctx, pro.GetNamespace(), req.Name, &config.CreateDistributionSpec{
-		Configs: configs,
-		Targets: targets,
-	})
-}
-
-// ListConfigDistributions list the all distributions
-func (u *configServiceImpl) ListConfigDistributions(ctx context.Context, project string) ([]*config.Distribution, error) {
-	pro, err := u.ProjectService.GetProject(ctx, project)
-	if err != nil {
-		return nil, err
-	}
-	return u.Factory.ListDistributions(ctx, pro.GetNamespace())
-}
-
-// DeleteConfigDistribution delete a distribution
-func (u *configServiceImpl) DeleteConfigDistribution(ctx context.Context, project, name string) error {
-	pro, err := u.ProjectService.GetProject(ctx, project)
-	if err != nil {
-		return err
-	}
-	if err := u.Factory.DeleteDistribution(ctx, pro.GetNamespace(), name); err != nil {
-		if errors.Is(err, config.ErrNotFoundDistribution) {
-			return bcode.ErrNotFoundDistribution
-		}
-		return err
-	}
-	return nil
 }
 
 func convertConfig(project string, config config.Config) *apis.Config {
