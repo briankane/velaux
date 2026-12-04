@@ -71,3 +71,9 @@ export function namedTemplates<T extends { name: string }>(templates: T[], names
   }
   return names.flatMap((n) => templates.filter((t) => t.name === n));
 }
+
+// ownConfigs drops the shared Configs a project's list carries beside its own,
+// which an application's namespace does not hold.
+export function ownConfigs<T extends { shared?: boolean }>(list: T[]): T[] {
+  return list.filter((c) => !c.shared);
+}

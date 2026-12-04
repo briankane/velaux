@@ -7,7 +7,7 @@ import { getConfigs, getProjectConfigs } from '../../api/config';
 import { getEnvs } from '../../api/env';
 import { getChartVersions } from '../../api/repository';
 import { chartPrefix, chartSource, matchingVersions, versionOptions } from '../../utils/chartSource';
-import { configList, configScope, configTemplates, mergeConfigs } from '../../utils/configSource';
+import { configList, configScope, configTemplates, mergeConfigs, ownConfigs } from '../../utils/configSource';
 import { locale } from '../../utils/locale';
 import Permission from '../../components/Permission';
 import { Translation } from '../../components/Translation';
@@ -102,10 +102,11 @@ class OptionsFromSelect extends React.Component<Props, State> {
       this.setState({ project: where.project });
       const lists = await Promise.all(
         configTemplates(source).map((template) =>
-          (where.project
-            ? getProjectConfigs({ projectName: where.project, template, customError: true })
-            : getConfigs(template, true)
-          ).then((res: any) => res?.configs || [])
+          where.project
+            ? getProjectConfigs({ projectName: where.project, template, customError: true }).then((res: any) =>
+                ownConfigs(res?.configs || [])
+              )
+            : getConfigs(template, true).then((res: any) => res?.configs || [])
         )
       );
       return mergeConfigs(lists);
@@ -138,7 +139,8 @@ class OptionsFromSelect extends React.Component<Props, State> {
           project={project}
         >
           <Button disabled={this.props.disabled} onClick={() => this.setState({ creating: true })}>
-            + <Translation>New</Translation>
+            {'+\u00a0'}
+            <Translation>New</Translation>
           </Button>
         </Permission>
         {creating && (

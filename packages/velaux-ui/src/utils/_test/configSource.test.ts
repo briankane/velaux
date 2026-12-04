@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 
-import { configList, configScope, configTemplates, mergeConfigs, namedTemplates } from '../configSource';
+import { configList, configScope, configTemplates, mergeConfigs, namedTemplates, ownConfigs } from '../configSource';
 
 describe('configs options source', () => {
   it('names one template', () => {
@@ -59,5 +59,10 @@ describe('configs options source', () => {
       { name: 's3-credentials', namespace: 'vela-system' },
     ]);
     expect(namedTemplates(templates, undefined)).to.deep.equal(templates);
+  });
+
+  it("keeps only the project's own Configs from a project's list", () => {
+    const list = [{ name: 'hf-token' }, { name: 'ghcr-pull', shared: true }, { name: 'team', shared: false }];
+    expect(ownConfigs(list)).to.deep.equal([{ name: 'hf-token' }, { name: 'team', shared: false }]);
   });
 });
