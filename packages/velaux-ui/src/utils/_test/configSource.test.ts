@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 
-import { configTemplates, mergeConfigs } from '../configSource';
+import { configScope, configTemplates, mergeConfigs } from '../configSource';
 
 describe('configs options source', () => {
   it('names one template', () => {
@@ -17,6 +17,17 @@ describe('configs options source', () => {
   it('names no template for any other source', () => {
     expect(configTemplates('clusters')).to.deep.equal([]);
     expect(configTemplates('configs:')).to.deep.equal([]);
+  });
+
+  it('reads the templates before a scope', () => {
+    expect(configTemplates('configs:hf-creds,s3-creds;scope=project')).to.deep.equal(['hf-creds', 's3-creds']);
+  });
+
+  it('reads the Configs from the namespace unless the source names a scope', () => {
+    expect(configScope('configs:hf-creds')).to.equal('namespace');
+    expect(configScope('configs:hf-creds;scope=project')).to.equal('project');
+    expect(configScope('configs:hf-creds ; scope = shared')).to.equal('shared');
+    expect(configScope('configs:hf-creds;scope=elsewhere')).to.equal('namespace');
   });
 
   it('offers each Config once, in the order its template was named', () => {

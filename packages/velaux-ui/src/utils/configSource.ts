@@ -1,19 +1,45 @@
-// `+ui:optionsFrom=configs:<template>[,<template>...]` offers the Configs made
-// from any of the named ConfigTemplates.
+// `+ui:optionsFrom=configs:<template>[,<template>...][;scope=<scope>]` offers
+// the Configs made from any of the named ConfigTemplates, read from the scope.
 const configsPrefix = 'configs:';
 
 type Named = { name: string; alias?: string };
 
-// configTemplates are the ConfigTemplates a configs source names.
-export function configTemplates(source: string): string[] {
+// ConfigScope is where a configs source reads its Configs: namespace (the
+// project's, distributed to the application's targets once picked), project
+// (the project's) or shared (the system's, for steps reading them server-side).
+export type ConfigScope = 'namespace' | 'project' | 'shared';
+
+const scopes: ConfigScope[] = ['namespace', 'project', 'shared'];
+
+function parts(source: string): string[] {
   if (!source.startsWith(configsPrefix)) {
     return [];
   }
   return source
     .substring(configsPrefix.length)
+    .split(';')
+    .map((p) => p.trim());
+}
+
+// configTemplates are the ConfigTemplates a configs source names.
+export function configTemplates(source: string): string[] {
+  const [templates = ''] = parts(source);
+  return templates
     .split(',')
     .map((t) => t.trim())
     .filter((t) => t !== '');
+}
+
+// configScope is the scope a configs source names, namespace when it names
+// none it knows.
+export function configScope(source: string): ConfigScope {
+  for (const p of parts(source).slice(1)) {
+    const [key, value] = p.split('=').map((s) => s.trim());
+    if (key === 'scope' && scopes.includes(value as ConfigScope)) {
+      return value as ConfigScope;
+    }
+  }
+  return 'namespace';
 }
 
 // mergeConfigs lists each Config once, in the order its template was named.
