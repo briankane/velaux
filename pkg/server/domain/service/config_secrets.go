@@ -39,8 +39,9 @@ var notConfigSources = map[corev1.SecretType]bool{
 }
 
 // ListSecrets lists the Secrets a config's properties may come from: those in the
-// namespace the config is made in, the project's or the system's. It reads as the
-// signed-in user, through the impersonating client, so Kubernetes decides which they see.
+// namespace the config is made in, the project's or the system's, with the keys
+// holding a JSON object, as the Config webhook reads them. It reads as the signed-in
+// user, through the impersonating client, so Kubernetes decides which they see.
 func (u *configServiceImpl) ListSecrets(ctx context.Context, project string) ([]*apis.SecretSummary, error) {
 	ns := GlobalConfigNamespace
 	if !isGlobal(project) {
@@ -63,14 +64,26 @@ func (u *configServiceImpl) ListSecrets(ctx context.Context, project string) ([]
 			continue
 		}
 		keys := make([]string, 0, len(s.Data))
-		for k := range s.Data {
-			keys = append(keys, k)
+		for k, v := range s.Data {
+			if holdsObject(v) {
+				keys = append(keys, k)
+			}
+		}
+		if len(keys) == 0 {
+			continue
 		}
 		sort.Strings(keys)
 		secrets = append(secrets, &apis.SecretSummary{Name: s.Name, Type: string(s.Type), Keys: keys})
 	}
 	sort.Slice(secrets, func(i, j int) bool { return secrets[i].Name < secrets[j].Name })
 	return secrets, nil
+}
+
+// holdsObject is whether a Secret value is a JSON object, the only shape a config's
+// properties take.
+func holdsObject(v []byte) bool {
+	var obj map[string]interface{}
+	return json.Unmarshal(v, &obj) == nil
 }
 
 // defaultPropertiesKey is the key a config reads its properties from when its

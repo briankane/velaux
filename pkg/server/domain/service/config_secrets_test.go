@@ -57,31 +57,43 @@ func secretsService(t *testing.T, funcs interceptor.Funcs, objs ...client.Object
 	return &configServiceImpl{KubeClient: cli, Factory: config.NewConfigFactory(cli), ProjectService: shopProject{}}
 }
 
-// A Config's properties may come from a Secret, so the form offers the Secrets
-// where the Config is made: names, types and keys, never what they hold.
+func jsonSecret(ns, name string, typ corev1.SecretType, labels map[string]string, data map[string]string) *corev1.Secret {
+	s := secret(ns, name, typ, labels)
+	for k, v := range data {
+		s.Data[k] = []byte(v)
+	}
+	return s
+}
+
+// A Config's properties may come from a Secret key holding them as a JSON object,
+// so the form offers those keys where the Config is made: names, types and keys,
+// never what they hold.
 func TestListSecretsOffersTheConfigNamespacesSecrets(t *testing.T) {
+	props := `{"registry":"ghcr.io"}`
 	svc := secretsService(t, interceptor.Funcs{},
-		secret("team-shop", "hf-credentials", corev1.SecretTypeOpaque, nil, "token", "properties"),
-		secret("team-shop", "ghcr-pull", corev1.SecretTypeDockerConfigJson, nil, corev1.DockerConfigJsonKey),
-		secret("team-shop", "sh.helm.release.v1.shop.v1", "helm.sh/release.v1", nil, "release"),
-		secret("team-shop", "builder-token", corev1.SecretTypeServiceAccountToken, nil, "token"),
-		secret("team-shop", "made-by-velaux", corev1.SecretTypeOpaque, map[string]string{types.LabelConfigCatalog: types.VelaCoreConfig}, "registry"),
-		secret("team-other", "not-ours", corev1.SecretTypeOpaque, nil, "token"),
-		secret(types.DefaultKubeVelaNS, "shared-admin", corev1.SecretTypeOpaque, nil, "password"),
+		jsonSecret("team-shop", "hf-credentials", corev1.SecretTypeOpaque, nil, map[string]string{"properties": props, "token": "abc", "list": `[1]`}),
+		jsonSecret("team-shop", "ghcr-pull", corev1.SecretTypeDockerConfigJson, nil, map[string]string{corev1.DockerConfigJsonKey: `{"auths":{}}`}),
+		jsonSecret("team-shop", "plain-token", corev1.SecretTypeOpaque, nil, map[string]string{"token": "abc"}),
+		jsonSecret("team-shop", "sh.helm.release.v1.shop.v1", "helm.sh/release.v1", nil, map[string]string{"release": props}),
+		jsonSecret("team-shop", "builder-token", corev1.SecretTypeServiceAccountToken, nil, map[string]string{"token": props}),
+		jsonSecret("team-shop", "made-by-velaux", corev1.SecretTypeOpaque, map[string]string{types.LabelConfigCatalog: types.VelaCoreConfig}, map[string]string{"registry": props}),
+		jsonSecret("team-other", "not-ours", corev1.SecretTypeOpaque, nil, map[string]string{"properties": props}),
+		jsonSecret(types.DefaultKubeVelaNS, "shared-admin", corev1.SecretTypeOpaque, nil, map[string]string{"properties": props}),
+		jsonSecret(types.DefaultKubeVelaNS, "signing-key", corev1.SecretTypeOpaque, nil, map[string]string{"key": "c2VjcmV0"}),
 	)
 
 	got, err := svc.ListSecrets(context.Background(), "shop")
 	require.NoError(t, err)
 	assert.Equal(t, []*apis.SecretSummary{
 		{Name: "ghcr-pull", Type: string(corev1.SecretTypeDockerConfigJson), Keys: []string{corev1.DockerConfigJsonKey}},
-		{Name: "hf-credentials", Type: string(corev1.SecretTypeOpaque), Keys: []string{"properties", "token"}},
-	}, got, "a project's Config offers its namespace's Secrets, leaving out release records, tokens and Configs")
+		{Name: "hf-credentials", Type: string(corev1.SecretTypeOpaque), Keys: []string{"properties"}},
+	}, got, "a project's Config offers its namespace's keys holding a JSON object, leaving out release records, tokens and Configs")
 
 	got, err = svc.ListSecrets(context.Background(), NoProject)
 	require.NoError(t, err)
 	assert.Equal(t, []*apis.SecretSummary{
-		{Name: "shared-admin", Type: string(corev1.SecretTypeOpaque), Keys: []string{"password"}},
-	}, got, "a shared Config offers the system namespace's Secrets")
+		{Name: "shared-admin", Type: string(corev1.SecretTypeOpaque), Keys: []string{"properties"}},
+	}, got, "a shared Config offers the system namespace's")
 }
 
 // The list is read as the signed-in user, so Kubernetes decides what they see;
