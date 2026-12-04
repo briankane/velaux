@@ -385,6 +385,19 @@ type ListConfigResponse struct {
 	Configs []*Config `json:"configs"`
 }
 
+// SecretSummary names a Secret a config's properties may come from: its type and
+// keys, never what they hold.
+type SecretSummary struct {
+	Name string   `json:"name"`
+	Type string   `json:"type"`
+	Keys []string `json:"keys"`
+}
+
+// ListSecretsResponse lists the Secrets where a config is made.
+type ListSecretsResponse struct {
+	Secrets []*SecretSummary `json:"secrets"`
+}
+
 // ListConfigTemplateResponse is the response body for listing the config templates
 type ListConfigTemplateResponse struct {
 	Templates []*ConfigTemplate `json:"templates"`

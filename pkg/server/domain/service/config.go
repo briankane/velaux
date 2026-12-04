@@ -53,6 +53,7 @@ type ConfigService interface {
 	CreateConfigDistribution(ctx context.Context, project string, req apis.CreateConfigDistributionRequest) error
 	DeleteConfigDistribution(ctx context.Context, project, name string) error
 	ListConfigDistributions(ctx context.Context, project string) ([]*config.Distribution, error)
+	ListSecrets(ctx context.Context, project string) ([]*apis.SecretSummary, error)
 }
 
 var (

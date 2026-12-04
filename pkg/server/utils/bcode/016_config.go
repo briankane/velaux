@@ -50,3 +50,7 @@ var ErrSensitiveConfigTemplate = NewBcode(400, 16009, "configs of a sensitive Co
 // ErrTemplateNamespaceNotAllowed means a config names a template outside the namespaces VelaUX
 // offers templates from: the system namespace, and for a project config the project's.
 var ErrTemplateNamespaceNotAllowed = NewBcode(400, 16010, "a config may use only a template from the system namespace or its project's namespace")
+
+// ErrSecretsForbidden means the user may not list the Secrets of the namespace a config
+// is made in, so its form takes a Secret's name typed in.
+var ErrSecretsForbidden = NewBcode(403, 16011, "you may not list the Secrets where this config is made")
