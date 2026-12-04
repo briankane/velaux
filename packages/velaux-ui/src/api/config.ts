@@ -9,6 +9,7 @@ import { getDomain } from '../utils/common';
 
 import { configs, configTemplates, project } from './productionLink';
 import { get, post, put, rdelete } from './request';
+import { deleteDistributionParams } from '../utils/configDistribution';
 
 const baseURLOject = getDomain();
 const base = baseURLOject.APIBASE;
@@ -95,9 +96,9 @@ export function applyProjectConfigDistribution(
   return post(urlPath, params, customError).then((res) => res);
 }
 
-export function deleteProjectConfigDistribution(projectName: string, name: string) {
+export function deleteProjectConfigDistribution(projectName: string, name: string, keepCopies = false) {
   const urlPath = project + `/${projectName}/distributions/${name}`;
-  return rdelete(urlPath, {}).then((res) => res);
+  return rdelete(urlPath, deleteDistributionParams(keepCopies)).then((res) => res);
 }
 
 // listConfigSecrets lists the Secrets a config may read its properties from:

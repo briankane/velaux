@@ -1,4 +1,4 @@
-import { Table, Button, Tag, Balloon, Dialog, Message } from '@alifd/next';
+import { Table, Button, Tag, Balloon, Checkbox, Dialog, Message } from '@alifd/next';
 import React, { Component, Fragment } from 'react';
 import { RowAction } from '../../../../components/RowAction';
 import { AiOutlineDelete } from 'react-icons/ai';
@@ -62,11 +62,22 @@ class ConfigDistributionPage extends Component<Props, State> {
 
   onDelete = (record: ConfigDistribution) => {
     const { projectName } = this.props;
+    let keepCopies = false;
     Dialog.confirm({
       type: 'confirm',
-      content: <Translation>Are you sure to delete?</Translation>,
+      title: <Translation>Delete the distribution</Translation>,
+      content: (
+        <div className="distribution-delete">
+          <p>
+            <Translation>Its copies of the configs are removed from the targets it lists.</Translation>
+          </p>
+          <Checkbox onChange={(checked: boolean) => (keepCopies = checked)}>
+            <Translation>Keep the copies in the targets</Translation>
+          </Checkbox>
+        </div>
+      ),
       onOk: () => {
-        deleteProjectConfigDistribution(projectName, record.name).then((res) => {
+        deleteProjectConfigDistribution(projectName, record.name, keepCopies).then((res) => {
           if (res) {
             Message.success('Distribution deleted successfully');
             this.listConfigDistributions(projectName);

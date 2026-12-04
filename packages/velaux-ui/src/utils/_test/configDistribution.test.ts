@@ -1,6 +1,7 @@
 import { expect } from 'chai';
 
 import {
+  deleteDistributionParams,
   distributionName,
   distributionRefusal,
   distributionTargets,
@@ -68,5 +69,12 @@ describe('config distribution for a picked Config', () => {
         { clusterName: 'local', namespace: 'shop-dev' },
       ])
     ).to.equal('shop-prod, shop-dev');
+  });
+});
+
+describe('deleting a distribution', () => {
+  it('recalls the copies unless asked to keep them', () => {
+    expect(deleteDistributionParams(false)).to.deep.equal({});
+    expect(deleteDistributionParams(true)).to.deep.equal({ params: { keepCopies: true } });
   });
 });
