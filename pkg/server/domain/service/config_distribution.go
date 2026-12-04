@@ -229,20 +229,21 @@ func (u *configServiceImpl) ownDistribution(ctx context.Context, project, appNam
 	return name, true
 }
 
-// DeleteConfigDistribution deletes one of the project's distributions.
-func (u *configServiceImpl) DeleteConfigDistribution(ctx context.Context, project, name string) error {
+// DeleteConfigDistribution deletes one of the project's distributions. It recalls the
+// copies the distribution made in its targets, as the CLI does, unless keepCopies.
+func (u *configServiceImpl) DeleteConfigDistribution(ctx context.Context, project, name string, keepCopies bool) error {
 	pro, err := u.ProjectService.GetProject(ctx, project)
 	if err != nil {
 		return err
 	}
 	deleted := false
 	if _, ok := u.ownDistribution(ctx, pro.Name, distributionAppName(pro.Name, name)); ok {
-		if err := u.deleteDistribution(utils.AsVelaUXAdmin(ctx), distributionNamespace, distributionAppName(pro.Name, name)); err != nil && !errors.Is(err, config.ErrNotFoundDistribution) {
+		if err := u.deleteDistribution(utils.AsVelaUXAdmin(ctx), distributionNamespace, distributionAppName(pro.Name, name), keepCopies); err != nil && !errors.Is(err, config.ErrNotFoundDistribution) {
 			return err
 		}
 		deleted = true
 	}
-	if err := u.deleteDistribution(ctx, pro.GetNamespace(), name); err != nil {
+	if err := u.deleteDistribution(ctx, pro.GetNamespace(), name, keepCopies); err != nil {
 		if !errors.Is(err, config.ErrNotFoundDistribution) {
 			return err
 		}
@@ -310,8 +311,9 @@ func deleteProjectDistributions(ctx context.Context, cli client.Client, project 
 	return nil
 }
 
-// deleteDistribution deletes a distribution, leaving its copies in the targets.
-func (u *configServiceImpl) deleteDistribution(ctx context.Context, namespace, name string) error {
+// deleteDistribution deletes a distribution: it recalls the copies, or with keepCopies
+// releases them in place. A failed recall keeps the distribution, so a retry can finish.
+func (u *configServiceImpl) deleteDistribution(ctx context.Context, namespace, name string, keepCopies bool) error {
 	app := &v1beta1.Application{}
 	if err := u.KubeClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: name}, app); err != nil {
 		if apierrors.IsNotFound(err) {
@@ -321,6 +323,15 @@ func (u *configServiceImpl) deleteDistribution(ctx context.Context, namespace, n
 	}
 	if app.Labels[types.LabelConfigCatalog] != types.CatalogConfigDistribution {
 		return config.ErrNotFoundDistribution
+	}
+	if !keepCopies {
+		if err := u.Factory.DeleteDistribution(ctx, namespace, name); err != nil {
+			if errors.Is(err, config.ErrNotFoundDistribution) {
+				return err
+			}
+			return bcode.ErrRecallDistribution.SetMessage(err.Error())
+		}
+		return nil
 	}
 	if err := orphanAndDelete(ctx, u.KubeClient, app); err != nil {
 		if apierrors.IsNotFound(err) {

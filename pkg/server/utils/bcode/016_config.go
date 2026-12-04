@@ -75,3 +75,6 @@ var ErrDistributionConfig = NewBcode(400, 16016, "a distribution may send only i
 
 // ErrDistributionTarget means a distribution named a target that is not its project's.
 var ErrDistributionTarget = NewBcode(400, 16017, "a distribution may go only to its project's targets")
+
+// ErrRecallDistribution means a distribution's copies could not all be recalled, so it was kept
+var ErrRecallDistribution = NewBcode(400, 16018, "the distribution's copies could not all be recalled, so it was kept")
