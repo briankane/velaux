@@ -95,3 +95,11 @@ export function deleteProjectConfigDistribution(projectName: string, name: strin
   const urlPath = project + `/${projectName}/distributions/${name}`;
   return rdelete(urlPath, {}).then((res) => res);
 }
+
+// listConfigSecrets lists the Secrets a config may read its properties from:
+// the project's namespace's, or the system's for a shared config. The caller
+// handles a refusal.
+export function listConfigSecrets(projectName?: string) {
+  const url = projectName ? base + project + `/${projectName}/config_secrets` : base + '/api/v1/config_secrets';
+  return get(url, { customError: true }).then((res) => res);
+}

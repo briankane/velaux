@@ -1,8 +1,7 @@
 import type { Rule } from '@alifd/field';
-import { Grid, Form, Input, Field, Button, Message, Card, Loading, Select, Dialog } from '@alifd/next';
+import { Grid, Form, Input, Field, Button, Message, Card, Loading, Select, Dialog, Radio } from '@alifd/next';
 import { connect } from 'dva';
 import React from 'react';
-import { BiCodeBlock, BiLaptop } from 'react-icons/bi';
 
 import { createConfig, detailConfig, detailTemplate, listTemplates, updateConfig } from '../../../../api/config';
 import { AwaitingType } from '../../../../components/AwaitingType';
@@ -15,6 +14,10 @@ import i18n from '../../../../i18n';
 import type { Config, ConfigTemplate, ConfigTemplateDetail, NamespacedName } from '@velaux/data';
 import { checkName } from '../../../../utils/common';
 import { namedTemplates } from '../../../../utils/configSource';
+import type { PropertiesMode } from '../../../../utils/propertiesSource';
+import { propertiesModes, propertiesRequest } from '../../../../utils/propertiesSource';
+
+import SecretSource from './SecretSource';
 import { locale } from '../../../../utils/locale';
 
 import { needsDistribution } from './distribution';
@@ -41,8 +44,16 @@ type State = {
   templateDetail?: ConfigTemplateDetail;
   templateLoading: boolean;
   createLoading: boolean;
-  propertiesMode: 'native' | 'code';
+  propertiesMode: PropertiesMode;
+  // secretRef is the Secret key the properties are read from, in the secret mode.
+  secretRef?: { name: string; key?: string };
   templates?: ConfigTemplate[];
+};
+
+const modeLabels: Record<PropertiesMode, string> = {
+  native: 'Form',
+  code: 'Code',
+  secret: 'From a Secret',
 };
 
 @connect()
@@ -120,6 +131,9 @@ class CreateConfigDialog extends React.Component<Props, State> {
             description: res.description,
             properties: res.properties,
           });
+          if (res.propertiesFrom) {
+            this.setState({ propertiesMode: 'secret', secretRef: res.propertiesFrom.secretRef });
+          }
           if (callback) {
             callback();
           }
@@ -134,12 +148,25 @@ class CreateConfigDialog extends React.Component<Props, State> {
     detailTemplate(template, project)
       .then((re) => {
         if (re) {
-          this.setState({ templateDetail: re });
+          // A template takes only the ways its configs may be given properties.
+          const modes = propertiesModes(re);
+          const propertiesMode = modes.includes(this.state.propertiesMode) ? this.state.propertiesMode : modes[0];
+          this.setState({ templateDetail: re, propertiesMode });
         }
       })
       .finally(() => {
         this.setState({ templateLoading: false });
       });
+  };
+
+  // secretChosen is whether the properties are given: always, unless they are to
+  // come from a Secret not yet named.
+  secretChosen = (): boolean => {
+    if (this.state.propertiesMode !== 'secret' || this.state.secretRef?.name) {
+      return true;
+    }
+    Message.error(i18n.t('Choose the Secret holding the properties').toString());
+    return false;
   };
 
   onClose = () => {
@@ -171,6 +198,9 @@ class CreateConfigDialog extends React.Component<Props, State> {
         return;
       }
       const { name, alias, description, properties } = values;
+      if (!this.secretChosen()) {
+        return;
+      }
       const params = {
         alias,
         name,
@@ -179,7 +209,7 @@ class CreateConfigDialog extends React.Component<Props, State> {
           name: templateName,
           namespace: namespace,
         },
-        properties: JSON.stringify(properties),
+        ...propertiesRequest(this.state.propertiesMode, properties, this.state.secretRef),
       };
 
       this.setState({ createLoading: true });
@@ -223,10 +253,13 @@ class CreateConfigDialog extends React.Component<Props, State> {
         return;
       }
       const { name, alias, description, properties } = values;
+      if (!this.secretChosen()) {
+        return;
+      }
       const params = {
         alias,
         description,
-        properties: JSON.stringify(properties),
+        ...propertiesRequest(this.state.propertiesMode, properties, this.state.secretRef),
       };
 
       this.setState({ createLoading: true });
@@ -259,6 +292,7 @@ class CreateConfigDialog extends React.Component<Props, State> {
     const { createLoading, templateDetail, templateLoading, propertiesMode, templates } = this.state;
 
     const edit = configName != '' && configName != undefined;
+    const modes = propertiesModes(templateDetail);
     // A new config's template comes first; the rest waits for it.
     const ready = edit || !!template || !!this.field.getValue('template');
     const buttons = [
@@ -278,9 +312,9 @@ class CreateConfigDialog extends React.Component<Props, State> {
           <Button
             type="primary"
             onClick={this.onCreate}
-            disabled={this.state.propertiesValid === false}
+            disabled={this.state.propertiesValid === false && propertiesMode !== 'secret'}
             title={
-              this.state.propertiesValid === false
+              this.state.propertiesValid === false && propertiesMode !== 'secret'
                 ? i18n.t('Fix the highlighted properties first').toString()
                 : undefined
             }
@@ -302,9 +336,9 @@ class CreateConfigDialog extends React.Component<Props, State> {
           <Button
             type="primary"
             onClick={this.onUpdate}
-            disabled={this.state.propertiesValid === false}
+            disabled={this.state.propertiesValid === false && propertiesMode !== 'secret'}
             title={
-              this.state.propertiesValid === false
+              this.state.propertiesValid === false && propertiesMode !== 'secret'
                 ? i18n.t('Fix the highlighted properties first').toString()
                 : undefined
             }
@@ -316,7 +350,11 @@ class CreateConfigDialog extends React.Component<Props, State> {
       );
     }
     const validator = (rule: Rule, value: any, callback: (error?: string) => void) => {
-      this.uiSchemaRef.current?.validate(callback);
+      if (propertiesMode === 'secret' || !this.uiSchemaRef.current) {
+        callback();
+        return;
+      }
+      this.uiSchemaRef.current.validate(callback);
     };
     const templateOptions = templates?.map((tem) => {
       return {
@@ -420,27 +458,31 @@ class CreateConfigDialog extends React.Component<Props, State> {
                       title={i18n.t('Properties').toString()}
                       className="withActions"
                       subTitle={
-                        <Button
-                          style={{ alignItems: 'center', display: 'flex' }}
-                          onClick={() => {
-                            if (propertiesMode === 'native') {
-                              this.setState({ propertiesMode: 'code' });
-                            } else {
-                              this.setState({ propertiesMode: 'native' });
-                            }
-                          }}
-                        >
-                          {propertiesMode === 'native' && (
-                            <BiCodeBlock size={14} title={i18n.t('Switch to the coding mode')} />
-                          )}
-                          {propertiesMode === 'code' && (
-                            <BiLaptop size={14} title={i18n.t('Switch to the native mode')} />
-                          )}
-                        </Button>
+                        modes.length > 1 ? (
+                          <Radio.Group
+                            shape="button"
+                            size="small"
+                            value={propertiesMode}
+                            onChange={(mode) => this.setState({ propertiesMode: mode as PropertiesMode })}
+                          >
+                            {modes.map((mode) => (
+                              <Radio key={mode} value={mode}>
+                                <Translation>{modeLabels[mode]}</Translation>
+                              </Radio>
+                            ))}
+                          </Radio.Group>
+                        ) : undefined
                       }
                     >
-                      <FormItem required={true}>
-                        <If condition={templateDetail && templateDetail.uiSchema}>
+                      <If condition={propertiesMode === 'secret'}>
+                        <SecretSource
+                          project={project}
+                          value={this.state.secretRef}
+                          onChange={(secretRef) => this.setState({ secretRef })}
+                        />
+                      </If>
+                      <FormItem required={true} style={propertiesMode === 'secret' ? { display: 'none' } : undefined}>
+                        <If condition={propertiesMode !== 'secret' && templateDetail && templateDetail.uiSchema}>
                           <UISchema
                             submitted={this.state.submitted}
                             {...init(`properties`, {
