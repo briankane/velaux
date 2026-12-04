@@ -33,6 +33,7 @@ import (
 	"github.com/oam-dev/kubevela/pkg/config"
 
 	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
+	"github.com/kubevela/velaux/pkg/server/utils"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
 
@@ -182,8 +183,10 @@ func (u *configServiceImpl) sensitiveTemplates() *sensitiveTemplates {
 }
 
 // of reads the template a Config renders against: a ConfigTemplate, or else the
-// legacy ConfigMap of that name, as the Config controller resolves it.
+// legacy ConfigMap of that name, as the Config controller resolves it. It reads as
+// VelaUX, since a project's members may not read the system namespace's templates.
 func (s *sensitiveTemplates) of(ctx context.Context, c configv1alpha1.Config) (bool, error) {
+	ctx = utils.AsVelaUXAdmin(ctx)
 	if c.Spec.TemplateRef == nil {
 		return false, nil
 	}
@@ -271,14 +274,17 @@ func (u *configServiceImpl) updateConfigCR(ctx context.Context, project string, 
 	if tplNamespace == "" {
 		tplNamespace = GlobalConfigNamespace
 	}
-	tpl, err := u.Factory.LoadTemplate(ctx, c.Spec.TemplateRef.Name, tplNamespace)
+	// The template is read as VelaUX, which offers it: a project's members may not read
+	// the system namespace's.
+	tplCtx := utils.AsVelaUXAdmin(ctx)
+	tpl, err := u.Factory.LoadTemplate(tplCtx, c.Spec.TemplateRef.Name, tplNamespace)
 	if err != nil {
 		if errors.Is(err, config.ErrTemplateNotFound) {
 			return nil, bcode.ErrTemplateNotFound
 		}
 		return nil, err
 	}
-	if err := u.validateConfigCR(ctx, tpl.NamespacedName, tpl.Sensitive && req.PropertiesFrom == nil, c.Name, c.Namespace, properties); err != nil {
+	if err := u.validateConfigCR(tplCtx, tpl.NamespacedName, tpl.Sensitive && req.PropertiesFrom == nil, c.Name, c.Namespace, properties); err != nil {
 		return nil, err
 	}
 	updated, err := u.writeConfigCR(ctx, tpl.NamespacedName, c, c.Name, c.Namespace, req.Alias, req.Description, properties, req.PropertiesFrom)

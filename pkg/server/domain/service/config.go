@@ -206,13 +206,15 @@ func (u *configServiceImpl) CreateConfig(ctx context.Context, project string, re
 	if req.Template.Namespace != GlobalConfigNamespace && req.Template.Namespace != ns {
 		return nil, bcode.ErrTemplateNamespaceNotAllowed
 	}
-	ct, err := u.templateCR(ctx, config.NamespacedName(req.Template))
+	// The templates VelaUX offers are read as VelaUX: a project's members may not read
+	// the system namespace's.
+	ct, err := u.templateCR(checkCtx, config.NamespacedName(req.Template))
 	if err != nil {
 		return nil, err
 	}
 	if ct != nil {
 		tpl := config.NamespacedName{Name: ct.Name, Namespace: ct.Namespace}
-		if err := u.validateConfigCR(ctx, tpl, ct.Spec.Sensitive && req.PropertiesFrom == nil, req.Name, ns, properties); err != nil {
+		if err := u.validateConfigCR(checkCtx, tpl, ct.Spec.Sensitive && req.PropertiesFrom == nil, req.Name, ns, properties); err != nil {
 			return nil, err
 		}
 		c, err := u.writeConfigCR(ctx, tpl, nil, req.Name, ns, req.Alias, req.Description, properties, req.PropertiesFrom)

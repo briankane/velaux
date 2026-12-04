@@ -26,6 +26,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apiserver/pkg/endpoints/request"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -36,6 +37,7 @@ import (
 	common2 "github.com/oam-dev/kubevela/pkg/utils/common"
 
 	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
+	apiserverutils "github.com/kubevela/velaux/pkg/server/utils"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
 
@@ -237,4 +239,56 @@ func TestUpdateConfigMovesPropertiesToASecretAndBack(t *testing.T) {
 	require.NoError(t, cli.Get(ctx, client.ObjectKey{Namespace: "team-shop", Name: "eu"}, got))
 	assert.Nil(t, got.Spec.PropertiesFrom)
 	assert.Nil(t, out.PropertiesFrom)
+}
+
+// onlyVelaUXReadsTemplates refuses a ConfigTemplate to anyone but VelaUX itself,
+// as the cluster refuses a project's members the system namespace's.
+func onlyVelaUXReadsTemplates() interceptor.Funcs {
+	asVelaUX := func(ctx context.Context) bool {
+		u, ok := request.UserFrom(apiserverutils.ContextWithUserInfo(ctx))
+		if !ok || u == nil {
+			return true
+		}
+		for _, g := range u.GetGroups() {
+			if g == apiserverutils.UXAdminGroup {
+				return true
+			}
+		}
+		return false
+	}
+	return interceptor.Funcs{
+		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			if _, ok := obj.(*configv1alpha1.ConfigTemplate); ok && !asVelaUX(ctx) {
+				return apierrors.NewForbidden(schema.GroupResource{Group: "config.oam.dev", Resource: "configtemplates"}, key.Name, nil)
+			}
+			return c.Get(ctx, key, obj, opts...)
+		},
+	}
+}
+
+// VelaUX offers the system namespace's templates to every project and renders
+// them as itself, so a project member makes and changes configs of them
+// without reading templates themselves.
+func TestAProjectMemberMakesAConfigOfASystemTemplate(t *testing.T) {
+	cli := fake.NewClientBuilder().WithScheme(common2.Scheme).
+		WithObjects(propertiesSecret("cluster-props", "properties", `{"clusterName":"prod-eu-1","environment":"prod"}`),
+			&configv1alpha1.ConfigTemplate{
+				ObjectMeta: metav1.ObjectMeta{Name: "cluster-info", Namespace: types.DefaultKubeVelaNS},
+				Spec:       configv1alpha1.ConfigTemplateSpec{Template: clusterInfoTemplate, Scope: "system"},
+			}).
+		WithInterceptorFuncs(onlyVelaUXReadsTemplates()).Build()
+	svc := &configServiceImpl{KubeClient: cli, Factory: config.NewConfigFactory(cli), ProjectService: shopProject{}}
+	ctx := apiserverutils.WithProject(apiserverutils.WithUsername(context.Background(), "dev"), "shop")
+
+	_, err := svc.CreateConfig(ctx, "shop", apis.CreateConfigRequest{
+		Name: "inline", Template: apis.NamespacedName{Name: "cluster-info"}, Properties: `{"clusterName":"a","environment":"dev"}`,
+	})
+	require.NoError(t, err)
+	_, err = svc.CreateConfig(ctx, "shop", apis.CreateConfigRequest{
+		Name: "from-secret", Template: apis.NamespacedName{Name: "cluster-info"},
+		PropertiesFrom: &apis.PropertiesFrom{SecretRef: apis.SecretKeyRef{Name: "cluster-props"}},
+	})
+	require.NoError(t, err)
+	_, err = svc.UpdateConfig(ctx, "shop", "inline", apis.UpdateConfigRequest{Properties: `{"clusterName":"b","environment":"dev"}`})
+	require.NoError(t, err)
 }
