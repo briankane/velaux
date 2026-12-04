@@ -1,0 +1,29 @@
+import { expect } from 'chai';
+
+import { configTemplates, mergeConfigs } from '../configSource';
+
+describe('configs options source', () => {
+  it('names one template', () => {
+    expect(configTemplates('configs:image-registry')).to.deep.equal(['image-registry']);
+  });
+
+  it('names several templates, separated by commas', () => {
+    expect(configTemplates('configs:huggingface-credentials, s3-credentials,')).to.deep.equal([
+      'huggingface-credentials',
+      's3-credentials',
+    ]);
+  });
+
+  it('names no template for any other source', () => {
+    expect(configTemplates('clusters')).to.deep.equal([]);
+    expect(configTemplates('configs:')).to.deep.equal([]);
+  });
+
+  it('offers each Config once, in the order its template was named', () => {
+    const merged = mergeConfigs([
+      [{ name: 'hf-token' }, { name: 'shared' }],
+      [{ name: 'shared' }, { name: 'minio', alias: 'MinIO' }],
+    ]);
+    expect(merged).to.deep.equal([{ name: 'hf-token' }, { name: 'shared' }, { name: 'minio', alias: 'MinIO' }]);
+  });
+});

@@ -6,6 +6,7 @@ import { getConfigs } from '../../api/config';
 import { getEnvs } from '../../api/env';
 import { getChartVersions } from '../../api/repository';
 import { chartPrefix, chartSource, matchingVersions, versionOptions } from '../../utils/chartSource';
+import { configTemplates, mergeConfigs } from '../../utils/configSource';
 import { locale } from '../../utils/locale';
 
 type Props = {
@@ -14,8 +15,8 @@ type Props = {
   onChange?: (value: any) => void;
   disabled?: boolean;
   placeholder?: string;
-  // source names where the choices come from: configs:<template>, clusters,
-  // envs, or chart:<repoURL>/<chart> for a chart's versions.
+  // source names where the choices come from: configs:<template>[,<template>...],
+  // clusters, envs, or chart:<repoURL>/<chart> for a chart's versions.
   source: string;
 };
 
@@ -61,8 +62,10 @@ class OptionsFromSelect extends React.Component<Props, State> {
         });
         items = versionOptions(res?.versions || [], '').map((v) => ({ name: v }));
       } else if (source.startsWith('configs:')) {
-        const res: any = await getConfigs(source.substring('configs:'.length));
-        items = res?.configs || [];
+        const lists = await Promise.all(
+          configTemplates(source).map((t) => getConfigs(t).then((res: any) => res?.configs || []))
+        );
+        items = mergeConfigs(lists);
       } else if (source === 'clusters') {
         const res: any = await getClusterList({});
         items = res?.clusters || [];
