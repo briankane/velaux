@@ -242,3 +242,51 @@ func TestAProjectsDistributionsGoWithIt(t *testing.T) {
 	assert.True(t, apierrors.IsNotFound(cli.Get(context.Background(), client.ObjectKeyFromObject(shop), &v1beta1.Application{})))
 	assert.NoError(t, cli.Get(context.Background(), client.ObjectKeyFromObject(toys), &v1beta1.Application{}))
 }
+
+// A distribution's Application name is a label value on every copy, so it keeps to
+// 63 characters however long the project and config names; the project still
+// sees, and deletes, the name it gave.
+func TestALongDistributionNameFitsALabel(t *testing.T) {
+	project := "a-project-name-of-31-characters"
+	name := "distribute-" + "a-config-name-of-31-characters-"[:31]
+	svc, cli := distributionService(t)
+	svc.ProjectService = namedProject{name: project}
+	svc.TargetService = projectTargets{project: project}
+	ctx := context.Background()
+
+	require.NoError(t, svc.CreateConfigDistribution(ctx, project, distribute(name,
+		[]*apis.NamespacedName{{Name: "c"}}, &apis.ClusterTarget{ClusterName: "local", Namespace: "prod"})))
+	var apps v1beta1.ApplicationList
+	require.NoError(t, cli.List(ctx, &apps, client.InNamespace(types.DefaultKubeVelaNS)))
+	require.Len(t, apps.Items, 1)
+	assert.LessOrEqual(t, len(apps.Items[0].Name), 63)
+
+	got, err := svc.ListConfigDistributions(ctx, project)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, name, got[0].Name)
+	require.NoError(t, svc.DeleteConfigDistribution(ctx, project, name))
+	require.NoError(t, cli.List(ctx, &apps, client.InNamespace(types.DefaultKubeVelaNS)))
+	assert.Empty(t, apps.Items)
+}
+
+type namedProject struct {
+	ProjectService
+	name string
+}
+
+func (p namedProject) GetProject(_ context.Context, name string) (*model.Project, error) {
+	return &model.Project{Name: name, Namespace: p.name}, nil
+}
+
+type projectTargets struct {
+	TargetService
+	project string
+}
+
+func (p projectTargets) ListTargets(_ context.Context, _, _ int, project string) (*apis.ListTargetResponse, error) {
+	if project != p.project {
+		return &apis.ListTargetResponse{}, nil
+	}
+	return &apis.ListTargetResponse{Targets: []apis.TargetBase{{Name: "prod", Cluster: &apis.ClusterTarget{ClusterName: "local", Namespace: "prod"}}}}, nil
+}

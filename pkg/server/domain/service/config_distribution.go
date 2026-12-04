@@ -18,6 +18,8 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -26,6 +28,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
@@ -46,8 +49,22 @@ import (
 // <project>.<name> is one project's own.
 var distributionNamespace = types.DefaultKubeVelaNS
 
+// annotationDistributionName records the name the project gave a distribution, which
+// its Application's name shortens past a label value's length.
+const annotationDistributionName = "config.oam.dev/distribution-name"
+
+// distributionAppName names a project's distribution in the system namespace. The name
+// is the app.oam.dev/name label on every copy, so past 63 characters it is cut and
+// ends in a hash of the whole.
 func distributionAppName(project, name string) string {
-	return project + "." + name
+	full := project + "." + name
+	if len(full) <= validation.LabelValueMaxLength {
+		return full
+	}
+	sum := sha256.Sum256([]byte(full))
+	suffix := hex.EncodeToString(sum[:])[:8]
+	head := strings.TrimRight(full[:validation.LabelValueMaxLength-len(suffix)-1], "-.")
+	return head + "-" + suffix
 }
 
 // CreateConfigDistribution distributes the project's configs to its targets.
@@ -65,7 +82,7 @@ func (u *configServiceImpl) CreateConfigDistribution(ctx context.Context, projec
 	if err := u.Factory.CreateOrUpdateDistribution(velaux, distributionNamespace, appName, spec); err != nil {
 		return err
 	}
-	if err := u.labelDistribution(velaux, appName, pro.Name); err != nil {
+	if err := u.markDistribution(velaux, appName, pro.Name, req.Name); err != nil {
 		return err
 	}
 	// One written before in the project's namespace is replaced by this one.
@@ -132,21 +149,26 @@ func (u *configServiceImpl) sharedWith(ctx context.Context, name, project string
 	return owner == "" || owner == project
 }
 
-// labelDistribution marks a distribution as the project's, which is how its list and
-// deletion find it among every project's in the system namespace.
-func (u *configServiceImpl) labelDistribution(ctx context.Context, appName, project string) error {
+// markDistribution marks a distribution as the project's, under the name it gave,
+// which is how its list and deletion find it among every project's in the system
+// namespace.
+func (u *configServiceImpl) markDistribution(ctx context.Context, appName, project, name string) error {
 	app := &v1beta1.Application{}
 	if err := u.KubeClient.Get(ctx, client.ObjectKey{Namespace: distributionNamespace, Name: appName}, app); err != nil {
 		return err
 	}
-	if app.Labels[types.LabelConfigProject] == project {
+	if app.Labels[types.LabelConfigProject] == project && app.Annotations[annotationDistributionName] == name {
 		return nil
 	}
 	patch := client.MergeFrom(app.DeepCopy())
 	if app.Labels == nil {
 		app.Labels = map[string]string{}
 	}
+	if app.Annotations == nil {
+		app.Annotations = map[string]string{}
+	}
 	app.Labels[types.LabelConfigProject] = project
+	app.Annotations[annotationDistributionName] = name
 	return u.KubeClient.Patch(ctx, app, patch)
 }
 
@@ -187,15 +209,15 @@ func (u *configServiceImpl) ListConfigDistributions(ctx context.Context, project
 // ownDistribution is the name a project gave a distribution in the system namespace,
 // if the distribution is the project's.
 func (u *configServiceImpl) ownDistribution(ctx context.Context, project, appName string) (string, bool) {
-	name, found := strings.CutPrefix(appName, project+".")
-	if !found {
-		return "", false
-	}
 	app := &v1beta1.Application{}
 	if err := u.KubeClient.Get(utils.AsVelaUXAdmin(ctx), client.ObjectKey{Namespace: distributionNamespace, Name: appName}, app); err != nil {
 		return "", false
 	}
-	return name, app.Labels[types.LabelConfigProject] == project
+	name := app.Annotations[annotationDistributionName]
+	if app.Labels[types.LabelConfigProject] != project || name == "" || distributionAppName(project, name) != appName {
+		return "", false
+	}
+	return name, true
 }
 
 // DeleteConfigDistribution deletes one of the project's distributions.
