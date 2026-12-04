@@ -62,3 +62,12 @@ export function mergeConfigs(lists: Named[][]): Named[] {
   );
   return merged;
 }
+
+// namedTemplates are the templates a new Config may be made from: those named,
+// in the order named, or every one when none are.
+export function namedTemplates<T extends { name: string }>(templates: T[], names?: string[]): T[] {
+  if (!names) {
+    return templates;
+  }
+  return names.flatMap((n) => templates.filter((t) => t.name === n));
+}

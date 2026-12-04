@@ -14,6 +14,7 @@ import UISchema from '../../../../components/UISchema';
 import i18n from '../../../../i18n';
 import type { Config, ConfigTemplate, ConfigTemplateDetail, NamespacedName } from '@velaux/data';
 import { checkName } from '../../../../utils/common';
+import { namedTemplates } from '../../../../utils/configSource';
 import { locale } from '../../../../utils/locale';
 
 import { needsDistribution } from './distribution';
@@ -24,7 +25,11 @@ type Props = {
   configName?: string;
   // When creating or updating the config belong to a project, this field is required.
   project?: string;
-  onSuccess: () => void;
+  // templateNames limits a new config to these templates, chosen for it when
+  // only one is left.
+  templateNames?: string[];
+  // onSuccess is told the name of a config just created.
+  onSuccess: (name?: string) => void;
   onClose: () => void;
 };
 
@@ -80,8 +85,28 @@ class CreateConfigDialog extends React.Component<Props, State> {
       return;
     }
     listTemplates(project).then((res) => {
-      this.setState({ templates: res && Array.isArray(res.templates) ? res.templates : [] });
+      const templates = namedTemplates<ConfigTemplate>(
+        res && Array.isArray(res.templates) ? res.templates : [],
+        this.props.templateNames
+      );
+      this.setState({ templates });
+      if (this.props.templateNames && templates.length === 1) {
+        this.chooseTemplate(templates[0].namespace + '/' + templates[0].name);
+      }
     });
+  };
+
+  chooseTemplate = (value: string) => {
+    let namespace: string | undefined;
+    let name: string = value;
+    if (value.includes('/')) {
+      namespace = value.split('/')[0];
+      name = value.split('/')[1];
+    }
+    this.field.remove('properties');
+    this.setState({ templateDetail: undefined });
+    this.onDetailTemplate({ name: name, namespace: namespace });
+    this.field.setValue('template', value);
   };
 
   onDetailConfig = (callback?: () => void) => {
@@ -171,14 +196,14 @@ class CreateConfigDialog extends React.Component<Props, State> {
                   .toString(),
                 locale: locale().Dialog,
                 onOk: () => {
-                  this.props.onSuccess();
+                  this.props.onSuccess(name);
                 },
                 onCancel: () => {
-                  this.props.onSuccess();
+                  this.props.onSuccess(name);
                 },
               });
             } else {
-              this.props.onSuccess();
+              this.props.onSuccess(name);
             }
           }
         })
@@ -324,18 +349,7 @@ class CreateConfigDialog extends React.Component<Props, State> {
                           },
                         ],
                       })}
-                      onChange={(value: string) => {
-                        let namespace: string | undefined;
-                        let name: string = value;
-                        if (value.includes('/')) {
-                          namespace = value.split('/')[0];
-                          name = value.split('/')[1];
-                        }
-                        this.field.remove('properties');
-                        this.setState({ templateDetail: undefined });
-                        this.onDetailTemplate({ name: name, namespace: namespace });
-                        this.field.setValue('template', value);
-                      }}
+                      onChange={this.chooseTemplate}
                     />
                   </FormItem>
                 </Col>

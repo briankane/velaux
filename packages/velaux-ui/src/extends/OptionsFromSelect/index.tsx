@@ -1,4 +1,4 @@
-import { Select } from '@alifd/next';
+import { Button, Select } from '@alifd/next';
 import React from 'react';
 
 import { getClusterList } from '../../api/cluster';
@@ -9,6 +9,9 @@ import { getChartVersions } from '../../api/repository';
 import { chartPrefix, chartSource, matchingVersions, versionOptions } from '../../utils/chartSource';
 import { configList, configScope, configTemplates, mergeConfigs } from '../../utils/configSource';
 import { locale } from '../../utils/locale';
+import Permission from '../../components/Permission';
+import { Translation } from '../../components/Translation';
+import CreateConfigDialog from '../../pages/Configs/components/CreateConfigDialog';
 
 type Props = {
   id?: string;
@@ -30,6 +33,9 @@ type State = {
   loading: boolean;
   // refused is set when the list could not be read, so the value is typed.
   refused?: boolean;
+  // project is the project a configs source reads, none for the shared ones.
+  project?: string;
+  creating?: boolean;
 };
 
 type Named = { name: string; alias?: string };
@@ -93,6 +99,7 @@ class OptionsFromSelect extends React.Component<Props, State> {
         project = app?.project?.name;
       }
       const where = configList(configScope(source), project);
+      this.setState({ project: where.project });
       const lists = await Promise.all(
         configTemplates(source).map((template) =>
           (where.project
@@ -108,7 +115,46 @@ class OptionsFromSelect extends React.Component<Props, State> {
     }
   };
 
+  // created selects a config just made from the picker, once listed.
+  created = (name?: string) => {
+    this.setState({ creating: false });
+    this.load();
+    if (name && this.props.onChange) {
+      this.props.onChange(name);
+    }
+  };
+
   render() {
+    const { source } = this.props;
+    if (!source.startsWith('configs:')) {
+      return this.picker();
+    }
+    const { project, creating } = this.state;
+    return (
+      <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ flex: 1, minWidth: 0 }}>{this.picker()}</div>
+        <Permission
+          request={{ resource: project ? `project:${project}/config:*` : 'config:*', action: 'create' }}
+          project={project}
+        >
+          <Button disabled={this.props.disabled} onClick={() => this.setState({ creating: true })}>
+            + <Translation>New</Translation>
+          </Button>
+        </Permission>
+        {creating && (
+          <CreateConfigDialog
+            visible
+            project={project}
+            templateNames={configTemplates(source)}
+            onSuccess={this.created}
+            onClose={() => this.setState({ creating: false })}
+          />
+        )}
+      </div>
+    );
+  }
+
+  picker() {
     const { id, value, onChange, disabled, placeholder, source } = this.props;
     const { options, loading } = this.state;
     if (source.startsWith(chartPrefix) || this.state.refused) {

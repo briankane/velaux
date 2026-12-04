@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 
-import { configList, configScope, configTemplates, mergeConfigs } from '../configSource';
+import { configList, configScope, configTemplates, mergeConfigs, namedTemplates } from '../configSource';
 
 describe('configs options source', () => {
   it('names one template', () => {
@@ -46,5 +46,18 @@ describe('configs options source', () => {
   it('reads the shared Configs for the shared scope, or with no project to read', () => {
     expect(configList('shared', 'shop')).to.deep.equal({});
     expect(configList('namespace', undefined)).to.deep.equal({});
+  });
+
+  it('offers a new Config only the templates a source names, in its order', () => {
+    const templates = [
+      { name: 's3-credentials', namespace: 'vela-system' },
+      { name: 'image-registry', namespace: 'vela-system' },
+      { name: 'huggingface-credentials', namespace: 'shop' },
+    ];
+    expect(namedTemplates(templates, ['huggingface-credentials', 's3-credentials'])).to.deep.equal([
+      { name: 'huggingface-credentials', namespace: 'shop' },
+      { name: 's3-credentials', namespace: 'vela-system' },
+    ]);
+    expect(namedTemplates(templates, undefined)).to.deep.equal(templates);
   });
 });
