@@ -35,3 +35,17 @@ export function distributionTargets(bindings: Binding[], existing?: Distribution
 export function reachesAll(targets: TargetCluster[], existing?: Distribution): boolean {
   return !!existing && targets.length === (existing.targets || []).length;
 }
+
+// DistributionRefusal is why a distribution was refused: the cluster restricts
+// ref-objects, the component type its copy runs as, or anything else.
+export type DistributionRefusal = 'restricted' | 'failed';
+
+export function distributionRefusal(err: any): DistributionRefusal {
+  const message: string = (err && (err.Message || err.message)) || '';
+  return message.includes('"ref-objects" is restricted') ? 'restricted' : 'failed';
+}
+
+// targetNamespaces names where a distribution goes, for a message.
+export function targetNamespaces(targets: TargetCluster[]): string {
+  return Array.from(new Set(targets.map((t) => t.namespace))).join(', ');
+}

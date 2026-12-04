@@ -1,6 +1,12 @@
 import { expect } from 'chai';
 
-import { distributionName, distributionTargets, reachesAll } from '../configDistribution';
+import {
+  distributionName,
+  distributionRefusal,
+  distributionTargets,
+  reachesAll,
+  targetNamespaces,
+} from '../configDistribution';
 
 const binding = (...targets: Array<[string, string?]>) => ({
   targets: targets.map(([clusterName, namespace]) => ({ cluster: { clusterName, namespace } })),
@@ -41,5 +47,26 @@ describe('config distribution for a picked Config', () => {
 
   it('skips a target with no namespace and an application with none', () => {
     expect(distributionTargets([binding(['local']), { targets: undefined }])).to.deep.equal([]);
+  });
+
+  it('tells a ref-objects restriction from other refusals', () => {
+    const restricted = {
+      BusinessCode: 500,
+      Message:
+        'cannot create object: admission webhook "validating.core.oam.dev.v1beta1.applications" denied the request: \n  1) "spec.components[0].type": ComponentDefinition "ref-objects" is restricted and cannot be used from namespace "shop".',
+    };
+    expect(distributionRefusal(restricted)).to.equal('restricted');
+    expect(distributionRefusal({ BusinessCode: 403, Message: '403 Forbidden' })).to.equal('failed');
+    expect(distributionRefusal(undefined)).to.equal('failed');
+  });
+
+  it('names each target namespace once', () => {
+    expect(
+      targetNamespaces([
+        { clusterName: 'local', namespace: 'shop-prod' },
+        { clusterName: 'eu', namespace: 'shop-prod' },
+        { clusterName: 'local', namespace: 'shop-dev' },
+      ])
+    ).to.equal('shop-prod, shop-dev');
   });
 });

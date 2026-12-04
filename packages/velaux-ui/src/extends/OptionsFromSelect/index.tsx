@@ -1,5 +1,6 @@
 import { Button, Message, Select } from '@alifd/next';
 import React from 'react';
+import type { TargetCluster } from '@velaux/data';
 
 import { getClusterList } from '../../api/cluster';
 import { getApplicationDetails, getApplicationEnvbinding } from '../../api/application';
@@ -12,7 +13,13 @@ import {
 import { getEnvs } from '../../api/env';
 import { getChartVersions } from '../../api/repository';
 import { chartPrefix, chartSource, matchingVersions, versionOptions } from '../../utils/chartSource';
-import { distributionName, distributionTargets, reachesAll } from '../../utils/configDistribution';
+import {
+  distributionName,
+  distributionRefusal,
+  distributionTargets,
+  reachesAll,
+  targetNamespaces,
+} from '../../utils/configDistribution';
 import { configList, configScope, configTemplates, mergeConfigs, ownConfigs } from '../../utils/configSource';
 import i18n from '../../i18n';
 import { locale } from '../../utils/locale';
@@ -153,13 +160,14 @@ class OptionsFromSelect extends React.Component<Props, State> {
     if (!appName || !project || !projectNamespace) {
       return;
     }
+    let targets: TargetCluster[] = [];
     try {
       const [envs, dists]: any[] = await Promise.all([
         getApplicationEnvbinding({ appName }),
         getProjectConfigDistributions({ projectName: project, customError: true }),
       ]);
       const existing = (dists?.distributions || []).find((d: any) => d.name === distributionName(name));
-      const targets = distributionTargets(envs?.envBindings || [], existing);
+      targets = distributionTargets(envs?.envBindings || [], existing);
       if (targets.length === 0 || reachesAll(targets, existing)) {
         return;
       }
@@ -169,7 +177,20 @@ class OptionsFromSelect extends React.Component<Props, State> {
         true
       );
       Message.success(i18n.t('The config is sent to the application targets').toString());
-    } catch {
+    } catch (err) {
+      const namespaces = targetNamespaces(targets);
+      if (distributionRefusal(err) === 'restricted') {
+        Message.warning({
+          content: i18n
+            .t(
+              "This cluster restricts ref-objects, so VelaUX can't copy the Config to {{namespaces}}. Ask a platform admin, or create the Config in {{namespaces}}.",
+              { namespaces }
+            )
+            .toString(),
+          duration: 10000,
+        });
+        return;
+      }
       Message.warning(
         i18n
           .t('The config could not be sent to the application targets; distribute it from the project Configs')
