@@ -1,0 +1,37 @@
+import type { TargetCluster } from '@velaux/data';
+
+type BindingTarget = { cluster?: { clusterName: string; namespace?: string } };
+type Binding = { targets?: BindingTarget[] };
+type Distribution = { name: string; targets?: TargetCluster[] };
+
+// distributionName is the distribution a project Config is sent out by, the
+// one the project's Configs page writes too.
+export function distributionName(config: string): string {
+  return 'distribute-' + config;
+}
+
+// distributionTargets are where a Config picked for an application goes: the
+// application's targets added to those its distribution already reaches, each once.
+export function distributionTargets(bindings: Binding[], existing?: Distribution): TargetCluster[] {
+  const targets: TargetCluster[] = [];
+  const seen = new Set<string>();
+  const add = (t: TargetCluster) => {
+    const key = `${t.clusterName || ''}/${t.namespace}`;
+    if (t.namespace && !seen.has(key)) {
+      seen.add(key);
+      targets.push({ clusterName: t.clusterName, namespace: t.namespace });
+    }
+  };
+  (existing?.targets || []).forEach(add);
+  bindings.forEach((b) =>
+    (b.targets || []).forEach(
+      (t) => t.cluster && add({ clusterName: t.cluster.clusterName, namespace: t.cluster.namespace || '' })
+    )
+  );
+  return targets;
+}
+
+// reachesAll is whether a distribution already sends the Config to every target.
+export function reachesAll(targets: TargetCluster[], existing?: Distribution): boolean {
+  return !!existing && targets.length === (existing.targets || []).length;
+}
