@@ -77,19 +77,22 @@ func (u *configServiceImpl) CreateConfigDistribution(ctx context.Context, projec
 	if err != nil {
 		return err
 	}
+	// One written before in the project's namespace is saved there: moving it would
+	// delete its copies and make them again.
+	earlier := &v1beta1.Application{}
+	err = u.KubeClient.Get(ctx, client.ObjectKey{Namespace: pro.GetNamespace(), Name: req.Name}, earlier)
+	if err == nil && earlier.Labels[types.LabelConfigCatalog] == types.CatalogConfigDistribution {
+		return u.Factory.CreateOrUpdateDistribution(ctx, pro.GetNamespace(), req.Name, spec)
+	}
+	if err != nil && !apierrors.IsNotFound(err) && !apierrors.IsForbidden(err) {
+		return err
+	}
 	velaux := utils.AsVelaUXAdmin(ctx)
 	appName := distributionAppName(pro.Name, req.Name)
 	if err := u.Factory.CreateOrUpdateDistribution(velaux, distributionNamespace, appName, spec); err != nil {
 		return err
 	}
-	if err := u.markDistribution(velaux, appName, pro.Name, req.Name); err != nil {
-		return err
-	}
-	// One written before in the project's namespace is replaced by this one.
-	if err := u.Factory.DeleteDistribution(ctx, pro.GetNamespace(), req.Name); err != nil && !errors.Is(err, config.ErrNotFoundDistribution) {
-		return err
-	}
-	return nil
+	return u.markDistribution(velaux, appName, pro.Name, req.Name)
 }
 
 // distributionSpec is the request with each Config named in the project's namespace,

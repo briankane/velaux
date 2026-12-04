@@ -164,25 +164,37 @@ func TestADistributionStaysWithinItsProject(t *testing.T) {
 	assert.NoError(t, cli.Get(ctx, client.ObjectKeyFromObject(other), &v1beta1.Application{}))
 }
 
-// A distribution written before lives in the project's namespace: it is still listed
-// and deleted there, and saving it again moves it to the system namespace.
-func TestAnEarlierDistributionMovesWhenSavedAgain(t *testing.T) {
+// A distribution written before lives in the project's namespace. Moving it would
+// delete and recreate its copies, so it stays there: it is listed, saved and deleted
+// in place, and only a new distribution goes to the system namespace.
+func TestAnEarlierDistributionStaysWhereItIs(t *testing.T) {
 	old := &v1beta1.Application{ObjectMeta: metav1.ObjectMeta{Name: "distribute-hf-token", Namespace: "team-shop",
 		Labels: map[string]string{types.LabelConfigCatalog: types.CatalogConfigDistribution, types.LabelSourceOfTruth: types.FromInner}}}
 	svc, cli := distributionService(t, old)
 	ctx := memberCtx()
+
+	require.NoError(t, svc.CreateConfigDistribution(ctx, "shop", distribute("distribute-hf-token",
+		[]*apis.NamespacedName{{Name: "hf-token"}}, &apis.ClusterTarget{ClusterName: "eu-1", Namespace: "shop-eu"})))
+	saved := &v1beta1.Application{}
+	require.NoError(t, cli.Get(ctx, client.ObjectKeyFromObject(old), saved))
+	var spec config.CreateDistributionSpec
+	require.NoError(t, json.Unmarshal([]byte(saved.Annotations[types.AnnotationConfigDistributionSpec]), &spec))
+	assert.Equal(t, "shop-eu", spec.Targets[0].Namespace, "saved in place")
+	var system v1beta1.ApplicationList
+	require.NoError(t, cli.List(ctx, &system, client.InNamespace(types.DefaultKubeVelaNS)))
+	assert.Empty(t, system.Items)
 
 	got, err := svc.ListConfigDistributions(ctx, "shop")
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Equal(t, "distribute-hf-token", got[0].Name)
 
-	require.NoError(t, svc.CreateConfigDistribution(ctx, "shop", distribute("distribute-hf-token",
-		[]*apis.NamespacedName{{Name: "hf-token"}}, &apis.ClusterTarget{ClusterName: "local", Namespace: "shop-prod"})))
+	err = svc.CreateConfigDistribution(ctx, "shop", distribute("distribute-hf-token",
+		[]*apis.NamespacedName{{Name: "hf-token"}}, &apis.ClusterTarget{ClusterName: "local", Namespace: "kube-system"}))
+	assert.ErrorIs(t, err, bcode.ErrDistributionTarget, "the same checks apply in place")
+
+	require.NoError(t, svc.DeleteConfigDistribution(ctx, "shop", "distribute-hf-token"))
 	assert.True(t, apierrors.IsNotFound(cli.Get(ctx, client.ObjectKeyFromObject(old), &v1beta1.Application{})))
-	got, err = svc.ListConfigDistributions(ctx, "shop")
-	require.NoError(t, err)
-	assert.Len(t, got, 1, "listed once, from the system namespace")
 }
 
 func legacyConfig(name, project string) *corev1.Secret {
