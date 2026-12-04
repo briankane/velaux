@@ -49,10 +49,11 @@ export function updateConfig(name: string, data: UpdateConfigRequest, projectNam
   return put(url, data).then((res) => res);
 }
 
-export function getConfigs(template?: string) {
+export function getConfigs(template?: string, customError?: boolean) {
   const url = base + configs;
   return get(url, {
     params: { template: template ? template : '' },
+    customError,
   }).then((res) => res);
 }
 
@@ -72,9 +73,12 @@ export function deleteConfig(name: string, projectName?: string) {
   return rdelete(url, {}).then((res) => res);
 }
 
-export function getProjectConfigs(query: ProjectName) {
+export function getProjectConfigs(query: ProjectName & { template?: string; customError?: boolean }) {
   const urlPath = project + `/${query.projectName}/configs`;
-  return get(urlPath, {}).then((res) => res);
+  return get(urlPath, {
+    params: query.template ? { template: query.template } : {},
+    customError: query.customError,
+  }).then((res) => res);
 }
 
 export function getProjectConfigDistributions(query: ProjectName) {

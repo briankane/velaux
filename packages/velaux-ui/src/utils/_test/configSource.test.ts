@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 
-import { configScope, configTemplates, mergeConfigs } from '../configSource';
+import { configList, configScope, configTemplates, mergeConfigs } from '../configSource';
 
 describe('configs options source', () => {
   it('names one template', () => {
@@ -36,5 +36,15 @@ describe('configs options source', () => {
       [{ name: 'shared' }, { name: 'minio', alias: 'MinIO' }],
     ]);
     expect(merged).to.deep.equal([{ name: 'hf-token' }, { name: 'shared' }, { name: 'minio', alias: 'MinIO' }]);
+  });
+
+  it("reads the namespace and project scopes from the application's project", () => {
+    expect(configList('namespace', 'shop')).to.deep.equal({ project: 'shop' });
+    expect(configList('project', 'shop')).to.deep.equal({ project: 'shop' });
+  });
+
+  it('reads the shared Configs for the shared scope, or with no project to read', () => {
+    expect(configList('shared', 'shop')).to.deep.equal({});
+    expect(configList('namespace', undefined)).to.deep.equal({});
   });
 });

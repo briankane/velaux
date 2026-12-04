@@ -2,11 +2,12 @@ import { Select } from '@alifd/next';
 import React from 'react';
 
 import { getClusterList } from '../../api/cluster';
-import { getConfigs } from '../../api/config';
+import { getApplicationDetails } from '../../api/application';
+import { getConfigs, getProjectConfigs } from '../../api/config';
 import { getEnvs } from '../../api/env';
 import { getChartVersions } from '../../api/repository';
 import { chartPrefix, chartSource, matchingVersions, versionOptions } from '../../utils/chartSource';
-import { configTemplates, mergeConfigs } from '../../utils/configSource';
+import { configList, configScope, configTemplates, mergeConfigs } from '../../utils/configSource';
 import { locale } from '../../utils/locale';
 
 type Props = {
@@ -15,14 +16,20 @@ type Props = {
   onChange?: (value: any) => void;
   disabled?: boolean;
   placeholder?: string;
-  // source names where the choices come from: configs:<template>[,<template>...],
-  // clusters, envs, or chart:<repoURL>/<chart> for a chart's versions.
+  // source names where the choices come from:
+  // configs:<template>[,<template>...][;scope=<scope>], clusters, envs, or
+  // chart:<repoURL>/<chart> for a chart's versions.
   source: string;
+  // appName is the application the form edits, whose project a configs
+  // source reads.
+  appName?: string;
 };
 
 type State = {
   options: Array<{ label: string; value: string }>;
   loading: boolean;
+  // refused is set when the list could not be read, so the value is typed.
+  refused?: boolean;
 };
 
 type Named = { name: string; alias?: string };
@@ -62,10 +69,7 @@ class OptionsFromSelect extends React.Component<Props, State> {
         });
         items = versionOptions(res?.versions || [], '').map((v) => ({ name: v }));
       } else if (source.startsWith('configs:')) {
-        const lists = await Promise.all(
-          configTemplates(source).map((t) => getConfigs(t).then((res: any) => res?.configs || []))
-        );
-        items = mergeConfigs(lists);
+        items = await this.loadConfigs(source);
       } else if (source === 'clusters') {
         const res: any = await getClusterList({});
         items = res?.clusters || [];
@@ -81,11 +85,35 @@ class OptionsFromSelect extends React.Component<Props, State> {
     }
   };
 
+  loadConfigs = async (source: string): Promise<Named[]> => {
+    try {
+      let project: string | undefined;
+      if (this.props.appName && configScope(source) !== 'shared') {
+        const app: any = await getApplicationDetails({ name: this.props.appName, customError: true });
+        project = app?.project?.name;
+      }
+      const where = configList(configScope(source), project);
+      const lists = await Promise.all(
+        configTemplates(source).map((template) =>
+          (where.project
+            ? getProjectConfigs({ projectName: where.project, template, customError: true })
+            : getConfigs(template, true)
+          ).then((res: any) => res?.configs || [])
+        )
+      );
+      return mergeConfigs(lists);
+    } catch {
+      this.setState({ refused: true });
+      return [];
+    }
+  };
+
   render() {
     const { id, value, onChange, disabled, placeholder, source } = this.props;
     const { options, loading } = this.state;
-    if (source.startsWith(chartPrefix)) {
-      // A version stays free text, for a range or a chart the index lacks.
+    if (source.startsWith(chartPrefix) || this.state.refused) {
+      // A version stays free text, for a range or a chart the index lacks, and so
+      // does a Config when its list was refused.
       return (
         <Select.AutoComplete
           id={id}

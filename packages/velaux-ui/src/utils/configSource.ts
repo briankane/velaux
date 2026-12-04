@@ -42,6 +42,12 @@ export function configScope(source: string): ConfigScope {
   return 'namespace';
 }
 
+// configList is where a scope's Configs are listed: the project's for the
+// namespace and project scopes, the shared ones otherwise or with no project.
+export function configList(scope: ConfigScope, project?: string): { project?: string } {
+  return scope !== 'shared' && project ? { project } : {};
+}
+
 // mergeConfigs lists each Config once, in the order its template was named.
 export function mergeConfigs(lists: Named[][]): Named[] {
   const seen = new Set<string>();
