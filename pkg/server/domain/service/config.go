@@ -193,8 +193,8 @@ func (u *configServiceImpl) CreateConfig(ctx context.Context, project string, re
 	if exist || existing != nil {
 		return nil, bcode.ErrConfigExist
 	}
-	var properties = make(map[string]interface{})
-	if err := json.Unmarshal([]byte(req.Properties), &properties); err != nil {
+	properties, err := u.configProperties(ctx, ns, req.Properties, req.PropertiesFrom)
+	if err != nil {
 		return nil, err
 	}
 	if req.Template.Namespace == "" {
@@ -212,14 +212,17 @@ func (u *configServiceImpl) CreateConfig(ctx context.Context, project string, re
 	}
 	if ct != nil {
 		tpl := config.NamespacedName{Name: ct.Name, Namespace: ct.Namespace}
-		if err := u.validateConfigCR(ctx, tpl, ct.Spec.Sensitive, req.Name, ns, properties); err != nil {
+		if err := u.validateConfigCR(ctx, tpl, ct.Spec.Sensitive && req.PropertiesFrom == nil, req.Name, ns, properties); err != nil {
 			return nil, err
 		}
-		c, err := u.writeConfigCR(ctx, tpl, nil, req.Name, ns, req.Alias, req.Description, properties)
+		c, err := u.writeConfigCR(ctx, tpl, nil, req.Name, ns, req.Alias, req.Description, properties, req.PropertiesFrom)
 		if err != nil {
 			return nil, err
 		}
 		return u.sensitiveTemplates().readConfigCR(ctx, project, *c, true)
+	}
+	if req.PropertiesFrom != nil {
+		return nil, bcode.ErrPropertiesFromNeedsConfig
 	}
 	configItem, err := u.Factory.ParseConfig(ctx, config.NamespacedName(req.Template), config.Metadata{
 		NamespacedName: config.NamespacedName{Name: req.Name, Namespace: ns},
@@ -254,6 +257,9 @@ func (u *configServiceImpl) UpdateConfig(ctx context.Context, project string, na
 		return u.updateConfigCR(ctx, project, c, req)
 	}
 
+	if req.PropertiesFrom != nil {
+		return nil, bcode.ErrPropertiesFromNeedsConfig
+	}
 	it, err := u.Factory.GetConfig(ctx, ns, name, false)
 	if err != nil {
 		if errors.Is(err, config.ErrSensitiveConfig) {

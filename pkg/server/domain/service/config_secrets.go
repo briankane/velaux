@@ -18,12 +18,14 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"sort"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	configv1alpha1 "github.com/oam-dev/kubevela/apis/config.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/types"
 
 	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
@@ -69,4 +71,59 @@ func (u *configServiceImpl) ListSecrets(ctx context.Context, project string) ([]
 	}
 	sort.Slice(secrets, func(i, j int) bool { return secrets[i].Name < secrets[j].Name })
 	return secrets, nil
+}
+
+// defaultPropertiesKey is the key a config reads its properties from when its
+// propertiesFrom names none, as the Config webhook reads it.
+const defaultPropertiesKey = "properties"
+
+// propertiesFromSecret reads the properties a config would take from a Secret in
+// its namespace. It reads as the signed-in user, so a config can name only a
+// Secret its writer may read; the properties are checked, never returned.
+func (u *configServiceImpl) propertiesFromSecret(ctx context.Context, ns string, from *apis.PropertiesFrom) (map[string]interface{}, error) {
+	key := from.SecretRef.Key
+	if key == "" {
+		key = defaultPropertiesKey
+	}
+	var s corev1.Secret
+	if err := u.KubeClient.Get(ctx, client.ObjectKey{Namespace: ns, Name: from.SecretRef.Name}, &s); err != nil {
+		switch {
+		case apierrors.IsForbidden(err):
+			return nil, bcode.ErrSecretsForbidden
+		case apierrors.IsNotFound(err):
+			return nil, bcode.ErrPropertiesSecretNotFound
+		}
+		return nil, err
+	}
+	raw, ok := s.Data[key]
+	if !ok {
+		return nil, bcode.ErrPropertiesSecretKey
+	}
+	properties := map[string]interface{}{}
+	if err := json.Unmarshal(raw, &properties); err != nil {
+		return nil, bcode.ErrPropertiesSecretKey
+	}
+	return properties, nil
+}
+
+// configProperties reads a request's properties, inline or from a Secret.
+func (u *configServiceImpl) configProperties(ctx context.Context, ns, inline string, from *apis.PropertiesFrom) (map[string]interface{}, error) {
+	if from != nil {
+		if inline != "" {
+			return nil, bcode.ErrPropertiesTwice
+		}
+		return u.propertiesFromSecret(ctx, ns, from)
+	}
+	properties := map[string]interface{}{}
+	if err := json.Unmarshal([]byte(inline), &properties); err != nil {
+		return nil, err
+	}
+	return properties, nil
+}
+
+func propertiesReference(from *apis.PropertiesFrom) *configv1alpha1.PropertiesReference {
+	if from == nil {
+		return nil
+	}
+	return &configv1alpha1.PropertiesReference{SecretRef: configv1alpha1.SecretKeySelector{Name: from.SecretRef.Name, Key: from.SecretRef.Key}}
 }

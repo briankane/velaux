@@ -30,6 +30,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
+	configv1alpha1 "github.com/oam-dev/kubevela/apis/config.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/types"
 	"github.com/oam-dev/kubevela/pkg/config"
 	common2 "github.com/oam-dev/kubevela/pkg/utils/common"
@@ -94,4 +95,134 @@ func TestListSecretsPassesOnARefusal(t *testing.T) {
 
 	_, err := svc.ListSecrets(context.Background(), NoProject)
 	assert.ErrorIs(t, err, bcode.ErrSecretsForbidden)
+}
+
+func propertiesSecret(name, key, value string) *corev1.Secret {
+	return &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "team-shop"},
+		Data:       map[string][]byte{key: []byte(value)},
+	}
+}
+
+// A config may take its properties from a Secret in its namespace, whose key
+// holds them as a JSON object, as the Config webhook reads them.
+func TestCreateConfigFromASecret(t *testing.T) {
+	ctx := context.Background()
+	svc, cli := configCRDService(t,
+		propertiesSecret("cluster-props", "properties", `{"clusterName":"prod-eu-1","environment":"prod"}`),
+		propertiesSecret("custom-key", "cfg", `{"clusterName":"dev-1","environment":"dev"}`),
+		propertiesSecret("not-json", "properties", `clusterName: prod`),
+		propertiesSecret("wrong-shape", "properties", `{"clusterName":"x","environment":"qa"}`),
+	)
+	svc.ProjectService = shopProject{}
+	from := func(name, key string) *apis.PropertiesFrom {
+		return &apis.PropertiesFrom{SecretRef: apis.SecretKeyRef{Name: name, Key: key}}
+	}
+	create := func(name string, f *apis.PropertiesFrom) error {
+		_, err := svc.CreateConfig(ctx, "shop", apis.CreateConfigRequest{
+			Name: name, Template: apis.NamespacedName{Name: "cluster-info"}, PropertiesFrom: f,
+		})
+		return err
+	}
+
+	require.NoError(t, create("eu", from("cluster-props", "")))
+	got := &configv1alpha1.Config{}
+	require.NoError(t, cli.Get(ctx, client.ObjectKey{Namespace: "team-shop", Name: "eu"}, got))
+	assert.Nil(t, got.Spec.Properties, "the properties stay in the Secret")
+	assert.Equal(t, &configv1alpha1.PropertiesReference{SecretRef: configv1alpha1.SecretKeySelector{Name: "cluster-props"}}, got.Spec.PropertiesFrom)
+
+	assert.NoError(t, create("dev", from("custom-key", "cfg")), "a key other than properties")
+	assert.ErrorIs(t, create("missing", from("no-such-secret", "")), bcode.ErrPropertiesSecretNotFound)
+	assert.ErrorIs(t, create("nokey", from("custom-key", "")), bcode.ErrPropertiesSecretKey, "the default key is properties")
+	assert.ErrorIs(t, create("yaml", from("not-json", "")), bcode.ErrPropertiesSecretKey, "the key holds a JSON object")
+	assert.Error(t, create("qa", from("wrong-shape", "")), "the properties must suit the template")
+
+	_, err := svc.CreateConfig(ctx, "shop", apis.CreateConfigRequest{
+		Name: "both", Template: apis.NamespacedName{Name: "cluster-info"},
+		Properties: `{"clusterName":"x","environment":"dev"}`, PropertiesFrom: from("cluster-props", ""),
+	})
+	assert.ErrorIs(t, err, bcode.ErrPropertiesTwice)
+
+	_, err = svc.CreateConfig(ctx, "shop", apis.CreateConfigRequest{
+		Name: "legacy", Template: apis.NamespacedName{Name: "image-registry"}, PropertiesFrom: from("cluster-props", ""),
+	})
+	assert.ErrorIs(t, err, bcode.ErrPropertiesFromNeedsConfig, "a legacy template's configs are Secrets VelaUX writes")
+}
+
+// The Secret is read as the signed-in user, so they may point a config only at
+// a Secret they may read.
+func TestCreateConfigFromASecretTheUserCannotRead(t *testing.T) {
+	cli := fake.NewClientBuilder().WithScheme(common2.Scheme).
+		WithObjects(propertiesSecret("cluster-props", "properties", `{}`),
+			&configv1alpha1.ConfigTemplate{
+				ObjectMeta: metav1.ObjectMeta{Name: "cluster-info", Namespace: types.DefaultKubeVelaNS},
+				Spec:       configv1alpha1.ConfigTemplateSpec{Template: clusterInfoTemplate, Scope: "system"},
+			}).
+		WithInterceptorFuncs(interceptor.Funcs{
+			Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+				if _, ok := obj.(*corev1.Secret); ok && key.Name == "cluster-props" {
+					return apierrors.NewForbidden(schema.GroupResource{Resource: "secrets"}, key.Name, nil)
+				}
+				return c.Get(ctx, key, obj, opts...)
+			},
+		}).Build()
+	svc := &configServiceImpl{KubeClient: cli, Factory: config.NewConfigFactory(cli), ProjectService: shopProject{}}
+
+	_, err := svc.CreateConfig(context.Background(), "shop", apis.CreateConfigRequest{
+		Name: "eu", Template: apis.NamespacedName{Name: "cluster-info"},
+		PropertiesFrom: &apis.PropertiesFrom{SecretRef: apis.SecretKeyRef{Name: "cluster-props"}},
+	})
+	assert.ErrorIs(t, err, bcode.ErrSecretsForbidden)
+}
+
+// A sensitive template's configs cannot be written inline from VelaUX, but may
+// take their properties from a Secret.
+func TestASensitiveTemplateTakesItsPropertiesFromASecret(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := configCRDService(t,
+		propertiesSecret("cluster-props", "properties", `{"clusterName":"prod-eu-1","environment":"prod"}`),
+		&configv1alpha1.ConfigTemplate{
+			ObjectMeta: metav1.ObjectMeta{Name: "secret-cluster-info", Namespace: types.DefaultKubeVelaNS},
+			Spec:       configv1alpha1.ConfigTemplateSpec{Template: clusterInfoTemplate, Scope: "system", Sensitive: true},
+		})
+	svc.ProjectService = shopProject{}
+
+	_, err := svc.CreateConfig(ctx, "shop", apis.CreateConfigRequest{
+		Name: "inline", Template: apis.NamespacedName{Name: "secret-cluster-info"},
+		Properties: `{"clusterName":"prod-eu-1","environment":"prod"}`,
+	})
+	assert.ErrorIs(t, err, bcode.ErrSensitiveConfigTemplate)
+
+	_, err = svc.CreateConfig(ctx, "shop", apis.CreateConfigRequest{
+		Name: "from-secret", Template: apis.NamespacedName{Name: "secret-cluster-info"},
+		PropertiesFrom: &apis.PropertiesFrom{SecretRef: apis.SecretKeyRef{Name: "cluster-props"}},
+	})
+	assert.NoError(t, err)
+}
+
+// An update may move a config's properties into a Secret, or back.
+func TestUpdateConfigMovesPropertiesToASecretAndBack(t *testing.T) {
+	ctx := context.Background()
+	svc, cli := configCRDService(t,
+		propertiesSecret("cluster-props", "properties", `{"clusterName":"prod-eu-1","environment":"prod"}`))
+	svc.ProjectService = shopProject{}
+	_, err := svc.CreateConfig(ctx, "shop", apis.CreateConfigRequest{
+		Name: "eu", Template: apis.NamespacedName{Name: "cluster-info"}, Properties: `{"clusterName":"a","environment":"dev"}`,
+	})
+	require.NoError(t, err)
+
+	_, err = svc.UpdateConfig(ctx, "shop", "eu", apis.UpdateConfigRequest{
+		PropertiesFrom: &apis.PropertiesFrom{SecretRef: apis.SecretKeyRef{Name: "cluster-props"}},
+	})
+	require.NoError(t, err)
+	got := &configv1alpha1.Config{}
+	require.NoError(t, cli.Get(ctx, client.ObjectKey{Namespace: "team-shop", Name: "eu"}, got))
+	assert.Nil(t, got.Spec.Properties)
+	require.NotNil(t, got.Spec.PropertiesFrom)
+
+	out, err := svc.UpdateConfig(ctx, "shop", "eu", apis.UpdateConfigRequest{Properties: `{"clusterName":"b","environment":"dev"}`})
+	require.NoError(t, err)
+	require.NoError(t, cli.Get(ctx, client.ObjectKey{Namespace: "team-shop", Name: "eu"}, got))
+	assert.Nil(t, got.Spec.PropertiesFrom)
+	assert.Nil(t, out.PropertiesFrom)
 }
