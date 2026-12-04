@@ -30,11 +30,13 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/apis/types"
 	"github.com/oam-dev/kubevela/pkg/config"
+	"github.com/oam-dev/kubevela/pkg/oam"
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
@@ -202,6 +204,10 @@ func (u *configServiceImpl) ListConfigDistributions(ctx context.Context, project
 		return nil, err
 	}
 	for _, d := range earlier {
+		app := &v1beta1.Application{}
+		if err := u.KubeClient.Get(ctx, client.ObjectKey{Namespace: pro.GetNamespace(), Name: d.Name}, app); err != nil || app.DeletionTimestamp != nil {
+			continue
+		}
 		if !seen[d.Name] {
 			list = append(list, d)
 		}
@@ -217,7 +223,7 @@ func (u *configServiceImpl) ownDistribution(ctx context.Context, project, appNam
 		return "", false
 	}
 	name := app.Annotations[annotationDistributionName]
-	if app.Labels[types.LabelConfigProject] != project || name == "" || distributionAppName(project, name) != appName {
+	if app.DeletionTimestamp != nil || app.Labels[types.LabelConfigProject] != project || name == "" || distributionAppName(project, name) != appName {
 		return "", false
 	}
 	return name, true
@@ -231,12 +237,12 @@ func (u *configServiceImpl) DeleteConfigDistribution(ctx context.Context, projec
 	}
 	deleted := false
 	if _, ok := u.ownDistribution(ctx, pro.Name, distributionAppName(pro.Name, name)); ok {
-		if err := u.Factory.DeleteDistribution(utils.AsVelaUXAdmin(ctx), distributionNamespace, distributionAppName(pro.Name, name)); err != nil && !errors.Is(err, config.ErrNotFoundDistribution) {
+		if err := u.deleteDistribution(utils.AsVelaUXAdmin(ctx), distributionNamespace, distributionAppName(pro.Name, name)); err != nil && !errors.Is(err, config.ErrNotFoundDistribution) {
 			return err
 		}
 		deleted = true
 	}
-	if err := u.Factory.DeleteDistribution(ctx, pro.GetNamespace(), name); err != nil {
+	if err := u.deleteDistribution(ctx, pro.GetNamespace(), name); err != nil {
 		if !errors.Is(err, config.ErrNotFoundDistribution) {
 			return err
 		}
@@ -297,9 +303,44 @@ func deleteProjectDistributions(ctx context.Context, cli client.Client, project 
 		return err
 	}
 	for i := range apps.Items {
-		if err := cli.Delete(utils.AsVelaUXAdmin(ctx), &apps.Items[i]); err != nil && !apierrors.IsNotFound(err) {
+		if err := orphanAndDelete(utils.AsVelaUXAdmin(ctx), cli, &apps.Items[i]); err != nil && !apierrors.IsNotFound(err) {
 			return err
 		}
 	}
 	return nil
+}
+
+// deleteDistribution deletes a distribution, leaving its copies in the targets.
+func (u *configServiceImpl) deleteDistribution(ctx context.Context, namespace, name string) error {
+	app := &v1beta1.Application{}
+	if err := u.KubeClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: name}, app); err != nil {
+		if apierrors.IsNotFound(err) {
+			return config.ErrNotFoundDistribution
+		}
+		return err
+	}
+	if app.Labels[types.LabelConfigCatalog] != types.CatalogConfigDistribution {
+		return config.ErrNotFoundDistribution
+	}
+	if err := orphanAndDelete(ctx, u.KubeClient, app); err != nil {
+		if apierrors.IsNotFound(err) {
+			return config.ErrNotFoundDistribution
+		}
+		return err
+	}
+	return nil
+}
+
+// orphanAndDelete deletes an Application with KubeVela's orphan finalizer, so its
+// garbage collection leaves what it applied: removing a distribution's copies is a
+// manual act.
+func orphanAndDelete(ctx context.Context, cli client.Client, app *v1beta1.Application) error {
+	if !controllerutil.ContainsFinalizer(app, oam.FinalizerOrphanResource) {
+		patch := client.MergeFrom(app.DeepCopy())
+		controllerutil.AddFinalizer(app, oam.FinalizerOrphanResource)
+		if err := cli.Patch(ctx, app, patch); err != nil {
+			return err
+		}
+	}
+	return cli.Delete(ctx, app)
 }
