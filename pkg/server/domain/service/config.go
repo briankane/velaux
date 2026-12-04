@@ -152,6 +152,10 @@ func (u *configServiceImpl) GetTemplate(ctx context.Context, tem config.Namespac
 		}
 		return nil, err
 	}
+	ct, err := u.templateCR(getCtx, tem)
+	if err != nil {
+		return nil, err
+	}
 	defaultUISchema := configTemplateUISchema(ctx, template)
 	t := &apis.ConfigTemplateDetail{
 		ConfigTemplate: apis.ConfigTemplate{
@@ -162,6 +166,8 @@ func (u *configServiceImpl) GetTemplate(ctx context.Context, tem config.Namespac
 			Scope:       template.Scope,
 			Sensitive:   template.Sensitive,
 			CreateTime:  template.CreateTime,
+			// A template with no ConfigTemplate is a legacy ConfigMap.
+			Legacy: ct == nil,
 		},
 		APISchema: template.Schema,
 		// TODO: Support to define the custom UI schema in the template cue script.

@@ -292,3 +292,15 @@ func TestAProjectMemberMakesAConfigOfASystemTemplate(t *testing.T) {
 	_, err = svc.UpdateConfig(ctx, "shop", "inline", apis.UpdateConfigRequest{Properties: `{"clusterName":"b","environment":"dev"}`})
 	require.NoError(t, err)
 }
+
+// A template's detail says whether it is legacy, so the form offers a Secret for
+// the properties only where a Config could read one.
+func TestTemplateDetailSaysWhetherItIsLegacy(t *testing.T) {
+	svc, _ := configCRDService(t)
+	legacy, err := svc.GetTemplate(context.Background(), config.NamespacedName{Name: "image-registry"})
+	require.NoError(t, err)
+	assert.True(t, legacy.Legacy)
+	current, err := svc.GetTemplate(context.Background(), config.NamespacedName{Name: "cluster-info"})
+	require.NoError(t, err)
+	assert.False(t, current.Legacy)
+}
