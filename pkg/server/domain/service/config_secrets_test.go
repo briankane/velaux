@@ -127,6 +127,7 @@ func TestCreateConfigFromASecret(t *testing.T) {
 		propertiesSecret("custom-key", "cfg", `{"clusterName":"dev-1","environment":"dev"}`),
 		propertiesSecret("not-json", "properties", `clusterName: prod`),
 		propertiesSecret("wrong-shape", "properties", `{"clusterName":"x","environment":"qa"}`),
+		propertiesSecret("incomplete", "properties", `{"clusterName":"x"}`),
 	)
 	svc.ProjectService = shopProject{}
 	from := func(name, key string) *apis.PropertiesFrom {
@@ -150,6 +151,7 @@ func TestCreateConfigFromASecret(t *testing.T) {
 	assert.ErrorIs(t, create("nokey", from("custom-key", "")), bcode.ErrPropertiesSecretKey, "the default key is properties")
 	assert.ErrorIs(t, create("yaml", from("not-json", "")), bcode.ErrPropertiesSecretKey, "the key holds a JSON object")
 	assert.Error(t, create("qa", from("wrong-shape", "")), "the properties must suit the template")
+	assert.Error(t, create("partial", from("incomplete", "")), "the properties must give every field the template requires")
 
 	_, err := svc.CreateConfig(ctx, "shop", apis.CreateConfigRequest{
 		Name: "both", Template: apis.NamespacedName{Name: "cluster-info"},
