@@ -364,7 +364,7 @@ func (n *project) GetWebServiceRoute() *restful.WebService {
 		Filter(n.RbacService.CheckPerm("project/config", "distribute")).
 		Param(ws.PathParameter("projectName", "identifier of the project").DataType("string").Required(true)).
 		Param(ws.PathParameter("distributionName", "identifier of the distribution").DataType("string").Required(true)).
-		Param(ws.QueryParameter("keepCopies", "leave the copies in the targets rather than recall them").DataType("boolean")).
+		Param(ws.QueryParameter("keepCopies", "leave the copies in the targets rather than delete them").DataType("boolean")).
 		Returns(200, "OK", apis.EmptyResponse{}).
 		Returns(400, "Bad Request", bcode.Bcode{}).
 		Writes(apis.EmptyResponse{}))

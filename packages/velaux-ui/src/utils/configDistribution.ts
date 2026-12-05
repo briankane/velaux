@@ -50,8 +50,8 @@ export function targetNamespaces(targets: TargetCluster[]): string {
   return Array.from(new Set(targets.map((t) => t.namespace))).join(', ');
 }
 
-// deleteDistributionParams asks the server to recall a distribution's copies from its
-// targets, or with keepCopies to leave them there.
+// deleteDistributionParams asks the server to delete a distribution's copies from its
+// targets with it, or with keepCopies to leave them there.
 export function deleteDistributionParams(keepCopies: boolean): { params?: { keepCopies: boolean } } {
   return keepCopies ? { params: { keepCopies: true } } : {};
 }

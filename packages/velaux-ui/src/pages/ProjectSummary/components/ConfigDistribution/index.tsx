@@ -76,6 +76,12 @@ class ConfigDistributionPage extends Component<Props, State> {
           <Checkbox onChange={(checked: boolean) => (keepCopies = checked)}>
             <Translation>Keep the copies in the targets</Translation>
           </Checkbox>
+          <p className="distribution-delete-hint">
+            <Translation>
+              A kept copy no longer follows the config, and distributing it to that target again is refused until the
+              copy is deleted.
+            </Translation>
+          </p>
         </div>
       ),
       onOk: () => {

@@ -73,7 +73,7 @@ describe('config distribution for a picked Config', () => {
 });
 
 describe('deleting a distribution', () => {
-  it('recalls the copies unless asked to keep them', () => {
+  it('deletes the copies unless asked to keep them', () => {
     expect(deleteDistributionParams(false)).to.deep.equal({});
     expect(deleteDistributionParams(true)).to.deep.equal({ params: { keepCopies: true } });
   });

@@ -321,16 +321,7 @@ func (p projectTargets) ListTargets(_ context.Context, _, _ int, project string)
 func TestDeletingADistributionMayKeepItsCopies(t *testing.T) {
 	old := &v1beta1.Application{ObjectMeta: metav1.ObjectMeta{Name: "distribute-old", Namespace: "team-shop",
 		Labels: map[string]string{types.LabelConfigCatalog: types.CatalogConfigDistribution, types.LabelSourceOfTruth: types.FromInner}}}
-	var orphaned []string
-	cli := fake.NewClientBuilder().WithScheme(common2.Scheme).WithObjects(old).WithInterceptorFuncs(interceptor.Funcs{
-		Delete: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
-			live := &v1beta1.Application{}
-			if err := c.Get(ctx, client.ObjectKeyFromObject(obj), live); err == nil && slices.Contains(live.Finalizers, oam.FinalizerOrphanResource) {
-				orphaned = append(orphaned, live.Namespace+"/"+live.Name)
-			}
-			return c.Delete(ctx, obj, opts...)
-		},
-	}).Build()
+	cli, deleted := deletedApps(old)
 	svc := &configServiceImpl{KubeClient: cli, Factory: config.NewConfigFactory(cli), ProjectService: shopProject{}, TargetService: shopTargets{}}
 	ctx := context.Background()
 	require.NoError(t, svc.CreateConfigDistribution(ctx, "shop", distribute("distribute-new",
@@ -338,71 +329,37 @@ func TestDeletingADistributionMayKeepItsCopies(t *testing.T) {
 
 	require.NoError(t, svc.DeleteConfigDistribution(ctx, "shop", "distribute-new", true))
 	require.NoError(t, svc.DeleteConfigDistribution(ctx, "shop", "distribute-old", true))
-	assert.Equal(t, []string{types.DefaultKubeVelaNS + "/shop.distribute-new", "team-shop/distribute-old"}, orphaned)
+	assert.Equal(t, map[string]bool{types.DefaultKubeVelaNS + "/shop.distribute-new": true, "team-shop/distribute-old": true}, deleted)
 }
 
-// copyOf is the copy a distribution left in a target: released, with the mark naming it.
-func copyOf(name, namespace, distributedBy string) *corev1.Secret {
-	return &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace,
-		Annotations: map[string]string{types.AnnotationConfigDistributedBy: distributedBy}}}
+// deletedApps records, for each Application deleted, whether it carried KubeVela's
+// orphan finalizer, which keeps its copies in the targets.
+func deletedApps(objs ...client.Object) (client.Client, map[string]bool) {
+	deleted := map[string]bool{}
+	cli := fake.NewClientBuilder().WithScheme(common2.Scheme).WithObjects(objs...).WithInterceptorFuncs(interceptor.Funcs{
+		Delete: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
+			live := &v1beta1.Application{}
+			if err := c.Get(ctx, client.ObjectKeyFromObject(obj), live); err == nil {
+				deleted[live.Namespace+"/"+live.Name] = slices.Contains(live.Finalizers, oam.FinalizerOrphanResource)
+			}
+			return c.Delete(ctx, obj, opts...)
+		},
+	}).Build()
+	return cli, deleted
 }
 
-// Deleting a distribution recalls it, as `vela config distribute --recall` does: its
-// copies go from its targets, and a Secret it did not make stays.
-func TestDeletingADistributionRecallsItsCopies(t *testing.T) {
-	handMade := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "hf-token", Namespace: "shop-eu"}}
-	svc, cli := distributionService(t, copyOf("hf-token", "shop-prod", types.DefaultKubeVelaNS+"/shop.distribute-hf-token"), handMade)
-	ctx := memberCtx()
-	require.NoError(t, svc.CreateConfigDistribution(ctx, "shop", distribute("distribute-hf-token", []*apis.NamespacedName{{Name: "hf-token"}},
-		&apis.ClusterTarget{ClusterName: "local", Namespace: "shop-prod"}, &apis.ClusterTarget{ClusterName: "eu-1", Namespace: "shop-eu"})))
-
-	require.NoError(t, svc.DeleteConfigDistribution(ctx, "shop", "distribute-hf-token", false))
-	assert.True(t, apierrors.IsNotFound(cli.Get(ctx, client.ObjectKey{Namespace: types.DefaultKubeVelaNS, Name: "shop.distribute-hf-token"}, &v1beta1.Application{})))
-	assert.True(t, apierrors.IsNotFound(cli.Get(ctx, client.ObjectKey{Namespace: "shop-prod", Name: "hf-token"}, &corev1.Secret{})), "the copy is recalled")
-	require.NoError(t, cli.Get(ctx, client.ObjectKeyFromObject(handMade), &corev1.Secret{}), "a Secret the distribution did not make stays")
-}
-
-// A distribution written before in the project's namespace is recalled there too.
-func TestDeletingAnEarlierDistributionRecallsItsCopies(t *testing.T) {
-	spec, err := json.Marshal(config.CreateDistributionSpec{Configs: []*config.NamespacedName{{Name: "hf-token", Namespace: "team-shop"}},
-		Targets: []*config.ClusterTarget{{ClusterName: "local", Namespace: "shop-prod"}}})
-	require.NoError(t, err)
+// Deleting a distribution deletes its Application as it is, so KubeVela's garbage
+// collection removes its copies from the targets.
+func TestDeletingADistributionRemovesItsCopies(t *testing.T) {
 	old := &v1beta1.Application{ObjectMeta: metav1.ObjectMeta{Name: "distribute-old", Namespace: "team-shop",
-		Labels:      map[string]string{types.LabelConfigCatalog: types.CatalogConfigDistribution, types.LabelSourceOfTruth: types.FromInner},
-		Annotations: map[string]string{types.AnnotationConfigDistributionSpec: string(spec)}}}
-	svc, cli := distributionService(t, old, copyOf("hf-token", "shop-prod", "team-shop/distribute-old"))
-	ctx := context.Background()
-
-	require.NoError(t, svc.DeleteConfigDistribution(ctx, "shop", "distribute-old", false))
-	assert.True(t, apierrors.IsNotFound(cli.Get(ctx, client.ObjectKeyFromObject(old), &v1beta1.Application{})))
-	assert.True(t, apierrors.IsNotFound(cli.Get(ctx, client.ObjectKey{Namespace: "shop-prod", Name: "hf-token"}, &corev1.Secret{})))
-}
-
-// A recall that fails in a target keeps the distribution, says why, and a second
-// delete finishes it.
-func TestAFailedRecallKeepsTheDistribution(t *testing.T) {
-	refuse := true
-	cli := fake.NewClientBuilder().WithScheme(common2.Scheme).WithObjects(copyOf("hf-token", "shop-prod", types.DefaultKubeVelaNS+"/shop.distribute-hf-token")).
-		WithInterceptorFuncs(interceptor.Funcs{
-			Delete: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
-				if _, ok := obj.(*corev1.Secret); ok && refuse {
-					return apierrors.NewForbidden(schema.GroupResource{Resource: "secrets"}, obj.GetName(), nil)
-				}
-				return c.Delete(ctx, obj, opts...)
-			},
-		}).Build()
+		Labels: map[string]string{types.LabelConfigCatalog: types.CatalogConfigDistribution, types.LabelSourceOfTruth: types.FromInner}}}
+	cli, deleted := deletedApps(old)
 	svc := &configServiceImpl{KubeClient: cli, Factory: config.NewConfigFactory(cli), ProjectService: shopProject{}, TargetService: shopTargets{}}
 	ctx := context.Background()
-	require.NoError(t, svc.CreateConfigDistribution(ctx, "shop", distribute("distribute-hf-token",
+	require.NoError(t, svc.CreateConfigDistribution(ctx, "shop", distribute("distribute-new",
 		[]*apis.NamespacedName{{Name: "hf-token"}}, &apis.ClusterTarget{ClusterName: "local", Namespace: "shop-prod"})))
-	app := client.ObjectKey{Namespace: types.DefaultKubeVelaNS, Name: "shop.distribute-hf-token"}
 
-	err := svc.DeleteConfigDistribution(ctx, "shop", "distribute-hf-token", false)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "shop-prod/hf-token")
-	require.NoError(t, cli.Get(ctx, app, &v1beta1.Application{}), "the distribution stays for a retry")
-
-	refuse = false
-	require.NoError(t, svc.DeleteConfigDistribution(ctx, "shop", "distribute-hf-token", false))
-	assert.True(t, apierrors.IsNotFound(cli.Get(ctx, app, &v1beta1.Application{})))
+	require.NoError(t, svc.DeleteConfigDistribution(ctx, "shop", "distribute-new", false))
+	require.NoError(t, svc.DeleteConfigDistribution(ctx, "shop", "distribute-old", false))
+	assert.Equal(t, map[string]bool{types.DefaultKubeVelaNS + "/shop.distribute-new": false, "team-shop/distribute-old": false}, deleted)
 }
