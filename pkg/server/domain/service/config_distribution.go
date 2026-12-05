@@ -29,6 +29,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/klog/v2"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
@@ -250,6 +251,14 @@ func (u *configServiceImpl) DeleteConfigDistribution(ctx context.Context, projec
 		}
 	}
 	return nil
+}
+
+// addDistributionStatus adds where the project sent c, for the Configs list. A config
+// with no distribution has nothing to add; any other failure is only logged.
+func (u *configServiceImpl) addDistributionStatus(ctx context.Context, c *config.Config, pro *model.Project) {
+	if err := u.mergeDistributionStatus(ctx, c, pro); err != nil && !errors.Is(err, config.ErrNotFoundDistribution) {
+		klog.Warningf("fail to merge the distribution status of %s/%s: %s", c.Namespace, c.Name, err.Error())
+	}
 }
 
 // mergeDistributionStatus adds where the project sent the config to its targets: by

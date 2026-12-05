@@ -319,11 +319,12 @@ func (u *configServiceImpl) ListConfigs(ctx context.Context, project string, tem
 			return nil, err
 		}
 		// query the configs belong to the project scope from the system namespace
-		configs, err := u.Factory.ListConfigs(listCtx, pro.GetNamespace(), template, "", true)
+		configs, err := u.Factory.ListConfigs(listCtx, pro.GetNamespace(), template, "", false)
 		if err != nil {
 			return nil, err
 		}
 		for i := range configs {
+			u.addDistributionStatus(ctx, configs[i], pro)
 			list = append(list, convertConfig(project, *configs[i]))
 		}
 		crs, err := u.configCRs(listCtx, pro.GetNamespace(), template)
@@ -335,6 +336,9 @@ func (u *configServiceImpl) ListConfigs(ctx context.Context, project string, tem
 			if err != nil {
 				return nil, err
 			}
+			sent := &config.Config{Name: c.Name, Namespace: c.Namespace}
+			u.addDistributionStatus(ctx, sent, pro)
+			item.Targets = sent.Targets
 			list = append(list, item)
 		}
 	}
@@ -358,9 +362,7 @@ func (u *configServiceImpl) ListConfigs(ctx context.Context, project string, tem
 	}
 	for i := range configs {
 		if pro != nil {
-			if err := u.mergeDistributionStatus(ctx, configs[i], pro); err != nil && !errors.Is(err, config.ErrNotFoundDistribution) {
-				klog.Warningf("fail to merge the status %s:%s", configs[i].Name, err.Error())
-			}
+			u.addDistributionStatus(ctx, configs[i], pro)
 		}
 		item := convertConfig(project, *configs[i])
 		item.Shared = true

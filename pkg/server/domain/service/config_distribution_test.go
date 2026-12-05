@@ -27,12 +27,14 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/endpoints/request"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
+	configv1alpha1 "github.com/oam-dev/kubevela/apis/config.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/apis/types"
 	"github.com/oam-dev/kubevela/pkg/config"
@@ -362,4 +364,36 @@ func TestDeletingADistributionRemovesItsCopies(t *testing.T) {
 	require.NoError(t, svc.DeleteConfigDistribution(ctx, "shop", "distribute-new", false))
 	require.NoError(t, svc.DeleteConfigDistribution(ctx, "shop", "distribute-old", false))
 	assert.Equal(t, map[string]bool{types.DefaultKubeVelaNS + "/shop.distribute-new": false, "team-shop/distribute-old": false}, deleted)
+}
+
+// The project's Configs list shows where each of its own Configs was sent, by its
+// distribution in the system namespace: a Config resource and a legacy config alike.
+func TestAProjectsConfigsShowWhereTheyWereSent(t *testing.T) {
+	template := &configv1alpha1.ConfigTemplate{
+		ObjectMeta: metav1.ObjectMeta{Name: "cluster-info", Namespace: types.DefaultKubeVelaNS},
+		Spec:       configv1alpha1.ConfigTemplateSpec{Template: clusterInfoTemplate, Scope: "system"},
+	}
+	cr := &configv1alpha1.Config{
+		ObjectMeta: metav1.ObjectMeta{Name: "hf-token", Namespace: "team-shop"},
+		Spec: configv1alpha1.ConfigSpec{TemplateRef: &configv1alpha1.ConfigTemplateReference{Name: "cluster-info", Namespace: types.DefaultKubeVelaNS},
+			Properties: &runtime.RawExtension{Raw: []byte(`{"clusterName":"a","environment":"dev"}`)}},
+	}
+	legacy := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "registry", Namespace: "team-shop",
+		Labels: map[string]string{types.LabelConfigCatalog: types.VelaCoreConfig, types.LabelConfigType: "image-registry"}}}
+	svc, _ := distributionService(t, template, cr, legacy)
+	ctx := memberCtx()
+	for _, name := range []string{"hf-token", "registry"} {
+		require.NoError(t, svc.CreateConfigDistribution(ctx, "shop", distribute(config.DefaultDistributionName(name),
+			[]*apis.NamespacedName{{Name: name}}, &apis.ClusterTarget{ClusterName: "local", Namespace: "shop-prod"})))
+	}
+
+	configs, err := svc.ListConfigs(ctx, "shop", "", false)
+	require.NoError(t, err)
+	sent := map[string][]string{}
+	for _, c := range configs {
+		for _, target := range c.Targets {
+			sent[c.Name] = append(sent[c.Name], target.ClusterName+"/"+target.Namespace)
+		}
+	}
+	assert.Equal(t, map[string][]string{"hf-token": {"local/shop-prod"}, "registry": {"local/shop-prod"}}, sent)
 }
