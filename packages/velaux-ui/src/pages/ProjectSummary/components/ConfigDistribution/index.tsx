@@ -10,6 +10,7 @@ import { momentDate } from '../../../../utils/common';
 import { locale } from '../../../../utils/locale';
 import './index.less';
 import { deleteProjectConfigDistribution, getProjectConfigDistributions } from '../../../../api/config';
+import { distributionStepReason } from '../../../../utils/configDistribution';
 import { HiOutlineRefresh } from 'react-icons/hi';
 
 type Props = {
@@ -151,7 +152,16 @@ class ConfigDistributionPage extends Component<Props, State> {
                     {t.clusterName}/{t.namespace}/{step?.phase}
                   </Tag>
                 );
-                return step?.message ? <Balloon trigger={tag}>{step.message}</Balloon> : tag;
+                if (!step?.message) {
+                  return tag;
+                }
+                const reason = distributionStepReason(step.message);
+                return (
+                  <Balloon trigger={tag} align="t" closable={false}>
+                    <div className="distribution-step-reason">{reason}</div>
+                    {reason !== step.message && <div className="distribution-step-detail">{step.message}</div>}
+                  </Balloon>
+                );
               })}
             </div>
           );

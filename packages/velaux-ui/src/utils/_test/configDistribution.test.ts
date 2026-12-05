@@ -2,6 +2,7 @@ import { expect } from 'chai';
 
 import {
   deleteDistributionParams,
+  distributionStepReason,
   distributionName,
   distributionRefusal,
   distributionTargets,
@@ -76,5 +77,19 @@ describe('deleting a distribution', () => {
   it('deletes the copies unless asked to keep them', () => {
     expect(deleteDistributionParams(false)).to.deep.equal({});
     expect(deleteDistributionParams(true)).to.deep.equal({ params: { keepCopies: true } });
+  });
+});
+
+describe("a distribution step's reason", () => {
+  it('is the innermost error, without the apply wrapper', () => {
+    const message =
+      'function call error for deploy: Found 1 errors. [(error encountered in cluster local: Dispatch: pre-dispatch dryrun failed: Found 1 errors. [(cannot apply ApplyOption: Secret shop-prod/hf-token exists but not managed by any application now)])]';
+    expect(distributionStepReason(message)).to.equal(
+      'Secret shop-prod/hf-token exists but not managed by any application now'
+    );
+  });
+
+  it('is the message itself when nothing is nested', () => {
+    expect(distributionStepReason('cluster eu-1 is not ready')).to.equal('cluster eu-1 is not ready');
   });
 });

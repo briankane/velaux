@@ -55,3 +55,18 @@ export function targetNamespaces(targets: TargetCluster[]): string {
 export function deleteDistributionParams(keepCopies: boolean): { params?: { keepCopies: boolean } } {
   return keepCopies ? { params: { keepCopies: true } } : {};
 }
+
+// distributionStepReason is the sentence that says why a distribution's step failed: KubeVela
+// nests each error as "... [(<cause>)]", and an apply refusal opens with its option's name.
+export function distributionStepReason(message: string): string {
+  let reason = message;
+  for (;;) {
+    const open = reason.indexOf('[(');
+    const close = reason.lastIndexOf(')]');
+    if (open < 0 || close <= open) {
+      break;
+    }
+    reason = reason.slice(open + 2, close);
+  }
+  return reason.replace(/^cannot apply ApplyOption:\s*/, '').trim();
+}
