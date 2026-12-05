@@ -359,4 +359,4 @@ replace (
 
 replace github.com/kubevela/workflow => github.com/kubevela/workflow v0.8.0-alpha.1.0.20261201111329-0800eb52324f
 
-replace github.com/oam-dev/kubevela => github.com/briankane/kubevela v0.0.0-20261205081418-1145d49fd72b
+replace github.com/oam-dev/kubevela => github.com/briankane/kubevela v0.0.0-20261205095301-45a9661deece
