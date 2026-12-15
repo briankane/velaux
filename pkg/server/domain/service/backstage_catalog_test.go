@@ -263,3 +263,17 @@ func TestAHubsHealthSaysWhetherItServesTheCatalog(t *testing.T) {
 func TestSystemInfoSaysItServesTheCatalog(t *testing.T) {
 	assert.True(t, serverFeatures().BackstageCatalog)
 }
+
+// Asked for by a Global Portal, the links open the portal, whatever this
+// hub's own address.
+func TestAPortalsLinkBaseWinsWhenItAsks(t *testing.T) {
+	svc := catalogHub(t, "retail")
+	svc.PublicURL = "https://velaux-eu.example.com"
+	got, err := svc.HubEntities(context.Background(), CatalogRead{Hub: "eu", LinkBase: "https://portal.example.com"})
+	require.NoError(t, err)
+	for _, e := range got {
+		for _, l := range e.Metadata.Links {
+			assert.Contains(t, l.URL, "https://portal.example.com/hubs/eu/applications/", e.Metadata.Name)
+		}
+	}
+}

@@ -39,7 +39,7 @@ func TestPortalRegistersOnlyItsOwnAPIs(t *testing.T) {
 		got = append(got, fmt.Sprintf("%T", a))
 	}
 	sort.Strings(got)
-	assert.DeepEqual(t, got, []string{"*api.allHubs", "*api.artifactRegistry", "*api.authentication", "*api.customisation", "*api.hub", "*api.hubJoin", "*api.hubSettings", "*api.permissionSet", "*api.rbac", "*api.release", "*api.releaseWatch", "*api.scim", "*api.scimSecret", "*api.scimSettings", "*api.serviceKey", "*api.systemInfo", "*api.tokenIntegration", "*api.user"})
+	assert.DeepEqual(t, got, []string{"*api.allHubs", "*api.artifactRegistry", "*api.authentication", "*api.backstageCatalog", "*api.customisation", "*api.hub", "*api.hubJoin", "*api.hubSettings", "*api.permissionSet", "*api.rbac", "*api.release", "*api.releaseWatch", "*api.scim", "*api.scimSecret", "*api.scimSettings", "*api.serviceKey", "*api.systemInfo", "*api.tokenIntegration", "*api.user"})
 }
 
 func TestSystemInfoSaysWhichMode(t *testing.T) {

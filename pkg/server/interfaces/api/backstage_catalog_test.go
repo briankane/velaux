@@ -20,6 +20,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -32,6 +33,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	servercfg "github.com/kubevela/velaux/pkg/server/config"
+	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/domain/service"
 	"github.com/kubevela/velaux/pkg/server/domain/service/backstagecatalog"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
@@ -40,8 +42,23 @@ import (
 // fakeCatalog answers with one System, recording what it was asked for.
 type fakeCatalog struct {
 	service.BackstageCatalogService
-	asked *service.CatalogRead
-	err   error
+	asked     *service.CatalogRead
+	err       error
+	publicURL string
+}
+
+func (f fakeCatalog) LinkBase(asked string) string {
+	if f.publicURL != "" {
+		return f.publicURL
+	}
+	return asked
+}
+
+// activeUsers knows every user, none disabled.
+type activeUsers struct{ service.UserService }
+
+func (activeUsers) GetUser(_ context.Context, name string) (*model.User, error) {
+	return &model.User{Name: name}, nil
 }
 
 func (f fakeCatalog) HubEntities(_ context.Context, read service.CatalogRead) ([]backstagecatalog.Entity, error) {
@@ -150,4 +167,104 @@ func TestAHubHasNoPerHubCatalog(t *testing.T) {
 	ws, _ := hubCatalogRoute(t, nil)
 	rec := catalogCall(t, ws, "/api/v1/catalog/backstage/hubs/eu/catalog-info.yaml", nil)
 	assert.Equal(t, http.StatusNotFound, rec.Code)
+}
+
+// fakePortal is a portal's hubs, eu answering and us down, recording reads.
+type fakePortal struct {
+	service.AllHubsService
+	hubs  []string
+	asked *service.CatalogRead
+	err   map[string]error
+}
+
+func (f fakePortal) CatalogHubs(context.Context, string) ([]string, error) { return f.hubs, nil }
+
+func (f fakePortal) HubCatalog(_ context.Context, _, hub string, read service.CatalogRead) ([]backstagecatalog.Entity, error) {
+	*f.asked = read
+	if err := f.err[hub]; err != nil {
+		return nil, err
+	}
+	return []backstagecatalog.Entity{backstagecatalog.HubDomain(hub, "", read.LinkBase)}, nil
+}
+
+func portalCatalogRoute(t *testing.T, hubs []string, errs map[string]error) (*restful.WebService, *service.CatalogRead) {
+	t.Helper()
+	withSessions(t, parsingSessions{})
+	asked := &service.CatalogRead{}
+	b := &backstageCatalog{mode: servercfg.ModePortal, CatalogService: fakeCatalog{asked: &service.CatalogRead{}}, RbacService: permAsker{},
+		AllHubsService: fakePortal{hubs: hubs, asked: asked, err: errs}, UserService: activeUsers{}}
+	return b.GetWebServiceRoute(), asked
+}
+
+// Each hub is a Location of its own: Backstage keeps a Location's whole read
+// when one of its targets fails, so a hub that is down must not hold back the rest.
+func TestAPortalsCatalogIsAnIndexOfItsHubs(t *testing.T) {
+	ws, _ := portalCatalogRoute(t, []string{"eu", "us"}, nil)
+	rec := catalogCall(t, ws, catalogPath+"?excludeNamespaces=", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, `---
+apiVersion: backstage.io/v1alpha1
+kind: Location
+metadata:
+  description: Hub eu of this VelaUX Global Portal.
+  name: kubevela-hub-eu
+spec:
+  target: ./hubs/eu/catalog-info.yaml?excludeNamespaces=
+  type: url
+---
+apiVersion: backstage.io/v1alpha1
+kind: Location
+metadata:
+  description: Hub us of this VelaUX Global Portal.
+  name: kubevela-hub-us
+spec:
+  target: ./hubs/us/catalog-info.yaml?excludeNamespaces=
+  type: url
+`, rec.Body.String(), "each target keeps the read's own query")
+	assert.NotEmpty(t, rec.Header().Get("ETag"))
+}
+
+// An index of no hubs would have Backstage drop every hub's entities, so it
+// is refused instead.
+func TestAPortalWithNoHubsToReadIsRefused(t *testing.T) {
+	ws, _ := portalCatalogRoute(t, []string{}, nil)
+	assert.Equal(t, http.StatusForbidden, catalogCall(t, ws, catalogPath, nil).Code)
+}
+
+func TestAPortalServesAHubsCatalog(t *testing.T) {
+	ws, asked := portalCatalogRoute(t, []string{"eu"}, nil)
+	rec := catalogCall(t, ws, "/api/v1/catalog/backstage/hubs/eu/catalog-info.yaml?linkBase=https://portal.example.com", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "kind: Domain\nmetadata:\n  annotations:\n    kubevela.io/hub: eu\n")
+	assert.Equal(t, service.CatalogRead{ExcludeNamespaces: []string{"vela-system"}, LinkBase: "https://portal.example.com"}, *asked)
+}
+
+func TestAPortalsOwnAddressWinsForTheLinks(t *testing.T) {
+	asked := &service.CatalogRead{}
+	b := &backstageCatalog{mode: servercfg.ModePortal, CatalogService: fakeCatalog{asked: &service.CatalogRead{}, publicURL: "https://portal.internal"},
+		RbacService: permAsker{}, AllHubsService: fakePortal{hubs: []string{"eu"}, asked: asked}, UserService: activeUsers{}}
+	rec := catalogCall(t, b.GetWebServiceRoute(), "/api/v1/catalog/backstage/hubs/eu/catalog-info.yaml?linkBase=https://asked.example.com", nil)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, "https://portal.internal", asked.LinkBase)
+}
+
+func TestAHubThatCannotBeReadIsUnavailable(t *testing.T) {
+	busy := fmt.Errorf("%w: %w", bcode.ErrBackstageCatalogHubUnreachable, &service.HubBusyError{Wait: 30 * time.Second})
+	ws, _ := portalCatalogRoute(t, []string{"eu", "us", "ap"}, map[string]error{
+		"us": bcode.ErrBackstageCatalogHubUnreachable.SetMessage("hub us is unreachable"),
+		"ap": busy,
+	})
+	rec := catalogCall(t, ws, "/api/v1/catalog/backstage/hubs/us/catalog-info.yaml", nil)
+	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
+	assert.Contains(t, rec.Body.String(), "hub us is unreachable")
+	rec = catalogCall(t, ws, "/api/v1/catalog/backstage/hubs/ap/catalog-info.yaml", nil)
+	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
+	assert.Equal(t, "30", rec.Header().Get("Retry-After"))
+	rec = catalogCall(t, ws, "/api/v1/catalog/backstage/hubs/eu/catalog-info.yaml", nil)
+	assert.Equal(t, http.StatusOK, rec.Code, "another hub carries on")
+}
+
+func TestAPortalRefusesAMalformedHub(t *testing.T) {
+	ws, _ := portalCatalogRoute(t, []string{"eu"}, nil)
+	assert.Equal(t, http.StatusBadRequest, catalogCall(t, ws, "/api/v1/catalog/backstage/hubs/EU.x/catalog-info.yaml", nil).Code)
 }

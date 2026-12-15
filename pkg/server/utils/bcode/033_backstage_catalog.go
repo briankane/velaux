@@ -20,3 +20,11 @@ var (
 	// ErrBackstageCatalogQuery is a catalog read with a malformed hub, namespace or link base.
 	ErrBackstageCatalogQuery = NewBcode(400, 33001, "hub and excludeNamespaces take names (lower case, digits and -), and linkBase an http or https address")
 )
+
+var (
+	// ErrBackstageCatalogHubUnreachable is a hub a Global Portal cannot read
+	// the catalog from now. Backstage keeps that hub's entities as they were.
+	ErrBackstageCatalogHubUnreachable = NewBcode(503, 33002, "the hub is unreachable")
+	// ErrBackstageCatalogHub is a hub that answered a Global Portal's catalog read with an error.
+	ErrBackstageCatalogHub = NewBcode(502, 33003, "the hub could not serve its catalog")
+)

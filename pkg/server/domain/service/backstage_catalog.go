@@ -55,6 +55,9 @@ type BackstageCatalogService interface {
 	// projects whose applications the caller may read. A caller who may read
 	// no project at all is refused.
 	HubEntities(ctx context.Context, read CatalogRead) ([]backstagecatalog.Entity, error)
+	// LinkBase is where links open: this VelaUX's own address where it knows
+	// it, else asked.
+	LinkBase(asked string) string
 }
 
 type backstageCatalogServiceImpl struct {
@@ -95,8 +98,10 @@ func (s *backstageCatalogServiceImpl) HubEntities(ctx context.Context, read Cata
 	if err != nil {
 		return nil, err
 	}
+	// A portal's links open the portal; a direct read's open this VelaUX,
+	// at its own address where it knows it.
 	opts := backstagecatalog.Options{LinkBase: s.PublicURL, Hub: read.Hub}
-	if opts.LinkBase == "" {
+	if opts.LinkBase == "" || read.Hub != "" {
 		opts.LinkBase = read.LinkBase
 	}
 	var out []backstagecatalog.Entity
@@ -110,6 +115,13 @@ func (s *backstageCatalogServiceImpl) HubEntities(ctx context.Context, read Cata
 		}, opts)...)
 	}
 	return out, nil
+}
+
+func (s *backstageCatalogServiceImpl) LinkBase(asked string) string {
+	if s.PublicURL != "" {
+		return s.PublicURL
+	}
+	return asked
 }
 
 // readableProjects is the projects whose applications the caller may read

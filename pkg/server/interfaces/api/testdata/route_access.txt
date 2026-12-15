@@ -328,6 +328,8 @@ portal GET /api/v1/auth/dex_config public
 portal GET /api/v1/auth/login_type public
 portal GET /api/v1/auth/refresh_token public
 portal GET /api/v1/auth/user_info signed-in
+portal GET /api/v1/catalog/backstage/catalog-info.yaml signed-in
+portal GET /api/v1/catalog/backstage/hubs/{hub}/catalog-info.yaml signed-in
 portal GET /api/v1/customisation/ public
 portal GET /api/v1/effective_permissions role:list
 portal GET /api/v1/hub_settings/ signed-in

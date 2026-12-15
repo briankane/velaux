@@ -31,6 +31,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kubevela/velaux/pkg/server/domain/service/backstagecatalog"
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
@@ -105,6 +106,10 @@ type AllHubsService interface {
 	RunRefresh(ctx context.Context, interval time.Duration)
 	// StreamApplications is AllHubsApplications, handing each hub's part to emit as that hub answers.
 	StreamApplications(ctx context.Context, user string, read HubRead, emit func(*apisv1.AllHubsApplicationsResponse)) error
+	// CatalogHubs is the hubs whose Backstage catalog the caller may read.
+	CatalogHubs(ctx context.Context, user string) ([]string, error)
+	// HubCatalog is one hub's Backstage catalog as the caller may read it, its Domain first.
+	HubCatalog(ctx context.Context, user, hub string, read CatalogRead) ([]backstagecatalog.Entity, error)
 }
 
 type allHubsServiceImpl struct {
@@ -471,6 +476,8 @@ func (h *hubServiceImpl) callAs(ctx context.Context, name, method, path, user st
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	// Every answer is read as JSON, so ask for it where a route serves others too.
+	req.Header.Set("Accept", "application/json")
 	if err := h.ClosedTo(ctx, name, user); err != nil {
 		return err
 	}

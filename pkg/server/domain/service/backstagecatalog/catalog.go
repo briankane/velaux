@@ -176,7 +176,7 @@ func Entities(app Application, o Options) []Entity {
 			domain = "domain:default/" + o.Hub
 		}
 		out = append(out, Entity{
-			APIVersion: "backstage.io/v1alpha1",
+			APIVersion: entityAPIVersion,
 			Kind:       "System",
 			Metadata: &EntityMeta{
 				Name:        system,
@@ -228,7 +228,7 @@ func Entities(app Application, o Options) []Entity {
 			spec["dependsOn"] = deps
 		}
 		out = append(out, Entity{
-			APIVersion: "backstage.io/v1alpha1",
+			APIVersion: entityAPIVersion,
 			Kind:       "Component",
 			Metadata: &EntityMeta{
 				Name:        EntityName(qualify(cr.Name), comp.Name),
@@ -245,7 +245,7 @@ func Entities(app Application, o Options) []Entity {
 
 		if loc, ok := traitOf(comp, traitLocation); ok {
 			out = append(out, Entity{
-				APIVersion: "backstage.io/v1alpha1",
+				APIVersion: entityAPIVersion,
 				Kind:       "Location",
 				Metadata:   &EntityMeta{Name: EntityName(qualify(cr.Name), comp.Name), Namespace: cr.Namespace},
 				Spec:       map[string]interface{}{"type": firstOf(loc.Type, "url"), "targets": loc.Targets},
@@ -255,10 +255,23 @@ func Entities(app Application, o Options) []Entity {
 	return out
 }
 
+// entityAPIVersion is the Backstage catalog API every entity is written in.
+const entityAPIVersion = "backstage.io/v1alpha1"
+
+// Location is a url Location for Backstage to read target from.
+func Location(name, description, target string) Entity {
+	return Entity{
+		APIVersion: entityAPIVersion,
+		Kind:       "Location",
+		Metadata:   &EntityMeta{Name: name, Description: description},
+		Spec:       map[string]interface{}{"type": "url", "target": target},
+	}
+}
+
 // HubDomain is the Domain a Global Portal writes for hub, titled with its alias.
 func HubDomain(hub, alias, linkBase string) Entity {
 	d := Entity{
-		APIVersion: "backstage.io/v1alpha1",
+		APIVersion: entityAPIVersion,
 		Kind:       "Domain",
 		Metadata: &EntityMeta{
 			Name:        hub,

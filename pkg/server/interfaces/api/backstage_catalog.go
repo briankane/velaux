@@ -21,16 +21,20 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	restfulspec "github.com/emicklei/go-restful-openapi/v2"
 	"github.com/emicklei/go-restful/v3"
 
+	servercfg "github.com/kubevela/velaux/pkg/server/config"
 	"github.com/kubevela/velaux/pkg/server/domain/service"
 	"github.com/kubevela/velaux/pkg/server/domain/service/backstagecatalog"
+	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
 
@@ -48,6 +52,8 @@ var catalogName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
 type backstageCatalog struct {
 	CatalogService service.BackstageCatalogService `inject:""`
 	RbacService    service.RBACService             `inject:""`
+	AllHubsService service.AllHubsService          `inject:""`
+	UserService    service.UserService             `inject:""`
 	mode           string
 }
 
@@ -69,6 +75,25 @@ func (b *backstageCatalog) GetWebServiceRoute() *restful.WebService {
 			Param(ws.QueryParameter("linkBase", "VelaUX's address for the links, where this VelaUX has no public URL set").DataType("string")).
 			Returns(200, "OK", []backstagecatalog.Entity{}).
 			Returns(304, "Not Modified", nil)
+	}
+
+	if b.mode == servercfg.ModePortal {
+		// Each hub checks the caller's own permissions; the portal adds none.
+		ws.Route(ws.GET("/catalog-info.yaml").To(b.portalIndex).
+			Doc("a Location per hub whose catalog the caller may read, for Backstage to follow").
+			Metadata(restfulspec.KeyOpenAPITags, tags).
+			Do(query).
+			Returns(403, "no hub's catalog may be read", nil))
+		ws.Route(ws.GET("/hubs/{hub}/catalog-info.yaml").To(b.portalHub).
+			Doc("one hub's applications as Backstage entities, its names qualified with the hub, its Domain first").
+			Metadata(restfulspec.KeyOpenAPITags, tags).
+			Param(ws.PathParameter("hub", "the hub").DataType("string")).
+			Do(query).
+			Returns(403, "the hub refuses the caller", nil).
+			Returns(503, "the hub cannot be read now; Backstage keeps its entities", nil))
+		ws.Filter(authCheckFilter)
+		ws.Filter(b.enabledUser)
+		return ws
 	}
 
 	ws.Route(ws.GET("/catalog-info.yaml").To(b.hubCatalog).
@@ -175,4 +200,74 @@ func writeCatalog(req *restful.Request, res *restful.Response, contentType strin
 	zw := gzip.NewWriter(w)
 	_, _ = zw.Write(body)
 	_ = zw.Close()
+}
+
+// enabledUser lets only a user who still exists and is enabled read the
+// catalog across hubs, as All Hubs does; a key's call goes on to the hubs,
+// which hold it to the key's sets.
+func (b *backstageCatalog) enabledUser(req *restful.Request, res *restful.Response, chain *restful.FilterChain) {
+	(&allHubs{UserService: b.UserService}).enabledUser(req, res, chain)
+}
+
+// portalIndex is a Location per hub, its target relative so it resolves
+// against wherever Backstage read the index from. Backstage keeps a Location's
+// earlier read whole when any of its targets fails, so one Location per hub
+// lets the others update while one is down.
+func (b *backstageCatalog) portalIndex(req *restful.Request, res *restful.Response) {
+	if _, err := catalogRead(req); err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	user, _ := req.Request.Context().Value(&apis.CtxKeyUser).(string)
+	hubs, err := b.AllHubsService.CatalogHubs(req.Request.Context(), user)
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	if len(hubs) == 0 {
+		// Backstage would take an empty index as every hub gone, and delete their entities.
+		bcode.ReturnError(req, res, bcode.ErrForbidden.SetMessage("no hub's catalog may be read here"))
+		return
+	}
+	query := ""
+	if req.Request.URL.RawQuery != "" {
+		query = "?" + req.Request.URL.RawQuery
+	}
+	locations := make([]backstagecatalog.Entity, 0, len(hubs))
+	for _, h := range hubs {
+		locations = append(locations, backstagecatalog.Location("kubevela-hub-"+h,
+			"Hub "+h+" of this VelaUX Global Portal.", "./hubs/"+h+"/catalog-info.yaml"+query))
+	}
+	writeEntities(req, res, locations)
+}
+
+// portalHub is one hub's catalog. A hub that cannot be read now answers 503,
+// with Retry-After where it asked to be left a while, so Backstage keeps
+// that hub's entities and reads it again later.
+func (b *backstageCatalog) portalHub(req *restful.Request, res *restful.Response) {
+	read, err := catalogRead(req)
+	hub := req.PathParameter("hub")
+	if err == nil && !catalogName.MatchString(hub) {
+		err = bcode.ErrBackstageCatalogQuery
+	}
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	read.LinkBase = b.CatalogService.LinkBase(read.LinkBase)
+	user, _ := req.Request.Context().Value(&apis.CtxKeyUser).(string)
+	entities, err := b.AllHubsService.HubCatalog(req.Request.Context(), user, hub, read)
+	if err != nil {
+		var busy *service.HubBusyError
+		if errors.As(err, &busy) {
+			res.Header().Set("Retry-After", strconv.Itoa(int(busy.Wait.Seconds())))
+		}
+		var code *bcode.Bcode
+		if errors.As(err, &code) {
+			err = code
+		}
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	writeEntities(req, res, entities)
 }

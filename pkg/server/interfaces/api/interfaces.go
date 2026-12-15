@@ -95,6 +95,7 @@ func InitAPIBean(mode string) []interface{} {
 		RegisterAPI(NewScimSecret())
 		RegisterAPI(NewScimSettings())
 		RegisterAPI(NewScim())
+		RegisterAPI(NewBackstageCatalog(mode))
 		return beansOf(registeredAPI)
 	}
 
