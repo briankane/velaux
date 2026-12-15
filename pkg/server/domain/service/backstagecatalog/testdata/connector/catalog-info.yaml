@@ -1,0 +1,176 @@
+---
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  annotations:
+    github.com/project-slug: acme/shop
+  description: The shop.
+  labels:
+    team: shop
+  links:
+  - icon: dashboard
+    title: Open in VelaUX
+    url: https://velaux.example.com/applications/shop
+  name: shop
+  namespace: shop
+  tags:
+  - shop
+  - demo
+  - vela-app
+spec:
+  domain: domain:default/kubevela
+  owner: group:default/shop-team
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  annotations:
+    backstage.io/kubernetes-label-selector: app.oam.dev/name=shop,app.oam.dev/component=frontend
+    backstage.io/kubernetes-namespace: shop
+    github.com/project-slug: acme/shop
+  labels:
+    team: shop
+  links:
+  - title: Shop
+    url: https://shop.example.com
+  - icon: dashboard
+    title: Open in VelaUX
+    url: https://velaux.example.com/applications/shop
+  name: shop-frontend
+  namespace: shop
+  tags:
+  - shop
+  - demo
+  - vela-component
+  title: Storefront
+spec:
+  dependsOn:
+  - component:shop/shop-api
+  lifecycle: production
+  owner: group:default/shop-team
+  system: shop
+  type: website
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  annotations:
+    backstage.io/kubernetes-label-selector: app.oam.dev/name=shop,app.oam.dev/component=api
+    backstage.io/kubernetes-namespace: shop
+    github.com/project-slug: acme/shop
+  labels:
+    team: shop
+  links:
+  - icon: dashboard
+    title: Open in VelaUX
+    url: https://velaux.example.com/applications/shop
+  name: shop-api
+  namespace: shop
+  tags:
+  - shop
+  - demo
+  - vela-component
+  title: api
+spec:
+  lifecycle: default
+  owner: group:default/shop-team
+  system: shop
+  type: webservice
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  annotations:
+    backstage.io/kubernetes-label-selector: app.oam.dev/name=shop,app.oam.dev/component=org
+    backstage.io/kubernetes-namespace: shop
+    github.com/project-slug: acme/shop
+  labels:
+    team: shop
+  links:
+  - icon: dashboard
+    title: Open in VelaUX
+    url: https://velaux.example.com/applications/shop
+  name: shop-org
+  namespace: shop
+  tags:
+  - shop
+  - demo
+  - vela-component
+  title: org
+spec:
+  lifecycle: default
+  owner: group:default/shop-team
+  system: shop
+  type: webservice
+---
+apiVersion: backstage.io/v1alpha1
+kind: Location
+metadata:
+  name: shop-org
+  namespace: shop
+spec:
+  targets:
+  - https://example.com/group.yaml
+  type: url
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  annotations:
+    backstage.io/kubernetes-label-selector: app.oam.dev/name=orders,app.oam.dev/component=worker-with-a-name-long-enough-to-be-cut-by-the-naming-rule
+    backstage.io/kubernetes-namespace: payments
+  links:
+  - icon: dashboard
+    title: Open in VelaUX
+    url: https://velaux.example.com/applications/orders
+  name: orders-worker-with-a-name-long-enough-to-be-cut-by-the-5ccc83d0
+  namespace: shop
+  tags:
+  - orders
+  - queue
+  - vela-component
+  - shop
+  title: worker-with-a-name-long-enough-to-be-cut-by-the-naming-rule
+spec:
+  lifecycle: default
+  owner: group:default/kubevela
+  system: retail
+  type: worker
+---
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  links:
+  - icon: dashboard
+    title: Open in VelaUX
+    url: https://velaux.example.com/applications/plain
+  name: plain
+  namespace: team-a
+  tags:
+  - vela-app
+  - team-a
+spec:
+  domain: domain:default/kubevela
+  owner: group:default/kubevela
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  annotations:
+    backstage.io/kubernetes-label-selector: app.oam.dev/name=plain,app.oam.dev/component=web
+    backstage.io/kubernetes-namespace: team-a
+  links:
+  - icon: dashboard
+    title: Open in VelaUX
+    url: https://velaux.example.com/applications/plain
+  name: plain-web
+  namespace: team-a
+  tags:
+  - vela-component
+  - team-a
+  title: web
+spec:
+  lifecycle: default
+  owner: group:default/kubevela
+  system: plain
+  type: webservice

@@ -1,0 +1,66 @@
+# Applications the connector (catalog experimental/addons/backstage/connector) and VelaUX both map. catalog-info.yaml
+# beside this is the connector's answer for them with --velaux-url=https://velaux.example.com.
+- apiVersion: core.oam.dev/v1beta1
+  kind: Application
+  metadata:
+    name: shop
+    namespace: shop
+    labels:
+      team: shop
+      app.oam.dev/project: retail
+    annotations:
+      backstage.oam.dev/owner: group:default/shop-team
+      backstage.oam.dev/description: The shop.
+      backstage.oam.dev/tags: shop, demo
+      github.com/project-slug: acme/shop
+      kubectl.kubernetes.io/last-applied-configuration: '{"spec":{}}'
+      app.oam.dev/publishVersion: v1
+  spec:
+    components:
+      - name: frontend
+        type: webservice
+        dependsOn: [api]
+        traits:
+          - type: backstage
+            properties:
+              type: website
+              lifecycle: production
+              title: Storefront
+              links:
+                - url: https://shop.example.com
+                  title: Shop
+      - name: api
+        type: webservice
+      - name: org
+        type: webservice
+        traits:
+          - type: backstage-location
+            properties:
+              targets: [https://example.com/group.yaml]
+- apiVersion: core.oam.dev/v1beta1
+  kind: Application
+  metadata:
+    name: orders
+    namespace: shop
+    annotations:
+      backstage.oam.dev/system: retail
+      backstage.oam.dev/domain: commerce
+  spec:
+    components:
+      - name: worker-with-a-name-long-enough-to-be-cut-by-the-naming-rule
+        type: worker
+        traits:
+          - type: backstage
+            properties:
+              annotations:
+                backstage.io/kubernetes-namespace: payments
+              tags: [Orders, Queue]
+- apiVersion: core.oam.dev/v1beta1
+  kind: Application
+  metadata:
+    name: plain
+    namespace: team-a
+  spec:
+    components:
+      - name: web
+        type: webservice
