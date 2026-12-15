@@ -140,6 +140,7 @@ app.oam.dev/component: {{ include "velaux.name" . }}
 {{- if not $portal -}}
 {{- with $v.portalAllowedConnectors }}{{ $c = append $c (printf "--portal-allowed-connectors=%s" (join "," .)) }}{{ end -}}
 {{- with $v.portalRequiredGroups }}{{ $c = append $c (printf "--portal-required-groups=%s" (join "," .)) }}{{ end -}}
+{{- with $v.portalCatalogAccount }}{{ $c = append $c (printf "--portal-catalog-account=%s" .) }}{{ end -}}
 {{- end -}}
 {{- with $v.initAdminSecret }}{{ $c = append $c (printf "--init-admin-secret=vela-system/%s" .) }}{{ end -}}
 {{- $c = append $c (printf "--token-integrations-configmap=%s" (include "velaux.tokenIntegrationsConfigMap" .)) -}}

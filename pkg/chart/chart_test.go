@@ -189,3 +189,14 @@ func TestAHubJoiningThePortalHereStartsBeforeThePortalIsInstalled(t *testing.T) 
 	}
 	assert.Subset(t, names, []any{"velaux-local-hub-join", "velaux-portal-server-tls"})
 }
+
+func TestAHubGrantsThePortalsCatalogAccount(t *testing.T) {
+	r := mustRender(t, map[string]any{"portalCatalogAccount": "backstage"})
+	assert.Contains(t, command(r, "velaux-server"), "--portal-catalog-account=backstage")
+	assert.NotContains(t, command(mustRender(t, nil), "velaux-server"), "--portal-catalog-account=", "none unless asked")
+
+	_, err := render(map[string]any{"portalCatalogAccount": "Backstage!"}, "vela-system")
+	assert.Error(t, err, "not a service account name")
+	_, err = render(map[string]any{"mode": "portal", "portalCatalogAccount": "backstage"}, "vela-system")
+	assert.Error(t, err, "a portal grants nothing on itself")
+}

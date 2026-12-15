@@ -125,6 +125,8 @@ type restServer struct {
 	AllHubsService service.AllHubsService `inject:""`
 	// ReleaseWatchService stages new addon and crate versions on a portal.
 	ReleaseWatchService service.ReleaseWatchService `inject:""`
+	// PermissionSetService keeps the grant the install makes to a portal's catalog account.
+	PermissionSetService service.PermissionSetService `inject:""`
 	// hubForwarder sends /hubs/<hub>/... to that hub, in portal mode.
 	hubForwarder http.Handler
 	// listening is closed once every listener is open.
@@ -279,6 +281,7 @@ func (s *restServer) Run(ctx context.Context, errChan chan error) error {
 	if s.cfg.TokenIntegrationsConfigMap != "" {
 		go s.keepInstalledIntegrations(ctx)
 	}
+	go s.keepPortalCatalogGrant(ctx)
 	if s.cfg.Join.PortalURL != "" {
 		go s.joinPortal(ctx)
 	}

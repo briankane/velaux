@@ -81,3 +81,19 @@ func (s *restServer) keepInstalledIntegrations(ctx context.Context) {
 		}
 	}
 }
+
+// keepPortalCatalogGrant keeps the grant --portal-catalog-account asks for at
+// start and every few minutes after, so one revoked by hand comes back, and
+// takes it back when the flag is unset.
+func (s *restServer) keepPortalCatalogGrant(ctx context.Context) {
+	for {
+		if err := s.PermissionSetService.KeepPortalCatalogGrant(ctx, s.cfg.PortalCatalogAccount); err != nil {
+			klog.Warningf("keeping the Global Portal's catalog grant: %s", err.Error())
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(5 * time.Minute):
+		}
+	}
+}

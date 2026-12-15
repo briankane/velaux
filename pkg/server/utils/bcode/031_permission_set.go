@@ -47,3 +47,6 @@ var ErrKeyNotLimited = NewBcode(400, 31010, "a Global Portal's key acts for the 
 
 // ErrKeySetMissing means a key names a permission set this hub does not hold.
 var ErrKeySetMissing = NewBcode(403, 31009, "this key names a permission set this hub does not hold; create it here, or take it off the key")
+
+// ErrGrantInstalled means a grant the install makes was to be revoked; it changes only there.
+var ErrGrantInstalled = NewBcode(400, 31011, "the install makes this grant; change it in the install's values")

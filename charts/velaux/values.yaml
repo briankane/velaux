@@ -80,6 +80,11 @@ portalAllowedConnectors: []
 # Hub only. Groups, one of which someone signed in through the Global Portal
 # must be in for this hub to take them; empty takes anyone.
 portalRequiredGroups: []
+# Hub only. The Global Portal's service account this hub grants catalog-reader
+# in every project, so the portal can serve this hub's Applications to
+# Backstage (the backstage addon's catalog.source velaux). Kept at every start
+# and every 5 minutes; empty grants none.
+portalCatalogAccount: ""
 
 # Networks (CIDRs) of the proxies in front of VelaUX, whose X-Forwarded-For
 # names the caller a service key's networks are checked against.

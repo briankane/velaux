@@ -67,6 +67,7 @@
     },
     "portalAllowedConnectors": {"$ref": "#/definitions/strings"},
     "portalRequiredGroups": {"$ref": "#/definitions/strings"},
+    "portalCatalogAccount": {"type": "string", "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$"},
     "trustedProxies": {"$ref": "#/definitions/strings"},
     "serviceKeyLifetime": {"type": "string", "minLength": 1},
     "hubKeyRenewAt": {"type": ["integer", "null"], "minimum": 1, "maximum": 99},

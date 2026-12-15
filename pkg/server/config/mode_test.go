@@ -45,3 +45,15 @@ func TestALocalHubIsAPortalsWithItsTokenSecret(t *testing.T) {
 	c.Mode, c.LocalHubTokenSecret = ModeHub, "velaux-local-hub-join"
 	assert.Len(t, c.Validate(), 1, "only a portal keeps a token for a hub")
 }
+
+func TestThePortalsCatalogAccountIsAHubsServiceAccountName(t *testing.T) {
+	c := NewConfig()
+	c.PortalCatalogAccount = "backstage"
+	assert.Empty(t, c.Validate())
+
+	c.PortalCatalogAccount = "Backstage!"
+	assert.Len(t, c.Validate(), 1, "not a name an account is made with")
+
+	c.Mode, c.PortalCatalogAccount = ModePortal, "backstage"
+	assert.Len(t, c.Validate(), 1, "only a hub grants the portal's account")
+}

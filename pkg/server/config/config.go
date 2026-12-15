@@ -19,6 +19,7 @@ package config
 import (
 	"fmt"
 	"net"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -66,6 +67,10 @@ type Config struct {
 	// signs in must be in for a hub to take them, applied at every start.
 	// Empty leaves it to the hub's settings.
 	PortalRequiredGroups []string
+	// PortalCatalogAccount is the Global Portal's service account this hub
+	// grants catalog-reader in every project, for the portal's Backstage
+	// catalog; empty grants none.
+	PortalCatalogAccount string
 	// RBACConfigMap is the ConfigMap in vela-system holding the group mappings
 	// and the platform roles groups grant.
 	RBACConfigMap string
@@ -282,6 +287,9 @@ func (s *Config) LoginMode() string {
 	}
 }
 
+// accountName is a name a service account is made with.
+var accountName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`)
+
 // Validate validate generic server run options
 func (s *Config) Validate() []error {
 	var errs []error
@@ -297,6 +305,9 @@ func (s *Config) Validate() []error {
 	}
 	if s.Join.PortalURL != "" && (s.Mode == ModePortal || s.Join.Name == "" || s.Join.URL == "") {
 		errs = append(errs, fmt.Errorf("--portal-url needs --hub-name and --hub-url, and a hub to join it"))
+	}
+	if s.PortalCatalogAccount != "" && (s.Mode != ModeHub || !accountName.MatchString(s.PortalCatalogAccount)) {
+		errs = append(errs, fmt.Errorf("--portal-catalog-account takes a service account name (lower case, digits, - and .), on a hub"))
 	}
 	if s.ServiceKeyLifetime < 2*time.Hour {
 		errs = append(errs, fmt.Errorf("--service-key-lifetime %s is too short: a rotated key overlaps its successor by an hour", s.ServiceKeyLifetime))
@@ -332,6 +343,7 @@ func (s *Config) AddFlags(fs *pflag.FlagSet, c *Config) {
 	fs.DurationVar(&s.ServiceKeyLifetime, "service-key-lifetime", c.ServiceKeyLifetime, "The longest a service key made on this VelaUX lives, and how long one lives unless asked for less.")
 	fs.IntVar(&s.HubKeyRenewAt, "hub-key-renew-at", c.HubKeyRenewAt, "In portal mode, how far through its life, in percent, each hub's key is replaced.")
 	fs.StringSliceVar(&s.PortalAllowedConnectors, "portal-allowed-connectors", c.PortalAllowedConnectors, "On a hub, the portal's sign-in connectors (such as okta-eu, or local for the portal's own password users) whose users this hub takes through the portal, applied at every start. Unset leaves it to the hub's settings.")
+	fs.StringVar(&s.PortalCatalogAccount, "portal-catalog-account", c.PortalCatalogAccount, "On a hub, the Global Portal's service account to grant catalog-reader in every project, so the portal can serve this hub's Backstage catalog; kept at start and every 5 minutes, and changed only here. Unset grants none.")
 	fs.StringSliceVar(&s.PortalRequiredGroups, "portal-required-groups", c.PortalRequiredGroups, "On a hub, the login provider groups, one of which a person signed in through the portal must be in for this hub to take them, applied at every start. Unset leaves it to the hub's settings.")
 	fs.StringVar(&s.RBACConfigMap, "rbac-configmap", c.RBACConfigMap, "The ConfigMap in vela-system holding the group mappings, and the platform roles groups grant unless --platform-roles-configmap is set. Give each VelaUX on a cluster its own.")
 	fs.StringVar(&s.PlatformRolesConfigMap, "platform-roles-configmap", c.PlatformRolesConfigMap, "The ConfigMap in vela-system the install keeps the platform roles groups grant in, under the key platformRoles.")
