@@ -168,6 +168,7 @@ func (u systemInfoServiceImpl) GetSystemInfo(ctx context.Context) (*v1.SystemInf
 			KubeVelaVersion: u.kubeVelaVersion(ctx),
 		},
 		Capabilities: controllerCapabilities(ctx, u.KubeClient),
+		Features:     serverFeatures(),
 		StatisticInfo: v1.StatisticInfo{
 			AppCount:                   info.StatisticInfo.AppCount,
 			ClusterCount:               info.StatisticInfo.ClusterCount,
@@ -535,4 +536,9 @@ func (u systemInfoServiceImpl) ExperimentalEnabled(ctx context.Context, feature 
 		return false, err
 	}
 	return slices.Contains(enabledExperimental(info.ExperimentalFeatures), feature), nil
+}
+
+// serverFeatures is what this VelaUX serves that an older one does not.
+func serverFeatures() v1.ServerFeatures {
+	return v1.ServerFeatures{BackstageCatalog: true}
 }

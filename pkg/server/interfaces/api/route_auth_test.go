@@ -160,6 +160,7 @@ var signedInRoutes = map[string]string{
 	"GET /api/v1/all/{resource}":                                      "asks each hub as the caller, so each hub's own permissions apply",
 	"GET /api/v1/all/{resource}/{name}/versions/{id}":                 "asks the hub as the caller, so its own permissions apply",
 	"GET /api/v1/applications/":                                       "lists the applications of the caller's own projects",
+	"GET /api/v1/catalog/backstage/catalog-info.yaml":                 "lists the applications of the caller's own projects",
 	"GET /api/v1/envs/":                                               "lists the environments of the caller's own projects",
 	"GET /api/v1/pipelines/":                                          "lists the pipelines of the caller's own projects",
 	"GET /api/v1/enabled_addon/":                                      "the addons switched on, for the pages that depend on one",

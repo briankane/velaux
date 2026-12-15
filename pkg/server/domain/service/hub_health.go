@@ -131,6 +131,7 @@ func (h *hubServiceImpl) check(ctx context.Context, name string) apisv1.HubHealt
 	seen := health.CheckedAt
 	health.LastSeen = &seen
 	health.KubeVelaVersion = info.SystemVersion.KubeVelaVersion
+	health.BackstageCatalog = info.Features.BackstageCatalog
 	return health
 }
 
@@ -184,6 +185,7 @@ func (h *hubServiceImpl) record(name string, health apisv1.HubHealth) {
 		if health.KubeVelaVersion == "" {
 			health.KubeVelaVersion = prev.KubeVelaVersion
 		}
+		health.BackstageCatalog = prev.BackstageCatalog
 	}
 	h.health[name] = health
 }

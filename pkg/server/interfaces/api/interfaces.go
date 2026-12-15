@@ -144,6 +144,7 @@ func InitAPIBean(mode string) []interface{} {
 	RegisterAPI(NewPortalTrust())
 	RegisterAPI(NewSystemInfo(mode))
 	RegisterAPI(NewCloudShellView())
+	RegisterAPI(NewBackstageCatalog(mode))
 
 	// RBAC
 	RegisterAPI(NewRBAC())

@@ -1830,6 +1830,15 @@ type SystemInfoResponse struct {
 	StatisticInfo StatisticInfo `json:"statisticInfo,omitempty"`
 	// Capabilities are what the cluster's KubeVela controller can do.
 	Capabilities ControllerCapabilities `json:"capabilities"`
+	// Features are what this VelaUX serves that an older one does not.
+	Features ServerFeatures `json:"features"`
+}
+
+// ServerFeatures are what a VelaUX serves that an older one does not, so a
+// Global Portal reads them from each hub before asking for them.
+type ServerFeatures struct {
+	// BackstageCatalog is GET /api/v1/catalog/backstage/catalog-info.yaml.
+	BackstageCatalog bool `json:"backstageCatalog"`
 }
 
 // SystemInfo system info
@@ -3287,6 +3296,9 @@ type HubHealth struct {
 	LastSeen        *time.Time `json:"lastSeen,omitempty"`
 	KubeVelaVersion string     `json:"kubeVelaVersion,omitempty"`
 	Error           string     `json:"error,omitempty"`
+	// BackstageCatalog is whether the hub serves its Backstage catalog, as it
+	// last said, kept while it is down.
+	BackstageCatalog bool `json:"backstageCatalog,omitempty"`
 }
 
 // CreateHubRequest adds a hub, with a service key minted on that hub.

@@ -81,6 +81,7 @@ hub GET /api/v1/auth/dex_config public
 hub GET /api/v1/auth/login_type public
 hub GET /api/v1/auth/refresh_token public
 hub GET /api/v1/auth/user_info signed-in
+hub GET /api/v1/catalog/backstage/catalog-info.yaml signed-in
 hub GET /api/v1/clusters/ cluster:list
 hub GET /api/v1/clusters/cloud_clusters/{provider}/creation cluster:create
 hub GET /api/v1/clusters/cloud_clusters/{provider}/creation/{cloudClusterName} cluster:create
