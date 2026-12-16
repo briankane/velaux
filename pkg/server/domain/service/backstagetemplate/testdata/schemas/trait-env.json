@@ -1,0 +1,233 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "Add env on K8s pod for your workload which follows the pod spec in path 'spec.template'"
+  },
+  "labels": {},
+  "name": "env",
+  "openapi": {
+    "default": {
+      "containerName": "",
+      "env": {},
+      "replace": false,
+      "unset": []
+    },
+    "oneOf": [
+      {
+        "required": [
+          "env",
+          "unset"
+        ]
+      },
+      {
+        "required": [
+          "containers"
+        ]
+      }
+    ],
+    "properties": {
+      "containerName": {
+        "default": "",
+        "description": "Specify the name of the target container, if not set, use the component name",
+        "title": "containerName",
+        "type": "string"
+      },
+      "containers": {
+        "description": "Specify the environment variables for multiple containers",
+        "items": {
+          "properties": {
+            "containerName": {
+              "default": "",
+              "description": "Specify the name of the target container, if not set, use the component name",
+              "title": "containerName",
+              "type": "string"
+            },
+            "env": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Specify the  environment variables to merge, if key already existing, override its value",
+              "title": "env",
+              "type": "object"
+            },
+            "replace": {
+              "default": false,
+              "description": "Specify if replacing the whole environment settings for the container",
+              "title": "replace",
+              "type": "boolean"
+            },
+            "unset": {
+              "description": "Specify which existing environment variables to unset",
+              "items": {
+                "type": "string"
+              },
+              "title": "unset",
+              "type": "array"
+            }
+          },
+          "required": [
+            "env",
+            "unset"
+          ],
+          "type": "object"
+        },
+        "title": "containers",
+        "type": "array"
+      },
+      "env": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "Specify the  environment variables to merge, if key already existing, override its value",
+        "title": "env",
+        "type": "object"
+      },
+      "replace": {
+        "default": false,
+        "description": "Specify if replacing the whole environment settings for the container",
+        "title": "replace",
+        "type": "boolean"
+      },
+      "unset": {
+        "description": "Specify which existing environment variables to unset",
+        "items": {
+          "type": "string"
+        },
+        "title": "unset",
+        "type": "array"
+      }
+    },
+    "type": "object"
+  },
+  "spec": {
+    "appliesToWorkloads": [
+      "deployments.apps",
+      "statefulsets.apps",
+      "daemonsets.apps",
+      "jobs.batch"
+    ]
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "ContainerName",
+      "description": "Specify the name of the target container, if not set, use the component name",
+      "validate": {
+        "defaultValue": "",
+        "immutable": false
+      },
+      "jsonKey": "containerName",
+      "uiType": "Input"
+    },
+    {
+      "sort": 101,
+      "label": "Replace",
+      "description": "Specify if replacing the whole environment settings for the container",
+      "validate": {
+        "defaultValue": false,
+        "immutable": false
+      },
+      "jsonKey": "replace",
+      "uiType": "Switch"
+    },
+    {
+      "sort": 102,
+      "label": "Env",
+      "description": "Specify the  environment variables to merge, if key already existing, override its value",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "env",
+      "uiType": "KV",
+      "additionalParameter": {
+        "sort": 0,
+        "label": "",
+        "description": "",
+        "validate": {
+          "required": true,
+          "immutable": false
+        },
+        "jsonKey": "",
+        "uiType": "Input"
+      },
+      "additional": true
+    },
+    {
+      "sort": 103,
+      "label": "Unset",
+      "description": "Specify which existing environment variables to unset",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "unset",
+      "uiType": "Strings"
+    },
+    {
+      "sort": 104,
+      "label": "Containers",
+      "description": "Specify the environment variables for multiple containers",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "containers",
+      "uiType": "Structs",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "ContainerName",
+          "description": "Specify the name of the target container, if not set, use the component name",
+          "validate": {
+            "defaultValue": "",
+            "immutable": false
+          },
+          "jsonKey": "containerName",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "Replace",
+          "description": "Specify if replacing the whole environment settings for the container",
+          "validate": {
+            "defaultValue": false,
+            "immutable": false
+          },
+          "jsonKey": "replace",
+          "uiType": "Switch"
+        },
+        {
+          "sort": 102,
+          "label": "Env",
+          "description": "Specify the  environment variables to merge, if key already existing, override its value",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "env",
+          "uiType": "KV",
+          "additionalParameter": {
+            "sort": 0,
+            "label": "",
+            "description": "",
+            "validate": {
+              "required": true,
+              "immutable": false
+            },
+            "jsonKey": "",
+            "uiType": "Input"
+          },
+          "additional": true
+        },
+        {
+          "sort": 103,
+          "label": "Unset",
+          "description": "Specify which existing environment variables to unset",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "unset",
+          "uiType": "Strings"
+        }
+      ]
+    }
+  ]
+}

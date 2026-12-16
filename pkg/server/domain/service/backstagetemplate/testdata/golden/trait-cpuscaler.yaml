@@ -1,0 +1,43 @@
+---
+definition: cpuscaler
+branch:
+  title: cpuscaler
+  required:
+    - type
+  properties:
+    type:
+      type: string
+      const: cpuscaler
+      default: cpuscaler
+      ui:widget: hidden
+    properties:
+      type: object
+      properties:
+        min:
+          title: Min
+          description: Specify the minimal number of replicas to which the autoscaler can scale down
+          type: integer
+          ui:placeholder: 'Default: 1'
+        max:
+          title: Max
+          description: Specify the maximum number of of replicas to which the autoscaler can scale up
+          type: integer
+          ui:placeholder: 'Default: 10'
+        cpuUtil:
+          title: CpuUtil
+          description: Specify the average CPU utilization, for example, 50 means the CPU usage is 50%
+          type: integer
+          ui:placeholder: 'Default: 50'
+        targetAPIVersion:
+          title: TargetAPIVersion
+          description: Specify the apiVersion of scale target
+          type: string
+          ui:placeholder: 'Default: apps/v1'
+        targetKind:
+          title: TargetKind
+          description: Specify the kind of scale target
+          type: string
+          ui:placeholder: 'Default: Deployment'
+      ui:label: false
+example:
+  - type: cpuscaler

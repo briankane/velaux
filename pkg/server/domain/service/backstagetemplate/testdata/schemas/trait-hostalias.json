@@ -1,0 +1,86 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "Add host aliases on K8s pod for your workload which follows the pod spec in path 'spec.template'."
+  },
+  "labels": {},
+  "name": "hostalias",
+  "openapi": {
+    "properties": {
+      "hostAliases": {
+        "description": "Specify the hostAliases to add",
+        "items": {
+          "properties": {
+            "hostnames": {
+              "items": {
+                "type": "string"
+              },
+              "title": "hostnames",
+              "type": "array"
+            },
+            "ip": {
+              "title": "ip",
+              "type": "string"
+            }
+          },
+          "required": [
+            "ip",
+            "hostnames"
+          ],
+          "type": "object"
+        },
+        "title": "hostAliases",
+        "type": "array"
+      }
+    },
+    "required": [
+      "hostAliases"
+    ],
+    "type": "object"
+  },
+  "spec": {
+    "appliesToWorkloads": [
+      "deployments.apps",
+      "statefulsets.apps",
+      "daemonsets.apps",
+      "jobs.batch"
+    ],
+    "podDisruptive": false
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "HostAliases",
+      "description": "Specify the hostAliases to add",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "hostAliases",
+      "uiType": "Structs",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Ip",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "ip",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "Hostnames",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "hostnames",
+          "uiType": "Strings"
+        }
+      ]
+    }
+  ]
+}

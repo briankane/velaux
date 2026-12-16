@@ -1,0 +1,79 @@
+---
+definition: crate
+properties:
+  - crate
+  - registry
+  - version
+  - onlyLines
+  - skipLines
+  - auxiliary
+  - runtimeClusters
+pages:
+  - title: crate
+    schema:
+      type: object
+      properties:
+        crate:
+          title: Crate
+          description: Crate name. It must match `crate` in the `_crate.cue` of the package. Defaults to the component name.
+          type: string
+        registry:
+          title: Registry
+          description: Name of a crate registry added with `vela crate registry add`. Empty selects the only configured registry, or the one named `catalog` when several exist.
+          type: string
+        version:
+          title: Version
+          description: Package version, which is the tag that `vela crate publish` writes from the `version` field of `_crate.cue`, or a semver range such as `~1.2.0` that selects the highest matching published version, checked again at most every 10 minutes. Empty selects the highest published version when the workflow of the Application runs. This is not the API line (`v1`, `v2`).
+          type: string
+        runtimeClusters:
+          title: RuntimeClusters
+          description: 'Clusters that receive the crate''s runtime objects: those it marks `runtime`, and those with no mark unless it defaults them to `hub`. Hub objects and definitions stay on the hub. Without `runtimeClusters`, runtime objects go to every cluster, the hub included.'
+          type: object
+          anyOf:
+            - title: Not set
+              type: object
+              maxProperties: 0
+            - title: Set
+              type: object
+              properties:
+                clusters:
+                  title: Clusters
+                  description: Names of the clusters, as `vela cluster list` shows them. `local` is the hub. Do not set it together with `clusterLabelSelector`.
+                  type: array
+                  items:
+                    type: string
+                clusterLabelSelector:
+                  title: ClusterLabelSelector
+                  description: Cluster labels to match. All labels must match. Do not set it together with `clusters`.
+                  type: object
+                  additionalProperties:
+                    type: string
+                allowEmpty:
+                  title: AllowEmpty
+                  description: If true, the install succeeds when `clusterLabelSelector` matches no cluster. A name in `clusters` that is not a cluster always fails.
+                  type: boolean
+      required:
+        - crate
+    example:
+      crate: example
+  - title: Advanced
+    schema:
+      type: object
+      properties:
+        onlyLines:
+          title: OnlyLines
+          description: The only API lines to install, by apiVersion, such as `["v2"]`. A line named here still installs only if the crate enables it. Do not set it together with `skipLines`.
+          type: array
+          items:
+            type: string
+        skipLines:
+          title: SkipLines
+          description: API lines to leave out, by apiVersion. Every other line is left to the crate. Do not set it together with `onlyLines`.
+          type: array
+          items:
+            type: string
+        auxiliary:
+          title: Auxiliary
+          description: If false, the crate's auxiliary resources are not installed, only its definitions. Leaving it unset installs them.
+          type: boolean
+    example: {}

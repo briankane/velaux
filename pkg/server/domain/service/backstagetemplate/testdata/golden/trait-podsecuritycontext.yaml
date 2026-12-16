@@ -1,0 +1,81 @@
+---
+definition: podsecuritycontext
+branch:
+  title: podsecuritycontext
+  required:
+    - type
+  properties:
+    type:
+      type: string
+      const: podsecuritycontext
+      default: podsecuritycontext
+      ui:widget: hidden
+    properties:
+      type: object
+      properties:
+        appArmorProfile:
+          title: AppArmorProfile
+          description: Advanced. Specify the AppArmor profile for the pod
+          type: object
+          anyOf:
+            - title: Not set
+              type: object
+              maxProperties: 0
+            - title: Set
+              type: object
+              properties:
+                type:
+                  title: Type
+                  type: string
+                  enum:
+                    - RuntimeDefault
+                    - Unconfined
+                    - Localhost
+                localhostProfile:
+                  title: LocalhostProfile
+                  description: '+usage:  localhostProfile is required when type is ''Localhost'''
+                  type: string
+              required:
+                - type
+        fsGroup:
+          title: FsGroup
+          type: integer
+        runAsGroup:
+          title: RunAsGroup
+          type: integer
+        runAsUser:
+          title: RunAsUser
+          description: Specify the UID to run the entrypoint of the container process
+          type: integer
+        runAsNonRoot:
+          title: RunAsNonRoot
+          description: Specify if the container runs as a non-root user
+          type: boolean
+          default: true
+        seccompProfile:
+          title: SeccompProfile
+          description: Advanced. Specify the seccomp profile for the pod
+          type: object
+          anyOf:
+            - title: Not set
+              type: object
+              maxProperties: 0
+            - title: Set
+              type: object
+              properties:
+                type:
+                  title: Type
+                  type: string
+                  enum:
+                    - RuntimeDefault
+                    - Unconfined
+                    - Localhost
+                localhostProfile:
+                  title: LocalhostProfile
+                  description: '+usage:  localhostProfile is required when type is ''Localhost'''
+                  type: string
+              required:
+                - type
+      ui:label: false
+example:
+  - type: podsecuritycontext

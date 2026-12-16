@@ -1,0 +1,68 @@
+---
+definition: k8s-update-strategy
+branch:
+  title: k8s-update-strategy
+  required:
+    - type
+    - properties
+  properties:
+    type:
+      type: string
+      const: k8s-update-strategy
+      default: k8s-update-strategy
+      ui:widget: hidden
+    properties:
+      type: object
+      properties:
+        targetAPIVersion:
+          title: TargetAPIVersion
+          description: Specify the apiVersion of target
+          type: string
+          ui:placeholder: 'Default: apps/v1'
+        targetKind:
+          title: TargetKind
+          description: Specify the kind of target
+          type: string
+          enum:
+            - Deployment
+            - StatefulSet
+            - DaemonSet
+          default: Deployment
+        strategy:
+          title: Strategy
+          description: Specify the strategy of update
+          type: object
+          properties:
+            type:
+              title: Type
+              description: Specify the strategy type
+              type: string
+              enum:
+                - RollingUpdate
+                - Recreate
+                - OnDelete
+              default: RollingUpdate
+            rollingStrategy:
+              title: RollingStrategy
+              description: Specify the parameters of rollong update strategy
+              type: object
+              properties:
+                maxSurge:
+                  title: MaxSurge
+                  type: string
+                  ui:placeholder: 'Default: 25%'
+                maxUnavailable:
+                  title: MaxUnavailable
+                  type: string
+                  ui:placeholder: 'Default: 25%'
+                partition:
+                  title: Partition
+                  type: integer
+                  ui:placeholder: 'Default: 0'
+      required:
+        - strategy
+      ui:label: false
+example:
+  - type: k8s-update-strategy
+    properties:
+      strategy: {}

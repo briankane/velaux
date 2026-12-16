@@ -1,0 +1,3 @@
+---
+definition: k8s-objects
+refused: 'k8s-objects: objects takes free-form YAML, which the form can''t ask for'

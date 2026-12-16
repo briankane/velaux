@@ -1,0 +1,384 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "Add topology spread constraints hooks for every container of K8s pod for your workload which follows the pod spec in path 'spec.template'."
+  },
+  "labels": {},
+  "name": "topologyspreadconstraints",
+  "openapi": {
+    "properties": {
+      "constraints": {
+        "items": {
+          "properties": {
+            "labelSelector": {
+              "description": "labelSelector to find matching Pods",
+              "properties": {
+                "matchExpressions": {
+                  "items": {
+                    "properties": {
+                      "key": {
+                        "title": "key",
+                        "type": "string"
+                      },
+                      "operator": {
+                        "default": "In",
+                        "enum": [
+                          "In",
+                          "NotIn",
+                          "Exists",
+                          "DoesNotExist"
+                        ],
+                        "title": "operator",
+                        "type": "string"
+                      },
+                      "values": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "title": "values",
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "key"
+                    ],
+                    "type": "object"
+                  },
+                  "title": "matchExpressions",
+                  "type": "array"
+                },
+                "matchLabels": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "matchLabels",
+                  "type": "object"
+                }
+              },
+              "title": "labelSelector",
+              "type": "object"
+            },
+            "matchLabelKeys": {
+              "description": "A list of pod label keys to select the pods over which spreading will be calculated",
+              "items": {
+                "type": "string"
+              },
+              "title": "matchLabelKeys",
+              "type": "array",
+              "x-vela-ui": {
+                "advanced": true
+              }
+            },
+            "maxSkew": {
+              "description": "Describe the degree to which Pods may be unevenly distributed",
+              "title": "maxSkew",
+              "type": "integer"
+            },
+            "minDomains": {
+              "description": "Indicate a minimum number of eligible domains",
+              "title": "minDomains",
+              "type": "integer",
+              "x-vela-ui": {
+                "advanced": true
+              }
+            },
+            "nodeAffinityPolicy": {
+              "default": "Honor",
+              "description": "Indicate how we will treat Pod's nodeAffinity/nodeSelector when calculating pod topology spread skew",
+              "enum": [
+                "Honor",
+                "Ignore"
+              ],
+              "title": "nodeAffinityPolicy",
+              "type": "string",
+              "x-vela-ui": {
+                "advanced": true
+              }
+            },
+            "nodeTaintsPolicy": {
+              "default": "Honor",
+              "description": "Indicate how we will treat node taints when calculating pod topology spread skew",
+              "enum": [
+                "Honor",
+                "Ignore"
+              ],
+              "title": "nodeTaintsPolicy",
+              "type": "string",
+              "x-vela-ui": {
+                "advanced": true
+              }
+            },
+            "topologyKey": {
+              "description": "Specify the key of node labels",
+              "title": "topologyKey",
+              "type": "string"
+            },
+            "whenUnsatisfiable": {
+              "default": "DoNotSchedule",
+              "description": "Indicate how to deal with a Pod if it doesn't satisfy the spread constraint",
+              "enum": [
+                "DoNotSchedule",
+                "ScheduleAnyway"
+              ],
+              "title": "whenUnsatisfiable",
+              "type": "string"
+            }
+          },
+          "required": [
+            "maxSkew",
+            "topologyKey",
+            "labelSelector"
+          ],
+          "type": "object"
+        },
+        "title": "constraints",
+        "type": "array"
+      }
+    },
+    "required": [
+      "constraints"
+    ],
+    "type": "object"
+  },
+  "spec": {
+    "appliesToWorkloads": [
+      "deployments.apps",
+      "statefulsets.apps",
+      "daemonsets.apps",
+      "jobs.batch"
+    ],
+    "podDisruptive": true
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "Constraints",
+      "description": "",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "constraints",
+      "uiType": "Structs",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "MaxSkew",
+          "description": "Describe the degree to which Pods may be unevenly distributed",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "maxSkew",
+          "uiType": "Number"
+        },
+        {
+          "sort": 101,
+          "label": "TopologyKey",
+          "description": "Specify the key of node labels",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "topologyKey",
+          "uiType": "Input"
+        },
+        {
+          "sort": 102,
+          "label": "WhenUnsatisfiable",
+          "description": "Indicate how to deal with a Pod if it doesn't satisfy the spread constraint",
+          "validate": {
+            "options": [
+              {
+                "label": "DoNotSchedule",
+                "value": "DoNotSchedule"
+              },
+              {
+                "label": "ScheduleAnyway",
+                "value": "ScheduleAnyway"
+              }
+            ],
+            "defaultValue": "DoNotSchedule",
+            "immutable": false
+          },
+          "jsonKey": "whenUnsatisfiable",
+          "uiType": "Select"
+        },
+        {
+          "sort": 103,
+          "label": "LabelSelector",
+          "description": "labelSelector to find matching Pods",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "labelSelector",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "MatchLabels",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "matchLabels",
+              "uiType": "KV",
+              "additionalParameter": {
+                "sort": 0,
+                "label": "",
+                "description": "",
+                "validate": {
+                  "required": true,
+                  "immutable": false
+                },
+                "jsonKey": "",
+                "uiType": "Input"
+              },
+              "additional": true
+            },
+            {
+              "sort": 101,
+              "label": "MatchExpressions",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "matchExpressions",
+              "uiType": "Structs",
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "Key",
+                  "description": "",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "key",
+                  "uiType": "Input"
+                },
+                {
+                  "sort": 101,
+                  "label": "Operator",
+                  "description": "",
+                  "validate": {
+                    "options": [
+                      {
+                        "label": "In",
+                        "value": "In"
+                      },
+                      {
+                        "label": "NotIn",
+                        "value": "NotIn"
+                      },
+                      {
+                        "label": "Exists",
+                        "value": "Exists"
+                      },
+                      {
+                        "label": "DoesNotExist",
+                        "value": "DoesNotExist"
+                      }
+                    ],
+                    "defaultValue": "In",
+                    "immutable": false
+                  },
+                  "jsonKey": "operator",
+                  "uiType": "Select"
+                },
+                {
+                  "sort": 102,
+                  "label": "Values",
+                  "description": "",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "values",
+                  "uiType": "Strings"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "sort": 104,
+          "label": "MinDomains",
+          "description": "Indicate a minimum number of eligible domains",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "minDomains",
+          "uiType": "Number",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 105,
+          "label": "MatchLabelKeys",
+          "description": "A list of pod label keys to select the pods over which spreading will be calculated",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "matchLabelKeys",
+          "uiType": "Strings",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 106,
+          "label": "NodeAffinityPolicy",
+          "description": "Indicate how we will treat Pod's nodeAffinity/nodeSelector when calculating pod topology spread skew",
+          "validate": {
+            "options": [
+              {
+                "label": "Honor",
+                "value": "Honor"
+              },
+              {
+                "label": "Ignore",
+                "value": "Ignore"
+              }
+            ],
+            "defaultValue": "Honor",
+            "immutable": false
+          },
+          "jsonKey": "nodeAffinityPolicy",
+          "uiType": "Select",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 107,
+          "label": "NodeTaintsPolicy",
+          "description": "Indicate how we will treat node taints when calculating pod topology spread skew",
+          "validate": {
+            "options": [
+              {
+                "label": "Honor",
+                "value": "Honor"
+              },
+              {
+                "label": "Ignore",
+                "value": "Ignore"
+              }
+            ],
+            "defaultValue": "Honor",
+            "immutable": false
+          },
+          "jsonKey": "nodeTaintsPolicy",
+          "uiType": "Select",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        }
+      ]
+    }
+  ]
+}

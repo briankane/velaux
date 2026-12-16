@@ -1,0 +1,313 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "Expose on the host and bind the external port to host to enable web traffic for your component."
+  },
+  "labels": {},
+  "name": "container-ports",
+  "openapi": {
+    "default": {
+      "containerName": "",
+      "ports": []
+    },
+    "oneOf": [
+      {
+        "required": [
+          "ports"
+        ]
+      },
+      {
+        "required": [
+          "containers"
+        ]
+      }
+    ],
+    "properties": {
+      "containerName": {
+        "default": "",
+        "description": "Specify the name of the target container, if not set, use the component name",
+        "title": "containerName",
+        "type": "string"
+      },
+      "containers": {
+        "description": "Specify the container ports for multiple containers",
+        "items": {
+          "properties": {
+            "containerName": {
+              "default": "",
+              "description": "Specify the name of the target container, if not set, use the component name",
+              "title": "containerName",
+              "type": "string"
+            },
+            "ports": {
+              "description": "Specify ports you want customer traffic sent to",
+              "items": {
+                "properties": {
+                  "containerPort": {
+                    "description": "Number of port to expose on the pod's IP address",
+                    "title": "containerPort",
+                    "type": "integer"
+                  },
+                  "hostIP": {
+                    "description": "What host IP to bind the external port to.",
+                    "title": "hostIP",
+                    "type": "string"
+                  },
+                  "hostPort": {
+                    "description": "Number of port to expose on the host",
+                    "title": "hostPort",
+                    "type": "integer"
+                  },
+                  "protocol": {
+                    "default": "TCP",
+                    "description": "Protocol for port. Must be UDP, TCP, or SCTP",
+                    "enum": [
+                      "TCP",
+                      "UDP",
+                      "SCTP"
+                    ],
+                    "title": "protocol",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "containerPort"
+                ],
+                "type": "object"
+              },
+              "title": "ports",
+              "type": "array"
+            }
+          },
+          "required": [
+            "ports"
+          ],
+          "type": "object"
+        },
+        "title": "containers",
+        "type": "array"
+      },
+      "ports": {
+        "description": "Specify ports you want customer traffic sent to",
+        "items": {
+          "properties": {
+            "containerPort": {
+              "description": "Number of port to expose on the pod's IP address",
+              "title": "containerPort",
+              "type": "integer"
+            },
+            "hostIP": {
+              "description": "What host IP to bind the external port to.",
+              "title": "hostIP",
+              "type": "string"
+            },
+            "hostPort": {
+              "description": "Number of port to expose on the host",
+              "title": "hostPort",
+              "type": "integer"
+            },
+            "protocol": {
+              "default": "TCP",
+              "description": "Protocol for port. Must be UDP, TCP, or SCTP",
+              "enum": [
+                "TCP",
+                "UDP",
+                "SCTP"
+              ],
+              "title": "protocol",
+              "type": "string"
+            }
+          },
+          "required": [
+            "containerPort"
+          ],
+          "type": "object"
+        },
+        "title": "ports",
+        "type": "array"
+      }
+    },
+    "type": "object"
+  },
+  "spec": {
+    "appliesToWorkloads": [
+      "deployments.apps",
+      "statefulsets.apps",
+      "daemonsets.apps",
+      "jobs.batch"
+    ],
+    "podDisruptive": true
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "ContainerName",
+      "description": "Specify the name of the target container, if not set, use the component name",
+      "validate": {
+        "defaultValue": "",
+        "immutable": false
+      },
+      "jsonKey": "containerName",
+      "uiType": "Input"
+    },
+    {
+      "sort": 101,
+      "label": "Ports",
+      "description": "Specify ports you want customer traffic sent to",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "ports",
+      "uiType": "Structs",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "ContainerPort",
+          "description": "Number of port to expose on the pod's IP address",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "containerPort",
+          "uiType": "Number"
+        },
+        {
+          "sort": 101,
+          "label": "Protocol",
+          "description": "Protocol for port. Must be UDP, TCP, or SCTP",
+          "validate": {
+            "options": [
+              {
+                "label": "TCP",
+                "value": "TCP"
+              },
+              {
+                "label": "UDP",
+                "value": "UDP"
+              },
+              {
+                "label": "SCTP",
+                "value": "SCTP"
+              }
+            ],
+            "defaultValue": "TCP",
+            "immutable": false
+          },
+          "jsonKey": "protocol",
+          "uiType": "Select"
+        },
+        {
+          "sort": 102,
+          "label": "HostPort",
+          "description": "Number of port to expose on the host",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "hostPort",
+          "uiType": "Number"
+        },
+        {
+          "sort": 103,
+          "label": "HostIP",
+          "description": "What host IP to bind the external port to.",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "hostIP",
+          "uiType": "Input"
+        }
+      ]
+    },
+    {
+      "sort": 102,
+      "label": "Containers",
+      "description": "Specify the container ports for multiple containers",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "containers",
+      "uiType": "Structs",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "ContainerName",
+          "description": "Specify the name of the target container, if not set, use the component name",
+          "validate": {
+            "defaultValue": "",
+            "immutable": false
+          },
+          "jsonKey": "containerName",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "Ports",
+          "description": "Specify ports you want customer traffic sent to",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "ports",
+          "uiType": "Structs",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "ContainerPort",
+              "description": "Number of port to expose on the pod's IP address",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "containerPort",
+              "uiType": "Number"
+            },
+            {
+              "sort": 101,
+              "label": "Protocol",
+              "description": "Protocol for port. Must be UDP, TCP, or SCTP",
+              "validate": {
+                "options": [
+                  {
+                    "label": "TCP",
+                    "value": "TCP"
+                  },
+                  {
+                    "label": "UDP",
+                    "value": "UDP"
+                  },
+                  {
+                    "label": "SCTP",
+                    "value": "SCTP"
+                  }
+                ],
+                "defaultValue": "TCP",
+                "immutable": false
+              },
+              "jsonKey": "protocol",
+              "uiType": "Select"
+            },
+            {
+              "sort": 102,
+              "label": "HostPort",
+              "description": "Number of port to expose on the host",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "hostPort",
+              "uiType": "Number"
+            },
+            {
+              "sort": 103,
+              "label": "HostIP",
+              "description": "What host IP to bind the external port to.",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "hostIP",
+              "uiType": "Input"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

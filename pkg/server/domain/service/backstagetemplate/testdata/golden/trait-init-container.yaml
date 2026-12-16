@@ -1,0 +1,157 @@
+---
+definition: init-container
+branch:
+  title: init-container
+  required:
+    - type
+    - properties
+  properties:
+    type:
+      type: string
+      const: init-container
+      default: init-container
+      ui:widget: hidden
+    properties:
+      type: object
+      properties:
+        name:
+          title: Name
+          description: Specify the name of init container
+          type: string
+        image:
+          title: Image
+          description: Specify the image of init container
+          type: string
+        imagePullPolicy:
+          title: ImagePullPolicy
+          description: Advanced. Specify image pull policy for your service
+          type: string
+          enum:
+            - IfNotPresent
+            - Always
+            - Never
+          default: IfNotPresent
+        cmd:
+          title: Cmd
+          description: Specify the commands run in the init container
+          type: array
+          items:
+            type: string
+        args:
+          title: Args
+          description: Specify the args run in the init container
+          type: array
+          items:
+            type: string
+        env:
+          title: Env
+          description: Specify the env run in the init container
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                title: Name
+                description: Environment variable name
+                type: string
+              value:
+                title: Value
+                description: The value of the environment variable
+                type: string
+              valueFrom:
+                title: ValueFrom
+                description: Specifies a source the value of this var should come from
+                type: object
+                properties:
+                  secretKeyRef:
+                    title: SecretKeyRef
+                    description: Selects a key of a secret in the pod's namespace
+                    type: object
+                    anyOf:
+                      - title: Not set
+                        type: object
+                        maxProperties: 0
+                      - title: Set
+                        type: object
+                        properties:
+                          name:
+                            title: Name
+                            description: The name of the secret in the pod's namespace to select from
+                            type: string
+                          key:
+                            title: Key
+                            description: The key of the secret to select from. Must be a valid secret key
+                            type: string
+                        required:
+                          - name
+                          - key
+                  configMapKeyRef:
+                    title: ConfigMapKeyRef
+                    description: Selects a key of a config map in the pod's namespace
+                    type: object
+                    anyOf:
+                      - title: Not set
+                        type: object
+                        maxProperties: 0
+                      - title: Set
+                        type: object
+                        properties:
+                          name:
+                            title: Name
+                            description: The name of the config map in the pod's namespace to select from
+                            type: string
+                          key:
+                            title: Key
+                            description: The key of the config map to select from. Must be a valid secret key
+                            type: string
+                        required:
+                          - name
+                          - key
+            required:
+              - name
+        mountName:
+          title: MountName
+          description: Advanced. Specify the mount name of shared volume
+          type: string
+          ui:placeholder: 'Default: workdir'
+        appMountPath:
+          title: AppMountPath
+          description: Specify the mount path of app container
+          type: string
+        initMountPath:
+          title: InitMountPath
+          description: Specify the mount path of init container
+          type: string
+        extraVolumeMounts:
+          title: ExtraVolumeMounts
+          description: Specify the extra volume mounts for the init container
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                title: Name
+                description: The name of the volume to be mounted
+                type: string
+              mountPath:
+                title: MountPath
+                description: The mountPath for mount in the init container
+                type: string
+            required:
+              - name
+              - mountPath
+      required:
+        - name
+        - image
+        - appMountPath
+        - initMountPath
+        - extraVolumeMounts
+      ui:label: false
+example:
+  - type: init-container
+    properties:
+      name: example
+      image: example
+      appMountPath: example
+      initMountPath: example
+      extraVolumeMounts: []

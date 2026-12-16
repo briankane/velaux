@@ -1,0 +1,596 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "nocalhost develop configuration."
+  },
+  "labels": {
+    "custom.definition.oam.dev/ui-hidden": "true"
+  },
+  "name": "nocalhost",
+  "openapi": {
+    "properties": {
+      "command": {
+        "properties": {
+          "debug": {
+            "default": [
+              "sh",
+              "debug.sh"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "debug",
+            "type": "array"
+          },
+          "run": {
+            "default": [
+              "sh",
+              "run.sh"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "run",
+            "type": "array"
+          }
+        },
+        "title": "command",
+        "type": "object"
+      },
+      "debug": {
+        "properties": {
+          "remoteDebugPort": {
+            "title": "remoteDebugPort",
+            "type": "integer"
+          }
+        },
+        "title": "debug",
+        "type": "object"
+      },
+      "env": {
+        "items": {
+          "properties": {
+            "name": {
+              "title": "name",
+              "type": "string"
+            },
+            "value": {
+              "title": "value",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "value"
+          ],
+          "type": "object"
+        },
+        "title": "env",
+        "type": "array"
+      },
+      "gitUrl": {
+        "title": "gitUrl",
+        "type": "string"
+      },
+      "hotReload": {
+        "default": true,
+        "title": "hotReload",
+        "type": "boolean"
+      },
+      "image": {
+        "title": "image",
+        "type": "string"
+      },
+      "persistentVolumeDirs": {
+        "items": {
+          "properties": {
+            "capacity": {
+              "title": "capacity",
+              "type": "string"
+            },
+            "path": {
+              "title": "path",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "capacity"
+          ],
+          "type": "object"
+        },
+        "title": "persistentVolumeDirs",
+        "type": "array"
+      },
+      "port": {
+        "title": "port",
+        "type": "integer"
+      },
+      "portForward": {
+        "items": {
+          "type": "string"
+        },
+        "title": "portForward",
+        "type": "array"
+      },
+      "resources": {
+        "properties": {
+          "limits": {
+            "properties": {
+              "cpu": {
+                "default": "2",
+                "title": "cpu",
+                "type": "string"
+              },
+              "memory": {
+                "default": "2Gi",
+                "title": "memory",
+                "type": "string"
+              }
+            },
+            "title": "limits",
+            "type": "object"
+          },
+          "requests": {
+            "properties": {
+              "cpu": {
+                "default": "0.5",
+                "title": "cpu",
+                "type": "string"
+              },
+              "memory": {
+                "default": "512Mi",
+                "title": "memory",
+                "type": "string"
+              }
+            },
+            "title": "requests",
+            "type": "object"
+          }
+        },
+        "required": [
+          "limits",
+          "requests"
+        ],
+        "title": "resources",
+        "type": "object"
+      },
+      "serviceType": {
+        "default": "deployment",
+        "title": "serviceType",
+        "type": "string"
+      },
+      "shell": {
+        "default": "bash",
+        "title": "shell",
+        "type": "string"
+      },
+      "storageClass": {
+        "title": "storageClass",
+        "type": "string"
+      },
+      "sync": {
+        "properties": {
+          "filePattern": {
+            "default": [
+              "./"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "filePattern",
+            "type": "array"
+          },
+          "ignoreFilePattern": {
+            "default": [
+              ".git",
+              ".vscode",
+              ".idea",
+              ".gradle",
+              "build"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "ignoreFilePattern",
+            "type": "array"
+          },
+          "type": {
+            "default": "send",
+            "title": "type",
+            "type": "string"
+          }
+        },
+        "title": "sync",
+        "type": "object"
+      },
+      "workDir": {
+        "default": "/home/nocalhost-dev",
+        "title": "workDir",
+        "type": "string"
+      }
+    },
+    "required": [
+      "port",
+      "image",
+      "command",
+      "sync",
+      "resources"
+    ],
+    "type": "object"
+  },
+  "spec": {
+    "appliesToWorkloads": [
+      "deployments.apps",
+      "statefulsets.apps",
+      "daemonsets.apps",
+      "jobs.batch"
+    ],
+    "podDisruptive": true
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "Port",
+      "description": "",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "port",
+      "uiType": "Number"
+    },
+    {
+      "sort": 101,
+      "label": "ServiceType",
+      "description": "",
+      "validate": {
+        "defaultValue": "deployment",
+        "immutable": false
+      },
+      "jsonKey": "serviceType",
+      "uiType": "Input"
+    },
+    {
+      "sort": 102,
+      "label": "GitUrl",
+      "description": "",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "gitUrl",
+      "uiType": "Input"
+    },
+    {
+      "sort": 103,
+      "label": "Image",
+      "description": "",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "image",
+      "uiType": "Input"
+    },
+    {
+      "sort": 104,
+      "label": "Shell",
+      "description": "",
+      "validate": {
+        "defaultValue": "bash",
+        "immutable": false
+      },
+      "jsonKey": "shell",
+      "uiType": "Input"
+    },
+    {
+      "sort": 105,
+      "label": "WorkDir",
+      "description": "",
+      "validate": {
+        "defaultValue": "/home/nocalhost-dev",
+        "immutable": false
+      },
+      "jsonKey": "workDir",
+      "uiType": "Input"
+    },
+    {
+      "sort": 106,
+      "label": "StorageClass",
+      "description": "",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "storageClass",
+      "uiType": "Input"
+    },
+    {
+      "sort": 107,
+      "label": "Command",
+      "description": "",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "command",
+      "uiType": "Group",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Run",
+          "description": "",
+          "validate": {
+            "defaultValue": [
+              "sh",
+              "run.sh"
+            ],
+            "immutable": false
+          },
+          "jsonKey": "run",
+          "uiType": "Strings"
+        },
+        {
+          "sort": 101,
+          "label": "Debug",
+          "description": "",
+          "validate": {
+            "defaultValue": [
+              "sh",
+              "debug.sh"
+            ],
+            "immutable": false
+          },
+          "jsonKey": "debug",
+          "uiType": "Strings"
+        }
+      ]
+    },
+    {
+      "sort": 108,
+      "label": "Debug",
+      "description": "",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "debug",
+      "uiType": "Group",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "RemoteDebugPort",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "remoteDebugPort",
+          "uiType": "Number"
+        }
+      ]
+    },
+    {
+      "sort": 109,
+      "label": "HotReload",
+      "description": "",
+      "validate": {
+        "defaultValue": true,
+        "immutable": false
+      },
+      "jsonKey": "hotReload",
+      "uiType": "Switch"
+    },
+    {
+      "sort": 110,
+      "label": "Sync",
+      "description": "",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "sync",
+      "uiType": "Group",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Type",
+          "description": "",
+          "validate": {
+            "defaultValue": "send",
+            "immutable": false
+          },
+          "jsonKey": "type",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "FilePattern",
+          "description": "",
+          "validate": {
+            "defaultValue": [
+              "./"
+            ],
+            "immutable": false
+          },
+          "jsonKey": "filePattern",
+          "uiType": "Strings"
+        },
+        {
+          "sort": 102,
+          "label": "IgnoreFilePattern",
+          "description": "",
+          "validate": {
+            "defaultValue": [
+              ".git",
+              ".vscode",
+              ".idea",
+              ".gradle",
+              "build"
+            ],
+            "immutable": false
+          },
+          "jsonKey": "ignoreFilePattern",
+          "uiType": "Strings"
+        }
+      ]
+    },
+    {
+      "sort": 111,
+      "label": "Env",
+      "description": "",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "env",
+      "uiType": "Structs",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Name",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "name",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "Value",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "value",
+          "uiType": "Input"
+        }
+      ]
+    },
+    {
+      "sort": 112,
+      "label": "PortForward",
+      "description": "",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "portForward",
+      "uiType": "Strings"
+    },
+    {
+      "sort": 113,
+      "label": "PersistentVolumeDirs",
+      "description": "",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "persistentVolumeDirs",
+      "uiType": "Structs",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Path",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "path",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "Capacity",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "capacity",
+          "uiType": "Input"
+        }
+      ]
+    },
+    {
+      "sort": 114,
+      "label": "Resources",
+      "description": "",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "resources",
+      "uiType": "Group",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Limits",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "limits",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Memory",
+              "description": "",
+              "validate": {
+                "defaultValue": "2Gi",
+                "immutable": false
+              },
+              "jsonKey": "memory",
+              "uiType": "Input"
+            },
+            {
+              "sort": 101,
+              "label": "Cpu",
+              "description": "",
+              "validate": {
+                "defaultValue": "2",
+                "immutable": false
+              },
+              "jsonKey": "cpu",
+              "uiType": "Input"
+            }
+          ]
+        },
+        {
+          "sort": 101,
+          "label": "Requests",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "requests",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Memory",
+              "description": "",
+              "validate": {
+                "defaultValue": "512Mi",
+                "immutable": false
+              },
+              "jsonKey": "memory",
+              "uiType": "Input"
+            },
+            {
+              "sort": 101,
+              "label": "Cpu",
+              "description": "",
+              "validate": {
+                "defaultValue": "0.5",
+                "immutable": false
+              },
+              "jsonKey": "cpu",
+              "uiType": "Input"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

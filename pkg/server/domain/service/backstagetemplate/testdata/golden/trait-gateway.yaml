@@ -1,0 +1,80 @@
+---
+definition: gateway
+branch:
+  title: gateway
+  required:
+    - type
+    - properties
+  properties:
+    type:
+      type: string
+      const: gateway
+      default: gateway
+      ui:widget: hidden
+    properties:
+      type: object
+      properties:
+        domain:
+          title: Domain
+          description: Specify the domain you want to expose
+          type: string
+        http:
+          title: Http
+          description: Specify the mapping relationship between the http path and the workload port
+          type: object
+          additionalProperties:
+            type: integer
+        class:
+          title: Class
+          description: Specify the class of ingress to use
+          type: string
+          ui:placeholder: 'Default: nginx'
+        classInSpec:
+          title: ClassInSpec
+          description: Advanced. Set ingress class in '.spec.ingressClassName' instead of 'kubernetes.io/ingress.class' annotation.
+          type: boolean
+          default: false
+        secretName:
+          title: SecretName
+          description: Specify the secret name you want to quote to use tls.
+          type: string
+        gatewayHost:
+          title: GatewayHost
+          description: Advanced. Specify the host of the ingress gateway, which is used to generate the endpoints when the host is empty.
+          type: string
+        name:
+          title: Name
+          description: Advanced. Specify a unique name for this gateway, required to support multiple gateway traits on a component
+          type: string
+        pathType:
+          title: PathType
+          description: Advanced. Specify a pathType for the ingress rules, defaults to "ImplementationSpecific"
+          type: string
+          enum:
+            - ImplementationSpecific
+            - Prefix
+            - Exact
+          default: ImplementationSpecific
+        annotations:
+          title: Annotations
+          description: Advanced. Specify the annotations to be added to the ingress
+          type: object
+          additionalProperties:
+            type: string
+        labels:
+          title: Labels
+          description: Advanced. Specify the labels to be added to the ingress
+          type: object
+          additionalProperties:
+            type: string
+        existingServiceName:
+          title: ExistingServiceName
+          description: Advanced. If specified, use an existing Service rather than creating one
+          type: string
+      required:
+        - http
+      ui:label: false
+example:
+  - type: gateway
+    properties:
+      http: {}

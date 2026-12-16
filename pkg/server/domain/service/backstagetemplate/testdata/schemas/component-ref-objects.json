@@ -1,0 +1,167 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "Ref-objects allow users to specify ref objects to use. Notice that this component type have special handle logic."
+  },
+  "labels": {
+    "custom.definition.oam.dev/ui-hidden": "true"
+  },
+  "name": "ref-objects",
+  "openapi": {
+    "properties": {
+      "objects": {
+        "description": "If specified, application will fetch native Kubernetes objects according to the object description",
+        "items": {
+          "additionalProperties": {},
+          "properties": {
+            "cluster": {
+              "description": "If specified, fetch the Kubernetes objects from the cluster. Otherwise, fetch from the local cluster.",
+              "title": "cluster",
+              "type": "string"
+            },
+            "group": {
+              "description": "The group name for the Kubernetes objects",
+              "title": "group",
+              "type": "string"
+            },
+            "labelSelector": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "If specified, fetch the Kubernetes objects according to the label selector, exclusive to name",
+              "title": "labelSelector",
+              "type": "object"
+            },
+            "name": {
+              "description": "If specified, fetch the Kubernetes objects with the name, exclusive to labelSelector",
+              "title": "name",
+              "type": "string"
+            },
+            "namespace": {
+              "description": "If specified, fetch the Kubernetes objects from the namespace. Otherwise, fetch from the application's namespace.",
+              "title": "namespace",
+              "type": "string"
+            },
+            "resource": {
+              "description": "The resource type for the Kubernetes objects",
+              "title": "resource",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "title": "objects",
+        "type": "array"
+      },
+      "urls": {
+        "description": "If specified, the objects in the urls will be loaded.",
+        "items": {
+          "type": "string"
+        },
+        "title": "urls",
+        "type": "array"
+      }
+    },
+    "type": "object"
+  },
+  "spec": {
+    "workload": {
+      "type": "autodetects.core.oam.dev"
+    }
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "Objects",
+      "description": "If specified, application will fetch native Kubernetes objects according to the object description",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "objects",
+      "uiType": "Structs",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Resource",
+          "description": "The resource type for the Kubernetes objects",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "resource",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "Group",
+          "description": "The group name for the Kubernetes objects",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "group",
+          "uiType": "Input"
+        },
+        {
+          "sort": 102,
+          "label": "Name",
+          "description": "If specified, fetch the Kubernetes objects with the name, exclusive to labelSelector",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "name",
+          "uiType": "Input"
+        },
+        {
+          "sort": 103,
+          "label": "Namespace",
+          "description": "If specified, fetch the Kubernetes objects from the namespace. Otherwise, fetch from the application's namespace.",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "namespace",
+          "uiType": "Input"
+        },
+        {
+          "sort": 104,
+          "label": "Cluster",
+          "description": "If specified, fetch the Kubernetes objects from the cluster. Otherwise, fetch from the local cluster.",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "cluster",
+          "uiType": "Input"
+        },
+        {
+          "sort": 105,
+          "label": "LabelSelector",
+          "description": "If specified, fetch the Kubernetes objects according to the label selector, exclusive to name",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "labelSelector",
+          "uiType": "KV",
+          "additionalParameter": {
+            "sort": 0,
+            "label": "",
+            "description": "",
+            "validate": {
+              "required": true,
+              "immutable": false
+            },
+            "jsonKey": "",
+            "uiType": "Input"
+          },
+          "additional": true
+        }
+      ]
+    },
+    {
+      "sort": 101,
+      "label": "Urls",
+      "description": "If specified, the objects in the urls will be loaded.",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "urls",
+      "uiType": "Strings"
+    }
+  ]
+}

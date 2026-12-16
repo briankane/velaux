@@ -1,0 +1,21 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "Add annotations on your workload. If it generates pod or job, add same annotations for generated pods."
+  },
+  "labels": {},
+  "name": "annotations",
+  "openapi": {
+    "additionalProperties": {
+      "nullable": true,
+      "type": "string"
+    },
+    "type": "object"
+  },
+  "spec": {
+    "appliesToWorkloads": [
+      "*"
+    ],
+    "podDisruptive": true
+  },
+  "ui": null
+}

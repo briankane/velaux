@@ -1,0 +1,1525 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "Add storages on K8s pod for your workload which follows the pod spec in path 'spec.template'."
+  },
+  "labels": {},
+  "name": "storage",
+  "openapi": {
+    "properties": {
+      "configMap": {
+        "description": "Declare config map type storage",
+        "items": {
+          "properties": {
+            "data": {
+              "additionalProperties": {},
+              "title": "data",
+              "type": "object"
+            },
+            "defaultMode": {
+              "default": 420,
+              "title": "defaultMode",
+              "type": "integer",
+              "x-vela-ui": {
+                "advanced": true
+              }
+            },
+            "items": {
+              "items": {
+                "properties": {
+                  "key": {
+                    "title": "key",
+                    "type": "string"
+                  },
+                  "mode": {
+                    "default": 511,
+                    "title": "mode",
+                    "type": "integer"
+                  },
+                  "path": {
+                    "title": "path",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "key",
+                  "path"
+                ],
+                "type": "object"
+              },
+              "title": "items",
+              "type": "array",
+              "x-vela-ui": {
+                "advanced": true
+              }
+            },
+            "mountOnly": {
+              "default": false,
+              "title": "mountOnly",
+              "type": "boolean"
+            },
+            "mountPath": {
+              "title": "mountPath",
+              "type": "string"
+            },
+            "mountToEnv": {
+              "properties": {
+                "configMapKey": {
+                  "title": "configMapKey",
+                  "type": "string"
+                },
+                "envName": {
+                  "title": "envName",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "envName",
+                "configMapKey"
+              ],
+              "title": "mountToEnv",
+              "type": "object"
+            },
+            "mountToEnvs": {
+              "items": {
+                "properties": {
+                  "configMapKey": {
+                    "title": "configMapKey",
+                    "type": "string"
+                  },
+                  "envName": {
+                    "title": "envName",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "envName",
+                  "configMapKey"
+                ],
+                "type": "object"
+              },
+              "title": "mountToEnvs",
+              "type": "array"
+            },
+            "name": {
+              "title": "name",
+              "type": "string"
+            },
+            "readOnly": {
+              "default": false,
+              "title": "readOnly",
+              "type": "boolean",
+              "x-vela-ui": {
+                "advanced": true
+              }
+            },
+            "subPath": {
+              "title": "subPath",
+              "type": "string",
+              "x-vela-ui": {
+                "advanced": true
+              }
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        },
+        "title": "configMap",
+        "type": "array"
+      },
+      "emptyDir": {
+        "description": "Declare empty dir type storage",
+        "items": {
+          "properties": {
+            "medium": {
+              "default": "",
+              "enum": [
+                "",
+                "Memory"
+              ],
+              "title": "medium",
+              "type": "string"
+            },
+            "mountPath": {
+              "title": "mountPath",
+              "type": "string"
+            },
+            "name": {
+              "title": "name",
+              "type": "string"
+            },
+            "subPath": {
+              "title": "subPath",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "mountPath"
+          ],
+          "type": "object"
+        },
+        "title": "emptyDir",
+        "type": "array"
+      },
+      "hostPath": {
+        "description": "Declare host path type storage",
+        "items": {
+          "properties": {
+            "mountPath": {
+              "title": "mountPath",
+              "type": "string"
+            },
+            "name": {
+              "title": "name",
+              "type": "string"
+            },
+            "path": {
+              "title": "path",
+              "type": "string"
+            },
+            "type": {
+              "default": "Directory",
+              "enum": [
+                "Directory",
+                "DirectoryOrCreate",
+                "FileOrCreate",
+                "File",
+                "Socket",
+                "CharDevice",
+                "BlockDevice"
+              ],
+              "title": "type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "path",
+            "mountPath"
+          ],
+          "type": "object"
+        },
+        "title": "hostPath",
+        "type": "array"
+      },
+      "pvc": {
+        "description": "Declare pvc type storage",
+        "items": {
+          "properties": {
+            "accessModes": {
+              "default": [
+                "ReadWriteOnce"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "title": "accessModes",
+              "type": "array"
+            },
+            "dataSource": {
+              "properties": {
+                "apiGroup": {
+                  "title": "apiGroup",
+                  "type": "string"
+                },
+                "kind": {
+                  "title": "kind",
+                  "type": "string"
+                },
+                "name": {
+                  "title": "name",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "kind",
+                "apiGroup"
+              ],
+              "title": "dataSource",
+              "type": "object",
+              "x-vela-ui": {
+                "advanced": true
+              }
+            },
+            "dataSourceRef": {
+              "properties": {
+                "apiGroup": {
+                  "title": "apiGroup",
+                  "type": "string"
+                },
+                "kind": {
+                  "title": "kind",
+                  "type": "string"
+                },
+                "name": {
+                  "title": "name",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "kind",
+                "apiGroup"
+              ],
+              "title": "dataSourceRef",
+              "type": "object",
+              "x-vela-ui": {
+                "advanced": true
+              }
+            },
+            "mountOnly": {
+              "default": false,
+              "title": "mountOnly",
+              "type": "boolean"
+            },
+            "mountPath": {
+              "title": "mountPath",
+              "type": "string"
+            },
+            "name": {
+              "title": "name",
+              "type": "string"
+            },
+            "resources": {
+              "properties": {
+                "limits": {
+                  "properties": {
+                    "storage": {
+                      "pattern": "^([1-9][0-9]{0,63})(E|P|T|G|M|K|Ei|Pi|Ti|Gi|Mi|Ki)$",
+                      "title": "storage",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "storage"
+                  ],
+                  "title": "limits",
+                  "type": "object"
+                },
+                "requests": {
+                  "properties": {
+                    "storage": {
+                      "pattern": "^([1-9][0-9]{0,63})(E|P|T|G|M|K|Ei|Pi|Ti|Gi|Mi|Ki)$",
+                      "title": "storage",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "storage"
+                  ],
+                  "title": "requests",
+                  "type": "object"
+                }
+              },
+              "required": [
+                "requests"
+              ],
+              "title": "resources",
+              "type": "object"
+            },
+            "selector": {
+              "properties": {
+                "matchExpressions": {
+                  "items": {
+                    "properties": {
+                      "key": {
+                        "title": "key",
+                        "type": "string"
+                      },
+                      "operator": {
+                        "title": "operator",
+                        "type": "string"
+                      },
+                      "values": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "title": "values",
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "key",
+                      "operator"
+                    ],
+                    "type": "object"
+                  },
+                  "title": "matchExpressions",
+                  "type": "array"
+                },
+                "matchLabels": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "matchLabels",
+                  "type": "object"
+                }
+              },
+              "title": "selector",
+              "type": "object",
+              "x-vela-ui": {
+                "advanced": true
+              }
+            },
+            "storageClassName": {
+              "title": "storageClassName",
+              "type": "string"
+            },
+            "subPath": {
+              "title": "subPath",
+              "type": "string",
+              "x-vela-ui": {
+                "advanced": true
+              }
+            },
+            "volumeMode": {
+              "default": "Filesystem",
+              "title": "volumeMode",
+              "type": "string",
+              "x-vela-ui": {
+                "advanced": true
+              }
+            },
+            "volumeName": {
+              "title": "volumeName",
+              "type": "string",
+              "x-vela-ui": {
+                "advanced": true
+              }
+            }
+          },
+          "required": [
+            "name",
+            "mountPath"
+          ],
+          "type": "object"
+        },
+        "title": "pvc",
+        "type": "array"
+      },
+      "secret": {
+        "description": "Declare secret type storage",
+        "items": {
+          "properties": {
+            "data": {
+              "additionalProperties": {},
+              "title": "data",
+              "type": "object"
+            },
+            "defaultMode": {
+              "default": 420,
+              "title": "defaultMode",
+              "type": "integer",
+              "x-vela-ui": {
+                "advanced": true
+              }
+            },
+            "items": {
+              "items": {
+                "properties": {
+                  "key": {
+                    "title": "key",
+                    "type": "string"
+                  },
+                  "mode": {
+                    "default": 511,
+                    "title": "mode",
+                    "type": "integer"
+                  },
+                  "path": {
+                    "title": "path",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "key",
+                  "path"
+                ],
+                "type": "object"
+              },
+              "title": "items",
+              "type": "array",
+              "x-vela-ui": {
+                "advanced": true
+              }
+            },
+            "mountOnly": {
+              "default": false,
+              "title": "mountOnly",
+              "type": "boolean"
+            },
+            "mountPath": {
+              "title": "mountPath",
+              "type": "string"
+            },
+            "mountToEnv": {
+              "properties": {
+                "envName": {
+                  "title": "envName",
+                  "type": "string"
+                },
+                "secretKey": {
+                  "title": "secretKey",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "envName",
+                "secretKey"
+              ],
+              "title": "mountToEnv",
+              "type": "object"
+            },
+            "mountToEnvs": {
+              "items": {
+                "properties": {
+                  "envName": {
+                    "title": "envName",
+                    "type": "string"
+                  },
+                  "secretKey": {
+                    "title": "secretKey",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "envName",
+                  "secretKey"
+                ],
+                "type": "object"
+              },
+              "title": "mountToEnvs",
+              "type": "array"
+            },
+            "name": {
+              "title": "name",
+              "type": "string"
+            },
+            "readOnly": {
+              "default": false,
+              "title": "readOnly",
+              "type": "boolean",
+              "x-vela-ui": {
+                "advanced": true
+              }
+            },
+            "stringData": {
+              "additionalProperties": {},
+              "title": "stringData",
+              "type": "object"
+            },
+            "subPath": {
+              "title": "subPath",
+              "type": "string",
+              "x-vela-ui": {
+                "advanced": true
+              }
+            }
+          },
+          "required": [
+            "name",
+            "mountPath"
+          ],
+          "type": "object"
+        },
+        "title": "secret",
+        "type": "array"
+      }
+    },
+    "type": "object"
+  },
+  "spec": {
+    "appliesToWorkloads": [
+      "deployments.apps",
+      "statefulsets.apps",
+      "daemonsets.apps",
+      "jobs.batch"
+    ],
+    "podDisruptive": true
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "Pvc",
+      "description": "Declare pvc type storage",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "pvc",
+      "uiType": "Structs",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Name",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "name",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "MountOnly",
+          "description": "",
+          "validate": {
+            "defaultValue": false,
+            "immutable": false
+          },
+          "jsonKey": "mountOnly",
+          "uiType": "Switch"
+        },
+        {
+          "sort": 102,
+          "label": "MountPath",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "mountPath",
+          "uiType": "Input"
+        },
+        {
+          "sort": 103,
+          "label": "SubPath",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "subPath",
+          "uiType": "Input",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 104,
+          "label": "VolumeMode",
+          "description": "",
+          "validate": {
+            "defaultValue": "Filesystem",
+            "immutable": false
+          },
+          "jsonKey": "volumeMode",
+          "uiType": "Input",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 105,
+          "label": "VolumeName",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "volumeName",
+          "uiType": "Input",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 106,
+          "label": "AccessModes",
+          "description": "",
+          "validate": {
+            "defaultValue": [
+              "ReadWriteOnce"
+            ],
+            "immutable": false
+          },
+          "jsonKey": "accessModes",
+          "uiType": "Strings"
+        },
+        {
+          "sort": 107,
+          "label": "StorageClassName",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "storageClassName",
+          "uiType": "Input"
+        },
+        {
+          "sort": 108,
+          "label": "Resources",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "resources",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Requests",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "requests",
+              "uiType": "Group",
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "Storage",
+                  "description": "",
+                  "validate": {
+                    "required": true,
+                    "pattern": "^([1-9][0-9]{0,63})(E|P|T|G|M|K|Ei|Pi|Ti|Gi|Mi|Ki)$",
+                    "immutable": false
+                  },
+                  "jsonKey": "storage",
+                  "uiType": "Input"
+                }
+              ]
+            },
+            {
+              "sort": 101,
+              "label": "Limits",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "limits",
+              "uiType": "Group",
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "Storage",
+                  "description": "",
+                  "validate": {
+                    "required": true,
+                    "pattern": "^([1-9][0-9]{0,63})(E|P|T|G|M|K|Ei|Pi|Ti|Gi|Mi|Ki)$",
+                    "immutable": false
+                  },
+                  "jsonKey": "storage",
+                  "uiType": "Input"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "sort": 109,
+          "label": "DataSourceRef",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "dataSourceRef",
+          "uiType": "Group",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          },
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Name",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "name",
+              "uiType": "Input"
+            },
+            {
+              "sort": 101,
+              "label": "Kind",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "kind",
+              "uiType": "Input"
+            },
+            {
+              "sort": 102,
+              "label": "ApiGroup",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "apiGroup",
+              "uiType": "Input"
+            }
+          ]
+        },
+        {
+          "sort": 110,
+          "label": "DataSource",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "dataSource",
+          "uiType": "Group",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          },
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Name",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "name",
+              "uiType": "Input"
+            },
+            {
+              "sort": 101,
+              "label": "Kind",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "kind",
+              "uiType": "Input"
+            },
+            {
+              "sort": 102,
+              "label": "ApiGroup",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "apiGroup",
+              "uiType": "Input"
+            }
+          ]
+        },
+        {
+          "sort": 111,
+          "label": "Selector",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "selector",
+          "uiType": "Group",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          },
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "MatchLabels",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "matchLabels",
+              "uiType": "KV",
+              "additionalParameter": {
+                "sort": 0,
+                "label": "",
+                "description": "",
+                "validate": {
+                  "required": true,
+                  "immutable": false
+                },
+                "jsonKey": "",
+                "uiType": "Input"
+              },
+              "additional": true
+            },
+            {
+              "sort": 101,
+              "label": "MatchExpressions",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "matchExpressions",
+              "uiType": "Structs",
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "Key",
+                  "description": "",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "key",
+                  "uiType": "Input"
+                },
+                {
+                  "sort": 101,
+                  "label": "Operator",
+                  "description": "",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "operator",
+                  "uiType": "Input"
+                },
+                {
+                  "sort": 102,
+                  "label": "Values",
+                  "description": "",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "values",
+                  "uiType": "Strings"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sort": 101,
+      "label": "ConfigMap",
+      "description": "Declare config map type storage",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "configMap",
+      "uiType": "Structs",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Name",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "name",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "MountOnly",
+          "description": "",
+          "validate": {
+            "defaultValue": false,
+            "immutable": false
+          },
+          "jsonKey": "mountOnly",
+          "uiType": "Switch"
+        },
+        {
+          "sort": 102,
+          "label": "MountToEnv",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "mountToEnv",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "EnvName",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "envName",
+              "uiType": "Input"
+            },
+            {
+              "sort": 101,
+              "label": "ConfigMapKey",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "configMapKey",
+              "uiType": "Input"
+            }
+          ]
+        },
+        {
+          "sort": 103,
+          "label": "MountToEnvs",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "mountToEnvs",
+          "uiType": "Structs",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "EnvName",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "envName",
+              "uiType": "Input"
+            },
+            {
+              "sort": 101,
+              "label": "ConfigMapKey",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "configMapKey",
+              "uiType": "Input"
+            }
+          ]
+        },
+        {
+          "sort": 104,
+          "label": "MountPath",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "mountPath",
+          "uiType": "Input"
+        },
+        {
+          "sort": 105,
+          "label": "SubPath",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "subPath",
+          "uiType": "Input",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 106,
+          "label": "DefaultMode",
+          "description": "",
+          "validate": {
+            "defaultValue": 420,
+            "immutable": false
+          },
+          "jsonKey": "defaultMode",
+          "uiType": "Number",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 107,
+          "label": "ReadOnly",
+          "description": "",
+          "validate": {
+            "defaultValue": false,
+            "immutable": false
+          },
+          "jsonKey": "readOnly",
+          "uiType": "Switch",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 108,
+          "label": "Data",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "data",
+          "uiType": "KV",
+          "additionalParameter": {
+            "sort": 0,
+            "label": "",
+            "description": "",
+            "validate": {
+              "required": true,
+              "immutable": false
+            },
+            "jsonKey": "",
+            "uiType": "Input"
+          },
+          "additional": true
+        },
+        {
+          "sort": 109,
+          "label": "Items",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "items",
+          "uiType": "Structs",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          },
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Key",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "key",
+              "uiType": "Input"
+            },
+            {
+              "sort": 101,
+              "label": "Path",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "path",
+              "uiType": "Input"
+            },
+            {
+              "sort": 102,
+              "label": "Mode",
+              "description": "",
+              "validate": {
+                "defaultValue": 511,
+                "immutable": false
+              },
+              "jsonKey": "mode",
+              "uiType": "Number"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sort": 102,
+      "label": "Secret",
+      "description": "Declare secret type storage",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "secret",
+      "uiType": "Structs",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Name",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "name",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "MountOnly",
+          "description": "",
+          "validate": {
+            "defaultValue": false,
+            "immutable": false
+          },
+          "jsonKey": "mountOnly",
+          "uiType": "Switch"
+        },
+        {
+          "sort": 102,
+          "label": "MountToEnv",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "mountToEnv",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "EnvName",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "envName",
+              "uiType": "Input"
+            },
+            {
+              "sort": 101,
+              "label": "SecretKey",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "secretKey",
+              "uiType": "Input"
+            }
+          ]
+        },
+        {
+          "sort": 103,
+          "label": "MountToEnvs",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "mountToEnvs",
+          "uiType": "Structs",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "EnvName",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "envName",
+              "uiType": "Input"
+            },
+            {
+              "sort": 101,
+              "label": "SecretKey",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "secretKey",
+              "uiType": "Input"
+            }
+          ]
+        },
+        {
+          "sort": 104,
+          "label": "MountPath",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "mountPath",
+          "uiType": "Input"
+        },
+        {
+          "sort": 105,
+          "label": "SubPath",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "subPath",
+          "uiType": "Input",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 106,
+          "label": "DefaultMode",
+          "description": "",
+          "validate": {
+            "defaultValue": 420,
+            "immutable": false
+          },
+          "jsonKey": "defaultMode",
+          "uiType": "Number",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 107,
+          "label": "ReadOnly",
+          "description": "",
+          "validate": {
+            "defaultValue": false,
+            "immutable": false
+          },
+          "jsonKey": "readOnly",
+          "uiType": "Switch",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 108,
+          "label": "StringData",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "stringData",
+          "uiType": "KV",
+          "additionalParameter": {
+            "sort": 0,
+            "label": "",
+            "description": "",
+            "validate": {
+              "required": true,
+              "immutable": false
+            },
+            "jsonKey": "",
+            "uiType": "Input"
+          },
+          "additional": true
+        },
+        {
+          "sort": 109,
+          "label": "Data",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "data",
+          "uiType": "KV",
+          "additionalParameter": {
+            "sort": 0,
+            "label": "",
+            "description": "",
+            "validate": {
+              "required": true,
+              "immutable": false
+            },
+            "jsonKey": "",
+            "uiType": "Input"
+          },
+          "additional": true
+        },
+        {
+          "sort": 110,
+          "label": "Items",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "items",
+          "uiType": "Structs",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          },
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Key",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "key",
+              "uiType": "Input"
+            },
+            {
+              "sort": 101,
+              "label": "Path",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "path",
+              "uiType": "Input"
+            },
+            {
+              "sort": 102,
+              "label": "Mode",
+              "description": "",
+              "validate": {
+                "defaultValue": 511,
+                "immutable": false
+              },
+              "jsonKey": "mode",
+              "uiType": "Number"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sort": 103,
+      "label": "EmptyDir",
+      "description": "Declare empty dir type storage",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "emptyDir",
+      "uiType": "Structs",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Name",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "name",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "MountPath",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "mountPath",
+          "uiType": "Input"
+        },
+        {
+          "sort": 102,
+          "label": "SubPath",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "subPath",
+          "uiType": "Input"
+        },
+        {
+          "sort": 103,
+          "label": "Medium",
+          "description": "",
+          "validate": {
+            "options": [
+              {
+                "label": "Default",
+                "value": ""
+              },
+              {
+                "label": "Memory",
+                "value": "Memory"
+              }
+            ],
+            "defaultValue": "",
+            "immutable": false
+          },
+          "jsonKey": "medium",
+          "uiType": "Select"
+        }
+      ]
+    },
+    {
+      "sort": 104,
+      "label": "HostPath",
+      "description": "Declare host path type storage",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "hostPath",
+      "uiType": "Structs",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Name",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "name",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "Path",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "path",
+          "uiType": "Input"
+        },
+        {
+          "sort": 102,
+          "label": "MountPath",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "mountPath",
+          "uiType": "Input"
+        },
+        {
+          "sort": 103,
+          "label": "Type",
+          "description": "",
+          "validate": {
+            "options": [
+              {
+                "label": "Directory",
+                "value": "Directory"
+              },
+              {
+                "label": "DirectoryOrCreate",
+                "value": "DirectoryOrCreate"
+              },
+              {
+                "label": "FileOrCreate",
+                "value": "FileOrCreate"
+              },
+              {
+                "label": "File",
+                "value": "File"
+              },
+              {
+                "label": "Socket",
+                "value": "Socket"
+              },
+              {
+                "label": "CharDevice",
+                "value": "CharDevice"
+              },
+              {
+                "label": "BlockDevice",
+                "value": "BlockDevice"
+              }
+            ],
+            "defaultValue": "Directory",
+            "immutable": false
+          },
+          "jsonKey": "type",
+          "uiType": "Select"
+        }
+      ]
+    }
+  ]
+}

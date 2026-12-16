@@ -1,0 +1,1380 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "Deploy Helm charts natively in KubeVela without FluxCD"
+  },
+  "labels": {
+    "custom.definition.oam.dev/category": "helm"
+  },
+  "name": "helmchart",
+  "openapi": {
+    "properties": {
+      "chart": {
+        "description": "Chart source configuration",
+        "properties": {
+          "auth": {
+            "description": "Authentication for private chart repositories.\n\nThe referenced Secret MUST be one of:\n  - kubernetes.io/basic-auth       (keys: username, password)\n  - kubernetes.io/dockerconfigjson (key:  .dockerconfigjson)\n  - kubernetes.io/tls              (keys: tls.crt, tls.key; optional ca.crt)\n  - Opaque                         (keys: username+password OR token,\n                                    optionally caFile/certFile/keyFile/insecureSkipTLS,\n                                    plus insecurePlainHTTP for OCI sources only)\n\nBearer tokens (RFC 6750) are honored on any HTTPS chart source\n(Helm repositories and direct .tgz URLs).\nThey MUST NOT be combined with insecureSkipTLS (RFC 6750 mandates TLS),\nMUST NOT be set alongside basic-auth keys in the same Secret, and\nMUST NOT be used with OCI sources (the registry performs its own\nBasic-\u003eBearer exchange per the OCI Distribution Spec).\n\nToken values are passed opaquely per RFC 7519; KubeVela does not\ndecode, validate, or inspect JWT structure or claims. Token freshness,\naudience, and revocation remain the user's responsibility.\n\nThe Secret MUST live in the Application namespace. Any other is\nrejected, the release namespace included (mirrors the valuesFrom\npolicy).\n\nLeave auth.secretRef out to use a Helm registry added with\n`vela helm registry add`: a registry whose URL serves the chart and\nthat allows the Application's namespace supplies its credentials.\nauth.secretRef, when set, always wins.",
+            "properties": {
+              "secretRef": {
+                "description": "Reference to a Kubernetes Secret containing credentials.",
+                "properties": {
+                  "name": {
+                    "description": "Secret name.",
+                    "title": "name",
+                    "type": "string"
+                  },
+                  "namespace": {
+                    "description": "Secret namespace. MAY be omitted (defaults to the Application namespace).",
+                    "title": "namespace",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "title": "secretRef",
+                "type": "object"
+              }
+            },
+            "title": "auth",
+            "type": "object"
+          },
+          "repoURL": {
+            "description": "Repository URL for repository-based charts",
+            "title": "repoURL",
+            "type": "string"
+          },
+          "source": {
+            "description": "Chart location - automatically detected based on format:\n- OCI: \"oci://ghcr.io/org/charts/app\"\n- Direct URL: \"https://example.com/charts/app-1.0.0.tgz\"\n- Repo chart: \"postgresql\" (requires repoURL to be set)",
+            "title": "source",
+            "type": "string"
+          },
+          "version": {
+            "default": "latest",
+            "description": "Version/tag for repository and OCI charts (ignored for direct URLs)",
+            "title": "version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "chart",
+        "type": "object"
+      },
+      "healthStatus": {
+        "description": "Health status criteria - defines when the Helm deployment is considered healthy",
+        "items": {
+          "properties": {
+            "condition": {
+              "description": "Health condition to verify.\nThe type must match an actual Kubernetes .status.conditions[].type value.\nCommon condition types by resource kind:\n  Deployment:  \"Available\", \"Progressing\"\n  StatefulSet: \"Available\"\n  Pod:         \"Ready\", \"ContainersReady\", \"Initialized\", \"PodScheduled\"\n  Job:         \"Complete\", \"Failed\"\n  Node:        \"Ready\"\nNote: resources without .status.conditions (e.g., Service, ConfigMap)\nwill always evaluate to unhealthy — do not use them as health criteria.",
+              "properties": {
+                "status": {
+                  "description": "Expected status (default: \"True\", use \"False\" for conditions like Progressing)",
+                  "enum": [
+                    "True",
+                    "False"
+                  ],
+                  "title": "status",
+                  "type": "string"
+                },
+                "type": {
+                  "title": "type",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "title": "condition",
+              "type": "object"
+            },
+            "resource": {
+              "description": "Resource to check",
+              "properties": {
+                "kind": {
+                  "description": "Resource kind (e.g., \"Deployment\", \"StatefulSet\", \"Job\", \"Service\")",
+                  "title": "kind",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "Optional: specific resource name (if not specified, checks first of kind)",
+                  "title": "name",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "title": "resource",
+              "type": "object"
+            }
+          },
+          "required": [
+            "resource",
+            "condition"
+          ],
+          "type": "object"
+        },
+        "title": "healthStatus",
+        "type": "array"
+      },
+      "options": {
+        "description": "Rendering options",
+        "properties": {
+          "atomic": {
+            "default": false,
+            "title": "atomic",
+            "type": "boolean"
+          },
+          "cache": {
+            "description": "Cache configuration",
+            "properties": {
+              "immutableTTL": {
+                "description": "Or specify different TTLs for immutable vs mutable versions.\nWhen omitted, the controller's cluster-wide defaults apply\n(--helm-cache-immutable-ttl default \"24h\",\n--helm-cache-mutable-ttl default \"5m\").",
+                "title": "immutableTTL",
+                "type": "string"
+              },
+              "key": {
+                "description": "Cache key prefix (defaults to \"{context.appName}-{context.name}\")\nExamples: \"shared\", \"dev-cluster\", \"prod-env\"",
+                "title": "key",
+                "type": "string"
+              },
+              "mutableTTL": {
+                "title": "mutableTTL",
+                "type": "string"
+              },
+              "ttl": {
+                "description": "TTL for this specific chart (overrides automatic detection)\nExamples: \"24h\", \"5m\", \"30s\", \"0\" (disable cache)",
+                "title": "ttl",
+                "type": "string"
+              }
+            },
+            "title": "cache",
+            "type": "object",
+            "x-vela-ui": {
+              "advanced": true
+            }
+          },
+          "cleanupOnFail": {
+            "default": false,
+            "title": "cleanupOnFail",
+            "type": "boolean",
+            "x-vela-ui": {
+              "advanced": true
+            }
+          },
+          "createNamespace": {
+            "default": true,
+            "title": "createNamespace",
+            "type": "boolean"
+          },
+          "force": {
+            "default": false,
+            "title": "force",
+            "type": "boolean",
+            "x-vela-ui": {
+              "advanced": true
+            }
+          },
+          "includeCRDs": {
+            "default": true,
+            "title": "includeCRDs",
+            "type": "boolean"
+          },
+          "maxHistory": {
+            "default": 10,
+            "title": "maxHistory",
+            "type": "integer",
+            "x-vela-ui": {
+              "advanced": true
+            }
+          },
+          "postRender": {
+            "description": "Post-rendering transformations applied after Helm renders manifests\nbut before KubeVela stamps its ownership labels. kustomize runs first,\nthen cue, then KubeVela's labels, so neither can patch the labels away.",
+            "properties": {
+              "cue": {
+                "description": "CUE template evaluated once per rendered resource, with that resource bound to context.resource. Its `patch` field is merged back into the resource with trait patch semantics. Producing no `patch` leaves the resource untouched.",
+                "properties": {
+                  "template": {
+                    "title": "template",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "template"
+                ],
+                "title": "cue",
+                "type": "object"
+              },
+              "kustomize": {
+                "description": "Kustomize patches applied to rendered manifests. All sub-fields are optional.",
+                "properties": {
+                  "images": {
+                    "description": "Image tag and/or digest replacements.",
+                    "items": {
+                      "properties": {
+                        "digest": {
+                          "title": "digest",
+                          "type": "string"
+                        },
+                        "name": {
+                          "title": "name",
+                          "type": "string"
+                        },
+                        "newName": {
+                          "title": "newName",
+                          "type": "string"
+                        },
+                        "newTag": {
+                          "title": "newTag",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "name"
+                      ],
+                      "type": "object"
+                    },
+                    "title": "images",
+                    "type": "array"
+                  },
+                  "patches": {
+                    "description": "JSON 6902 or strategic-merge patches (preferred). Each entry needs an inline patch string. target is optional, since a strategic-merge patch names its resource itself.",
+                    "items": {
+                      "properties": {
+                        "patch": {
+                          "title": "patch",
+                          "type": "string"
+                        },
+                        "target": {
+                          "properties": {
+                            "annotationSelector": {
+                              "title": "annotationSelector",
+                              "type": "string",
+                              "x-vela-ui": {
+                                "advanced": true
+                              }
+                            },
+                            "group": {
+                              "title": "group",
+                              "type": "string",
+                              "x-vela-ui": {
+                                "advanced": true
+                              }
+                            },
+                            "kind": {
+                              "title": "kind",
+                              "type": "string"
+                            },
+                            "labelSelector": {
+                              "title": "labelSelector",
+                              "type": "string",
+                              "x-vela-ui": {
+                                "advanced": true
+                              }
+                            },
+                            "name": {
+                              "title": "name",
+                              "type": "string"
+                            },
+                            "namespace": {
+                              "title": "namespace",
+                              "type": "string"
+                            },
+                            "version": {
+                              "title": "version",
+                              "type": "string",
+                              "x-vela-ui": {
+                                "advanced": true
+                              }
+                            }
+                          },
+                          "title": "target",
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "patch"
+                      ],
+                      "type": "object"
+                    },
+                    "title": "patches",
+                    "type": "array"
+                  },
+                  "patchesJson6902": {
+                    "description": "RFC 6902 JSON Patch operations (deprecated; prefer `patches`).",
+                    "items": {
+                      "properties": {
+                        "patch": {
+                          "title": "patch",
+                          "type": "string"
+                        },
+                        "target": {
+                          "properties": {
+                            "group": {
+                              "title": "group",
+                              "type": "string"
+                            },
+                            "kind": {
+                              "title": "kind",
+                              "type": "string"
+                            },
+                            "name": {
+                              "title": "name",
+                              "type": "string"
+                            },
+                            "namespace": {
+                              "title": "namespace",
+                              "type": "string"
+                            },
+                            "version": {
+                              "title": "version",
+                              "type": "string"
+                            }
+                          },
+                          "title": "target",
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "target",
+                        "patch"
+                      ],
+                      "type": "object"
+                    },
+                    "title": "patchesJson6902",
+                    "type": "array"
+                  },
+                  "patchesStrategicMerge": {
+                    "description": "Strategic-merge patches, each shaped like the resource to patch (deprecated in kustomize; prefer patches).",
+                    "items": {
+                      "additionalProperties": {},
+                      "type": "object"
+                    },
+                    "title": "patchesStrategicMerge",
+                    "type": "array"
+                  },
+                  "replicas": {
+                    "description": "Override replica counts by workload name.",
+                    "items": {
+                      "properties": {
+                        "count": {
+                          "minimum": 0,
+                          "title": "count",
+                          "type": "integer"
+                        },
+                        "name": {
+                          "title": "name",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "count"
+                      ],
+                      "type": "object"
+                    },
+                    "title": "replicas",
+                    "type": "array"
+                  }
+                },
+                "title": "kustomize",
+                "type": "object"
+              }
+            },
+            "title": "postRender",
+            "type": "object"
+          },
+          "recreatePods": {
+            "default": false,
+            "title": "recreatePods",
+            "type": "boolean",
+            "x-vela-ui": {
+              "advanced": true
+            }
+          },
+          "skipHooks": {
+            "default": false,
+            "title": "skipHooks",
+            "type": "boolean",
+            "x-vela-ui": {
+              "advanced": true
+            }
+          },
+          "skipTests": {
+            "default": true,
+            "title": "skipTests",
+            "type": "boolean",
+            "x-vela-ui": {
+              "advanced": true
+            }
+          },
+          "timeout": {
+            "default": "5m",
+            "title": "timeout",
+            "type": "string"
+          },
+          "wait": {
+            "default": false,
+            "title": "wait",
+            "type": "boolean"
+          }
+        },
+        "title": "options",
+        "type": "object"
+      },
+      "release": {
+        "description": "Release configuration (optional - uses context defaults)",
+        "properties": {
+          "name": {
+            "description": "Release name (defaults to component name)",
+            "title": "name",
+            "type": "string"
+          },
+          "namespace": {
+            "description": "Target namespace (defaults to Application namespace)",
+            "title": "namespace",
+            "type": "string"
+          }
+        },
+        "title": "release",
+        "type": "object"
+      },
+      "values": {
+        "additionalProperties": {},
+        "description": "Inline values merged with the highest priority; override everything in valuesFrom.",
+        "title": "values",
+        "type": "object"
+      },
+      "valuesFrom": {
+        "description": "Additional values sources merged in array order. Later entries override earlier ones on conflict, and inline `values` override everything in valuesFrom. Deep-merges map keys; arrays are replaced (not concatenated); null is preserved. On every reconcile the controller computes a content fingerprint over all referenced sources and folds it into the workflow revision; an external edit to a referenced ConfigMap/Secret triggers a `helm upgrade` on the next reconcile (default resync ~5 min). Sources are read from the control-plane cluster regardless of where the chart is deployed. Suppressed when the `app.oam.dev/publishVersion` annotation is set so explicit pins remain hard.",
+        "items": {
+          "properties": {
+            "key": {
+              "description": "Key inside .data whose value is parsed as YAML. Defaults to \"values.yaml\" (FluxCD / Helm convention). Only ConfigMap.data and Secret.data are read; ConfigMap.binaryData is rejected.",
+              "title": "key",
+              "type": "string"
+            },
+            "kind": {
+              "description": "Source kind. Only Secret and ConfigMap are supported; OCIRepository is reserved for a future release.",
+              "enum": [
+                "Secret",
+                "ConfigMap"
+              ],
+              "title": "kind",
+              "type": "string"
+            },
+            "name": {
+              "description": "Name of the Secret or ConfigMap.",
+              "title": "name",
+              "type": "string"
+            },
+            "namespace": {
+              "description": "Namespace of the Secret or ConfigMap. Defaults to, and MUST be, the Application's own namespace. Any other is rejected, the release namespace included, to prevent cross-tenant reads via the controller's cluster-wide RBAC.",
+              "title": "namespace",
+              "type": "string"
+            },
+            "optional": {
+              "default": false,
+              "description": "If true, a missing Secret/ConfigMap or missing key is skipped silently. Parse errors and permission errors still fail the render.",
+              "title": "optional",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "type": "object"
+        },
+        "title": "valuesFrom",
+        "type": "array"
+      }
+    },
+    "required": [
+      "chart"
+    ],
+    "type": "object"
+  },
+  "spec": {
+    "workload": {
+      "type": "autodetects.core.oam.dev"
+    }
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "Chart",
+      "description": "Chart source configuration",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "chart",
+      "uiType": "Group",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Source",
+          "description": "Chart location - automatically detected based on format:\n- OCI: \"oci://ghcr.io/org/charts/app\"\n- Direct URL: \"https://example.com/charts/app-1.0.0.tgz\"\n- Repo chart: \"postgresql\" (requires repoURL to be set)",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "source",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "RepoURL",
+          "description": "Repository URL for repository-based charts",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "repoURL",
+          "uiType": "Input"
+        },
+        {
+          "sort": 102,
+          "label": "Version",
+          "description": "Version/tag for repository and OCI charts (ignored for direct URLs)",
+          "validate": {
+            "defaultValue": "latest",
+            "immutable": false
+          },
+          "jsonKey": "version",
+          "uiType": "Input"
+        },
+        {
+          "sort": 103,
+          "label": "Auth",
+          "description": "Authentication for private chart repositories.\n\nThe referenced Secret MUST be one of:\n  - kubernetes.io/basic-auth       (keys: username, password)\n  - kubernetes.io/dockerconfigjson (key:  .dockerconfigjson)\n  - kubernetes.io/tls              (keys: tls.crt, tls.key; optional ca.crt)\n  - Opaque                         (keys: username+password OR token,\n                                    optionally caFile/certFile/keyFile/insecureSkipTLS,\n                                    plus insecurePlainHTTP for OCI sources only)\n\nBearer tokens (RFC 6750) are honored on any HTTPS chart source\n(Helm repositories and direct .tgz URLs).\nThey MUST NOT be combined with insecureSkipTLS (RFC 6750 mandates TLS),\nMUST NOT be set alongside basic-auth keys in the same Secret, and\nMUST NOT be used with OCI sources (the registry performs its own\nBasic-\u003eBearer exchange per the OCI Distribution Spec).\n\nToken values are passed opaquely per RFC 7519; KubeVela does not\ndecode, validate, or inspect JWT structure or claims. Token freshness,\naudience, and revocation remain the user's responsibility.\n\nThe Secret MUST live in the Application namespace. Any other is\nrejected, the release namespace included (mirrors the valuesFrom\npolicy).\n\nLeave auth.secretRef out to use a Helm registry added with\n`vela helm registry add`: a registry whose URL serves the chart and\nthat allows the Application's namespace supplies its credentials.\nauth.secretRef, when set, always wins.",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "auth",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "SecretRef",
+              "description": "Reference to a Kubernetes Secret containing credentials.",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "secretRef",
+              "uiType": "Group",
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "Name",
+                  "description": "Secret name.",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "name",
+                  "uiType": "Input"
+                },
+                {
+                  "sort": 101,
+                  "label": "Namespace",
+                  "description": "Secret namespace. MAY be omitted (defaults to the Application namespace).",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "namespace",
+                  "uiType": "Input"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sort": 101,
+      "label": "Release",
+      "description": "Release configuration (optional - uses context defaults)",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "release",
+      "uiType": "Group",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Name",
+          "description": "Release name (defaults to component name)",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "name",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "Namespace",
+          "description": "Target namespace (defaults to Application namespace)",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "namespace",
+          "uiType": "Input"
+        }
+      ]
+    },
+    {
+      "sort": 102,
+      "label": "Values",
+      "description": "Inline values merged with the highest priority; override everything in valuesFrom.",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "values",
+      "uiType": "KV",
+      "additionalParameter": {
+        "sort": 0,
+        "label": "",
+        "description": "",
+        "validate": {
+          "required": true,
+          "immutable": false
+        },
+        "jsonKey": "",
+        "uiType": "Input"
+      },
+      "additional": true
+    },
+    {
+      "sort": 103,
+      "label": "ValuesFrom",
+      "description": "Additional values sources merged in array order. Later entries override earlier ones on conflict, and inline `values` override everything in valuesFrom. Deep-merges map keys; arrays are replaced (not concatenated); null is preserved. On every reconcile the controller computes a content fingerprint over all referenced sources and folds it into the workflow revision; an external edit to a referenced ConfigMap/Secret triggers a `helm upgrade` on the next reconcile (default resync ~5 min). Sources are read from the control-plane cluster regardless of where the chart is deployed. Suppressed when the `app.oam.dev/publishVersion` annotation is set so explicit pins remain hard.",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "valuesFrom",
+      "uiType": "Structs",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Kind",
+          "description": "Source kind. Only Secret and ConfigMap are supported; OCIRepository is reserved for a future release.",
+          "validate": {
+            "required": true,
+            "options": [
+              {
+                "label": "Secret",
+                "value": "Secret"
+              },
+              {
+                "label": "ConfigMap",
+                "value": "ConfigMap"
+              }
+            ],
+            "immutable": false
+          },
+          "jsonKey": "kind",
+          "uiType": "Select"
+        },
+        {
+          "sort": 101,
+          "label": "Name",
+          "description": "Name of the Secret or ConfigMap.",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "name",
+          "uiType": "Input"
+        },
+        {
+          "sort": 102,
+          "label": "Namespace",
+          "description": "Namespace of the Secret or ConfigMap. Defaults to, and MUST be, the Application's own namespace. Any other is rejected, the release namespace included, to prevent cross-tenant reads via the controller's cluster-wide RBAC.",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "namespace",
+          "uiType": "Input"
+        },
+        {
+          "sort": 103,
+          "label": "Key",
+          "description": "Key inside .data whose value is parsed as YAML. Defaults to \"values.yaml\" (FluxCD / Helm convention). Only ConfigMap.data and Secret.data are read; ConfigMap.binaryData is rejected.",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "key",
+          "uiType": "Input"
+        },
+        {
+          "sort": 104,
+          "label": "Optional",
+          "description": "If true, a missing Secret/ConfigMap or missing key is skipped silently. Parse errors and permission errors still fail the render.",
+          "validate": {
+            "defaultValue": false,
+            "immutable": false
+          },
+          "jsonKey": "optional",
+          "uiType": "Switch"
+        }
+      ]
+    },
+    {
+      "sort": 104,
+      "label": "HealthStatus",
+      "description": "Health status criteria - defines when the Helm deployment is considered healthy",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "healthStatus",
+      "uiType": "Structs",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Resource",
+          "description": "Resource to check",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "resource",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Kind",
+              "description": "Resource kind (e.g., \"Deployment\", \"StatefulSet\", \"Job\", \"Service\")",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "kind",
+              "uiType": "Input"
+            },
+            {
+              "sort": 101,
+              "label": "Name",
+              "description": "Optional: specific resource name (if not specified, checks first of kind)",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "name",
+              "uiType": "Input"
+            }
+          ]
+        },
+        {
+          "sort": 101,
+          "label": "Condition",
+          "description": "Health condition to verify.\nThe type must match an actual Kubernetes .status.conditions[].type value.\nCommon condition types by resource kind:\n  Deployment:  \"Available\", \"Progressing\"\n  StatefulSet: \"Available\"\n  Pod:         \"Ready\", \"ContainersReady\", \"Initialized\", \"PodScheduled\"\n  Job:         \"Complete\", \"Failed\"\n  Node:        \"Ready\"\nNote: resources without .status.conditions (e.g., Service, ConfigMap)\nwill always evaluate to unhealthy — do not use them as health criteria.",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "condition",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Type",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "type",
+              "uiType": "Input"
+            },
+            {
+              "sort": 101,
+              "label": "Status",
+              "description": "Expected status (default: \"True\", use \"False\" for conditions like Progressing)",
+              "validate": {
+                "options": [
+                  {
+                    "label": "True",
+                    "value": "True"
+                  },
+                  {
+                    "label": "False",
+                    "value": "False"
+                  }
+                ],
+                "immutable": false
+              },
+              "jsonKey": "status",
+              "uiType": "Select"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sort": 105,
+      "label": "Options",
+      "description": "Rendering options",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "options",
+      "uiType": "Group",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "IncludeCRDs",
+          "description": "",
+          "validate": {
+            "defaultValue": true,
+            "immutable": false
+          },
+          "jsonKey": "includeCRDs",
+          "uiType": "Switch"
+        },
+        {
+          "sort": 101,
+          "label": "SkipTests",
+          "description": "",
+          "validate": {
+            "defaultValue": true,
+            "immutable": false
+          },
+          "jsonKey": "skipTests",
+          "uiType": "Switch",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 102,
+          "label": "SkipHooks",
+          "description": "",
+          "validate": {
+            "defaultValue": false,
+            "immutable": false
+          },
+          "jsonKey": "skipHooks",
+          "uiType": "Switch",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 103,
+          "label": "CreateNamespace",
+          "description": "",
+          "validate": {
+            "defaultValue": true,
+            "immutable": false
+          },
+          "jsonKey": "createNamespace",
+          "uiType": "Switch"
+        },
+        {
+          "sort": 104,
+          "label": "Timeout",
+          "description": "",
+          "validate": {
+            "defaultValue": "5m",
+            "immutable": false
+          },
+          "jsonKey": "timeout",
+          "uiType": "Input"
+        },
+        {
+          "sort": 105,
+          "label": "MaxHistory",
+          "description": "",
+          "validate": {
+            "defaultValue": 10,
+            "immutable": false
+          },
+          "jsonKey": "maxHistory",
+          "uiType": "Number",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 106,
+          "label": "Atomic",
+          "description": "",
+          "validate": {
+            "defaultValue": false,
+            "immutable": false
+          },
+          "jsonKey": "atomic",
+          "uiType": "Switch"
+        },
+        {
+          "sort": 107,
+          "label": "Wait",
+          "description": "",
+          "validate": {
+            "defaultValue": false,
+            "immutable": false
+          },
+          "jsonKey": "wait",
+          "uiType": "Switch"
+        },
+        {
+          "sort": 108,
+          "label": "Force",
+          "description": "",
+          "validate": {
+            "defaultValue": false,
+            "immutable": false
+          },
+          "jsonKey": "force",
+          "uiType": "Switch",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 109,
+          "label": "RecreatePods",
+          "description": "",
+          "validate": {
+            "defaultValue": false,
+            "immutable": false
+          },
+          "jsonKey": "recreatePods",
+          "uiType": "Switch",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 110,
+          "label": "CleanupOnFail",
+          "description": "",
+          "validate": {
+            "defaultValue": false,
+            "immutable": false
+          },
+          "jsonKey": "cleanupOnFail",
+          "uiType": "Switch",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 111,
+          "label": "Cache",
+          "description": "Cache configuration",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "cache",
+          "uiType": "Group",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          },
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Key",
+              "description": "Cache key prefix (defaults to \"{context.appName}-{context.name}\")\nExamples: \"shared\", \"dev-cluster\", \"prod-env\"",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "key",
+              "uiType": "Input"
+            },
+            {
+              "sort": 101,
+              "label": "Ttl",
+              "description": "TTL for this specific chart (overrides automatic detection)\nExamples: \"24h\", \"5m\", \"30s\", \"0\" (disable cache)",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "ttl",
+              "uiType": "Input"
+            },
+            {
+              "sort": 102,
+              "label": "ImmutableTTL",
+              "description": "Or specify different TTLs for immutable vs mutable versions.\nWhen omitted, the controller's cluster-wide defaults apply\n(--helm-cache-immutable-ttl default \"24h\",\n--helm-cache-mutable-ttl default \"5m\").",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "immutableTTL",
+              "uiType": "Input"
+            },
+            {
+              "sort": 103,
+              "label": "MutableTTL",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "mutableTTL",
+              "uiType": "Input"
+            }
+          ]
+        },
+        {
+          "sort": 112,
+          "label": "PostRender",
+          "description": "Post-rendering transformations applied after Helm renders manifests\nbut before KubeVela stamps its ownership labels. kustomize runs first,\nthen cue, then KubeVela's labels, so neither can patch the labels away.",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "postRender",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Cue",
+              "description": "CUE template evaluated once per rendered resource, with that resource bound to context.resource. Its `patch` field is merged back into the resource with trait patch semantics. Producing no `patch` leaves the resource untouched.",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "cue",
+              "uiType": "Group",
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "Template",
+                  "description": "",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "template",
+                  "uiType": "Input"
+                }
+              ]
+            },
+            {
+              "sort": 101,
+              "label": "Kustomize",
+              "description": "Kustomize patches applied to rendered manifests. All sub-fields are optional.",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "kustomize",
+              "uiType": "Group",
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "Patches",
+                  "description": "JSON 6902 or strategic-merge patches (preferred). Each entry needs an inline patch string. target is optional, since a strategic-merge patch names its resource itself.",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "patches",
+                  "uiType": "Structs",
+                  "subParameters": [
+                    {
+                      "sort": 100,
+                      "label": "Target",
+                      "description": "",
+                      "validate": {
+                        "immutable": false
+                      },
+                      "jsonKey": "target",
+                      "uiType": "Group",
+                      "subParameters": [
+                        {
+                          "sort": 100,
+                          "label": "Kind",
+                          "description": "",
+                          "validate": {
+                            "immutable": false
+                          },
+                          "jsonKey": "kind",
+                          "uiType": "Input"
+                        },
+                        {
+                          "sort": 101,
+                          "label": "Name",
+                          "description": "",
+                          "validate": {
+                            "immutable": false
+                          },
+                          "jsonKey": "name",
+                          "uiType": "Input"
+                        },
+                        {
+                          "sort": 102,
+                          "label": "Namespace",
+                          "description": "",
+                          "validate": {
+                            "immutable": false
+                          },
+                          "jsonKey": "namespace",
+                          "uiType": "Input"
+                        },
+                        {
+                          "sort": 103,
+                          "label": "Group",
+                          "description": "",
+                          "validate": {
+                            "immutable": false
+                          },
+                          "jsonKey": "group",
+                          "uiType": "Input",
+                          "style": {
+                            "colSpan": 0,
+                            "advanced": true
+                          }
+                        },
+                        {
+                          "sort": 104,
+                          "label": "Version",
+                          "description": "",
+                          "validate": {
+                            "immutable": false
+                          },
+                          "jsonKey": "version",
+                          "uiType": "Input",
+                          "style": {
+                            "colSpan": 0,
+                            "advanced": true
+                          }
+                        },
+                        {
+                          "sort": 105,
+                          "label": "AnnotationSelector",
+                          "description": "",
+                          "validate": {
+                            "immutable": false
+                          },
+                          "jsonKey": "annotationSelector",
+                          "uiType": "Input",
+                          "style": {
+                            "colSpan": 0,
+                            "advanced": true
+                          }
+                        },
+                        {
+                          "sort": 106,
+                          "label": "LabelSelector",
+                          "description": "",
+                          "validate": {
+                            "immutable": false
+                          },
+                          "jsonKey": "labelSelector",
+                          "uiType": "Input",
+                          "style": {
+                            "colSpan": 0,
+                            "advanced": true
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "sort": 101,
+                      "label": "Patch",
+                      "description": "",
+                      "validate": {
+                        "required": true,
+                        "immutable": false
+                      },
+                      "jsonKey": "patch",
+                      "uiType": "Input"
+                    }
+                  ]
+                },
+                {
+                  "sort": 101,
+                  "label": "PatchesStrategicMerge",
+                  "description": "Strategic-merge patches, each shaped like the resource to patch (deprecated in kustomize; prefer patches).",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "patchesStrategicMerge",
+                  "uiType": "Structs"
+                },
+                {
+                  "sort": 102,
+                  "label": "PatchesJson6902",
+                  "description": "RFC 6902 JSON Patch operations (deprecated; prefer `patches`).",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "patchesJson6902",
+                  "uiType": "Structs",
+                  "subParameters": [
+                    {
+                      "sort": 100,
+                      "label": "Target",
+                      "description": "",
+                      "validate": {
+                        "required": true,
+                        "immutable": false
+                      },
+                      "jsonKey": "target",
+                      "uiType": "Group",
+                      "subParameters": [
+                        {
+                          "sort": 100,
+                          "label": "Kind",
+                          "description": "",
+                          "validate": {
+                            "immutable": false
+                          },
+                          "jsonKey": "kind",
+                          "uiType": "Input"
+                        },
+                        {
+                          "sort": 101,
+                          "label": "Name",
+                          "description": "",
+                          "validate": {
+                            "immutable": false
+                          },
+                          "jsonKey": "name",
+                          "uiType": "Input"
+                        },
+                        {
+                          "sort": 102,
+                          "label": "Namespace",
+                          "description": "",
+                          "validate": {
+                            "immutable": false
+                          },
+                          "jsonKey": "namespace",
+                          "uiType": "Input"
+                        },
+                        {
+                          "sort": 103,
+                          "label": "Group",
+                          "description": "",
+                          "validate": {
+                            "immutable": false
+                          },
+                          "jsonKey": "group",
+                          "uiType": "Input"
+                        },
+                        {
+                          "sort": 104,
+                          "label": "Version",
+                          "description": "",
+                          "validate": {
+                            "immutable": false
+                          },
+                          "jsonKey": "version",
+                          "uiType": "Input"
+                        }
+                      ]
+                    },
+                    {
+                      "sort": 101,
+                      "label": "Patch",
+                      "description": "",
+                      "validate": {
+                        "required": true,
+                        "immutable": false
+                      },
+                      "jsonKey": "patch",
+                      "uiType": "Input"
+                    }
+                  ]
+                },
+                {
+                  "sort": 103,
+                  "label": "Images",
+                  "description": "Image tag and/or digest replacements.",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "images",
+                  "uiType": "Structs",
+                  "subParameters": [
+                    {
+                      "sort": 100,
+                      "label": "Name",
+                      "description": "",
+                      "validate": {
+                        "required": true,
+                        "immutable": false
+                      },
+                      "jsonKey": "name",
+                      "uiType": "Input"
+                    },
+                    {
+                      "sort": 101,
+                      "label": "NewName",
+                      "description": "",
+                      "validate": {
+                        "immutable": false
+                      },
+                      "jsonKey": "newName",
+                      "uiType": "Input"
+                    },
+                    {
+                      "sort": 102,
+                      "label": "NewTag",
+                      "description": "",
+                      "validate": {
+                        "immutable": false
+                      },
+                      "jsonKey": "newTag",
+                      "uiType": "Input"
+                    },
+                    {
+                      "sort": 103,
+                      "label": "Digest",
+                      "description": "",
+                      "validate": {
+                        "immutable": false
+                      },
+                      "jsonKey": "digest",
+                      "uiType": "Input"
+                    }
+                  ]
+                },
+                {
+                  "sort": 104,
+                  "label": "Replicas",
+                  "description": "Override replica counts by workload name.",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "replicas",
+                  "uiType": "Structs",
+                  "subParameters": [
+                    {
+                      "sort": 100,
+                      "label": "Name",
+                      "description": "",
+                      "validate": {
+                        "required": true,
+                        "immutable": false
+                      },
+                      "jsonKey": "name",
+                      "uiType": "Input"
+                    },
+                    {
+                      "sort": 101,
+                      "label": "Count",
+                      "description": "",
+                      "validate": {
+                        "required": true,
+                        "min": 0,
+                        "immutable": false
+                      },
+                      "jsonKey": "count",
+                      "uiType": "Number"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

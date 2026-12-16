@@ -1,0 +1,77 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "Enable public web traffic for the component without creating a Service."
+  },
+  "labels": {
+    "custom.definition.oam.dev/ui-hidden": "true",
+    "definition.oam.dev/deprecated": "true",
+    "definition.oam.dev/permit-deprecated-usage": "true"
+  },
+  "name": "pure-ingress",
+  "openapi": {
+    "properties": {
+      "domain": {
+        "description": "Specify the domain you want to expose",
+        "title": "domain",
+        "type": "string"
+      },
+      "http": {
+        "additionalProperties": {
+          "type": "integer"
+        },
+        "description": "Specify the mapping relationship between the http path and the workload port",
+        "title": "http",
+        "type": "object"
+      }
+    },
+    "required": [
+      "domain",
+      "http"
+    ],
+    "type": "object"
+  },
+  "spec": {
+    "appliesToWorkloads": [
+      "*"
+    ],
+    "conflictsWith": [],
+    "podDisruptive": false,
+    "workloadRefPath": ""
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "Domain",
+      "description": "Specify the domain you want to expose",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "domain",
+      "uiType": "Input"
+    },
+    {
+      "sort": 101,
+      "label": "Http",
+      "description": "Specify the mapping relationship between the http path and the workload port",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "http",
+      "uiType": "KV",
+      "additionalParameter": {
+        "sort": 0,
+        "label": "",
+        "description": "",
+        "validate": {
+          "required": true,
+          "immutable": false
+        },
+        "jsonKey": "",
+        "uiType": "Number"
+      },
+      "additional": true
+    }
+  ]
+}

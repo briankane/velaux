@@ -1,0 +1,105 @@
+---
+definition: securitycontext
+branch:
+  title: securitycontext
+  required:
+    - type
+  properties:
+    type:
+      type: string
+      const: securitycontext
+      default: securitycontext
+      ui:widget: hidden
+    properties:
+      type: object
+      properties:
+        containerName:
+          title: ContainerName
+          description: Specify the name of the target container, if not set, use the component name
+          type: string
+        addCapabilities:
+          title: AddCapabilities
+          type: array
+          items:
+            type: string
+          description: Advanced.
+        allowPrivilegeEscalation:
+          title: AllowPrivilegeEscalation
+          type: boolean
+          default: false
+        dropCapabilities:
+          title: DropCapabilities
+          type: array
+          items:
+            type: string
+          description: Advanced.
+        privileged:
+          title: Privileged
+          type: boolean
+          default: false
+          description: Advanced.
+        readOnlyRootFilesystem:
+          title: ReadOnlyRootFilesystem
+          type: boolean
+          default: false
+        runAsNonRoot:
+          title: RunAsNonRoot
+          type: boolean
+          default: true
+        runAsUser:
+          title: RunAsUser
+          type: integer
+        runAsGroup:
+          title: RunAsGroup
+          type: integer
+          description: Advanced.
+        containers:
+          title: Containers
+          description: Specify the container image for multiple containers
+          type: array
+          items:
+            type: object
+            properties:
+              containerName:
+                title: ContainerName
+                description: Specify the name of the target container, if not set, use the component name
+                type: string
+              addCapabilities:
+                title: AddCapabilities
+                type: array
+                items:
+                  type: string
+                description: Advanced.
+              allowPrivilegeEscalation:
+                title: AllowPrivilegeEscalation
+                type: boolean
+                default: false
+              dropCapabilities:
+                title: DropCapabilities
+                type: array
+                items:
+                  type: string
+                description: Advanced.
+              privileged:
+                title: Privileged
+                type: boolean
+                default: false
+                description: Advanced.
+              readOnlyRootFilesystem:
+                title: ReadOnlyRootFilesystem
+                type: boolean
+                default: false
+              runAsNonRoot:
+                title: RunAsNonRoot
+                type: boolean
+                default: true
+              runAsUser:
+                title: RunAsUser
+                type: integer
+              runAsGroup:
+                title: RunAsGroup
+                type: integer
+                description: Advanced.
+      ui:label: false
+example:
+  - type: securitycontext

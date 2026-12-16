@@ -1,0 +1,191 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "Add resource requests and limits on K8s pod for your workload which follows the pod spec in path 'spec.template.'"
+  },
+  "labels": {},
+  "name": "resource",
+  "openapi": {
+    "properties": {
+      "cpu": {
+        "default": 1,
+        "description": "Specify the amount of cpu for requests and limits; set alone, memory is left as the workload sets it",
+        "oneOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "title": "cpu"
+      },
+      "limits": {
+        "description": "Specify the resources in limits",
+        "properties": {
+          "cpu": {
+            "default": 1,
+            "description": "Specify the amount of cpu for limits",
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "cpu"
+          },
+          "memory": {
+            "default": "2048Mi",
+            "description": "Specify the amount of memory for limits",
+            "pattern": "^([1-9][0-9]{0,63})(E|P|T|G|M|K|Ei|Pi|Ti|Gi|Mi|Ki)$",
+            "title": "memory",
+            "type": "string"
+          }
+        },
+        "title": "limits",
+        "type": "object"
+      },
+      "memory": {
+        "default": "2048Mi",
+        "description": "Specify the amount of memory for requests and limits; set alone, cpu is left as the workload sets it",
+        "pattern": "^([1-9][0-9]{0,63})(E|P|T|G|M|K|Ei|Pi|Ti|Gi|Mi|Ki)$",
+        "title": "memory",
+        "type": "string"
+      },
+      "requests": {
+        "description": "Specify the resources in requests",
+        "properties": {
+          "cpu": {
+            "default": 1,
+            "description": "Specify the amount of cpu for requests",
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "cpu"
+          },
+          "memory": {
+            "default": "2048Mi",
+            "description": "Specify the amount of memory for requests",
+            "pattern": "^([1-9][0-9]{0,63})(E|P|T|G|M|K|Ei|Pi|Ti|Gi|Mi|Ki)$",
+            "title": "memory",
+            "type": "string"
+          }
+        },
+        "title": "requests",
+        "type": "object"
+      }
+    },
+    "type": "object"
+  },
+  "spec": {
+    "appliesToWorkloads": [
+      "deployments.apps",
+      "statefulsets.apps",
+      "daemonsets.apps",
+      "jobs.batch",
+      "cronjobs.batch"
+    ],
+    "podDisruptive": true
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "Cpu",
+      "description": "Specify the amount of cpu for requests and limits; set alone, memory is left as the workload sets it",
+      "validate": {
+        "defaultValue": 1,
+        "immutable": false
+      },
+      "jsonKey": "cpu",
+      "uiType": "Input"
+    },
+    {
+      "sort": 101,
+      "label": "Memory",
+      "description": "Specify the amount of memory for requests and limits; set alone, cpu is left as the workload sets it",
+      "validate": {
+        "pattern": "^([1-9][0-9]{0,63})(E|P|T|G|M|K|Ei|Pi|Ti|Gi|Mi|Ki)$",
+        "defaultValue": "2048Mi",
+        "immutable": false
+      },
+      "jsonKey": "memory",
+      "uiType": "Input"
+    },
+    {
+      "sort": 102,
+      "label": "Requests",
+      "description": "Specify the resources in requests",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "requests",
+      "uiType": "Group",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Cpu",
+          "description": "Specify the amount of cpu for requests",
+          "validate": {
+            "defaultValue": 1,
+            "immutable": false
+          },
+          "jsonKey": "cpu",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "Memory",
+          "description": "Specify the amount of memory for requests",
+          "validate": {
+            "pattern": "^([1-9][0-9]{0,63})(E|P|T|G|M|K|Ei|Pi|Ti|Gi|Mi|Ki)$",
+            "defaultValue": "2048Mi",
+            "immutable": false
+          },
+          "jsonKey": "memory",
+          "uiType": "Input"
+        }
+      ]
+    },
+    {
+      "sort": 103,
+      "label": "Limits",
+      "description": "Specify the resources in limits",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "limits",
+      "uiType": "Group",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Cpu",
+          "description": "Specify the amount of cpu for limits",
+          "validate": {
+            "defaultValue": 1,
+            "immutable": false
+          },
+          "jsonKey": "cpu",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "Memory",
+          "description": "Specify the amount of memory for limits",
+          "validate": {
+            "pattern": "^([1-9][0-9]{0,63})(E|P|T|G|M|K|Ei|Pi|Ti|Gi|Mi|Ki)$",
+            "defaultValue": "2048Mi",
+            "immutable": false
+          },
+          "jsonKey": "memory",
+          "uiType": "Input"
+        }
+      ]
+    }
+  ]
+}

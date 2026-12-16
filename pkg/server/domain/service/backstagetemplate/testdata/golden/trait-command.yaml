@@ -1,0 +1,81 @@
+---
+definition: command
+branch:
+  title: command
+  required:
+    - type
+  properties:
+    type:
+      type: string
+      const: command
+      default: command
+      ui:widget: hidden
+    properties:
+      type: object
+      properties:
+        containerName:
+          title: ContainerName
+          description: Specify the name of the target container, if not set, use the component name
+          type: string
+        command:
+          title: Command
+          description: Specify the command to use in the target container, if not set, it will not be changed
+          type: array
+          items:
+            type: string
+        args:
+          title: Args
+          description: Specify the args to use in the target container, if set, it will override existing args
+          type: array
+          items:
+            type: string
+        addArgs:
+          title: AddArgs
+          description: Advanced. Specify the args to add in the target container, existing args will be kept, cannot be used with `args`
+          type: array
+          items:
+            type: string
+        delArgs:
+          title: DelArgs
+          description: Advanced. Specify the existing args to delete in the target container, cannot be used with `args`
+          type: array
+          items:
+            type: string
+        containers:
+          title: Containers
+          description: Specify the commands for multiple containers
+          type: array
+          items:
+            type: object
+            properties:
+              containerName:
+                title: ContainerName
+                description: Specify the name of the target container, if not set, use the component name
+                type: string
+              command:
+                title: Command
+                description: Specify the command to use in the target container, if not set, it will not be changed
+                type: array
+                items:
+                  type: string
+              args:
+                title: Args
+                description: Specify the args to use in the target container, if set, it will override existing args
+                type: array
+                items:
+                  type: string
+              addArgs:
+                title: AddArgs
+                description: Advanced. Specify the args to add in the target container, existing args will be kept, cannot be used with `args`
+                type: array
+                items:
+                  type: string
+              delArgs:
+                title: DelArgs
+                description: Advanced. Specify the existing args to delete in the target container, cannot be used with `args`
+                type: array
+                items:
+                  type: string
+      ui:label: false
+example:
+  - type: command

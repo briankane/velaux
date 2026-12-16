@@ -1,0 +1,551 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "Add lifecycle hooks for every container of K8s pod for your workload which follows the pod spec in path 'spec.template'."
+  },
+  "labels": {},
+  "name": "lifecycle",
+  "openapi": {
+    "properties": {
+      "postStart": {
+        "properties": {
+          "exec": {
+            "properties": {
+              "command": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "command",
+                "type": "array"
+              }
+            },
+            "required": [
+              "command"
+            ],
+            "title": "exec",
+            "type": "object"
+          },
+          "httpGet": {
+            "properties": {
+              "host": {
+                "title": "host",
+                "type": "string"
+              },
+              "httpHeaders": {
+                "items": {
+                  "properties": {
+                    "name": {
+                      "title": "name",
+                      "type": "string"
+                    },
+                    "value": {
+                      "title": "value",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                "title": "httpHeaders",
+                "type": "array"
+              },
+              "path": {
+                "title": "path",
+                "type": "string"
+              },
+              "port": {
+                "maximum": 65535,
+                "minimum": 1,
+                "title": "port",
+                "type": "integer"
+              },
+              "scheme": {
+                "default": "HTTP",
+                "enum": [
+                  "HTTP",
+                  "HTTPS"
+                ],
+                "title": "scheme",
+                "type": "string"
+              }
+            },
+            "required": [
+              "port"
+            ],
+            "title": "httpGet",
+            "type": "object"
+          },
+          "tcpSocket": {
+            "properties": {
+              "host": {
+                "title": "host",
+                "type": "string"
+              },
+              "port": {
+                "maximum": 65535,
+                "minimum": 1,
+                "title": "port",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "port"
+            ],
+            "title": "tcpSocket",
+            "type": "object"
+          }
+        },
+        "title": "postStart",
+        "type": "object"
+      },
+      "preStop": {
+        "properties": {
+          "exec": {
+            "properties": {
+              "command": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "command",
+                "type": "array"
+              }
+            },
+            "required": [
+              "command"
+            ],
+            "title": "exec",
+            "type": "object"
+          },
+          "httpGet": {
+            "properties": {
+              "host": {
+                "title": "host",
+                "type": "string"
+              },
+              "httpHeaders": {
+                "items": {
+                  "properties": {
+                    "name": {
+                      "title": "name",
+                      "type": "string"
+                    },
+                    "value": {
+                      "title": "value",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                "title": "httpHeaders",
+                "type": "array"
+              },
+              "path": {
+                "title": "path",
+                "type": "string"
+              },
+              "port": {
+                "maximum": 65535,
+                "minimum": 1,
+                "title": "port",
+                "type": "integer"
+              },
+              "scheme": {
+                "default": "HTTP",
+                "enum": [
+                  "HTTP",
+                  "HTTPS"
+                ],
+                "title": "scheme",
+                "type": "string"
+              }
+            },
+            "required": [
+              "port"
+            ],
+            "title": "httpGet",
+            "type": "object"
+          },
+          "tcpSocket": {
+            "properties": {
+              "host": {
+                "title": "host",
+                "type": "string"
+              },
+              "port": {
+                "maximum": 65535,
+                "minimum": 1,
+                "title": "port",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "port"
+            ],
+            "title": "tcpSocket",
+            "type": "object"
+          }
+        },
+        "title": "preStop",
+        "type": "object"
+      }
+    },
+    "type": "object"
+  },
+  "spec": {
+    "appliesToWorkloads": [
+      "deployments.apps",
+      "statefulsets.apps",
+      "daemonsets.apps",
+      "jobs.batch"
+    ],
+    "podDisruptive": true
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "PostStart",
+      "description": "",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "postStart",
+      "uiType": "Group",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Exec",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "exec",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Command",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "command",
+              "uiType": "Strings"
+            }
+          ]
+        },
+        {
+          "sort": 101,
+          "label": "HttpGet",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "httpGet",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Path",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "path",
+              "uiType": "Input"
+            },
+            {
+              "sort": 101,
+              "label": "Port",
+              "description": "",
+              "validate": {
+                "required": true,
+                "max": 65535,
+                "min": 1,
+                "immutable": false
+              },
+              "jsonKey": "port",
+              "uiType": "Number"
+            },
+            {
+              "sort": 102,
+              "label": "Host",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "host",
+              "uiType": "Input"
+            },
+            {
+              "sort": 103,
+              "label": "Scheme",
+              "description": "",
+              "validate": {
+                "options": [
+                  {
+                    "label": "HTTP",
+                    "value": "HTTP"
+                  },
+                  {
+                    "label": "HTTPS",
+                    "value": "HTTPS"
+                  }
+                ],
+                "defaultValue": "HTTP",
+                "immutable": false
+              },
+              "jsonKey": "scheme",
+              "uiType": "Select"
+            },
+            {
+              "sort": 104,
+              "label": "HttpHeaders",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "httpHeaders",
+              "uiType": "Structs",
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "Name",
+                  "description": "",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "name",
+                  "uiType": "Input"
+                },
+                {
+                  "sort": 101,
+                  "label": "Value",
+                  "description": "",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "value",
+                  "uiType": "Input"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "sort": 102,
+          "label": "TcpSocket",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "tcpSocket",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Port",
+              "description": "",
+              "validate": {
+                "required": true,
+                "max": 65535,
+                "min": 1,
+                "immutable": false
+              },
+              "jsonKey": "port",
+              "uiType": "Number"
+            },
+            {
+              "sort": 101,
+              "label": "Host",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "host",
+              "uiType": "Input"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sort": 101,
+      "label": "PreStop",
+      "description": "",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "preStop",
+      "uiType": "Group",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Exec",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "exec",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Command",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "command",
+              "uiType": "Strings"
+            }
+          ]
+        },
+        {
+          "sort": 101,
+          "label": "HttpGet",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "httpGet",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Path",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "path",
+              "uiType": "Input"
+            },
+            {
+              "sort": 101,
+              "label": "Port",
+              "description": "",
+              "validate": {
+                "required": true,
+                "max": 65535,
+                "min": 1,
+                "immutable": false
+              },
+              "jsonKey": "port",
+              "uiType": "Number"
+            },
+            {
+              "sort": 102,
+              "label": "Host",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "host",
+              "uiType": "Input"
+            },
+            {
+              "sort": 103,
+              "label": "Scheme",
+              "description": "",
+              "validate": {
+                "options": [
+                  {
+                    "label": "HTTP",
+                    "value": "HTTP"
+                  },
+                  {
+                    "label": "HTTPS",
+                    "value": "HTTPS"
+                  }
+                ],
+                "defaultValue": "HTTP",
+                "immutable": false
+              },
+              "jsonKey": "scheme",
+              "uiType": "Select"
+            },
+            {
+              "sort": 104,
+              "label": "HttpHeaders",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "httpHeaders",
+              "uiType": "Structs",
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "Name",
+                  "description": "",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "name",
+                  "uiType": "Input"
+                },
+                {
+                  "sort": 101,
+                  "label": "Value",
+                  "description": "",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "value",
+                  "uiType": "Input"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "sort": 102,
+          "label": "TcpSocket",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "tcpSocket",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Port",
+              "description": "",
+              "validate": {
+                "required": true,
+                "max": 65535,
+                "min": 1,
+                "immutable": false
+              },
+              "jsonKey": "port",
+              "uiType": "Number"
+            },
+            {
+              "sort": 101,
+              "label": "Host",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "host",
+              "uiType": "Input"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+---
+definition: json-patch
+refused: 'json-patch: operations takes free-form YAML, which the form can''t ask for'

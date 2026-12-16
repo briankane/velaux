@@ -1,0 +1,38 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "Manually scale K8s pod for your workload which follows the pod spec in path 'spec.template'."
+  },
+  "labels": {},
+  "name": "scaler",
+  "openapi": {
+    "properties": {
+      "replicas": {
+        "default": 1,
+        "description": "Specify the number of workload",
+        "title": "replicas",
+        "type": "integer"
+      }
+    },
+    "type": "object"
+  },
+  "spec": {
+    "appliesToWorkloads": [
+      "deployments.apps",
+      "statefulsets.apps"
+    ],
+    "podDisruptive": false
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "Replicas",
+      "description": "Specify the number of workload",
+      "validate": {
+        "defaultValue": 1,
+        "immutable": false
+      },
+      "jsonKey": "replicas",
+      "uiType": "Number"
+    }
+  ]
+}

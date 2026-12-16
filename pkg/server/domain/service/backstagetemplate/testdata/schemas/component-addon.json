@@ -1,0 +1,235 @@
+{
+  "annotations": {
+    "definition.oam.dev/allowed-system-namespace-types": "Application.v1beta1.core.oam.dev",
+    "definition.oam.dev/description": "Install an addon as a component; the addon's Application is tracked by this Application.",
+    "definition.oam.dev/redispatch-on-workflow-run": "true"
+  },
+  "labels": {},
+  "name": "addon",
+  "openapi": {
+    "properties": {
+      "acknowledge": {
+        "description": "Breaking upgrade boundaries, named in the addon's upgrade rules, that this upgrade may cross.",
+        "items": {
+          "type": "string"
+        },
+        "title": "acknowledge",
+        "type": "array",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "addon": {
+        "description": "Addon name. Defaults to the component name.",
+        "title": "addon",
+        "type": "string"
+      },
+      "placement": {
+        "description": "Clusters that the addon installs on. Its inline crates, and its imported crates that set no placement of their own, follow it and keep their hub objects on the hub. Refused for an addon that defines its own topology policy or workflow.",
+        "properties": {
+          "allowEmpty": {
+            "description": "If true, the install succeeds when `clusterLabelSelector` matches no cluster.",
+            "title": "allowEmpty",
+            "type": "boolean"
+          },
+          "clusterLabelSelector": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Cluster labels to match. All labels must match. Do not set it together with `clusters`.",
+            "title": "clusterLabelSelector",
+            "type": "object"
+          },
+          "clusters": {
+            "description": "Names of the clusters, as `vela cluster list` shows them. `local` is the hub. Do not set it together with `clusterLabelSelector`.",
+            "items": {
+              "type": "string"
+            },
+            "title": "clusters",
+            "type": "array"
+          }
+        },
+        "title": "placement",
+        "type": "object"
+      },
+      "properties": {
+        "additionalProperties": {},
+        "description": "The parameters of the addon itself, passed to its templates.\nAn open struct (defaults to empty) so any addon-specific parameters\nare accepted; kept as a plain struct (not a \"*{} | {...}\" union) so\nthe SDK generator produces valid code.",
+        "title": "properties",
+        "type": "object"
+      },
+      "registry": {
+        "default": "",
+        "description": "Name of an addon registry added with `vela addon registry add`. Empty searches the configured registries.",
+        "title": "registry",
+        "type": "string"
+      },
+      "skipVersionValidation": {
+        "default": false,
+        "description": "If true, skip the check of the KubeVela and Kubernetes versions that the addon requires.",
+        "title": "skipVersionValidation",
+        "type": "boolean",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "version": {
+        "default": "",
+        "description": "Exact addon version. Empty selects the latest stable version.",
+        "title": "version",
+        "type": "string"
+      }
+    },
+    "required": [
+      "addon",
+      "properties"
+    ],
+    "type": "object"
+  },
+  "spec": {
+    "workload": {
+      "type": "autodetects.core.oam.dev"
+    }
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "Addon",
+      "description": "Addon name. Defaults to the component name.",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "addon",
+      "uiType": "Input"
+    },
+    {
+      "sort": 101,
+      "label": "Version",
+      "description": "Exact addon version. Empty selects the latest stable version.",
+      "validate": {
+        "defaultValue": "",
+        "immutable": false
+      },
+      "jsonKey": "version",
+      "uiType": "Input"
+    },
+    {
+      "sort": 102,
+      "label": "Registry",
+      "description": "Name of an addon registry added with `vela addon registry add`. Empty searches the configured registries.",
+      "validate": {
+        "defaultValue": "",
+        "immutable": false
+      },
+      "jsonKey": "registry",
+      "uiType": "Input"
+    },
+    {
+      "sort": 103,
+      "label": "Properties",
+      "description": "The parameters of the addon itself, passed to its templates.\nAn open struct (defaults to empty) so any addon-specific parameters\nare accepted; kept as a plain struct (not a \"*{} | {...}\" union) so\nthe SDK generator produces valid code.",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "properties",
+      "uiType": "KV",
+      "additionalParameter": {
+        "sort": 0,
+        "label": "",
+        "description": "",
+        "validate": {
+          "required": true,
+          "immutable": false
+        },
+        "jsonKey": "",
+        "uiType": "Input"
+      },
+      "additional": true
+    },
+    {
+      "sort": 104,
+      "label": "SkipVersionValidation",
+      "description": "If true, skip the check of the KubeVela and Kubernetes versions that the addon requires.",
+      "validate": {
+        "defaultValue": false,
+        "immutable": false
+      },
+      "jsonKey": "skipVersionValidation",
+      "uiType": "Switch",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 105,
+      "label": "Placement",
+      "description": "Clusters that the addon installs on. Its inline crates, and its imported crates that set no placement of their own, follow it and keep their hub objects on the hub. Refused for an addon that defines its own topology policy or workflow.",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "placement",
+      "uiType": "Group",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Clusters",
+          "description": "Names of the clusters, as `vela cluster list` shows them. `local` is the hub. Do not set it together with `clusterLabelSelector`.",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "clusters",
+          "uiType": "Strings"
+        },
+        {
+          "sort": 101,
+          "label": "ClusterLabelSelector",
+          "description": "Cluster labels to match. All labels must match. Do not set it together with `clusters`.",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "clusterLabelSelector",
+          "uiType": "KV",
+          "additionalParameter": {
+            "sort": 0,
+            "label": "",
+            "description": "",
+            "validate": {
+              "required": true,
+              "immutable": false
+            },
+            "jsonKey": "",
+            "uiType": "Input"
+          },
+          "additional": true
+        },
+        {
+          "sort": 102,
+          "label": "AllowEmpty",
+          "description": "If true, the install succeeds when `clusterLabelSelector` matches no cluster.",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "allowEmpty",
+          "uiType": "Switch"
+        }
+      ]
+    },
+    {
+      "sort": 106,
+      "label": "Acknowledge",
+      "description": "Breaking upgrade boundaries, named in the addon's upgrade rules, that this upgrade may cross.",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "acknowledge",
+      "uiType": "Strings",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    }
+  ]
+}

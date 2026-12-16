@@ -1,0 +1,190 @@
+---
+definition: lifecycle
+branch:
+  title: lifecycle
+  required:
+    - type
+  properties:
+    type:
+      type: string
+      const: lifecycle
+      default: lifecycle
+      ui:widget: hidden
+    properties:
+      type: object
+      properties:
+        postStart:
+          title: PostStart
+          type: object
+          properties:
+            exec:
+              title: Exec
+              type: object
+              anyOf:
+                - title: Not set
+                  type: object
+                  maxProperties: 0
+                - title: Set
+                  type: object
+                  properties:
+                    command:
+                      title: Command
+                      type: array
+                      items:
+                        type: string
+                  required:
+                    - command
+            httpGet:
+              title: HttpGet
+              type: object
+              anyOf:
+                - title: Not set
+                  type: object
+                  maxProperties: 0
+                - title: Set
+                  type: object
+                  properties:
+                    path:
+                      title: Path
+                      type: string
+                    port:
+                      title: Port
+                      type: integer
+                      minimum: 1
+                      maximum: 65535
+                    host:
+                      title: Host
+                      type: string
+                    scheme:
+                      title: Scheme
+                      type: string
+                      enum:
+                        - HTTP
+                        - HTTPS
+                      default: HTTP
+                    httpHeaders:
+                      title: HttpHeaders
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          name:
+                            title: Name
+                            type: string
+                          value:
+                            title: Value
+                            type: string
+                        required:
+                          - name
+                          - value
+                  required:
+                    - port
+            tcpSocket:
+              title: TcpSocket
+              type: object
+              anyOf:
+                - title: Not set
+                  type: object
+                  maxProperties: 0
+                - title: Set
+                  type: object
+                  properties:
+                    port:
+                      title: Port
+                      type: integer
+                      minimum: 1
+                      maximum: 65535
+                    host:
+                      title: Host
+                      type: string
+                  required:
+                    - port
+        preStop:
+          title: PreStop
+          type: object
+          properties:
+            exec:
+              title: Exec
+              type: object
+              anyOf:
+                - title: Not set
+                  type: object
+                  maxProperties: 0
+                - title: Set
+                  type: object
+                  properties:
+                    command:
+                      title: Command
+                      type: array
+                      items:
+                        type: string
+                  required:
+                    - command
+            httpGet:
+              title: HttpGet
+              type: object
+              anyOf:
+                - title: Not set
+                  type: object
+                  maxProperties: 0
+                - title: Set
+                  type: object
+                  properties:
+                    path:
+                      title: Path
+                      type: string
+                    port:
+                      title: Port
+                      type: integer
+                      minimum: 1
+                      maximum: 65535
+                    host:
+                      title: Host
+                      type: string
+                    scheme:
+                      title: Scheme
+                      type: string
+                      enum:
+                        - HTTP
+                        - HTTPS
+                      default: HTTP
+                    httpHeaders:
+                      title: HttpHeaders
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          name:
+                            title: Name
+                            type: string
+                          value:
+                            title: Value
+                            type: string
+                        required:
+                          - name
+                          - value
+                  required:
+                    - port
+            tcpSocket:
+              title: TcpSocket
+              type: object
+              anyOf:
+                - title: Not set
+                  type: object
+                  maxProperties: 0
+                - title: Set
+                  type: object
+                  properties:
+                    port:
+                      title: Port
+                      type: integer
+                      minimum: 1
+                      maximum: 65535
+                    host:
+                      title: Host
+                      type: string
+                  required:
+                    - port
+      ui:label: false
+example:
+  - type: lifecycle

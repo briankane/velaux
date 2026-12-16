@@ -1,0 +1,44 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "Patch the output following Json Patch strategy, following RFC 6902."
+  },
+  "labels": {
+    "custom.definition.oam.dev/ui-hidden": "true"
+  },
+  "name": "json-patch",
+  "openapi": {
+    "properties": {
+      "operations": {
+        "items": {
+          "additionalProperties": {},
+          "type": "object"
+        },
+        "title": "operations",
+        "type": "array"
+      }
+    },
+    "required": [
+      "operations"
+    ],
+    "type": "object"
+  },
+  "spec": {
+    "appliesToWorkloads": [
+      "*"
+    ],
+    "podDisruptive": true
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "Operations",
+      "description": "",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "operations",
+      "uiType": "Structs"
+    }
+  ]
+}

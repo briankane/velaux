@@ -1,0 +1,252 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "Expose port to enable web traffic for your component."
+  },
+  "labels": {},
+  "name": "expose",
+  "openapi": {
+    "properties": {
+      "annotations": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "Specify the annotations of the exposed service",
+        "title": "annotations",
+        "type": "object"
+      },
+      "matchLabels": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "title": "matchLabels",
+        "type": "object"
+      },
+      "port": {
+        "description": "Deprecated, the old way to specify the exposion ports",
+        "items": {
+          "type": "integer"
+        },
+        "title": "port",
+        "type": "array"
+      },
+      "ports": {
+        "description": "Specify portsyou want customer traffic sent to",
+        "items": {
+          "properties": {
+            "name": {
+              "description": "Name of the port",
+              "title": "name",
+              "type": "string"
+            },
+            "nodePort": {
+              "description": "exposed node port. Only Valid when exposeType is NodePort",
+              "title": "nodePort",
+              "type": "integer"
+            },
+            "port": {
+              "description": "Number of port to expose on the pod's IP address",
+              "title": "port",
+              "type": "integer"
+            },
+            "protocol": {
+              "default": "TCP",
+              "description": "Protocol for port. Must be UDP, TCP, or SCTP",
+              "enum": [
+                "TCP",
+                "UDP",
+                "SCTP"
+              ],
+              "title": "protocol",
+              "type": "string"
+            }
+          },
+          "required": [
+            "port"
+          ],
+          "type": "object"
+        },
+        "title": "ports",
+        "type": "array"
+      },
+      "type": {
+        "default": "ClusterIP",
+        "description": "Specify what kind of Service you want. options: \"ClusterIP\",\"NodePort\",\"LoadBalancer\",\"ExternalName\"",
+        "enum": [
+          "ClusterIP",
+          "NodePort",
+          "LoadBalancer",
+          "ExternalName"
+        ],
+        "title": "type",
+        "type": "string"
+      }
+    },
+    "required": [
+      "annotations"
+    ],
+    "type": "object"
+  },
+  "spec": {
+    "appliesToWorkloads": [
+      "deployments.apps",
+      "statefulsets.apps",
+      "daemonsets.apps"
+    ],
+    "podDisruptive": false,
+    "stage": "PostDispatch"
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "Port",
+      "description": "Deprecated, the old way to specify the exposion ports",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "port",
+      "uiType": "Numbers"
+    },
+    {
+      "sort": 101,
+      "label": "Ports",
+      "description": "Specify portsyou want customer traffic sent to",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "ports",
+      "uiType": "Structs",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Port",
+          "description": "Number of port to expose on the pod's IP address",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "port",
+          "uiType": "Number"
+        },
+        {
+          "sort": 101,
+          "label": "Name",
+          "description": "Name of the port",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "name",
+          "uiType": "Input"
+        },
+        {
+          "sort": 102,
+          "label": "Protocol",
+          "description": "Protocol for port. Must be UDP, TCP, or SCTP",
+          "validate": {
+            "options": [
+              {
+                "label": "TCP",
+                "value": "TCP"
+              },
+              {
+                "label": "UDP",
+                "value": "UDP"
+              },
+              {
+                "label": "SCTP",
+                "value": "SCTP"
+              }
+            ],
+            "defaultValue": "TCP",
+            "immutable": false
+          },
+          "jsonKey": "protocol",
+          "uiType": "Select"
+        },
+        {
+          "sort": 103,
+          "label": "NodePort",
+          "description": "exposed node port. Only Valid when exposeType is NodePort",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "nodePort",
+          "uiType": "Number"
+        }
+      ]
+    },
+    {
+      "sort": 102,
+      "label": "Annotations",
+      "description": "Specify the annotations of the exposed service",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "annotations",
+      "uiType": "KV",
+      "additionalParameter": {
+        "sort": 0,
+        "label": "",
+        "description": "",
+        "validate": {
+          "required": true,
+          "immutable": false
+        },
+        "jsonKey": "",
+        "uiType": "Input"
+      },
+      "additional": true
+    },
+    {
+      "sort": 103,
+      "label": "MatchLabels",
+      "description": "",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "matchLabels",
+      "uiType": "KV",
+      "additionalParameter": {
+        "sort": 0,
+        "label": "",
+        "description": "",
+        "validate": {
+          "required": true,
+          "immutable": false
+        },
+        "jsonKey": "",
+        "uiType": "Input"
+      },
+      "additional": true
+    },
+    {
+      "sort": 104,
+      "label": "Type",
+      "description": "Specify what kind of Service you want. options: \"ClusterIP\",\"NodePort\",\"LoadBalancer\",\"ExternalName\"",
+      "validate": {
+        "options": [
+          {
+            "label": "ClusterIP",
+            "value": "ClusterIP"
+          },
+          {
+            "label": "NodePort",
+            "value": "NodePort"
+          },
+          {
+            "label": "LoadBalancer",
+            "value": "LoadBalancer"
+          },
+          {
+            "label": "ExternalName",
+            "value": "ExternalName"
+          }
+        ],
+        "defaultValue": "ClusterIP",
+        "immutable": false
+      },
+      "jsonKey": "type",
+      "uiType": "Select"
+    }
+  ]
+}

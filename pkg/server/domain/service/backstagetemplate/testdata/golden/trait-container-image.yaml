@@ -1,0 +1,63 @@
+---
+definition: container-image
+branch:
+  title: container-image
+  required:
+    - type
+  properties:
+    type:
+      type: string
+      const: container-image
+      default: container-image
+      ui:widget: hidden
+    properties:
+      type: object
+      properties:
+        containerName:
+          title: ContainerName
+          description: Specify the name of the target container, if not set, use the component name
+          type: string
+        image:
+          title: Image
+          description: Specify the image of the container
+          type: string
+        imagePullPolicy:
+          title: ImagePullPolicy
+          description: Specify the image pull policy of the container
+          type: string
+          enum:
+            - ""
+            - IfNotPresent
+            - Always
+            - Never
+          default: ""
+        containers:
+          title: Containers
+          description: Specify the container image for multiple containers
+          type: array
+          items:
+            type: object
+            properties:
+              containerName:
+                title: ContainerName
+                description: Specify the name of the target container, if not set, use the component name
+                type: string
+              image:
+                title: Image
+                description: Specify the image of the container
+                type: string
+              imagePullPolicy:
+                title: ImagePullPolicy
+                description: Specify the image pull policy of the container
+                type: string
+                enum:
+                  - ""
+                  - IfNotPresent
+                  - Always
+                  - Never
+                default: ""
+            required:
+              - image
+      ui:label: false
+example:
+  - type: container-image

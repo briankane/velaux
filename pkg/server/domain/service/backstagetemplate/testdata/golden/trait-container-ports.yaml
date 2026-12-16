@@ -1,0 +1,95 @@
+---
+definition: container-ports
+branch:
+  title: container-ports
+  required:
+    - type
+  properties:
+    type:
+      type: string
+      const: container-ports
+      default: container-ports
+      ui:widget: hidden
+    properties:
+      type: object
+      properties:
+        containerName:
+          title: ContainerName
+          description: Specify the name of the target container, if not set, use the component name
+          type: string
+        ports:
+          title: Ports
+          description: Specify ports you want customer traffic sent to
+          type: array
+          items:
+            type: object
+            properties:
+              containerPort:
+                title: ContainerPort
+                description: Number of port to expose on the pod's IP address
+                type: integer
+              protocol:
+                title: Protocol
+                description: Protocol for port. Must be UDP, TCP, or SCTP
+                type: string
+                enum:
+                  - TCP
+                  - UDP
+                  - SCTP
+                default: TCP
+              hostPort:
+                title: HostPort
+                description: Number of port to expose on the host
+                type: integer
+              hostIP:
+                title: HostIP
+                description: What host IP to bind the external port to.
+                type: string
+            required:
+              - containerPort
+        containers:
+          title: Containers
+          description: Specify the container ports for multiple containers
+          type: array
+          items:
+            type: object
+            properties:
+              containerName:
+                title: ContainerName
+                description: Specify the name of the target container, if not set, use the component name
+                type: string
+              ports:
+                title: Ports
+                description: Specify ports you want customer traffic sent to
+                type: array
+                items:
+                  type: object
+                  properties:
+                    containerPort:
+                      title: ContainerPort
+                      description: Number of port to expose on the pod's IP address
+                      type: integer
+                    protocol:
+                      title: Protocol
+                      description: Protocol for port. Must be UDP, TCP, or SCTP
+                      type: string
+                      enum:
+                        - TCP
+                        - UDP
+                        - SCTP
+                      default: TCP
+                    hostPort:
+                      title: HostPort
+                      description: Number of port to expose on the host
+                      type: integer
+                    hostIP:
+                      title: HostIP
+                      description: What host IP to bind the external port to.
+                      type: string
+                  required:
+                    - containerPort
+            required:
+              - ports
+      ui:label: false
+example:
+  - type: container-ports

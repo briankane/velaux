@@ -1,0 +1,315 @@
+---
+definition: startup-probe
+branch:
+  title: startup-probe
+  required:
+    - type
+  properties:
+    type:
+      type: string
+      const: startup-probe
+      default: startup-probe
+      ui:widget: hidden
+    properties:
+      type: object
+      properties:
+        containerName:
+          title: ContainerName
+          description: Specify the name of the target container, if not set, use the component name
+          type: string
+        initialDelaySeconds:
+          title: InitialDelaySeconds
+          description: Number of seconds after the container has started before liveness probes are initiated. Minimum value is 0.
+          type: integer
+          ui:placeholder: 'Default: 0'
+        periodSeconds:
+          title: PeriodSeconds
+          description: How often, in seconds, to execute the probe. Minimum value is 1.
+          type: integer
+          ui:placeholder: 'Default: 10'
+        timeoutSeconds:
+          title: TimeoutSeconds
+          description: Advanced. Number of seconds after which the probe times out. Minimum value is 1.
+          type: integer
+          ui:placeholder: 'Default: 1'
+        successThreshold:
+          title: SuccessThreshold
+          description: Advanced. Minimum consecutive successes for the probe to be considered successful after having failed.  Minimum value is 1.
+          type: integer
+          ui:placeholder: 'Default: 1'
+        failureThreshold:
+          title: FailureThreshold
+          description: Minimum consecutive failures for the probe to be considered failed after having succeeded. Minimum value is 1.
+          type: integer
+          ui:placeholder: 'Default: 3'
+        terminationGracePeriodSeconds:
+          title: TerminationGracePeriodSeconds
+          description: Advanced. Optional duration in seconds the pod needs to terminate gracefully upon probe failure. Set this value longer than the expected cleanup time for your process.
+          type: integer
+        exec:
+          title: Exec
+          description: Instructions for assessing container startup status by executing a command. Either this attribute or the httpGet attribute or the grpc attribute or the tcpSocket attribute MUST be specified. This attribute is mutually exclusive with the httpGet attribute and the tcpSocket attribute and the gRPC attribute.
+          type: object
+          anyOf:
+            - title: Not set
+              type: object
+              maxProperties: 0
+            - title: Set
+              type: object
+              properties:
+                command:
+                  title: Command
+                  description: A command to be executed inside the container to assess its health. Each space delimited token of the command is a separate array element. Commands exiting 0 are considered to be successful probes, whilst all other exit codes are considered failures.
+                  type: array
+                  items:
+                    type: string
+              required:
+                - command
+        httpGet:
+          title: HttpGet
+          description: Instructions for assessing container startup status by executing an HTTP GET request. Either this attribute or the exec attribute or the grpc attribute or the tcpSocket attribute MUST be specified. This attribute is mutually exclusive with the exec attribute and the tcpSocket attribute and the gRPC attribute.
+          type: object
+          anyOf:
+            - title: Not set
+              type: object
+              maxProperties: 0
+            - title: Set
+              type: object
+              properties:
+                path:
+                  title: Path
+                  description: The endpoint, relative to the port, to which the HTTP GET request should be directed.
+                  type: string
+                port:
+                  title: Port
+                  description: The port numer to access on the host or container.
+                  type: integer
+                host:
+                  title: Host
+                  description: The hostname to connect to, defaults to the pod IP. You probably want to set "Host" in httpHeaders instead.
+                  type: string
+                scheme:
+                  title: Scheme
+                  description: The Scheme to use for connecting to the host.
+                  type: string
+                  enum:
+                    - HTTP
+                    - HTTPS
+                  default: HTTP
+                httpHeaders:
+                  title: HttpHeaders
+                  description: Custom headers to set in the request. HTTP allows repeated headers.
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        title: Name
+                        description: The header field name
+                        type: string
+                      value:
+                        title: Value
+                        description: The header field value
+                        type: string
+                    required:
+                      - name
+                      - value
+              required:
+                - port
+        grpc:
+          title: Grpc
+          description: Instructions for assessing container startup status by probing a gRPC service. Either this attribute or the exec attribute or the grpc attribute or the httpGet attribute MUST be specified. This attribute is mutually exclusive with the exec attribute and the httpGet attribute and the tcpSocket attribute.
+          type: object
+          anyOf:
+            - title: Not set
+              type: object
+              maxProperties: 0
+            - title: Set
+              type: object
+              properties:
+                port:
+                  title: Port
+                  description: The port number of the gRPC service.
+                  type: integer
+                service:
+                  title: Service
+                  description: The name of the service to place in the gRPC HealthCheckRequest
+                  type: string
+              required:
+                - port
+        tcpSocket:
+          title: TcpSocket
+          description: Instructions for assessing container startup status by probing a TCP socket. Either this attribute or the exec attribute or the tcpSocket attribute or the httpGet attribute MUST be specified. This attribute is mutually exclusive with the exec attribute and the httpGet attribute and the gRPC attribute.
+          type: object
+          anyOf:
+            - title: Not set
+              type: object
+              maxProperties: 0
+            - title: Set
+              type: object
+              properties:
+                port:
+                  title: Port
+                  description: Number or name of the port to access on the container.
+                  type: integer
+                host:
+                  title: Host
+                  description: Host name to connect to, defaults to the pod IP.
+                  type: string
+              required:
+                - port
+        probes:
+          title: Probes
+          description: Specify the startup probe for multiple containers
+          type: array
+          items:
+            type: object
+            properties:
+              containerName:
+                title: ContainerName
+                description: Specify the name of the target container, if not set, use the component name
+                type: string
+              initialDelaySeconds:
+                title: InitialDelaySeconds
+                description: Number of seconds after the container has started before liveness probes are initiated. Minimum value is 0.
+                type: integer
+                ui:placeholder: 'Default: 0'
+              periodSeconds:
+                title: PeriodSeconds
+                description: How often, in seconds, to execute the probe. Minimum value is 1.
+                type: integer
+                ui:placeholder: 'Default: 10'
+              timeoutSeconds:
+                title: TimeoutSeconds
+                description: Advanced. Number of seconds after which the probe times out. Minimum value is 1.
+                type: integer
+                ui:placeholder: 'Default: 1'
+              successThreshold:
+                title: SuccessThreshold
+                description: Advanced. Minimum consecutive successes for the probe to be considered successful after having failed.  Minimum value is 1.
+                type: integer
+                ui:placeholder: 'Default: 1'
+              failureThreshold:
+                title: FailureThreshold
+                description: Minimum consecutive failures for the probe to be considered failed after having succeeded. Minimum value is 1.
+                type: integer
+                ui:placeholder: 'Default: 3'
+              terminationGracePeriodSeconds:
+                title: TerminationGracePeriodSeconds
+                description: Advanced. Optional duration in seconds the pod needs to terminate gracefully upon probe failure. Set this value longer than the expected cleanup time for your process.
+                type: integer
+              exec:
+                title: Exec
+                description: Instructions for assessing container startup status by executing a command. Either this attribute or the httpGet attribute or the grpc attribute or the tcpSocket attribute MUST be specified. This attribute is mutually exclusive with the httpGet attribute and the tcpSocket attribute and the gRPC attribute.
+                type: object
+                anyOf:
+                  - title: Not set
+                    type: object
+                    maxProperties: 0
+                  - title: Set
+                    type: object
+                    properties:
+                      command:
+                        title: Command
+                        description: A command to be executed inside the container to assess its health. Each space delimited token of the command is a separate array element. Commands exiting 0 are considered to be successful probes, whilst all other exit codes are considered failures.
+                        type: array
+                        items:
+                          type: string
+                    required:
+                      - command
+              httpGet:
+                title: HttpGet
+                description: Instructions for assessing container startup status by executing an HTTP GET request. Either this attribute or the exec attribute or the grpc attribute or the tcpSocket attribute MUST be specified. This attribute is mutually exclusive with the exec attribute and the tcpSocket attribute and the gRPC attribute.
+                type: object
+                anyOf:
+                  - title: Not set
+                    type: object
+                    maxProperties: 0
+                  - title: Set
+                    type: object
+                    properties:
+                      path:
+                        title: Path
+                        description: The endpoint, relative to the port, to which the HTTP GET request should be directed.
+                        type: string
+                      port:
+                        title: Port
+                        description: The port numer to access on the host or container.
+                        type: integer
+                      host:
+                        title: Host
+                        description: The hostname to connect to, defaults to the pod IP. You probably want to set "Host" in httpHeaders instead.
+                        type: string
+                      scheme:
+                        title: Scheme
+                        description: The Scheme to use for connecting to the host.
+                        type: string
+                        enum:
+                          - HTTP
+                          - HTTPS
+                        default: HTTP
+                      httpHeaders:
+                        title: HttpHeaders
+                        description: Custom headers to set in the request. HTTP allows repeated headers.
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            name:
+                              title: Name
+                              description: The header field name
+                              type: string
+                            value:
+                              title: Value
+                              description: The header field value
+                              type: string
+                          required:
+                            - name
+                            - value
+                    required:
+                      - port
+              grpc:
+                title: Grpc
+                description: Instructions for assessing container startup status by probing a gRPC service. Either this attribute or the exec attribute or the grpc attribute or the httpGet attribute MUST be specified. This attribute is mutually exclusive with the exec attribute and the httpGet attribute and the tcpSocket attribute.
+                type: object
+                anyOf:
+                  - title: Not set
+                    type: object
+                    maxProperties: 0
+                  - title: Set
+                    type: object
+                    properties:
+                      port:
+                        title: Port
+                        description: The port number of the gRPC service.
+                        type: integer
+                      service:
+                        title: Service
+                        description: The name of the service to place in the gRPC HealthCheckRequest
+                        type: string
+                    required:
+                      - port
+              tcpSocket:
+                title: TcpSocket
+                description: Instructions for assessing container startup status by probing a TCP socket. Either this attribute or the exec attribute or the tcpSocket attribute or the httpGet attribute MUST be specified. This attribute is mutually exclusive with the exec attribute and the httpGet attribute and the gRPC attribute.
+                type: object
+                anyOf:
+                  - title: Not set
+                    type: object
+                    maxProperties: 0
+                  - title: Set
+                    type: object
+                    properties:
+                      port:
+                        title: Port
+                        description: Number or name of the port to access on the container.
+                        type: integer
+                      host:
+                        title: Host
+                        description: Host name to connect to, defaults to the pod IP.
+                        type: string
+                    required:
+                      - port
+      ui:label: false
+example:
+  - type: startup-probe

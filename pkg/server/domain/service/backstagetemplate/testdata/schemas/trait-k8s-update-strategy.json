@@ -1,0 +1,204 @@
+{
+  "annotations": {
+    "definition.oam.dev/alias": "",
+    "definition.oam.dev/description": "Set k8s update strategy for Deployment/DaemonSet/StatefulSet"
+  },
+  "labels": {},
+  "name": "k8s-update-strategy",
+  "openapi": {
+    "properties": {
+      "strategy": {
+        "description": "Specify the strategy of update",
+        "properties": {
+          "rollingStrategy": {
+            "description": "Specify the parameters of rollong update strategy",
+            "properties": {
+              "maxSurge": {
+                "default": "25%",
+                "title": "maxSurge",
+                "type": "string"
+              },
+              "maxUnavailable": {
+                "default": "25%",
+                "title": "maxUnavailable",
+                "type": "string"
+              },
+              "partition": {
+                "default": 0,
+                "title": "partition",
+                "type": "integer"
+              }
+            },
+            "title": "rollingStrategy",
+            "type": "object"
+          },
+          "type": {
+            "default": "RollingUpdate",
+            "description": "Specify the strategy type",
+            "enum": [
+              "RollingUpdate",
+              "Recreate",
+              "OnDelete"
+            ],
+            "title": "type",
+            "type": "string"
+          }
+        },
+        "title": "strategy",
+        "type": "object"
+      },
+      "targetAPIVersion": {
+        "default": "apps/v1",
+        "description": "Specify the apiVersion of target",
+        "title": "targetAPIVersion",
+        "type": "string"
+      },
+      "targetKind": {
+        "default": "Deployment",
+        "description": "Specify the kind of target",
+        "enum": [
+          "Deployment",
+          "StatefulSet",
+          "DaemonSet"
+        ],
+        "title": "targetKind",
+        "type": "string"
+      }
+    },
+    "required": [
+      "strategy"
+    ],
+    "type": "object"
+  },
+  "spec": {
+    "appliesToWorkloads": [
+      "deployments.apps",
+      "statefulsets.apps",
+      "daemonsets.apps"
+    ],
+    "conflictsWith": [],
+    "podDisruptive": false,
+    "workloadRefPath": ""
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "TargetAPIVersion",
+      "description": "Specify the apiVersion of target",
+      "validate": {
+        "defaultValue": "apps/v1",
+        "immutable": false
+      },
+      "jsonKey": "targetAPIVersion",
+      "uiType": "Input"
+    },
+    {
+      "sort": 101,
+      "label": "TargetKind",
+      "description": "Specify the kind of target",
+      "validate": {
+        "options": [
+          {
+            "label": "Deployment",
+            "value": "Deployment"
+          },
+          {
+            "label": "StatefulSet",
+            "value": "StatefulSet"
+          },
+          {
+            "label": "DaemonSet",
+            "value": "DaemonSet"
+          }
+        ],
+        "defaultValue": "Deployment",
+        "immutable": false
+      },
+      "jsonKey": "targetKind",
+      "uiType": "Select"
+    },
+    {
+      "sort": 102,
+      "label": "Strategy",
+      "description": "Specify the strategy of update",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "strategy",
+      "uiType": "Group",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Type",
+          "description": "Specify the strategy type",
+          "validate": {
+            "options": [
+              {
+                "label": "RollingUpdate",
+                "value": "RollingUpdate"
+              },
+              {
+                "label": "Recreate",
+                "value": "Recreate"
+              },
+              {
+                "label": "OnDelete",
+                "value": "OnDelete"
+              }
+            ],
+            "defaultValue": "RollingUpdate",
+            "immutable": false
+          },
+          "jsonKey": "type",
+          "uiType": "Select"
+        },
+        {
+          "sort": 101,
+          "label": "RollingStrategy",
+          "description": "Specify the parameters of rollong update strategy",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "rollingStrategy",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "MaxSurge",
+              "description": "",
+              "validate": {
+                "defaultValue": "25%",
+                "immutable": false
+              },
+              "jsonKey": "maxSurge",
+              "uiType": "Input"
+            },
+            {
+              "sort": 101,
+              "label": "MaxUnavailable",
+              "description": "",
+              "validate": {
+                "defaultValue": "25%",
+                "immutable": false
+              },
+              "jsonKey": "maxUnavailable",
+              "uiType": "Input"
+            },
+            {
+              "sort": 102,
+              "label": "Partition",
+              "description": "",
+              "validate": {
+                "defaultValue": 0,
+                "immutable": false
+              },
+              "jsonKey": "partition",
+              "uiType": "Number"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

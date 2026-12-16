@@ -1,0 +1,14 @@
+---
+definition: json-merge-patch
+branch:
+  title: json-merge-patch
+  required:
+    - type
+  properties:
+    type:
+      type: string
+      const: json-merge-patch
+      default: json-merge-patch
+      ui:widget: hidden
+example:
+  - type: json-merge-patch

@@ -1,0 +1,310 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "Enable public web traffic for the component, the ingress API matches K8s v1.20+."
+  },
+  "labels": {},
+  "name": "gateway",
+  "openapi": {
+    "properties": {
+      "annotations": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "Specify the annotations to be added to the ingress",
+        "title": "annotations",
+        "type": "object",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "class": {
+        "default": "nginx",
+        "description": "Specify the class of ingress to use",
+        "title": "class",
+        "type": "string"
+      },
+      "classInSpec": {
+        "default": false,
+        "description": "Set ingress class in '.spec.ingressClassName' instead of 'kubernetes.io/ingress.class' annotation.",
+        "title": "classInSpec",
+        "type": "boolean",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "domain": {
+        "description": "Specify the domain you want to expose",
+        "title": "domain",
+        "type": "string"
+      },
+      "existingServiceName": {
+        "description": "If specified, use an existing Service rather than creating one",
+        "title": "existingServiceName",
+        "type": "string",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "gatewayHost": {
+        "description": "Specify the host of the ingress gateway, which is used to generate the endpoints when the host is empty.",
+        "title": "gatewayHost",
+        "type": "string",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "http": {
+        "additionalProperties": {
+          "type": "integer"
+        },
+        "description": "Specify the mapping relationship between the http path and the workload port",
+        "title": "http",
+        "type": "object"
+      },
+      "labels": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "Specify the labels to be added to the ingress",
+        "title": "labels",
+        "type": "object",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "name": {
+        "description": "Specify a unique name for this gateway, required to support multiple gateway traits on a component",
+        "title": "name",
+        "type": "string",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "pathType": {
+        "default": "ImplementationSpecific",
+        "description": "Specify a pathType for the ingress rules, defaults to \"ImplementationSpecific\"",
+        "enum": [
+          "ImplementationSpecific",
+          "Prefix",
+          "Exact"
+        ],
+        "title": "pathType",
+        "type": "string",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "secretName": {
+        "description": "Specify the secret name you want to quote to use tls.",
+        "title": "secretName",
+        "type": "string"
+      }
+    },
+    "required": [
+      "http"
+    ],
+    "type": "object"
+  },
+  "spec": {
+    "appliesToWorkloads": [
+      "deployments.apps",
+      "statefulsets.apps",
+      "daemonsets.apps"
+    ],
+    "podDisruptive": false
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "Domain",
+      "description": "Specify the domain you want to expose",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "domain",
+      "uiType": "Input"
+    },
+    {
+      "sort": 101,
+      "label": "Http",
+      "description": "Specify the mapping relationship between the http path and the workload port",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "http",
+      "uiType": "KV",
+      "additionalParameter": {
+        "sort": 0,
+        "label": "",
+        "description": "",
+        "validate": {
+          "required": true,
+          "immutable": false
+        },
+        "jsonKey": "",
+        "uiType": "Number"
+      },
+      "additional": true
+    },
+    {
+      "sort": 102,
+      "label": "Class",
+      "description": "Specify the class of ingress to use",
+      "validate": {
+        "defaultValue": "nginx",
+        "immutable": false
+      },
+      "jsonKey": "class",
+      "uiType": "Input"
+    },
+    {
+      "sort": 103,
+      "label": "ClassInSpec",
+      "description": "Set ingress class in '.spec.ingressClassName' instead of 'kubernetes.io/ingress.class' annotation.",
+      "validate": {
+        "defaultValue": false,
+        "immutable": false
+      },
+      "jsonKey": "classInSpec",
+      "uiType": "Switch",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 104,
+      "label": "SecretName",
+      "description": "Specify the secret name you want to quote to use tls.",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "secretName",
+      "uiType": "Input"
+    },
+    {
+      "sort": 105,
+      "label": "GatewayHost",
+      "description": "Specify the host of the ingress gateway, which is used to generate the endpoints when the host is empty.",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "gatewayHost",
+      "uiType": "Input",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 106,
+      "label": "Name",
+      "description": "Specify a unique name for this gateway, required to support multiple gateway traits on a component",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "name",
+      "uiType": "Input",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 107,
+      "label": "PathType",
+      "description": "Specify a pathType for the ingress rules, defaults to \"ImplementationSpecific\"",
+      "validate": {
+        "options": [
+          {
+            "label": "ImplementationSpecific",
+            "value": "ImplementationSpecific"
+          },
+          {
+            "label": "Prefix",
+            "value": "Prefix"
+          },
+          {
+            "label": "Exact",
+            "value": "Exact"
+          }
+        ],
+        "defaultValue": "ImplementationSpecific",
+        "immutable": false
+      },
+      "jsonKey": "pathType",
+      "uiType": "Select",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 108,
+      "label": "Annotations",
+      "description": "Specify the annotations to be added to the ingress",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "annotations",
+      "uiType": "KV",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      },
+      "additionalParameter": {
+        "sort": 0,
+        "label": "",
+        "description": "",
+        "validate": {
+          "required": true,
+          "immutable": false
+        },
+        "jsonKey": "",
+        "uiType": "Input"
+      },
+      "additional": true
+    },
+    {
+      "sort": 109,
+      "label": "Labels",
+      "description": "Specify the labels to be added to the ingress",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "labels",
+      "uiType": "KV",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      },
+      "additionalParameter": {
+        "sort": 0,
+        "label": "",
+        "description": "",
+        "validate": {
+          "required": true,
+          "immutable": false
+        },
+        "jsonKey": "",
+        "uiType": "Input"
+      },
+      "additional": true
+    },
+    {
+      "sort": 110,
+      "label": "ExistingServiceName",
+      "description": "If specified, use an existing Service rather than creating one",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "existingServiceName",
+      "uiType": "Input",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    }
+  ]
+}

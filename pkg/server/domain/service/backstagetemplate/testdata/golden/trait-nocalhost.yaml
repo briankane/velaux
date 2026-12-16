@@ -1,0 +1,166 @@
+---
+definition: nocalhost
+branch:
+  title: nocalhost
+  required:
+    - type
+    - properties
+  properties:
+    type:
+      type: string
+      const: nocalhost
+      default: nocalhost
+      ui:widget: hidden
+    properties:
+      type: object
+      properties:
+        port:
+          title: Port
+          type: integer
+        serviceType:
+          title: ServiceType
+          type: string
+          ui:placeholder: 'Default: deployment'
+        gitUrl:
+          title: GitUrl
+          type: string
+        image:
+          title: Image
+          type: string
+        shell:
+          title: Shell
+          type: string
+          ui:placeholder: 'Default: bash'
+        workDir:
+          title: WorkDir
+          type: string
+          ui:placeholder: 'Default: /home/nocalhost-dev'
+        storageClass:
+          title: StorageClass
+          type: string
+        command:
+          title: Command
+          type: object
+          properties:
+            run:
+              title: Run
+              type: array
+              items:
+                type: string
+            debug:
+              title: Debug
+              type: array
+              items:
+                type: string
+        debug:
+          title: Debug
+          type: object
+          properties:
+            remoteDebugPort:
+              title: RemoteDebugPort
+              type: integer
+        hotReload:
+          title: HotReload
+          type: boolean
+          default: true
+        sync:
+          title: Sync
+          type: object
+          properties:
+            type:
+              title: Type
+              type: string
+              ui:placeholder: 'Default: send'
+            filePattern:
+              title: FilePattern
+              type: array
+              items:
+                type: string
+            ignoreFilePattern:
+              title: IgnoreFilePattern
+              type: array
+              items:
+                type: string
+        env:
+          title: Env
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                title: Name
+                type: string
+              value:
+                title: Value
+                type: string
+            required:
+              - name
+              - value
+        portForward:
+          title: PortForward
+          type: array
+          items:
+            type: string
+        persistentVolumeDirs:
+          title: PersistentVolumeDirs
+          type: array
+          items:
+            type: object
+            properties:
+              path:
+                title: Path
+                type: string
+              capacity:
+                title: Capacity
+                type: string
+            required:
+              - path
+              - capacity
+        resources:
+          title: Resources
+          type: object
+          properties:
+            limits:
+              title: Limits
+              type: object
+              properties:
+                memory:
+                  title: Memory
+                  type: string
+                  ui:placeholder: 'Default: 2Gi'
+                cpu:
+                  title: Cpu
+                  type: string
+                  ui:placeholder: 'Default: 2'
+            requests:
+              title: Requests
+              type: object
+              properties:
+                memory:
+                  title: Memory
+                  type: string
+                  ui:placeholder: 'Default: 512Mi'
+                cpu:
+                  title: Cpu
+                  type: string
+                  ui:placeholder: 'Default: 0.5'
+          required:
+            - limits
+            - requests
+      required:
+        - port
+        - image
+        - command
+        - sync
+        - resources
+      ui:label: false
+example:
+  - type: nocalhost
+    properties:
+      port: 1
+      image: example
+      command: {}
+      sync: {}
+      resources:
+        limits: {}
+        requests: {}

@@ -1,0 +1,117 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "Binding secrets of cloud resources to component env. This definition is DEPRECATED, please use 'storage' instead."
+  },
+  "labels": {
+    "custom.definition.oam.dev/ui-hidden": "true"
+  },
+  "name": "service-binding",
+  "openapi": {
+    "properties": {
+      "envMappings": {
+        "additionalProperties": {
+          "properties": {
+            "key": {
+              "title": "key",
+              "type": "string"
+            },
+            "secret": {
+              "title": "secret",
+              "type": "string"
+            }
+          },
+          "required": [
+            "secret"
+          ],
+          "type": "object"
+        },
+        "description": "The mapping of environment variables to secret",
+        "title": "envMappings",
+        "type": "object"
+      }
+    },
+    "required": [
+      "envMappings"
+    ],
+    "type": "object"
+  },
+  "spec": {
+    "appliesToWorkloads": [
+      "deployments.apps",
+      "statefulsets.apps",
+      "daemonsets.apps",
+      "jobs.batch"
+    ]
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "EnvMappings",
+      "description": "The mapping of environment variables to secret",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "envMappings",
+      "uiType": "StructMap",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Key",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "key",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "Secret",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "secret",
+          "uiType": "Input"
+        }
+      ],
+      "additionalParameter": {
+        "sort": 0,
+        "label": "",
+        "description": "",
+        "validate": {
+          "required": true,
+          "immutable": false
+        },
+        "jsonKey": "",
+        "uiType": "Group",
+        "subParameters": [
+          {
+            "sort": 100,
+            "label": "Key",
+            "description": "",
+            "validate": {
+              "immutable": false
+            },
+            "jsonKey": "key",
+            "uiType": "Input"
+          },
+          {
+            "sort": 101,
+            "label": "Secret",
+            "description": "",
+            "validate": {
+              "required": true,
+              "immutable": false
+            },
+            "jsonKey": "secret",
+            "uiType": "Input"
+          }
+        ]
+      },
+      "additional": true
+    }
+  ]
+}

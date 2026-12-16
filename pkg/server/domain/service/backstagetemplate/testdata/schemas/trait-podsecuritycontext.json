@@ -1,0 +1,239 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "Adds security context to the pod spec in path 'spec.template.spec.securityContext'."
+  },
+  "labels": {},
+  "name": "podsecuritycontext",
+  "openapi": {
+    "properties": {
+      "appArmorProfile": {
+        "description": "Specify the AppArmor profile for the pod",
+        "properties": {
+          "localhostProfile": {
+            "description": "+usage:  localhostProfile is required when type is 'Localhost'",
+            "title": "localhostProfile",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "RuntimeDefault",
+              "Unconfined",
+              "Localhost"
+            ],
+            "title": "type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "appArmorProfile",
+        "type": "object",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "fsGroup": {
+        "title": "fsGroup",
+        "type": "integer"
+      },
+      "runAsGroup": {
+        "title": "runAsGroup",
+        "type": "integer"
+      },
+      "runAsNonRoot": {
+        "default": true,
+        "description": "Specify if the container runs as a non-root user",
+        "title": "runAsNonRoot",
+        "type": "boolean"
+      },
+      "runAsUser": {
+        "description": "Specify the UID to run the entrypoint of the container process",
+        "title": "runAsUser",
+        "type": "integer"
+      },
+      "seccompProfile": {
+        "description": "Specify the seccomp profile for the pod",
+        "properties": {
+          "localhostProfile": {
+            "description": "+usage:  localhostProfile is required when type is 'Localhost'",
+            "title": "localhostProfile",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "RuntimeDefault",
+              "Unconfined",
+              "Localhost"
+            ],
+            "title": "type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "seccompProfile",
+        "type": "object",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      }
+    },
+    "type": "object"
+  },
+  "spec": {
+    "appliesToWorkloads": [
+      "deployments.apps",
+      "statefulsets.apps",
+      "daemonsets.apps",
+      "jobs.batch"
+    ],
+    "podDisruptive": true
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "AppArmorProfile",
+      "description": "Specify the AppArmor profile for the pod",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "appArmorProfile",
+      "uiType": "Group",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      },
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Type",
+          "description": "",
+          "validate": {
+            "required": true,
+            "options": [
+              {
+                "label": "RuntimeDefault",
+                "value": "RuntimeDefault"
+              },
+              {
+                "label": "Unconfined",
+                "value": "Unconfined"
+              },
+              {
+                "label": "Localhost",
+                "value": "Localhost"
+              }
+            ],
+            "immutable": false
+          },
+          "jsonKey": "type",
+          "uiType": "Select"
+        },
+        {
+          "sort": 101,
+          "label": "LocalhostProfile",
+          "description": "+usage:  localhostProfile is required when type is 'Localhost'",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "localhostProfile",
+          "uiType": "Input"
+        }
+      ]
+    },
+    {
+      "sort": 101,
+      "label": "FsGroup",
+      "description": "",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "fsGroup",
+      "uiType": "Number"
+    },
+    {
+      "sort": 102,
+      "label": "RunAsGroup",
+      "description": "",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "runAsGroup",
+      "uiType": "Number"
+    },
+    {
+      "sort": 103,
+      "label": "RunAsUser",
+      "description": "Specify the UID to run the entrypoint of the container process",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "runAsUser",
+      "uiType": "Number"
+    },
+    {
+      "sort": 104,
+      "label": "RunAsNonRoot",
+      "description": "Specify if the container runs as a non-root user",
+      "validate": {
+        "defaultValue": true,
+        "immutable": false
+      },
+      "jsonKey": "runAsNonRoot",
+      "uiType": "Switch"
+    },
+    {
+      "sort": 105,
+      "label": "SeccompProfile",
+      "description": "Specify the seccomp profile for the pod",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "seccompProfile",
+      "uiType": "Group",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      },
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Type",
+          "description": "",
+          "validate": {
+            "required": true,
+            "options": [
+              {
+                "label": "RuntimeDefault",
+                "value": "RuntimeDefault"
+              },
+              {
+                "label": "Unconfined",
+                "value": "Unconfined"
+              },
+              {
+                "label": "Localhost",
+                "value": "Localhost"
+              }
+            ],
+            "immutable": false
+          },
+          "jsonKey": "type",
+          "uiType": "Select"
+        },
+        {
+          "sort": 101,
+          "label": "LocalhostProfile",
+          "description": "+usage:  localhostProfile is required when type is 'Localhost'",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "localhostProfile",
+          "uiType": "Input"
+        }
+      ]
+    }
+  ]
+}

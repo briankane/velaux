@@ -1,0 +1,80 @@
+---
+definition: expose
+branch:
+  title: expose
+  required:
+    - type
+    - properties
+  properties:
+    type:
+      type: string
+      const: expose
+      default: expose
+      ui:widget: hidden
+    properties:
+      type: object
+      properties:
+        port:
+          title: Port
+          description: Deprecated, the old way to specify the exposion ports
+          type: array
+          items:
+            type: integer
+        ports:
+          title: Ports
+          description: Specify portsyou want customer traffic sent to
+          type: array
+          items:
+            type: object
+            properties:
+              port:
+                title: Port
+                description: Number of port to expose on the pod's IP address
+                type: integer
+              name:
+                title: Name
+                description: Name of the port
+                type: string
+              protocol:
+                title: Protocol
+                description: Protocol for port. Must be UDP, TCP, or SCTP
+                type: string
+                enum:
+                  - TCP
+                  - UDP
+                  - SCTP
+                default: TCP
+              nodePort:
+                title: NodePort
+                description: exposed node port. Only Valid when exposeType is NodePort
+                type: integer
+            required:
+              - port
+        annotations:
+          title: Annotations
+          description: Specify the annotations of the exposed service
+          type: object
+          additionalProperties:
+            type: string
+        matchLabels:
+          title: MatchLabels
+          type: object
+          additionalProperties:
+            type: string
+        type:
+          title: Type
+          description: 'Specify what kind of Service you want. options: "ClusterIP","NodePort","LoadBalancer","ExternalName"'
+          type: string
+          enum:
+            - ClusterIP
+            - NodePort
+            - LoadBalancer
+            - ExternalName
+          default: ClusterIP
+      required:
+        - annotations
+      ui:label: false
+example:
+  - type: expose
+    properties:
+      annotations: {}

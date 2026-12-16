@@ -1,0 +1,50 @@
+---
+definition: ref-objects
+properties:
+  - objects
+  - urls
+pages:
+  - title: ref-objects
+    schema:
+      type: object
+      properties:
+        objects:
+          title: Objects
+          description: If specified, application will fetch native Kubernetes objects according to the object description
+          type: array
+          items:
+            type: object
+            properties:
+              resource:
+                title: Resource
+                description: The resource type for the Kubernetes objects
+                type: string
+              group:
+                title: Group
+                description: The group name for the Kubernetes objects
+                type: string
+              name:
+                title: Name
+                description: If specified, fetch the Kubernetes objects with the name, exclusive to labelSelector
+                type: string
+              namespace:
+                title: Namespace
+                description: If specified, fetch the Kubernetes objects from the namespace. Otherwise, fetch from the application's namespace.
+                type: string
+              cluster:
+                title: Cluster
+                description: If specified, fetch the Kubernetes objects from the cluster. Otherwise, fetch from the local cluster.
+                type: string
+              labelSelector:
+                title: LabelSelector
+                description: If specified, fetch the Kubernetes objects according to the label selector, exclusive to name
+                type: object
+                additionalProperties:
+                  type: string
+        urls:
+          title: Urls
+          description: If specified, the objects in the urls will be loaded.
+          type: array
+          items:
+            type: string
+    example: {}

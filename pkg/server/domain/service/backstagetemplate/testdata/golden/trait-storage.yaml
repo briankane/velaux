@@ -1,0 +1,414 @@
+---
+definition: storage
+branch:
+  title: storage
+  required:
+    - type
+  properties:
+    type:
+      type: string
+      const: storage
+      default: storage
+      ui:widget: hidden
+    properties:
+      type: object
+      properties:
+        pvc:
+          title: Pvc
+          description: Declare pvc type storage
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                title: Name
+                type: string
+              mountOnly:
+                title: MountOnly
+                type: boolean
+                default: false
+              mountPath:
+                title: MountPath
+                type: string
+              subPath:
+                title: SubPath
+                type: string
+                description: Advanced.
+              volumeMode:
+                title: VolumeMode
+                type: string
+                ui:placeholder: 'Default: Filesystem'
+                description: Advanced.
+              volumeName:
+                title: VolumeName
+                type: string
+                description: Advanced.
+              accessModes:
+                title: AccessModes
+                type: array
+                items:
+                  type: string
+              storageClassName:
+                title: StorageClassName
+                type: string
+              resources:
+                title: Resources
+                type: object
+                anyOf:
+                  - title: Not set
+                    type: object
+                    maxProperties: 0
+                  - title: Set
+                    type: object
+                    properties:
+                      requests:
+                        title: Requests
+                        type: object
+                        properties:
+                          storage:
+                            title: Storage
+                            type: string
+                            pattern: ^([1-9][0-9]{0,63})(E|P|T|G|M|K|Ei|Pi|Ti|Gi|Mi|Ki)$
+                        required:
+                          - storage
+                      limits:
+                        title: Limits
+                        type: object
+                        anyOf:
+                          - title: Not set
+                            type: object
+                            maxProperties: 0
+                          - title: Set
+                            type: object
+                            properties:
+                              storage:
+                                title: Storage
+                                type: string
+                                pattern: ^([1-9][0-9]{0,63})(E|P|T|G|M|K|Ei|Pi|Ti|Gi|Mi|Ki)$
+                            required:
+                              - storage
+                    required:
+                      - requests
+              dataSourceRef:
+                title: DataSourceRef
+                type: object
+                anyOf:
+                  - title: Not set
+                    type: object
+                    maxProperties: 0
+                  - title: Set
+                    type: object
+                    properties:
+                      name:
+                        title: Name
+                        type: string
+                      kind:
+                        title: Kind
+                        type: string
+                      apiGroup:
+                        title: ApiGroup
+                        type: string
+                    required:
+                      - name
+                      - kind
+                      - apiGroup
+                description: Advanced.
+              dataSource:
+                title: DataSource
+                type: object
+                anyOf:
+                  - title: Not set
+                    type: object
+                    maxProperties: 0
+                  - title: Set
+                    type: object
+                    properties:
+                      name:
+                        title: Name
+                        type: string
+                      kind:
+                        title: Kind
+                        type: string
+                      apiGroup:
+                        title: ApiGroup
+                        type: string
+                    required:
+                      - name
+                      - kind
+                      - apiGroup
+                description: Advanced.
+              selector:
+                title: Selector
+                type: object
+                anyOf:
+                  - title: Not set
+                    type: object
+                    maxProperties: 0
+                  - title: Set
+                    type: object
+                    properties:
+                      matchLabels:
+                        title: MatchLabels
+                        type: object
+                        additionalProperties:
+                          type: string
+                      matchExpressions:
+                        title: MatchExpressions
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            key:
+                              title: Key
+                              type: string
+                            operator:
+                              title: Operator
+                              type: string
+                            values:
+                              title: Values
+                              type: array
+                              items:
+                                type: string
+                          required:
+                            - key
+                            - operator
+                description: Advanced.
+            required:
+              - name
+              - mountPath
+        configMap:
+          title: ConfigMap
+          description: Declare config map type storage
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                title: Name
+                type: string
+              mountOnly:
+                title: MountOnly
+                type: boolean
+                default: false
+              mountToEnv:
+                title: MountToEnv
+                type: object
+                anyOf:
+                  - title: Not set
+                    type: object
+                    maxProperties: 0
+                  - title: Set
+                    type: object
+                    properties:
+                      envName:
+                        title: EnvName
+                        type: string
+                      configMapKey:
+                        title: ConfigMapKey
+                        type: string
+                    required:
+                      - envName
+                      - configMapKey
+              mountToEnvs:
+                title: MountToEnvs
+                type: array
+                items:
+                  type: object
+                  properties:
+                    envName:
+                      title: EnvName
+                      type: string
+                    configMapKey:
+                      title: ConfigMapKey
+                      type: string
+                  required:
+                    - envName
+                    - configMapKey
+              mountPath:
+                title: MountPath
+                type: string
+              subPath:
+                title: SubPath
+                type: string
+                description: Advanced.
+              defaultMode:
+                title: DefaultMode
+                type: integer
+                ui:placeholder: 'Default: 420'
+                description: Advanced.
+              readOnly:
+                title: ReadOnly
+                type: boolean
+                default: false
+                description: Advanced.
+              items:
+                title: Items
+                type: array
+                items:
+                  type: object
+                  properties:
+                    key:
+                      title: Key
+                      type: string
+                    path:
+                      title: Path
+                      type: string
+                    mode:
+                      title: Mode
+                      type: integer
+                      ui:placeholder: 'Default: 511'
+                  required:
+                    - key
+                    - path
+                description: Advanced.
+            required:
+              - name
+        secret:
+          title: Secret
+          description: Declare secret type storage
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                title: Name
+                type: string
+              mountOnly:
+                title: MountOnly
+                type: boolean
+                default: false
+              mountToEnv:
+                title: MountToEnv
+                type: object
+                anyOf:
+                  - title: Not set
+                    type: object
+                    maxProperties: 0
+                  - title: Set
+                    type: object
+                    properties:
+                      envName:
+                        title: EnvName
+                        type: string
+                      secretKey:
+                        title: SecretKey
+                        type: string
+                    required:
+                      - envName
+                      - secretKey
+              mountToEnvs:
+                title: MountToEnvs
+                type: array
+                items:
+                  type: object
+                  properties:
+                    envName:
+                      title: EnvName
+                      type: string
+                    secretKey:
+                      title: SecretKey
+                      type: string
+                  required:
+                    - envName
+                    - secretKey
+              mountPath:
+                title: MountPath
+                type: string
+              subPath:
+                title: SubPath
+                type: string
+                description: Advanced.
+              defaultMode:
+                title: DefaultMode
+                type: integer
+                ui:placeholder: 'Default: 420'
+                description: Advanced.
+              readOnly:
+                title: ReadOnly
+                type: boolean
+                default: false
+                description: Advanced.
+              items:
+                title: Items
+                type: array
+                items:
+                  type: object
+                  properties:
+                    key:
+                      title: Key
+                      type: string
+                    path:
+                      title: Path
+                      type: string
+                    mode:
+                      title: Mode
+                      type: integer
+                      ui:placeholder: 'Default: 511'
+                  required:
+                    - key
+                    - path
+                description: Advanced.
+            required:
+              - name
+              - mountPath
+        emptyDir:
+          title: EmptyDir
+          description: Declare empty dir type storage
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                title: Name
+                type: string
+              mountPath:
+                title: MountPath
+                type: string
+              subPath:
+                title: SubPath
+                type: string
+              medium:
+                title: Medium
+                type: string
+                enum:
+                  - ""
+                  - Memory
+                default: ""
+            required:
+              - name
+              - mountPath
+        hostPath:
+          title: HostPath
+          description: Declare host path type storage
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                title: Name
+                type: string
+              path:
+                title: Path
+                type: string
+              mountPath:
+                title: MountPath
+                type: string
+              type:
+                title: Type
+                type: string
+                enum:
+                  - Directory
+                  - DirectoryOrCreate
+                  - FileOrCreate
+                  - File
+                  - Socket
+                  - CharDevice
+                  - BlockDevice
+                default: Directory
+            required:
+              - name
+              - path
+              - mountPath
+      ui:label: false
+example:
+  - type: storage

@@ -1,0 +1,2479 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "Describes cron jobs that run code or a script to completion."
+  },
+  "labels": {},
+  "name": "cron-task",
+  "openapi": {
+    "properties": {
+      "activeDeadlineSeconds": {
+        "description": "The duration in seconds relative to the startTime that the job may be continuously active before the system tries to terminate it",
+        "title": "activeDeadlineSeconds",
+        "type": "integer",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "annotations": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "Specify the annotations in the workload",
+        "title": "annotations",
+        "type": "object",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "backoffLimit": {
+        "default": 6,
+        "description": "The number of retries before marking this job failed",
+        "title": "backoffLimit",
+        "type": "integer",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "cmd": {
+        "description": "Commands to run in the container",
+        "items": {
+          "type": "string"
+        },
+        "title": "cmd",
+        "type": "array"
+      },
+      "concurrencyPolicy": {
+        "default": "Allow",
+        "description": "Specifies how to treat concurrent executions of a Job",
+        "enum": [
+          "Allow",
+          "Forbid",
+          "Replace"
+        ],
+        "title": "concurrencyPolicy",
+        "type": "string"
+      },
+      "count": {
+        "default": 1,
+        "description": "Specify number of tasks to run in parallel",
+        "title": "count",
+        "type": "integer"
+      },
+      "cpu": {
+        "description": "Number of CPU units for the service, like `0.5` (0.5 CPU core), `1` (1 CPU core)",
+        "title": "cpu",
+        "type": "string"
+      },
+      "env": {
+        "description": "Define arguments by using environment variables",
+        "items": {
+          "properties": {
+            "name": {
+              "description": "Environment variable name",
+              "title": "name",
+              "type": "string"
+            },
+            "value": {
+              "description": "The value of the environment variable",
+              "title": "value",
+              "type": "string"
+            },
+            "valueFrom": {
+              "description": "Specifies a source the value of this var should come from",
+              "properties": {
+                "configMapKeyRef": {
+                  "description": "Selects a key of a config map in the pod's namespace",
+                  "properties": {
+                    "key": {
+                      "description": "The key of the config map to select from. Must be a valid secret key",
+                      "title": "key",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "The name of the config map in the pod's namespace to select from",
+                      "title": "name",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "key"
+                  ],
+                  "title": "configMapKeyRef",
+                  "type": "object"
+                },
+                "secretKeyRef": {
+                  "description": "Selects a key of a secret in the pod's namespace",
+                  "properties": {
+                    "key": {
+                      "description": "The key of the secret to select from. Must be a valid secret key",
+                      "title": "key",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "The name of the secret in the pod's namespace to select from",
+                      "title": "name",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "key"
+                  ],
+                  "title": "secretKeyRef",
+                  "type": "object"
+                }
+              },
+              "title": "valueFrom",
+              "type": "object"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        },
+        "title": "env",
+        "type": "array"
+      },
+      "failedJobsHistoryLimit": {
+        "default": 1,
+        "description": "The number of failed finished jobs to retain",
+        "title": "failedJobsHistoryLimit",
+        "type": "integer",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "hostAliases": {
+        "description": "An optional list of hosts and IPs that will be injected into the pod's hosts file",
+        "items": {
+          "properties": {
+            "hostnames": {
+              "items": {
+                "type": "string"
+              },
+              "title": "hostnames",
+              "type": "array"
+            },
+            "ip": {
+              "title": "ip",
+              "type": "string"
+            }
+          },
+          "required": [
+            "ip",
+            "hostnames"
+          ],
+          "type": "object"
+        },
+        "title": "hostAliases",
+        "type": "array",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "image": {
+        "description": "Which image would you like to use for your service",
+        "title": "image",
+        "type": "string"
+      },
+      "imagePullPolicy": {
+        "description": "Specify image pull policy for your service",
+        "enum": [
+          "Always",
+          "Never",
+          "IfNotPresent"
+        ],
+        "title": "imagePullPolicy",
+        "type": "string",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "imagePullSecrets": {
+        "description": "Specify image pull secrets for your service",
+        "items": {
+          "type": "string"
+        },
+        "title": "imagePullSecrets",
+        "type": "array",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "labels": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "Specify the labels in the workload",
+        "title": "labels",
+        "type": "object",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "livenessProbe": {
+        "description": "Instructions for assessing whether the container is alive.",
+        "properties": {
+          "exec": {
+            "description": "Instructions for assessing container health by executing a command. Either this attribute or the httpGet attribute or the tcpSocket attribute MUST be specified. This attribute is mutually exclusive with both the httpGet attribute and the tcpSocket attribute.",
+            "properties": {
+              "command": {
+                "description": "A command to be executed inside the container to assess its health. Each space delimited token of the command is a separate array element. Commands exiting 0 are considered to be successful probes, whilst all other exit codes are considered failures.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "command",
+                "type": "array"
+              }
+            },
+            "required": [
+              "command"
+            ],
+            "title": "exec",
+            "type": "object"
+          },
+          "failureThreshold": {
+            "default": 3,
+            "description": "Number of consecutive failures required to determine the container is not alive (liveness probe) or not ready (readiness probe).",
+            "title": "failureThreshold",
+            "type": "integer",
+            "x-vela-ui": {
+              "advanced": true
+            }
+          },
+          "httpGet": {
+            "description": "Instructions for assessing container health by executing an HTTP GET request. Either this attribute or the exec attribute or the tcpSocket attribute MUST be specified. This attribute is mutually exclusive with both the exec attribute and the tcpSocket attribute.",
+            "properties": {
+              "httpHeaders": {
+                "items": {
+                  "properties": {
+                    "name": {
+                      "title": "name",
+                      "type": "string"
+                    },
+                    "value": {
+                      "title": "value",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                "title": "httpHeaders",
+                "type": "array"
+              },
+              "path": {
+                "description": "The endpoint, relative to the port, to which the HTTP GET request should be directed.",
+                "title": "path",
+                "type": "string"
+              },
+              "port": {
+                "description": "The TCP socket within the container to which the HTTP GET request should be directed.",
+                "title": "port",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "path",
+              "port"
+            ],
+            "title": "httpGet",
+            "type": "object"
+          },
+          "initialDelaySeconds": {
+            "default": 0,
+            "description": "Number of seconds after the container is started before the first probe is initiated.",
+            "title": "initialDelaySeconds",
+            "type": "integer",
+            "x-vela-ui": {
+              "advanced": true
+            }
+          },
+          "periodSeconds": {
+            "default": 10,
+            "description": "How often, in seconds, to execute the probe.",
+            "title": "periodSeconds",
+            "type": "integer",
+            "x-vela-ui": {
+              "advanced": true
+            }
+          },
+          "successThreshold": {
+            "default": 1,
+            "description": "Minimum consecutive successes for the probe to be considered successful after having failed.",
+            "title": "successThreshold",
+            "type": "integer",
+            "x-vela-ui": {
+              "advanced": true
+            }
+          },
+          "tcpSocket": {
+            "description": "Instructions for assessing container health by probing a TCP socket. Either this attribute or the exec attribute or the httpGet attribute MUST be specified. This attribute is mutually exclusive with both the exec attribute and the httpGet attribute.",
+            "properties": {
+              "port": {
+                "description": "The TCP socket within the container that should be probed to assess container health.",
+                "title": "port",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "port"
+            ],
+            "title": "tcpSocket",
+            "type": "object"
+          },
+          "timeoutSeconds": {
+            "default": 1,
+            "description": "Number of seconds after which the probe times out.",
+            "title": "timeoutSeconds",
+            "type": "integer",
+            "x-vela-ui": {
+              "advanced": true
+            }
+          }
+        },
+        "title": "livenessProbe",
+        "type": "object"
+      },
+      "memory": {
+        "description": "Specifies the attributes of the memory resource required for the container.",
+        "title": "memory",
+        "type": "string"
+      },
+      "readinessProbe": {
+        "description": "Instructions for assessing whether the container is in a suitable state to serve traffic.",
+        "properties": {
+          "exec": {
+            "description": "Instructions for assessing container health by executing a command. Either this attribute or the httpGet attribute or the tcpSocket attribute MUST be specified. This attribute is mutually exclusive with both the httpGet attribute and the tcpSocket attribute.",
+            "properties": {
+              "command": {
+                "description": "A command to be executed inside the container to assess its health. Each space delimited token of the command is a separate array element. Commands exiting 0 are considered to be successful probes, whilst all other exit codes are considered failures.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "command",
+                "type": "array"
+              }
+            },
+            "required": [
+              "command"
+            ],
+            "title": "exec",
+            "type": "object"
+          },
+          "failureThreshold": {
+            "default": 3,
+            "description": "Number of consecutive failures required to determine the container is not alive (liveness probe) or not ready (readiness probe).",
+            "title": "failureThreshold",
+            "type": "integer",
+            "x-vela-ui": {
+              "advanced": true
+            }
+          },
+          "httpGet": {
+            "description": "Instructions for assessing container health by executing an HTTP GET request. Either this attribute or the exec attribute or the tcpSocket attribute MUST be specified. This attribute is mutually exclusive with both the exec attribute and the tcpSocket attribute.",
+            "properties": {
+              "httpHeaders": {
+                "items": {
+                  "properties": {
+                    "name": {
+                      "title": "name",
+                      "type": "string"
+                    },
+                    "value": {
+                      "title": "value",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                "title": "httpHeaders",
+                "type": "array"
+              },
+              "path": {
+                "description": "The endpoint, relative to the port, to which the HTTP GET request should be directed.",
+                "title": "path",
+                "type": "string"
+              },
+              "port": {
+                "description": "The TCP socket within the container to which the HTTP GET request should be directed.",
+                "title": "port",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "path",
+              "port"
+            ],
+            "title": "httpGet",
+            "type": "object"
+          },
+          "initialDelaySeconds": {
+            "default": 0,
+            "description": "Number of seconds after the container is started before the first probe is initiated.",
+            "title": "initialDelaySeconds",
+            "type": "integer",
+            "x-vela-ui": {
+              "advanced": true
+            }
+          },
+          "periodSeconds": {
+            "default": 10,
+            "description": "How often, in seconds, to execute the probe.",
+            "title": "periodSeconds",
+            "type": "integer",
+            "x-vela-ui": {
+              "advanced": true
+            }
+          },
+          "successThreshold": {
+            "default": 1,
+            "description": "Minimum consecutive successes for the probe to be considered successful after having failed.",
+            "title": "successThreshold",
+            "type": "integer",
+            "x-vela-ui": {
+              "advanced": true
+            }
+          },
+          "tcpSocket": {
+            "description": "Instructions for assessing container health by probing a TCP socket. Either this attribute or the exec attribute or the httpGet attribute MUST be specified. This attribute is mutually exclusive with both the exec attribute and the httpGet attribute.",
+            "properties": {
+              "port": {
+                "description": "The TCP socket within the container that should be probed to assess container health.",
+                "title": "port",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "port"
+            ],
+            "title": "tcpSocket",
+            "type": "object"
+          },
+          "timeoutSeconds": {
+            "default": 1,
+            "description": "Number of seconds after which the probe times out.",
+            "title": "timeoutSeconds",
+            "type": "integer",
+            "x-vela-ui": {
+              "advanced": true
+            }
+          }
+        },
+        "title": "readinessProbe",
+        "type": "object"
+      },
+      "restart": {
+        "default": "Never",
+        "description": "Define the job restart policy, the value can only be Never or OnFailure. By default, it's Never.",
+        "title": "restart",
+        "type": "string"
+      },
+      "schedule": {
+        "description": "Specify the schedule in Cron format, see https://en.wikipedia.org/wiki/Cron",
+        "title": "schedule",
+        "type": "string"
+      },
+      "startingDeadlineSeconds": {
+        "description": "Specify deadline in seconds for starting the job if it misses scheduled",
+        "title": "startingDeadlineSeconds",
+        "type": "integer",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "successfulJobsHistoryLimit": {
+        "default": 3,
+        "description": "The number of successful finished jobs to retain",
+        "title": "successfulJobsHistoryLimit",
+        "type": "integer",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "suspend": {
+        "default": false,
+        "description": "suspend subsequent executions",
+        "title": "suspend",
+        "type": "boolean"
+      },
+      "ttlSecondsAfterFinished": {
+        "description": "Limits the lifetime of a Job that has finished",
+        "title": "ttlSecondsAfterFinished",
+        "type": "integer",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "volumeMounts": {
+        "properties": {
+          "configMap": {
+            "description": "Mount ConfigMap type volume",
+            "items": {
+              "properties": {
+                "cmName": {
+                  "title": "cmName",
+                  "type": "string"
+                },
+                "defaultMode": {
+                  "default": 420,
+                  "title": "defaultMode",
+                  "type": "integer",
+                  "x-vela-ui": {
+                    "advanced": true
+                  }
+                },
+                "items": {
+                  "items": {
+                    "properties": {
+                      "key": {
+                        "title": "key",
+                        "type": "string"
+                      },
+                      "mode": {
+                        "default": 511,
+                        "title": "mode",
+                        "type": "integer"
+                      },
+                      "path": {
+                        "title": "path",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "key",
+                      "path"
+                    ],
+                    "type": "object"
+                  },
+                  "title": "items",
+                  "type": "array",
+                  "x-vela-ui": {
+                    "advanced": true
+                  }
+                },
+                "mountPath": {
+                  "title": "mountPath",
+                  "type": "string"
+                },
+                "name": {
+                  "title": "name",
+                  "type": "string"
+                },
+                "subPath": {
+                  "title": "subPath",
+                  "type": "string",
+                  "x-vela-ui": {
+                    "advanced": true
+                  }
+                }
+              },
+              "required": [
+                "name",
+                "mountPath",
+                "cmName"
+              ],
+              "type": "object"
+            },
+            "title": "configMap",
+            "type": "array"
+          },
+          "emptyDir": {
+            "description": "Mount EmptyDir type volume",
+            "items": {
+              "properties": {
+                "medium": {
+                  "default": "",
+                  "enum": [
+                    "",
+                    "Memory"
+                  ],
+                  "title": "medium",
+                  "type": "string"
+                },
+                "mountPath": {
+                  "title": "mountPath",
+                  "type": "string"
+                },
+                "name": {
+                  "title": "name",
+                  "type": "string"
+                },
+                "subPath": {
+                  "title": "subPath",
+                  "type": "string",
+                  "x-vela-ui": {
+                    "advanced": true
+                  }
+                }
+              },
+              "required": [
+                "name",
+                "mountPath"
+              ],
+              "type": "object"
+            },
+            "title": "emptyDir",
+            "type": "array"
+          },
+          "hostPath": {
+            "description": "Mount HostPath type volume",
+            "items": {
+              "properties": {
+                "mountPath": {
+                  "title": "mountPath",
+                  "type": "string"
+                },
+                "name": {
+                  "title": "name",
+                  "type": "string"
+                },
+                "path": {
+                  "title": "path",
+                  "type": "string"
+                },
+                "subPath": {
+                  "title": "subPath",
+                  "type": "string",
+                  "x-vela-ui": {
+                    "advanced": true
+                  }
+                }
+              },
+              "required": [
+                "name",
+                "mountPath",
+                "path"
+              ],
+              "type": "object"
+            },
+            "title": "hostPath",
+            "type": "array"
+          },
+          "pvc": {
+            "description": "Mount PVC type volume",
+            "items": {
+              "properties": {
+                "claimName": {
+                  "description": "The name of the PVC",
+                  "title": "claimName",
+                  "type": "string"
+                },
+                "mountPath": {
+                  "title": "mountPath",
+                  "type": "string"
+                },
+                "name": {
+                  "title": "name",
+                  "type": "string"
+                },
+                "subPath": {
+                  "title": "subPath",
+                  "type": "string",
+                  "x-vela-ui": {
+                    "advanced": true
+                  }
+                }
+              },
+              "required": [
+                "name",
+                "mountPath",
+                "claimName"
+              ],
+              "type": "object"
+            },
+            "title": "pvc",
+            "type": "array"
+          },
+          "secret": {
+            "description": "Mount Secret type volume",
+            "items": {
+              "properties": {
+                "defaultMode": {
+                  "default": 420,
+                  "title": "defaultMode",
+                  "type": "integer",
+                  "x-vela-ui": {
+                    "advanced": true
+                  }
+                },
+                "items": {
+                  "items": {
+                    "properties": {
+                      "key": {
+                        "title": "key",
+                        "type": "string"
+                      },
+                      "mode": {
+                        "default": 511,
+                        "title": "mode",
+                        "type": "integer"
+                      },
+                      "path": {
+                        "title": "path",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "key",
+                      "path"
+                    ],
+                    "type": "object"
+                  },
+                  "title": "items",
+                  "type": "array",
+                  "x-vela-ui": {
+                    "advanced": true
+                  }
+                },
+                "mountPath": {
+                  "title": "mountPath",
+                  "type": "string"
+                },
+                "name": {
+                  "title": "name",
+                  "type": "string"
+                },
+                "secretName": {
+                  "title": "secretName",
+                  "type": "string"
+                },
+                "subPath": {
+                  "title": "subPath",
+                  "type": "string",
+                  "x-vela-ui": {
+                    "advanced": true
+                  }
+                }
+              },
+              "required": [
+                "name",
+                "mountPath",
+                "secretName"
+              ],
+              "type": "object"
+            },
+            "title": "secret",
+            "type": "array"
+          }
+        },
+        "title": "volumeMounts",
+        "type": "object"
+      },
+      "volumes": {
+        "description": "Deprecated field, use volumeMounts instead.",
+        "items": {
+          "discriminator": {
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "properties": {
+                "type": {
+                  "enum": [
+                    "emptyDir"
+                  ]
+                }
+              }
+            },
+            {
+              "properties": {
+                "type": {
+                  "enum": [
+                    "pvc"
+                  ]
+                }
+              },
+              "required": [
+                "claimName"
+              ]
+            },
+            {
+              "properties": {
+                "type": {
+                  "enum": [
+                    "configMap"
+                  ]
+                }
+              },
+              "required": [
+                "cmName"
+              ]
+            },
+            {
+              "properties": {
+                "type": {
+                  "enum": [
+                    "secret"
+                  ]
+                }
+              },
+              "required": [
+                "secretName"
+              ]
+            }
+          ],
+          "properties": {
+            "claimName": {
+              "title": "claimName",
+              "type": "string",
+              "x-vela-conditions": [
+                {
+                  "field": "type",
+                  "value": "pvc"
+                }
+              ]
+            },
+            "cmName": {
+              "title": "cmName",
+              "type": "string",
+              "x-vela-conditions": [
+                {
+                  "field": "type",
+                  "value": "configMap"
+                }
+              ]
+            },
+            "defaultMode": {
+              "default": 420,
+              "title": "defaultMode",
+              "type": "integer",
+              "x-vela-conditions": [
+                {
+                  "field": "type",
+                  "op": "in",
+                  "value": [
+                    "configMap",
+                    "secret"
+                  ]
+                }
+              ]
+            },
+            "items": {
+              "items": {
+                "properties": {
+                  "key": {
+                    "title": "key",
+                    "type": "string"
+                  },
+                  "mode": {
+                    "default": 511,
+                    "title": "mode",
+                    "type": "integer"
+                  },
+                  "path": {
+                    "title": "path",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "key",
+                  "path"
+                ],
+                "type": "object"
+              },
+              "title": "items",
+              "type": "array",
+              "x-vela-conditions": [
+                {
+                  "field": "type",
+                  "op": "in",
+                  "value": [
+                    "configMap",
+                    "secret"
+                  ]
+                }
+              ]
+            },
+            "medium": {
+              "default": "",
+              "enum": [
+                "",
+                "Memory"
+              ],
+              "title": "medium",
+              "type": "string",
+              "x-vela-conditions": [
+                {
+                  "field": "type",
+                  "value": "emptyDir"
+                }
+              ]
+            },
+            "mountPath": {
+              "title": "mountPath",
+              "type": "string"
+            },
+            "name": {
+              "title": "name",
+              "type": "string"
+            },
+            "secretName": {
+              "title": "secretName",
+              "type": "string",
+              "x-vela-conditions": [
+                {
+                  "field": "type",
+                  "value": "secret"
+                }
+              ]
+            },
+            "type": {
+              "default": "emptyDir",
+              "description": "Specify volume type, options: \"pvc\",\"configMap\",\"secret\",\"emptyDir\", default to emptyDir",
+              "enum": [
+                "emptyDir",
+                "pvc",
+                "configMap",
+                "secret"
+              ],
+              "title": "type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "mountPath"
+          ],
+          "type": "object"
+        },
+        "title": "volumes",
+        "type": "array",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      }
+    },
+    "required": [
+      "schedule",
+      "image"
+    ],
+    "type": "object"
+  },
+  "spec": {
+    "workload": {
+      "type": "autodetects.core.oam.dev"
+    }
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "Labels",
+      "description": "Specify the labels in the workload",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "labels",
+      "uiType": "KV",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      },
+      "additionalParameter": {
+        "sort": 0,
+        "label": "",
+        "description": "",
+        "validate": {
+          "required": true,
+          "immutable": false
+        },
+        "jsonKey": "",
+        "uiType": "Input"
+      },
+      "additional": true
+    },
+    {
+      "sort": 101,
+      "label": "Annotations",
+      "description": "Specify the annotations in the workload",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "annotations",
+      "uiType": "KV",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      },
+      "additionalParameter": {
+        "sort": 0,
+        "label": "",
+        "description": "",
+        "validate": {
+          "required": true,
+          "immutable": false
+        },
+        "jsonKey": "",
+        "uiType": "Input"
+      },
+      "additional": true
+    },
+    {
+      "sort": 102,
+      "label": "Schedule",
+      "description": "Specify the schedule in Cron format, see https://en.wikipedia.org/wiki/Cron",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "schedule",
+      "uiType": "Input"
+    },
+    {
+      "sort": 103,
+      "label": "StartingDeadlineSeconds",
+      "description": "Specify deadline in seconds for starting the job if it misses scheduled",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "startingDeadlineSeconds",
+      "uiType": "Number",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 104,
+      "label": "Suspend",
+      "description": "suspend subsequent executions",
+      "validate": {
+        "defaultValue": false,
+        "immutable": false
+      },
+      "jsonKey": "suspend",
+      "uiType": "Switch"
+    },
+    {
+      "sort": 105,
+      "label": "ConcurrencyPolicy",
+      "description": "Specifies how to treat concurrent executions of a Job",
+      "validate": {
+        "options": [
+          {
+            "label": "Allow",
+            "value": "Allow"
+          },
+          {
+            "label": "Forbid",
+            "value": "Forbid"
+          },
+          {
+            "label": "Replace",
+            "value": "Replace"
+          }
+        ],
+        "defaultValue": "Allow",
+        "immutable": false
+      },
+      "jsonKey": "concurrencyPolicy",
+      "uiType": "Select"
+    },
+    {
+      "sort": 106,
+      "label": "SuccessfulJobsHistoryLimit",
+      "description": "The number of successful finished jobs to retain",
+      "validate": {
+        "defaultValue": 3,
+        "immutable": false
+      },
+      "jsonKey": "successfulJobsHistoryLimit",
+      "uiType": "Number",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 107,
+      "label": "FailedJobsHistoryLimit",
+      "description": "The number of failed finished jobs to retain",
+      "validate": {
+        "defaultValue": 1,
+        "immutable": false
+      },
+      "jsonKey": "failedJobsHistoryLimit",
+      "uiType": "Number",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 108,
+      "label": "Count",
+      "description": "Specify number of tasks to run in parallel",
+      "validate": {
+        "defaultValue": 1,
+        "immutable": false
+      },
+      "jsonKey": "count",
+      "uiType": "Number"
+    },
+    {
+      "sort": 109,
+      "label": "Image",
+      "description": "Which image would you like to use for your service",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "image",
+      "uiType": "Input"
+    },
+    {
+      "sort": 110,
+      "label": "ImagePullPolicy",
+      "description": "Specify image pull policy for your service",
+      "validate": {
+        "options": [
+          {
+            "label": "Always",
+            "value": "Always"
+          },
+          {
+            "label": "Never",
+            "value": "Never"
+          },
+          {
+            "label": "IfNotPresent",
+            "value": "IfNotPresent"
+          }
+        ],
+        "immutable": false
+      },
+      "jsonKey": "imagePullPolicy",
+      "uiType": "Select",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 111,
+      "label": "ImagePullSecrets",
+      "description": "Specify image pull secrets for your service",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "imagePullSecrets",
+      "uiType": "Strings",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 112,
+      "label": "Restart",
+      "description": "Define the job restart policy, the value can only be Never or OnFailure. By default, it's Never.",
+      "validate": {
+        "defaultValue": "Never",
+        "immutable": false
+      },
+      "jsonKey": "restart",
+      "uiType": "Input"
+    },
+    {
+      "sort": 113,
+      "label": "Cmd",
+      "description": "Commands to run in the container",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "cmd",
+      "uiType": "Strings"
+    },
+    {
+      "sort": 114,
+      "label": "Env",
+      "description": "Define arguments by using environment variables",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "env",
+      "uiType": "Structs",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Name",
+          "description": "Environment variable name",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "name",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "Value",
+          "description": "The value of the environment variable",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "value",
+          "uiType": "Input"
+        },
+        {
+          "sort": 102,
+          "label": "ValueFrom",
+          "description": "Specifies a source the value of this var should come from",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "valueFrom",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "SecretKeyRef",
+              "description": "Selects a key of a secret in the pod's namespace",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "secretKeyRef",
+              "uiType": "Group",
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "Name",
+                  "description": "The name of the secret in the pod's namespace to select from",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "name",
+                  "uiType": "Input"
+                },
+                {
+                  "sort": 101,
+                  "label": "Key",
+                  "description": "The key of the secret to select from. Must be a valid secret key",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "key",
+                  "uiType": "Input"
+                }
+              ]
+            },
+            {
+              "sort": 101,
+              "label": "ConfigMapKeyRef",
+              "description": "Selects a key of a config map in the pod's namespace",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "configMapKeyRef",
+              "uiType": "Group",
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "Name",
+                  "description": "The name of the config map in the pod's namespace to select from",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "name",
+                  "uiType": "Input"
+                },
+                {
+                  "sort": 101,
+                  "label": "Key",
+                  "description": "The key of the config map to select from. Must be a valid secret key",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "key",
+                  "uiType": "Input"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sort": 115,
+      "label": "Cpu",
+      "description": "Number of CPU units for the service, like `0.5` (0.5 CPU core), `1` (1 CPU core)",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "cpu",
+      "uiType": "Input"
+    },
+    {
+      "sort": 116,
+      "label": "Memory",
+      "description": "Specifies the attributes of the memory resource required for the container.",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "memory",
+      "uiType": "Input"
+    },
+    {
+      "sort": 117,
+      "label": "VolumeMounts",
+      "description": "",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "volumeMounts",
+      "uiType": "Group",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Pvc",
+          "description": "Mount PVC type volume",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "pvc",
+          "uiType": "Structs",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Name",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "name",
+              "uiType": "Input"
+            },
+            {
+              "sort": 101,
+              "label": "MountPath",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "mountPath",
+              "uiType": "Input"
+            },
+            {
+              "sort": 102,
+              "label": "SubPath",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "subPath",
+              "uiType": "Input",
+              "style": {
+                "colSpan": 0,
+                "advanced": true
+              }
+            },
+            {
+              "sort": 103,
+              "label": "ClaimName",
+              "description": "The name of the PVC",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "claimName",
+              "uiType": "Input"
+            }
+          ]
+        },
+        {
+          "sort": 101,
+          "label": "ConfigMap",
+          "description": "Mount ConfigMap type volume",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "configMap",
+          "uiType": "Structs",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Name",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "name",
+              "uiType": "Input"
+            },
+            {
+              "sort": 101,
+              "label": "MountPath",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "mountPath",
+              "uiType": "Input"
+            },
+            {
+              "sort": 102,
+              "label": "SubPath",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "subPath",
+              "uiType": "Input",
+              "style": {
+                "colSpan": 0,
+                "advanced": true
+              }
+            },
+            {
+              "sort": 103,
+              "label": "DefaultMode",
+              "description": "",
+              "validate": {
+                "defaultValue": 420,
+                "immutable": false
+              },
+              "jsonKey": "defaultMode",
+              "uiType": "Number",
+              "style": {
+                "colSpan": 0,
+                "advanced": true
+              }
+            },
+            {
+              "sort": 104,
+              "label": "CmName",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "cmName",
+              "uiType": "Input"
+            },
+            {
+              "sort": 105,
+              "label": "Items",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "items",
+              "uiType": "Structs",
+              "style": {
+                "colSpan": 0,
+                "advanced": true
+              },
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "Key",
+                  "description": "",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "key",
+                  "uiType": "Input"
+                },
+                {
+                  "sort": 101,
+                  "label": "Path",
+                  "description": "",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "path",
+                  "uiType": "Input"
+                },
+                {
+                  "sort": 102,
+                  "label": "Mode",
+                  "description": "",
+                  "validate": {
+                    "defaultValue": 511,
+                    "immutable": false
+                  },
+                  "jsonKey": "mode",
+                  "uiType": "Number"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "sort": 102,
+          "label": "Secret",
+          "description": "Mount Secret type volume",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "secret",
+          "uiType": "Structs",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Name",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "name",
+              "uiType": "Input"
+            },
+            {
+              "sort": 101,
+              "label": "MountPath",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "mountPath",
+              "uiType": "Input"
+            },
+            {
+              "sort": 102,
+              "label": "SubPath",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "subPath",
+              "uiType": "Input",
+              "style": {
+                "colSpan": 0,
+                "advanced": true
+              }
+            },
+            {
+              "sort": 103,
+              "label": "DefaultMode",
+              "description": "",
+              "validate": {
+                "defaultValue": 420,
+                "immutable": false
+              },
+              "jsonKey": "defaultMode",
+              "uiType": "Number",
+              "style": {
+                "colSpan": 0,
+                "advanced": true
+              }
+            },
+            {
+              "sort": 104,
+              "label": "SecretName",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "secretName",
+              "uiType": "Input"
+            },
+            {
+              "sort": 105,
+              "label": "Items",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "items",
+              "uiType": "Structs",
+              "style": {
+                "colSpan": 0,
+                "advanced": true
+              },
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "Key",
+                  "description": "",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "key",
+                  "uiType": "Input"
+                },
+                {
+                  "sort": 101,
+                  "label": "Path",
+                  "description": "",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "path",
+                  "uiType": "Input"
+                },
+                {
+                  "sort": 102,
+                  "label": "Mode",
+                  "description": "",
+                  "validate": {
+                    "defaultValue": 511,
+                    "immutable": false
+                  },
+                  "jsonKey": "mode",
+                  "uiType": "Number"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "sort": 103,
+          "label": "EmptyDir",
+          "description": "Mount EmptyDir type volume",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "emptyDir",
+          "uiType": "Structs",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Name",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "name",
+              "uiType": "Input"
+            },
+            {
+              "sort": 101,
+              "label": "MountPath",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "mountPath",
+              "uiType": "Input"
+            },
+            {
+              "sort": 102,
+              "label": "SubPath",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "subPath",
+              "uiType": "Input",
+              "style": {
+                "colSpan": 0,
+                "advanced": true
+              }
+            },
+            {
+              "sort": 103,
+              "label": "Medium",
+              "description": "",
+              "validate": {
+                "options": [
+                  {
+                    "label": "Default",
+                    "value": ""
+                  },
+                  {
+                    "label": "Memory",
+                    "value": "Memory"
+                  }
+                ],
+                "defaultValue": "",
+                "immutable": false
+              },
+              "jsonKey": "medium",
+              "uiType": "Select"
+            }
+          ]
+        },
+        {
+          "sort": 104,
+          "label": "HostPath",
+          "description": "Mount HostPath type volume",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "hostPath",
+          "uiType": "Structs",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Name",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "name",
+              "uiType": "Input"
+            },
+            {
+              "sort": 101,
+              "label": "MountPath",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "mountPath",
+              "uiType": "Input"
+            },
+            {
+              "sort": 102,
+              "label": "SubPath",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "subPath",
+              "uiType": "Input",
+              "style": {
+                "colSpan": 0,
+                "advanced": true
+              }
+            },
+            {
+              "sort": 103,
+              "label": "Path",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "path",
+              "uiType": "Input"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sort": 118,
+      "label": "Volumes",
+      "description": "Deprecated field, use volumeMounts instead.",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "volumes",
+      "uiType": "Structs",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      },
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Name",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "name",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "MountPath",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "mountPath",
+          "uiType": "Input"
+        },
+        {
+          "sort": 102,
+          "label": "Type",
+          "description": "Specify volume type, options: \"pvc\",\"configMap\",\"secret\",\"emptyDir\", default to emptyDir",
+          "validate": {
+            "options": [
+              {
+                "label": "EmptyDir",
+                "value": "emptyDir"
+              },
+              {
+                "label": "Pvc",
+                "value": "pvc"
+              },
+              {
+                "label": "ConfigMap",
+                "value": "configMap"
+              },
+              {
+                "label": "Secret",
+                "value": "secret"
+              }
+            ],
+            "defaultValue": "emptyDir",
+            "immutable": false
+          },
+          "jsonKey": "type",
+          "uiType": "Select"
+        },
+        {
+          "sort": 103,
+          "label": "ClaimName",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "claimName",
+          "uiType": "Input",
+          "conditions": [
+            {
+              "jsonKey": "type",
+              "value": "pvc"
+            }
+          ]
+        },
+        {
+          "sort": 104,
+          "label": "DefaultMode",
+          "description": "",
+          "validate": {
+            "defaultValue": 420,
+            "immutable": false
+          },
+          "jsonKey": "defaultMode",
+          "uiType": "Number",
+          "conditions": [
+            {
+              "jsonKey": "type",
+              "op": "in",
+              "value": [
+                "configMap",
+                "secret"
+              ]
+            }
+          ]
+        },
+        {
+          "sort": 105,
+          "label": "CmName",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "cmName",
+          "uiType": "Input",
+          "conditions": [
+            {
+              "jsonKey": "type",
+              "value": "configMap"
+            }
+          ]
+        },
+        {
+          "sort": 106,
+          "label": "Items",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "items",
+          "uiType": "Structs",
+          "conditions": [
+            {
+              "jsonKey": "type",
+              "op": "in",
+              "value": [
+                "configMap",
+                "secret"
+              ]
+            }
+          ],
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Key",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "key",
+              "uiType": "Input"
+            },
+            {
+              "sort": 101,
+              "label": "Path",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "path",
+              "uiType": "Input"
+            },
+            {
+              "sort": 102,
+              "label": "Mode",
+              "description": "",
+              "validate": {
+                "defaultValue": 511,
+                "immutable": false
+              },
+              "jsonKey": "mode",
+              "uiType": "Number"
+            }
+          ]
+        },
+        {
+          "sort": 107,
+          "label": "SecretName",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "secretName",
+          "uiType": "Input",
+          "conditions": [
+            {
+              "jsonKey": "type",
+              "value": "secret"
+            }
+          ]
+        },
+        {
+          "sort": 108,
+          "label": "Medium",
+          "description": "",
+          "validate": {
+            "options": [
+              {
+                "label": "Default",
+                "value": ""
+              },
+              {
+                "label": "Memory",
+                "value": "Memory"
+              }
+            ],
+            "defaultValue": "",
+            "immutable": false
+          },
+          "jsonKey": "medium",
+          "uiType": "Select",
+          "conditions": [
+            {
+              "jsonKey": "type",
+              "value": "emptyDir"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sort": 119,
+      "label": "HostAliases",
+      "description": "An optional list of hosts and IPs that will be injected into the pod's hosts file",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "hostAliases",
+      "uiType": "Structs",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      },
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Ip",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "ip",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "Hostnames",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "hostnames",
+          "uiType": "Strings"
+        }
+      ]
+    },
+    {
+      "sort": 120,
+      "label": "TtlSecondsAfterFinished",
+      "description": "Limits the lifetime of a Job that has finished",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "ttlSecondsAfterFinished",
+      "uiType": "Number",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 121,
+      "label": "ActiveDeadlineSeconds",
+      "description": "The duration in seconds relative to the startTime that the job may be continuously active before the system tries to terminate it",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "activeDeadlineSeconds",
+      "uiType": "Number",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 122,
+      "label": "BackoffLimit",
+      "description": "The number of retries before marking this job failed",
+      "validate": {
+        "defaultValue": 6,
+        "immutable": false
+      },
+      "jsonKey": "backoffLimit",
+      "uiType": "Number",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 123,
+      "label": "LivenessProbe",
+      "description": "Instructions for assessing whether the container is alive.",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "livenessProbe",
+      "uiType": "Group",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Exec",
+          "description": "Instructions for assessing container health by executing a command. Either this attribute or the httpGet attribute or the tcpSocket attribute MUST be specified. This attribute is mutually exclusive with both the httpGet attribute and the tcpSocket attribute.",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "exec",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Command",
+              "description": "A command to be executed inside the container to assess its health. Each space delimited token of the command is a separate array element. Commands exiting 0 are considered to be successful probes, whilst all other exit codes are considered failures.",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "command",
+              "uiType": "Strings"
+            }
+          ]
+        },
+        {
+          "sort": 101,
+          "label": "HttpGet",
+          "description": "Instructions for assessing container health by executing an HTTP GET request. Either this attribute or the exec attribute or the tcpSocket attribute MUST be specified. This attribute is mutually exclusive with both the exec attribute and the tcpSocket attribute.",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "httpGet",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Path",
+              "description": "The endpoint, relative to the port, to which the HTTP GET request should be directed.",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "path",
+              "uiType": "Input"
+            },
+            {
+              "sort": 101,
+              "label": "Port",
+              "description": "The TCP socket within the container to which the HTTP GET request should be directed.",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "port",
+              "uiType": "Number"
+            },
+            {
+              "sort": 102,
+              "label": "HttpHeaders",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "httpHeaders",
+              "uiType": "Structs",
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "Name",
+                  "description": "",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "name",
+                  "uiType": "Input"
+                },
+                {
+                  "sort": 101,
+                  "label": "Value",
+                  "description": "",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "value",
+                  "uiType": "Input"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "sort": 102,
+          "label": "TcpSocket",
+          "description": "Instructions for assessing container health by probing a TCP socket. Either this attribute or the exec attribute or the httpGet attribute MUST be specified. This attribute is mutually exclusive with both the exec attribute and the httpGet attribute.",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "tcpSocket",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Port",
+              "description": "The TCP socket within the container that should be probed to assess container health.",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "port",
+              "uiType": "Number"
+            }
+          ]
+        },
+        {
+          "sort": 103,
+          "label": "InitialDelaySeconds",
+          "description": "Number of seconds after the container is started before the first probe is initiated.",
+          "validate": {
+            "defaultValue": 0,
+            "immutable": false
+          },
+          "jsonKey": "initialDelaySeconds",
+          "uiType": "Number",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 104,
+          "label": "PeriodSeconds",
+          "description": "How often, in seconds, to execute the probe.",
+          "validate": {
+            "defaultValue": 10,
+            "immutable": false
+          },
+          "jsonKey": "periodSeconds",
+          "uiType": "Number",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 105,
+          "label": "TimeoutSeconds",
+          "description": "Number of seconds after which the probe times out.",
+          "validate": {
+            "defaultValue": 1,
+            "immutable": false
+          },
+          "jsonKey": "timeoutSeconds",
+          "uiType": "Number",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 106,
+          "label": "SuccessThreshold",
+          "description": "Minimum consecutive successes for the probe to be considered successful after having failed.",
+          "validate": {
+            "defaultValue": 1,
+            "immutable": false
+          },
+          "jsonKey": "successThreshold",
+          "uiType": "Number",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 107,
+          "label": "FailureThreshold",
+          "description": "Number of consecutive failures required to determine the container is not alive (liveness probe) or not ready (readiness probe).",
+          "validate": {
+            "defaultValue": 3,
+            "immutable": false
+          },
+          "jsonKey": "failureThreshold",
+          "uiType": "Number",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        }
+      ]
+    },
+    {
+      "sort": 124,
+      "label": "ReadinessProbe",
+      "description": "Instructions for assessing whether the container is in a suitable state to serve traffic.",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "readinessProbe",
+      "uiType": "Group",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Exec",
+          "description": "Instructions for assessing container health by executing a command. Either this attribute or the httpGet attribute or the tcpSocket attribute MUST be specified. This attribute is mutually exclusive with both the httpGet attribute and the tcpSocket attribute.",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "exec",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Command",
+              "description": "A command to be executed inside the container to assess its health. Each space delimited token of the command is a separate array element. Commands exiting 0 are considered to be successful probes, whilst all other exit codes are considered failures.",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "command",
+              "uiType": "Strings"
+            }
+          ]
+        },
+        {
+          "sort": 101,
+          "label": "HttpGet",
+          "description": "Instructions for assessing container health by executing an HTTP GET request. Either this attribute or the exec attribute or the tcpSocket attribute MUST be specified. This attribute is mutually exclusive with both the exec attribute and the tcpSocket attribute.",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "httpGet",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Path",
+              "description": "The endpoint, relative to the port, to which the HTTP GET request should be directed.",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "path",
+              "uiType": "Input"
+            },
+            {
+              "sort": 101,
+              "label": "Port",
+              "description": "The TCP socket within the container to which the HTTP GET request should be directed.",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "port",
+              "uiType": "Number"
+            },
+            {
+              "sort": 102,
+              "label": "HttpHeaders",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "httpHeaders",
+              "uiType": "Structs",
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "Name",
+                  "description": "",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "name",
+                  "uiType": "Input"
+                },
+                {
+                  "sort": 101,
+                  "label": "Value",
+                  "description": "",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "value",
+                  "uiType": "Input"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "sort": 102,
+          "label": "TcpSocket",
+          "description": "Instructions for assessing container health by probing a TCP socket. Either this attribute or the exec attribute or the httpGet attribute MUST be specified. This attribute is mutually exclusive with both the exec attribute and the httpGet attribute.",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "tcpSocket",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Port",
+              "description": "The TCP socket within the container that should be probed to assess container health.",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "port",
+              "uiType": "Number"
+            }
+          ]
+        },
+        {
+          "sort": 103,
+          "label": "InitialDelaySeconds",
+          "description": "Number of seconds after the container is started before the first probe is initiated.",
+          "validate": {
+            "defaultValue": 0,
+            "immutable": false
+          },
+          "jsonKey": "initialDelaySeconds",
+          "uiType": "Number",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 104,
+          "label": "PeriodSeconds",
+          "description": "How often, in seconds, to execute the probe.",
+          "validate": {
+            "defaultValue": 10,
+            "immutable": false
+          },
+          "jsonKey": "periodSeconds",
+          "uiType": "Number",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 105,
+          "label": "TimeoutSeconds",
+          "description": "Number of seconds after which the probe times out.",
+          "validate": {
+            "defaultValue": 1,
+            "immutable": false
+          },
+          "jsonKey": "timeoutSeconds",
+          "uiType": "Number",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 106,
+          "label": "SuccessThreshold",
+          "description": "Minimum consecutive successes for the probe to be considered successful after having failed.",
+          "validate": {
+            "defaultValue": 1,
+            "immutable": false
+          },
+          "jsonKey": "successThreshold",
+          "uiType": "Number",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 107,
+          "label": "FailureThreshold",
+          "description": "Number of consecutive failures required to determine the container is not alive (liveness probe) or not ready (readiness probe).",
+          "validate": {
+            "defaultValue": 3,
+            "immutable": false
+          },
+          "jsonKey": "failureThreshold",
+          "uiType": "Number",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        }
+      ]
+    }
+  ]
+}

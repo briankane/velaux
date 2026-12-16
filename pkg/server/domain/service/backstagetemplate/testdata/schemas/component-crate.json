@@ -1,0 +1,373 @@
+{
+  "annotations": {
+    "definition.oam.dev/allowed-system-namespace-types": "Application.v1beta1.core.oam.dev",
+    "definition.oam.dev/description": "Install a crate: fetch it and render its owned Application",
+    "definition.oam.dev/redispatch-on-workflow-run": "true"
+  },
+  "labels": {},
+  "name": "crate",
+  "openapi": {
+    "properties": {
+      "auxiliary": {
+        "description": "If false, the crate's auxiliary resources are not installed, only its definitions. Leaving it unset installs them.",
+        "title": "auxiliary",
+        "type": "boolean",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "crate": {
+        "description": "Crate name. It must match `crate` in the `_crate.cue` of the package. Defaults to the component name.",
+        "title": "crate",
+        "type": "string"
+      },
+      "deprecatedLines": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "Lines kept for the Applications that use them although the selection leaves them out, each with what first left it out, `addon:\u003caddon\u003e@\u003cversion\u003e`. Their definitions are marked deprecated. An addon upgrade sets it.",
+        "title": "deprecatedLines",
+        "type": "object",
+        "x-vela-ui": {
+          "hidden": true
+        }
+      },
+      "onlyLines": {
+        "description": "The only API lines to install, by apiVersion, such as `[\"v2\"]`. A line named here still installs only if the crate enables it. Do not set it together with `skipLines`.",
+        "items": {
+          "type": "string"
+        },
+        "title": "onlyLines",
+        "type": "array",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "parameters": {
+        "additionalProperties": {},
+        "description": "Values for the parameters the crate declares in `_crate.cue`. The crate's `enabled` conditions read them.",
+        "title": "parameters",
+        "type": "object"
+      },
+      "placement": {
+        "description": "The 1.12.0-alpha.3 spelling of `runtimeClusters`, still read until v1.13. Do not set both.",
+        "properties": {
+          "allowEmpty": {
+            "title": "allowEmpty",
+            "type": "boolean"
+          },
+          "clusterLabelSelector": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "clusterLabelSelector",
+            "type": "object"
+          },
+          "clusters": {
+            "items": {
+              "type": "string"
+            },
+            "title": "clusters",
+            "type": "array"
+          }
+        },
+        "title": "placement",
+        "type": "object",
+        "x-vela-ui": {
+          "hidden": true
+        }
+      },
+      "registry": {
+        "default": "",
+        "description": "Name of a crate registry added with `vela crate registry add`. Empty selects the only configured registry, or the one named `catalog` when several exist.",
+        "title": "registry",
+        "type": "string"
+      },
+      "runtimeClusters": {
+        "description": "Clusters that receive the crate's runtime objects: those it marks `runtime`, and those with no mark unless it defaults them to `hub`. Hub objects and definitions stay on the hub. Without `runtimeClusters`, runtime objects go to every cluster, the hub included.",
+        "properties": {
+          "allowEmpty": {
+            "description": "If true, the install succeeds when `clusterLabelSelector` matches no cluster. A name in `clusters` that is not a cluster always fails.",
+            "title": "allowEmpty",
+            "type": "boolean"
+          },
+          "clusterLabelSelector": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Cluster labels to match. All labels must match. Do not set it together with `clusters`.",
+            "title": "clusterLabelSelector",
+            "type": "object"
+          },
+          "clusters": {
+            "description": "Names of the clusters, as `vela cluster list` shows them. `local` is the hub. Do not set it together with `clusterLabelSelector`.",
+            "items": {
+              "type": "string"
+            },
+            "title": "clusters",
+            "type": "array"
+          }
+        },
+        "title": "runtimeClusters",
+        "type": "object"
+      },
+      "skipLines": {
+        "description": "API lines to leave out, by apiVersion. Every other line is left to the crate. Do not set it together with `onlyLines`.",
+        "items": {
+          "type": "string"
+        },
+        "title": "skipLines",
+        "type": "array",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "version": {
+        "default": "",
+        "description": "Package version, which is the tag that `vela crate publish` writes from the `version` field of `_crate.cue`, or a semver range such as `~1.2.0` that selects the highest matching published version, checked again at most every 10 minutes. Empty selects the highest published version when the workflow of the Application runs. This is not the API line (`v1`, `v2`).",
+        "title": "version",
+        "type": "string"
+      }
+    },
+    "required": [
+      "crate"
+    ],
+    "type": "object"
+  },
+  "spec": {
+    "workload": {
+      "type": "autodetects.core.oam.dev"
+    }
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "Crate",
+      "description": "Crate name. It must match `crate` in the `_crate.cue` of the package. Defaults to the component name.",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "crate",
+      "uiType": "Input"
+    },
+    {
+      "sort": 101,
+      "label": "Registry",
+      "description": "Name of a crate registry added with `vela crate registry add`. Empty selects the only configured registry, or the one named `catalog` when several exist.",
+      "validate": {
+        "defaultValue": "",
+        "immutable": false
+      },
+      "jsonKey": "registry",
+      "uiType": "Input"
+    },
+    {
+      "sort": 102,
+      "label": "Version",
+      "description": "Package version, which is the tag that `vela crate publish` writes from the `version` field of `_crate.cue`, or a semver range such as `~1.2.0` that selects the highest matching published version, checked again at most every 10 minutes. Empty selects the highest published version when the workflow of the Application runs. This is not the API line (`v1`, `v2`).",
+      "validate": {
+        "defaultValue": "",
+        "immutable": false
+      },
+      "jsonKey": "version",
+      "uiType": "Input"
+    },
+    {
+      "sort": 103,
+      "label": "Parameters",
+      "description": "Values for the parameters the crate declares in `_crate.cue`. The crate's `enabled` conditions read them.",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "parameters",
+      "uiType": "KV",
+      "additionalParameter": {
+        "sort": 0,
+        "label": "",
+        "description": "",
+        "validate": {
+          "required": true,
+          "immutable": false
+        },
+        "jsonKey": "",
+        "uiType": "Input"
+      },
+      "additional": true
+    },
+    {
+      "sort": 104,
+      "label": "OnlyLines",
+      "description": "The only API lines to install, by apiVersion, such as `[\"v2\"]`. A line named here still installs only if the crate enables it. Do not set it together with `skipLines`.",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "onlyLines",
+      "uiType": "Strings",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 105,
+      "label": "SkipLines",
+      "description": "API lines to leave out, by apiVersion. Every other line is left to the crate. Do not set it together with `onlyLines`.",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "skipLines",
+      "uiType": "Strings",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 106,
+      "label": "DeprecatedLines",
+      "description": "Lines kept for the Applications that use them although the selection leaves them out, each with what first left it out, `addon:\u003caddon\u003e@\u003cversion\u003e`. Their definitions are marked deprecated. An addon upgrade sets it.",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "deprecatedLines",
+      "uiType": "KV",
+      "disable": true,
+      "additionalParameter": {
+        "sort": 0,
+        "label": "",
+        "description": "",
+        "validate": {
+          "required": true,
+          "immutable": false
+        },
+        "jsonKey": "",
+        "uiType": "Input"
+      },
+      "additional": true
+    },
+    {
+      "sort": 107,
+      "label": "Auxiliary",
+      "description": "If false, the crate's auxiliary resources are not installed, only its definitions. Leaving it unset installs them.",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "auxiliary",
+      "uiType": "Switch",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 108,
+      "label": "RuntimeClusters",
+      "description": "Clusters that receive the crate's runtime objects: those it marks `runtime`, and those with no mark unless it defaults them to `hub`. Hub objects and definitions stay on the hub. Without `runtimeClusters`, runtime objects go to every cluster, the hub included.",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "runtimeClusters",
+      "uiType": "Group",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Clusters",
+          "description": "Names of the clusters, as `vela cluster list` shows them. `local` is the hub. Do not set it together with `clusterLabelSelector`.",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "clusters",
+          "uiType": "Strings"
+        },
+        {
+          "sort": 101,
+          "label": "ClusterLabelSelector",
+          "description": "Cluster labels to match. All labels must match. Do not set it together with `clusters`.",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "clusterLabelSelector",
+          "uiType": "KV",
+          "additionalParameter": {
+            "sort": 0,
+            "label": "",
+            "description": "",
+            "validate": {
+              "required": true,
+              "immutable": false
+            },
+            "jsonKey": "",
+            "uiType": "Input"
+          },
+          "additional": true
+        },
+        {
+          "sort": 102,
+          "label": "AllowEmpty",
+          "description": "If true, the install succeeds when `clusterLabelSelector` matches no cluster. A name in `clusters` that is not a cluster always fails.",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "allowEmpty",
+          "uiType": "Switch"
+        }
+      ]
+    },
+    {
+      "sort": 109,
+      "label": "Placement",
+      "description": "The 1.12.0-alpha.3 spelling of `runtimeClusters`, still read until v1.13. Do not set both.",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "placement",
+      "uiType": "Group",
+      "disable": true,
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Clusters",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "clusters",
+          "uiType": "Strings"
+        },
+        {
+          "sort": 101,
+          "label": "ClusterLabelSelector",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "clusterLabelSelector",
+          "uiType": "KV",
+          "additionalParameter": {
+            "sort": 0,
+            "label": "",
+            "description": "",
+            "validate": {
+              "required": true,
+              "immutable": false
+            },
+            "jsonKey": "",
+            "uiType": "Input"
+          },
+          "additional": true
+        },
+        {
+          "sort": 102,
+          "label": "AllowEmpty",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "allowEmpty",
+          "uiType": "Switch"
+        }
+      ]
+    }
+  ]
+}

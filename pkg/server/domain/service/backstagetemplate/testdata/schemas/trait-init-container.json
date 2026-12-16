@@ -1,0 +1,441 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "add an init container and use shared volume with pod"
+  },
+  "labels": {},
+  "name": "init-container",
+  "openapi": {
+    "properties": {
+      "appMountPath": {
+        "description": "Specify the mount path of app container",
+        "title": "appMountPath",
+        "type": "string"
+      },
+      "args": {
+        "description": "Specify the args run in the init container",
+        "items": {
+          "type": "string"
+        },
+        "title": "args",
+        "type": "array"
+      },
+      "cmd": {
+        "description": "Specify the commands run in the init container",
+        "items": {
+          "type": "string"
+        },
+        "title": "cmd",
+        "type": "array"
+      },
+      "env": {
+        "description": "Specify the env run in the init container",
+        "items": {
+          "properties": {
+            "name": {
+              "description": "Environment variable name",
+              "title": "name",
+              "type": "string"
+            },
+            "value": {
+              "description": "The value of the environment variable",
+              "title": "value",
+              "type": "string"
+            },
+            "valueFrom": {
+              "description": "Specifies a source the value of this var should come from",
+              "properties": {
+                "configMapKeyRef": {
+                  "description": "Selects a key of a config map in the pod's namespace",
+                  "properties": {
+                    "key": {
+                      "description": "The key of the config map to select from. Must be a valid secret key",
+                      "title": "key",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "The name of the config map in the pod's namespace to select from",
+                      "title": "name",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "key"
+                  ],
+                  "title": "configMapKeyRef",
+                  "type": "object"
+                },
+                "secretKeyRef": {
+                  "description": "Selects a key of a secret in the pod's namespace",
+                  "properties": {
+                    "key": {
+                      "description": "The key of the secret to select from. Must be a valid secret key",
+                      "title": "key",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "The name of the secret in the pod's namespace to select from",
+                      "title": "name",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "key"
+                  ],
+                  "title": "secretKeyRef",
+                  "type": "object"
+                }
+              },
+              "title": "valueFrom",
+              "type": "object"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        },
+        "title": "env",
+        "type": "array"
+      },
+      "extraVolumeMounts": {
+        "description": "Specify the extra volume mounts for the init container",
+        "items": {
+          "properties": {
+            "mountPath": {
+              "description": "The mountPath for mount in the init container",
+              "title": "mountPath",
+              "type": "string"
+            },
+            "name": {
+              "description": "The name of the volume to be mounted",
+              "title": "name",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "mountPath"
+          ],
+          "type": "object"
+        },
+        "title": "extraVolumeMounts",
+        "type": "array"
+      },
+      "image": {
+        "description": "Specify the image of init container",
+        "title": "image",
+        "type": "string"
+      },
+      "imagePullPolicy": {
+        "default": "IfNotPresent",
+        "description": "Specify image pull policy for your service",
+        "enum": [
+          "IfNotPresent",
+          "Always",
+          "Never"
+        ],
+        "title": "imagePullPolicy",
+        "type": "string",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "initMountPath": {
+        "description": "Specify the mount path of init container",
+        "title": "initMountPath",
+        "type": "string"
+      },
+      "mountName": {
+        "default": "workdir",
+        "description": "Specify the mount name of shared volume",
+        "title": "mountName",
+        "type": "string",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "name": {
+        "description": "Specify the name of init container",
+        "title": "name",
+        "type": "string"
+      }
+    },
+    "required": [
+      "name",
+      "image",
+      "appMountPath",
+      "initMountPath",
+      "extraVolumeMounts"
+    ],
+    "type": "object"
+  },
+  "spec": {
+    "appliesToWorkloads": [
+      "deployments.apps",
+      "statefulsets.apps",
+      "daemonsets.apps",
+      "jobs.batch"
+    ],
+    "podDisruptive": true
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "Name",
+      "description": "Specify the name of init container",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "name",
+      "uiType": "Input"
+    },
+    {
+      "sort": 101,
+      "label": "Image",
+      "description": "Specify the image of init container",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "image",
+      "uiType": "Input"
+    },
+    {
+      "sort": 102,
+      "label": "ImagePullPolicy",
+      "description": "Specify image pull policy for your service",
+      "validate": {
+        "options": [
+          {
+            "label": "IfNotPresent",
+            "value": "IfNotPresent"
+          },
+          {
+            "label": "Always",
+            "value": "Always"
+          },
+          {
+            "label": "Never",
+            "value": "Never"
+          }
+        ],
+        "defaultValue": "IfNotPresent",
+        "immutable": false
+      },
+      "jsonKey": "imagePullPolicy",
+      "uiType": "Select",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 103,
+      "label": "Cmd",
+      "description": "Specify the commands run in the init container",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "cmd",
+      "uiType": "Strings"
+    },
+    {
+      "sort": 104,
+      "label": "Args",
+      "description": "Specify the args run in the init container",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "args",
+      "uiType": "Strings"
+    },
+    {
+      "sort": 105,
+      "label": "Env",
+      "description": "Specify the env run in the init container",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "env",
+      "uiType": "Structs",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Name",
+          "description": "Environment variable name",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "name",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "Value",
+          "description": "The value of the environment variable",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "value",
+          "uiType": "Input"
+        },
+        {
+          "sort": 102,
+          "label": "ValueFrom",
+          "description": "Specifies a source the value of this var should come from",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "valueFrom",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "SecretKeyRef",
+              "description": "Selects a key of a secret in the pod's namespace",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "secretKeyRef",
+              "uiType": "Group",
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "Name",
+                  "description": "The name of the secret in the pod's namespace to select from",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "name",
+                  "uiType": "Input"
+                },
+                {
+                  "sort": 101,
+                  "label": "Key",
+                  "description": "The key of the secret to select from. Must be a valid secret key",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "key",
+                  "uiType": "Input"
+                }
+              ]
+            },
+            {
+              "sort": 101,
+              "label": "ConfigMapKeyRef",
+              "description": "Selects a key of a config map in the pod's namespace",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "configMapKeyRef",
+              "uiType": "Group",
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "Name",
+                  "description": "The name of the config map in the pod's namespace to select from",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "name",
+                  "uiType": "Input"
+                },
+                {
+                  "sort": 101,
+                  "label": "Key",
+                  "description": "The key of the config map to select from. Must be a valid secret key",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "key",
+                  "uiType": "Input"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sort": 106,
+      "label": "MountName",
+      "description": "Specify the mount name of shared volume",
+      "validate": {
+        "defaultValue": "workdir",
+        "immutable": false
+      },
+      "jsonKey": "mountName",
+      "uiType": "Input",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 107,
+      "label": "AppMountPath",
+      "description": "Specify the mount path of app container",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "appMountPath",
+      "uiType": "Input"
+    },
+    {
+      "sort": 108,
+      "label": "InitMountPath",
+      "description": "Specify the mount path of init container",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "initMountPath",
+      "uiType": "Input"
+    },
+    {
+      "sort": 109,
+      "label": "ExtraVolumeMounts",
+      "description": "Specify the extra volume mounts for the init container",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "extraVolumeMounts",
+      "uiType": "Structs",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Name",
+          "description": "The name of the volume to be mounted",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "name",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "MountPath",
+          "description": "The mountPath for mount in the init container",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "mountPath",
+          "uiType": "Input"
+        }
+      ]
+    }
+  ]
+}

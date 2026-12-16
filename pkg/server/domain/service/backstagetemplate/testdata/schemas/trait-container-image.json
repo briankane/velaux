@@ -1,0 +1,207 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "Set the image of the container."
+  },
+  "labels": {},
+  "name": "container-image",
+  "openapi": {
+    "oneOf": [
+      {
+        "required": [
+          "image"
+        ]
+      },
+      {
+        "required": [
+          "containers"
+        ]
+      }
+    ],
+    "properties": {
+      "containerName": {
+        "default": "",
+        "description": "Specify the name of the target container, if not set, use the component name",
+        "title": "containerName",
+        "type": "string"
+      },
+      "containers": {
+        "description": "Specify the container image for multiple containers",
+        "items": {
+          "properties": {
+            "containerName": {
+              "default": "",
+              "description": "Specify the name of the target container, if not set, use the component name",
+              "title": "containerName",
+              "type": "string"
+            },
+            "image": {
+              "description": "Specify the image of the container",
+              "title": "image",
+              "type": "string"
+            },
+            "imagePullPolicy": {
+              "default": "",
+              "description": "Specify the image pull policy of the container",
+              "enum": [
+                "",
+                "IfNotPresent",
+                "Always",
+                "Never"
+              ],
+              "title": "imagePullPolicy",
+              "type": "string"
+            }
+          },
+          "required": [
+            "image"
+          ],
+          "type": "object"
+        },
+        "title": "containers",
+        "type": "array"
+      },
+      "image": {
+        "description": "Specify the image of the container",
+        "title": "image",
+        "type": "string"
+      },
+      "imagePullPolicy": {
+        "default": "",
+        "description": "Specify the image pull policy of the container",
+        "enum": [
+          "",
+          "IfNotPresent",
+          "Always",
+          "Never"
+        ],
+        "title": "imagePullPolicy",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
+  "spec": {
+    "appliesToWorkloads": [
+      "deployments.apps",
+      "statefulsets.apps",
+      "daemonsets.apps",
+      "jobs.batch"
+    ],
+    "podDisruptive": true
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "ContainerName",
+      "description": "Specify the name of the target container, if not set, use the component name",
+      "validate": {
+        "defaultValue": "",
+        "immutable": false
+      },
+      "jsonKey": "containerName",
+      "uiType": "Input"
+    },
+    {
+      "sort": 101,
+      "label": "Image",
+      "description": "Specify the image of the container",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "image",
+      "uiType": "Input"
+    },
+    {
+      "sort": 102,
+      "label": "ImagePullPolicy",
+      "description": "Specify the image pull policy of the container",
+      "validate": {
+        "options": [
+          {
+            "label": "Default",
+            "value": ""
+          },
+          {
+            "label": "IfNotPresent",
+            "value": "IfNotPresent"
+          },
+          {
+            "label": "Always",
+            "value": "Always"
+          },
+          {
+            "label": "Never",
+            "value": "Never"
+          }
+        ],
+        "defaultValue": "",
+        "immutable": false
+      },
+      "jsonKey": "imagePullPolicy",
+      "uiType": "Select"
+    },
+    {
+      "sort": 103,
+      "label": "Containers",
+      "description": "Specify the container image for multiple containers",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "containers",
+      "uiType": "Structs",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "ContainerName",
+          "description": "Specify the name of the target container, if not set, use the component name",
+          "validate": {
+            "defaultValue": "",
+            "immutable": false
+          },
+          "jsonKey": "containerName",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "Image",
+          "description": "Specify the image of the container",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "image",
+          "uiType": "Input"
+        },
+        {
+          "sort": 102,
+          "label": "ImagePullPolicy",
+          "description": "Specify the image pull policy of the container",
+          "validate": {
+            "options": [
+              {
+                "label": "Default",
+                "value": ""
+              },
+              {
+                "label": "IfNotPresent",
+                "value": "IfNotPresent"
+              },
+              {
+                "label": "Always",
+                "value": "Always"
+              },
+              {
+                "label": "Never",
+                "value": "Never"
+              }
+            ],
+            "defaultValue": "",
+            "immutable": false
+          },
+          "jsonKey": "imagePullPolicy",
+          "uiType": "Select"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+---
+definition: env
+branch:
+  title: env
+  required:
+    - type
+  properties:
+    type:
+      type: string
+      const: env
+      default: env
+      ui:widget: hidden
+    properties:
+      type: object
+      properties:
+        containerName:
+          title: ContainerName
+          description: Specify the name of the target container, if not set, use the component name
+          type: string
+        replace:
+          title: Replace
+          description: Specify if replacing the whole environment settings for the container
+          type: boolean
+          default: false
+        env:
+          title: Env
+          description: Specify the  environment variables to merge, if key already existing, override its value
+          type: object
+          additionalProperties:
+            type: string
+        unset:
+          title: Unset
+          description: Specify which existing environment variables to unset
+          type: array
+          items:
+            type: string
+        containers:
+          title: Containers
+          description: Specify the environment variables for multiple containers
+          type: array
+          items:
+            type: object
+            properties:
+              containerName:
+                title: ContainerName
+                description: Specify the name of the target container, if not set, use the component name
+                type: string
+              replace:
+                title: Replace
+                description: Specify if replacing the whole environment settings for the container
+                type: boolean
+                default: false
+              env:
+                title: Env
+                description: Specify the  environment variables to merge, if key already existing, override its value
+                type: object
+                additionalProperties:
+                  type: string
+              unset:
+                title: Unset
+                description: Specify which existing environment variables to unset
+                type: array
+                items:
+                  type: string
+            required:
+              - env
+              - unset
+      ui:label: false
+example:
+  - type: env

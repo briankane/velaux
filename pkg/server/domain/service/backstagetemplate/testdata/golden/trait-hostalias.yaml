@@ -1,0 +1,41 @@
+---
+definition: hostalias
+branch:
+  title: hostalias
+  required:
+    - type
+    - properties
+  properties:
+    type:
+      type: string
+      const: hostalias
+      default: hostalias
+      ui:widget: hidden
+    properties:
+      type: object
+      properties:
+        hostAliases:
+          title: HostAliases
+          description: Specify the hostAliases to add
+          type: array
+          items:
+            type: object
+            properties:
+              ip:
+                title: Ip
+                type: string
+              hostnames:
+                title: Hostnames
+                type: array
+                items:
+                  type: string
+            required:
+              - ip
+              - hostnames
+      required:
+        - hostAliases
+      ui:label: false
+example:
+  - type: hostalias
+    properties:
+      hostAliases: []

@@ -1,0 +1,731 @@
+---
+definition: cron-task
+properties:
+  - labels
+  - annotations
+  - schedule
+  - startingDeadlineSeconds
+  - suspend
+  - concurrencyPolicy
+  - successfulJobsHistoryLimit
+  - failedJobsHistoryLimit
+  - count
+  - image
+  - imagePullPolicy
+  - imagePullSecrets
+  - restart
+  - cmd
+  - env
+  - cpu
+  - memory
+  - volumeMounts
+  - volumes
+  - hostAliases
+  - ttlSecondsAfterFinished
+  - activeDeadlineSeconds
+  - backoffLimit
+  - livenessProbe
+  - readinessProbe
+pages:
+  - title: cron-task
+    schema:
+      type: object
+      properties:
+        schedule:
+          title: Schedule
+          description: Specify the schedule in Cron format, see https://en.wikipedia.org/wiki/Cron
+          type: string
+        suspend:
+          title: Suspend
+          description: suspend subsequent executions
+          type: boolean
+          default: false
+        concurrencyPolicy:
+          title: ConcurrencyPolicy
+          description: Specifies how to treat concurrent executions of a Job
+          type: string
+          enum:
+            - Allow
+            - Forbid
+            - Replace
+          default: Allow
+        count:
+          title: Count
+          description: Specify number of tasks to run in parallel
+          type: integer
+          ui:placeholder: 'Default: 1'
+        image:
+          title: Image
+          description: Which image would you like to use for your service
+          type: string
+        restart:
+          title: Restart
+          description: Define the job restart policy, the value can only be Never or OnFailure. By default, it's Never.
+          type: string
+          ui:placeholder: 'Default: Never'
+        cmd:
+          title: Cmd
+          description: Commands to run in the container
+          type: array
+          items:
+            type: string
+        env:
+          title: Env
+          description: Define arguments by using environment variables
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                title: Name
+                description: Environment variable name
+                type: string
+              value:
+                title: Value
+                description: The value of the environment variable
+                type: string
+              valueFrom:
+                title: ValueFrom
+                description: Specifies a source the value of this var should come from
+                type: object
+                properties:
+                  secretKeyRef:
+                    title: SecretKeyRef
+                    description: Selects a key of a secret in the pod's namespace
+                    type: object
+                    anyOf:
+                      - title: Not set
+                        type: object
+                        maxProperties: 0
+                      - title: Set
+                        type: object
+                        properties:
+                          name:
+                            title: Name
+                            description: The name of the secret in the pod's namespace to select from
+                            type: string
+                          key:
+                            title: Key
+                            description: The key of the secret to select from. Must be a valid secret key
+                            type: string
+                        required:
+                          - name
+                          - key
+                  configMapKeyRef:
+                    title: ConfigMapKeyRef
+                    description: Selects a key of a config map in the pod's namespace
+                    type: object
+                    anyOf:
+                      - title: Not set
+                        type: object
+                        maxProperties: 0
+                      - title: Set
+                        type: object
+                        properties:
+                          name:
+                            title: Name
+                            description: The name of the config map in the pod's namespace to select from
+                            type: string
+                          key:
+                            title: Key
+                            description: The key of the config map to select from. Must be a valid secret key
+                            type: string
+                        required:
+                          - name
+                          - key
+            required:
+              - name
+        cpu:
+          title: Cpu
+          description: Number of CPU units for the service, like `0.5` (0.5 CPU core), `1` (1 CPU core)
+          type: string
+        memory:
+          title: Memory
+          description: Specifies the attributes of the memory resource required for the container.
+          type: string
+        volumeMounts:
+          title: VolumeMounts
+          type: object
+          anyOf:
+            - title: Not set
+              type: object
+              maxProperties: 0
+            - title: Set
+              type: object
+              properties:
+                pvc:
+                  title: Pvc
+                  description: Mount PVC type volume
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        title: Name
+                        type: string
+                      mountPath:
+                        title: MountPath
+                        type: string
+                      subPath:
+                        title: SubPath
+                        type: string
+                        description: Advanced.
+                      claimName:
+                        title: ClaimName
+                        description: The name of the PVC
+                        type: string
+                    required:
+                      - name
+                      - mountPath
+                      - claimName
+                configMap:
+                  title: ConfigMap
+                  description: Mount ConfigMap type volume
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        title: Name
+                        type: string
+                      mountPath:
+                        title: MountPath
+                        type: string
+                      subPath:
+                        title: SubPath
+                        type: string
+                        description: Advanced.
+                      defaultMode:
+                        title: DefaultMode
+                        type: integer
+                        ui:placeholder: 'Default: 420'
+                        description: Advanced.
+                      cmName:
+                        title: CmName
+                        type: string
+                      items:
+                        title: Items
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            key:
+                              title: Key
+                              type: string
+                            path:
+                              title: Path
+                              type: string
+                            mode:
+                              title: Mode
+                              type: integer
+                              ui:placeholder: 'Default: 511'
+                          required:
+                            - key
+                            - path
+                        description: Advanced.
+                    required:
+                      - name
+                      - mountPath
+                      - cmName
+                secret:
+                  title: Secret
+                  description: Mount Secret type volume
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        title: Name
+                        type: string
+                      mountPath:
+                        title: MountPath
+                        type: string
+                      subPath:
+                        title: SubPath
+                        type: string
+                        description: Advanced.
+                      defaultMode:
+                        title: DefaultMode
+                        type: integer
+                        ui:placeholder: 'Default: 420'
+                        description: Advanced.
+                      secretName:
+                        title: SecretName
+                        type: string
+                      items:
+                        title: Items
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            key:
+                              title: Key
+                              type: string
+                            path:
+                              title: Path
+                              type: string
+                            mode:
+                              title: Mode
+                              type: integer
+                              ui:placeholder: 'Default: 511'
+                          required:
+                            - key
+                            - path
+                        description: Advanced.
+                    required:
+                      - name
+                      - mountPath
+                      - secretName
+                emptyDir:
+                  title: EmptyDir
+                  description: Mount EmptyDir type volume
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        title: Name
+                        type: string
+                      mountPath:
+                        title: MountPath
+                        type: string
+                      subPath:
+                        title: SubPath
+                        type: string
+                        description: Advanced.
+                      medium:
+                        title: Medium
+                        type: string
+                        enum:
+                          - ""
+                          - Memory
+                        default: ""
+                    required:
+                      - name
+                      - mountPath
+                hostPath:
+                  title: HostPath
+                  description: Mount HostPath type volume
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        title: Name
+                        type: string
+                      mountPath:
+                        title: MountPath
+                        type: string
+                      subPath:
+                        title: SubPath
+                        type: string
+                        description: Advanced.
+                      path:
+                        title: Path
+                        type: string
+                    required:
+                      - name
+                      - mountPath
+                      - path
+        livenessProbe:
+          title: LivenessProbe
+          description: Instructions for assessing whether the container is alive.
+          type: object
+          properties:
+            exec:
+              title: Exec
+              description: Instructions for assessing container health by executing a command. Either this attribute or the httpGet attribute or the tcpSocket attribute MUST be specified. This attribute is mutually exclusive with both the httpGet attribute and the tcpSocket attribute.
+              type: object
+              anyOf:
+                - title: Not set
+                  type: object
+                  maxProperties: 0
+                - title: Set
+                  type: object
+                  properties:
+                    command:
+                      title: Command
+                      description: A command to be executed inside the container to assess its health. Each space delimited token of the command is a separate array element. Commands exiting 0 are considered to be successful probes, whilst all other exit codes are considered failures.
+                      type: array
+                      items:
+                        type: string
+                  required:
+                    - command
+            httpGet:
+              title: HttpGet
+              description: Instructions for assessing container health by executing an HTTP GET request. Either this attribute or the exec attribute or the tcpSocket attribute MUST be specified. This attribute is mutually exclusive with both the exec attribute and the tcpSocket attribute.
+              type: object
+              anyOf:
+                - title: Not set
+                  type: object
+                  maxProperties: 0
+                - title: Set
+                  type: object
+                  properties:
+                    path:
+                      title: Path
+                      description: The endpoint, relative to the port, to which the HTTP GET request should be directed.
+                      type: string
+                    port:
+                      title: Port
+                      description: The TCP socket within the container to which the HTTP GET request should be directed.
+                      type: integer
+                    httpHeaders:
+                      title: HttpHeaders
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          name:
+                            title: Name
+                            type: string
+                          value:
+                            title: Value
+                            type: string
+                        required:
+                          - name
+                          - value
+                  required:
+                    - path
+                    - port
+            tcpSocket:
+              title: TcpSocket
+              description: Instructions for assessing container health by probing a TCP socket. Either this attribute or the exec attribute or the httpGet attribute MUST be specified. This attribute is mutually exclusive with both the exec attribute and the httpGet attribute.
+              type: object
+              anyOf:
+                - title: Not set
+                  type: object
+                  maxProperties: 0
+                - title: Set
+                  type: object
+                  properties:
+                    port:
+                      title: Port
+                      description: The TCP socket within the container that should be probed to assess container health.
+                      type: integer
+                  required:
+                    - port
+            initialDelaySeconds:
+              title: InitialDelaySeconds
+              description: Advanced. Number of seconds after the container is started before the first probe is initiated.
+              type: integer
+              ui:placeholder: 'Default: 0'
+            periodSeconds:
+              title: PeriodSeconds
+              description: Advanced. How often, in seconds, to execute the probe.
+              type: integer
+              ui:placeholder: 'Default: 10'
+            timeoutSeconds:
+              title: TimeoutSeconds
+              description: Advanced. Number of seconds after which the probe times out.
+              type: integer
+              ui:placeholder: 'Default: 1'
+            successThreshold:
+              title: SuccessThreshold
+              description: Advanced. Minimum consecutive successes for the probe to be considered successful after having failed.
+              type: integer
+              ui:placeholder: 'Default: 1'
+            failureThreshold:
+              title: FailureThreshold
+              description: Advanced. Number of consecutive failures required to determine the container is not alive (liveness probe) or not ready (readiness probe).
+              type: integer
+              ui:placeholder: 'Default: 3'
+        readinessProbe:
+          title: ReadinessProbe
+          description: Instructions for assessing whether the container is in a suitable state to serve traffic.
+          type: object
+          properties:
+            exec:
+              title: Exec
+              description: Instructions for assessing container health by executing a command. Either this attribute or the httpGet attribute or the tcpSocket attribute MUST be specified. This attribute is mutually exclusive with both the httpGet attribute and the tcpSocket attribute.
+              type: object
+              anyOf:
+                - title: Not set
+                  type: object
+                  maxProperties: 0
+                - title: Set
+                  type: object
+                  properties:
+                    command:
+                      title: Command
+                      description: A command to be executed inside the container to assess its health. Each space delimited token of the command is a separate array element. Commands exiting 0 are considered to be successful probes, whilst all other exit codes are considered failures.
+                      type: array
+                      items:
+                        type: string
+                  required:
+                    - command
+            httpGet:
+              title: HttpGet
+              description: Instructions for assessing container health by executing an HTTP GET request. Either this attribute or the exec attribute or the tcpSocket attribute MUST be specified. This attribute is mutually exclusive with both the exec attribute and the tcpSocket attribute.
+              type: object
+              anyOf:
+                - title: Not set
+                  type: object
+                  maxProperties: 0
+                - title: Set
+                  type: object
+                  properties:
+                    path:
+                      title: Path
+                      description: The endpoint, relative to the port, to which the HTTP GET request should be directed.
+                      type: string
+                    port:
+                      title: Port
+                      description: The TCP socket within the container to which the HTTP GET request should be directed.
+                      type: integer
+                    httpHeaders:
+                      title: HttpHeaders
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          name:
+                            title: Name
+                            type: string
+                          value:
+                            title: Value
+                            type: string
+                        required:
+                          - name
+                          - value
+                  required:
+                    - path
+                    - port
+            tcpSocket:
+              title: TcpSocket
+              description: Instructions for assessing container health by probing a TCP socket. Either this attribute or the exec attribute or the httpGet attribute MUST be specified. This attribute is mutually exclusive with both the exec attribute and the httpGet attribute.
+              type: object
+              anyOf:
+                - title: Not set
+                  type: object
+                  maxProperties: 0
+                - title: Set
+                  type: object
+                  properties:
+                    port:
+                      title: Port
+                      description: The TCP socket within the container that should be probed to assess container health.
+                      type: integer
+                  required:
+                    - port
+            initialDelaySeconds:
+              title: InitialDelaySeconds
+              description: Advanced. Number of seconds after the container is started before the first probe is initiated.
+              type: integer
+              ui:placeholder: 'Default: 0'
+            periodSeconds:
+              title: PeriodSeconds
+              description: Advanced. How often, in seconds, to execute the probe.
+              type: integer
+              ui:placeholder: 'Default: 10'
+            timeoutSeconds:
+              title: TimeoutSeconds
+              description: Advanced. Number of seconds after which the probe times out.
+              type: integer
+              ui:placeholder: 'Default: 1'
+            successThreshold:
+              title: SuccessThreshold
+              description: Advanced. Minimum consecutive successes for the probe to be considered successful after having failed.
+              type: integer
+              ui:placeholder: 'Default: 1'
+            failureThreshold:
+              title: FailureThreshold
+              description: Advanced. Number of consecutive failures required to determine the container is not alive (liveness probe) or not ready (readiness probe).
+              type: integer
+              ui:placeholder: 'Default: 3'
+      required:
+        - schedule
+        - image
+    example:
+      schedule: example
+      image: example
+  - title: Advanced
+    schema:
+      type: object
+      properties:
+        labels:
+          title: Labels
+          description: Specify the labels in the workload
+          type: object
+          additionalProperties:
+            type: string
+        annotations:
+          title: Annotations
+          description: Specify the annotations in the workload
+          type: object
+          additionalProperties:
+            type: string
+        startingDeadlineSeconds:
+          title: StartingDeadlineSeconds
+          description: Specify deadline in seconds for starting the job if it misses scheduled
+          type: integer
+        successfulJobsHistoryLimit:
+          title: SuccessfulJobsHistoryLimit
+          description: The number of successful finished jobs to retain
+          type: integer
+          ui:placeholder: 'Default: 3'
+        failedJobsHistoryLimit:
+          title: FailedJobsHistoryLimit
+          description: The number of failed finished jobs to retain
+          type: integer
+          ui:placeholder: 'Default: 1'
+        imagePullPolicy:
+          title: ImagePullPolicy
+          description: Specify image pull policy for your service
+          type: string
+          enum:
+            - Always
+            - Never
+            - IfNotPresent
+        imagePullSecrets:
+          title: ImagePullSecrets
+          description: Specify image pull secrets for your service
+          type: array
+          items:
+            type: string
+        volumes:
+          title: Volumes
+          description: Deprecated field, use volumeMounts instead.
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                title: Name
+                type: string
+              mountPath:
+                title: MountPath
+                type: string
+              type:
+                title: Type
+                description: 'Specify volume type, options: "pvc","configMap","secret","emptyDir", default to emptyDir'
+                type: string
+                enum:
+                  - emptyDir
+                  - pvc
+                  - configMap
+                  - secret
+                default: emptyDir
+            required:
+              - name
+              - mountPath
+            allOf:
+              - if:
+                  properties:
+                    type:
+                      const: pvc
+                  required:
+                    - type
+                then:
+                  properties:
+                    claimName:
+                      title: ClaimName
+                      type: string
+                  required:
+                    - claimName
+              - if:
+                  properties:
+                    type:
+                      enum:
+                        - configMap
+                        - secret
+                  required:
+                    - type
+                then:
+                  properties:
+                    defaultMode:
+                      title: DefaultMode
+                      type: integer
+                      ui:placeholder: 'Default: 420'
+                    items:
+                      title: Items
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          key:
+                            title: Key
+                            type: string
+                          path:
+                            title: Path
+                            type: string
+                          mode:
+                            title: Mode
+                            type: integer
+                            ui:placeholder: 'Default: 511'
+                        required:
+                          - key
+                          - path
+              - if:
+                  properties:
+                    type:
+                      const: configMap
+                  required:
+                    - type
+                then:
+                  properties:
+                    cmName:
+                      title: CmName
+                      type: string
+                  required:
+                    - cmName
+              - if:
+                  properties:
+                    type:
+                      const: secret
+                  required:
+                    - type
+                then:
+                  properties:
+                    secretName:
+                      title: SecretName
+                      type: string
+                  required:
+                    - secretName
+              - if:
+                  properties:
+                    type:
+                      const: emptyDir
+                  required:
+                    - type
+                then:
+                  properties:
+                    medium:
+                      title: Medium
+                      type: string
+                      enum:
+                        - ""
+                        - Memory
+                      default: ""
+        hostAliases:
+          title: HostAliases
+          description: An optional list of hosts and IPs that will be injected into the pod's hosts file
+          type: array
+          items:
+            type: object
+            properties:
+              ip:
+                title: Ip
+                type: string
+              hostnames:
+                title: Hostnames
+                type: array
+                items:
+                  type: string
+            required:
+              - ip
+              - hostnames
+        ttlSecondsAfterFinished:
+          title: TtlSecondsAfterFinished
+          description: Limits the lifetime of a Job that has finished
+          type: integer
+        activeDeadlineSeconds:
+          title: ActiveDeadlineSeconds
+          description: The duration in seconds relative to the startTime that the job may be continuously active before the system tries to terminate it
+          type: integer
+        backoffLimit:
+          title: BackoffLimit
+          description: The number of retries before marking this job failed
+          type: integer
+          ui:placeholder: 'Default: 6'
+    example: {}

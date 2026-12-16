@@ -1,0 +1,38 @@
+---
+definition: service-binding
+branch:
+  title: service-binding
+  required:
+    - type
+    - properties
+  properties:
+    type:
+      type: string
+      const: service-binding
+      default: service-binding
+      ui:widget: hidden
+    properties:
+      type: object
+      properties:
+        envMappings:
+          title: EnvMappings
+          description: The mapping of environment variables to secret
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              key:
+                title: Key
+                type: string
+              secret:
+                title: Secret
+                type: string
+            required:
+              - secret
+      required:
+        - envMappings
+      ui:label: false
+example:
+  - type: service-binding
+    properties:
+      envMappings: {}

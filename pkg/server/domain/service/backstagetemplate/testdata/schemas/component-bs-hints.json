@@ -1,0 +1,1164 @@
+{
+  "annotations": {
+    "definition.oam.dev/alias": "Hints",
+    "definition.oam.dev/description": "Uses every form hint, so the Backstage form can be checked against VelaUX's field for field."
+  },
+  "labels": {},
+  "name": "bs-hints",
+  "openapi": {
+    "discriminator": {
+      "propertyName": "mode"
+    },
+    "oneOf": [
+      {
+        "properties": {
+          "mode": {
+            "enum": [
+              "web"
+            ]
+          }
+        }
+      },
+      {
+        "properties": {
+          "mode": {
+            "enum": [
+              "job"
+            ]
+          }
+        }
+      }
+    ],
+    "properties": {
+      "adminPassword": {
+        "description": "The admin password",
+        "title": "adminPassword",
+        "type": "string",
+        "x-vela-ui": {
+          "generate": "password"
+        }
+      },
+      "after": {
+        "description": "Another component this one waits for",
+        "title": "after",
+        "type": "string",
+        "x-vela-ui": {
+          "type": "ComponentSelect"
+        }
+      },
+      "anything": {
+        "description": "Anything at all",
+        "title": "anything"
+      },
+      "args": {
+        "description": "Arguments for the command",
+        "items": {
+          "type": "string"
+        },
+        "title": "args",
+        "type": "array"
+      },
+      "backoffLimit": {
+        "default": 3,
+        "description": "Retries for a failed run",
+        "title": "backoffLimit",
+        "type": "integer",
+        "x-vela-conditions": [
+          {
+            "field": "mode",
+            "value": "job"
+          }
+        ]
+      },
+      "baseImage": {
+        "description": "The base image",
+        "title": "baseImage",
+        "type": "string",
+        "x-vela-ui": {
+          "type": "ImageInput"
+        }
+      },
+      "chartVersion": {
+        "description": "A chart version",
+        "title": "chartVersion",
+        "type": "string",
+        "x-vela-ui": {
+          "optionsFrom": "chart:https://charts.example.com"
+        }
+      },
+      "cluster": {
+        "description": "The cluster to run on",
+        "title": "cluster",
+        "type": "string",
+        "x-vela-ui": {
+          "optionsFrom": "clusters"
+        }
+      },
+      "concurrency": {
+        "description": "Concurrency",
+        "title": "concurrency",
+        "type": "integer",
+        "x-vela-ui": {
+          "section": "Tuning"
+        }
+      },
+      "cpu": {
+        "description": "CPU for the container",
+        "oneOf": [
+          {
+            "pattern": "^[0-9]+(\\.[0-9]+)?m?$",
+            "type": "string"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "title": "cpu",
+        "x-vela-ui": {
+          "type": "CPU"
+        }
+      },
+      "database": {
+        "description": "A database Config",
+        "title": "database",
+        "type": "string",
+        "x-vela-ui": {
+          "optionsFrom": "configs:postgres"
+        }
+      },
+      "debug": {
+        "default": false,
+        "description": "Turn on debug logging",
+        "title": "debug",
+        "type": "boolean",
+        "x-vela-ui": {
+          "type": "Switch"
+        }
+      },
+      "env": {
+        "description": "Environment variables",
+        "items": {
+          "properties": {
+            "name": {
+              "description": "The variable's name",
+              "title": "name",
+              "type": "string"
+            },
+            "value": {
+              "description": "Its value",
+              "title": "value",
+              "type": "string",
+              "x-vela-ui": {
+                "colSpan": 12
+              }
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        },
+        "title": "env",
+        "type": "array",
+        "x-vela-ui": {
+          "format": "table",
+          "rowKey": "name"
+        }
+      },
+      "env2": {
+        "description": "The env it belongs to",
+        "title": "env2",
+        "type": "string",
+        "x-vela-ui": {
+          "optionsFrom": "envs"
+        }
+      },
+      "exposeType": {
+        "default": "ClusterIP",
+        "description": "How it is exposed",
+        "enum": [
+          "ClusterIP",
+          "NodePort",
+          "LoadBalancer"
+        ],
+        "title": "exposeType",
+        "type": "string",
+        "x-vela-ui": {
+          "optionsRequireAddon": {
+            "LoadBalancer": "metallb"
+          }
+        }
+      },
+      "extra": {
+        "additionalProperties": {},
+        "description": "Extra values, as YAML",
+        "title": "extra",
+        "type": "object",
+        "x-vela-ui": {
+          "type": "YAML"
+        }
+      },
+      "image": {
+        "description": "The container image, such as nginx:1.27",
+        "title": "image",
+        "type": "string",
+        "x-vela-ui": {
+          "label": "Container Image",
+          "placeholder": "nginx:1.27",
+          "order": 0
+        }
+      },
+      "keySecret": {
+        "description": "A Secret the app reads its key from",
+        "title": "keySecret",
+        "type": "string",
+        "x-vela-ui": {
+          "type": "SecretSelect"
+        }
+      },
+      "legacy": {
+        "default": "",
+        "description": "Kept from an older version",
+        "title": "legacy",
+        "type": "string",
+        "x-vela-ui": {
+          "hidden": true
+        }
+      },
+      "memory": {
+        "description": "Memory for the container",
+        "pattern": "^[0-9]+(\\.[0-9]+)?([KMGTPE]i|[kMGTPE])?$",
+        "title": "memory",
+        "type": "string",
+        "x-vela-ui": {
+          "type": "Memory"
+        }
+      },
+      "metrics": {
+        "description": "Metrics through Prometheus",
+        "title": "metrics",
+        "type": "boolean",
+        "x-vela-ui": {
+          "requiresAddon": "prometheus-server"
+        }
+      },
+      "mode": {
+        "default": "web",
+        "description": "Where it runs",
+        "enum": [
+          "web",
+          "job"
+        ],
+        "title": "mode",
+        "type": "string",
+        "x-vela-ui": {
+          "optionLabels": {
+            "job": "Batch Job",
+            "web": "Web Service"
+          }
+        }
+      },
+      "notes": {
+        "description": "A note for the team",
+        "title": "notes",
+        "type": "string",
+        "x-vela-ui": {
+          "type": "TextArea"
+        }
+      },
+      "podLabels": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "Labels on the pods",
+        "title": "podLabels",
+        "type": "object"
+      },
+      "port": {
+        "description": "The port it listens on, with mode web",
+        "title": "port",
+        "type": "integer",
+        "x-vela-ui": {
+          "showWhen": [
+            "mode == \"web\""
+          ]
+        }
+      },
+      "portName": {
+        "description": "Shown once a port is set",
+        "title": "portName",
+        "type": "string",
+        "x-vela-ui": {
+          "showWhen": [
+            "port != null"
+          ]
+        }
+      },
+      "probe": {
+        "description": "The probe",
+        "properties": {
+          "path": {
+            "default": "/healthz",
+            "description": "Path to probe",
+            "title": "path",
+            "type": "string"
+          },
+          "period": {
+            "description": "Seconds between probes",
+            "title": "period",
+            "type": "integer",
+            "x-vela-ui": {
+              "advanced": true
+            }
+          }
+        },
+        "title": "probe",
+        "type": "object"
+      },
+      "probePorts": {
+        "description": "Ports to probe",
+        "items": {
+          "type": "integer"
+        },
+        "title": "probePorts",
+        "type": "array"
+      },
+      "quiet": {
+        "description": "Shown unless debug is on: a negation, so always shown here",
+        "title": "quiet",
+        "type": "boolean",
+        "x-vela-ui": {
+          "showWhen": [
+            "!debug"
+          ]
+        }
+      },
+      "rare": {
+        "description": "A rarely needed flag",
+        "title": "rare",
+        "type": "boolean",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "replicas": {
+        "default": 1,
+        "description": "How many to run",
+        "maximum": 10,
+        "minimum": 1,
+        "title": "replicas",
+        "type": "integer"
+      },
+      "schedule": {
+        "description": "How often it runs, with mode job",
+        "title": "schedule",
+        "type": "string",
+        "x-vela-ui": {
+          "type": "Cron",
+          "showWhen": [
+            "mode in [\"job\"]"
+          ]
+        }
+      },
+      "size": {
+        "description": "Sizing, in cores or a quantity",
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "title": "size"
+      },
+      "sparkle": {
+        "description": "A widget this VelaUX doesn't know",
+        "title": "sparkle",
+        "type": "string",
+        "x-vela-ui": {
+          "type": "Sparkles"
+        }
+      },
+      "storage": {
+        "description": "How the app stores data",
+        "oneOf": [
+          {
+            "required": [
+              "claimName"
+            ]
+          },
+          {
+            "required": [
+              "path"
+            ]
+          }
+        ],
+        "properties": {
+          "claimName": {
+            "description": "A volume claim",
+            "title": "claimName",
+            "type": "string",
+            "x-vela-ui": {
+              "label": "Claim"
+            }
+          },
+          "path": {
+            "description": "A host path",
+            "title": "path",
+            "type": "string",
+            "x-vela-ui": {
+              "label": "Host Path",
+              "advanced": true
+            }
+          }
+        },
+        "title": "storage",
+        "type": "object",
+        "x-vela-ui": {
+          "oneOf": true
+        }
+      },
+      "timeout": {
+        "description": "How long to wait",
+        "title": "timeout",
+        "type": "string",
+        "x-vela-ui": {
+          "type": "Duration",
+          "suggest": [
+            "30s",
+            "1m",
+            "5m"
+          ]
+        }
+      },
+      "token": {
+        "description": "An API token",
+        "title": "token",
+        "type": "string",
+        "x-vela-ui": {
+          "type": "Password"
+        }
+      },
+      "tuning": {
+        "description": "Tuning knobs",
+        "properties": {
+          "threads": {
+            "description": "Worker threads",
+            "title": "threads",
+            "type": "integer"
+          }
+        },
+        "title": "tuning",
+        "type": "object",
+        "x-vela-ui": {
+          "section": "Tuning"
+        }
+      },
+      "url": {
+        "description": "The service's address",
+        "pattern": "^https?://",
+        "title": "url",
+        "type": "string",
+        "x-vela-ui": {
+          "error": "an http or https URL",
+          "docs": "https://kubevela.io/docs"
+        }
+      },
+      "volumeName": {
+        "description": "The name of the volume, written once",
+        "title": "volumeName",
+        "type": "string",
+        "x-immutable": true
+      }
+    },
+    "required": [
+      "image"
+    ],
+    "type": "object"
+  },
+  "spec": {
+    "workload": {
+      "definition": {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment"
+      }
+    }
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "Container Image",
+      "description": "The container image, such as nginx:1.27",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "image",
+      "uiType": "Input",
+      "style": {
+        "colSpan": 0,
+        "placeholder": "nginx:1.27"
+      }
+    },
+    {
+      "sort": 101,
+      "label": "Replicas",
+      "description": "How many to run",
+      "validate": {
+        "max": 10,
+        "min": 1,
+        "defaultValue": 1,
+        "immutable": false
+      },
+      "jsonKey": "replicas",
+      "uiType": "Number"
+    },
+    {
+      "sort": 102,
+      "label": "Mode",
+      "description": "Where it runs",
+      "validate": {
+        "options": [
+          {
+            "label": "Web",
+            "value": "web"
+          },
+          {
+            "label": "Job",
+            "value": "job"
+          }
+        ],
+        "defaultValue": "web",
+        "immutable": false
+      },
+      "jsonKey": "mode",
+      "uiType": "Select",
+      "style": {
+        "colSpan": 0,
+        "optionLabels": {
+          "job": "Batch Job",
+          "web": "Web Service"
+        }
+      }
+    },
+    {
+      "sort": 103,
+      "label": "Port",
+      "description": "The port it listens on, with mode web",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "port",
+      "uiType": "Number",
+      "conditions": [
+        {
+          "jsonKey": "mode",
+          "value": "web"
+        }
+      ]
+    },
+    {
+      "sort": 104,
+      "label": "Schedule",
+      "description": "How often it runs, with mode job",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "schedule",
+      "uiType": "Cron",
+      "conditions": [
+        {
+          "jsonKey": "mode",
+          "op": "in",
+          "value": [
+            "job"
+          ]
+        }
+      ]
+    },
+    {
+      "sort": 105,
+      "label": "PortName",
+      "description": "Shown once a port is set",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "portName",
+      "uiType": "Input",
+      "conditions": [
+        {
+          "jsonKey": "port",
+          "op": "!=",
+          "value": null
+        }
+      ]
+    },
+    {
+      "sort": 106,
+      "label": "Quiet",
+      "description": "Shown unless debug is on: a negation, so always shown here",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "quiet",
+      "uiType": "Switch",
+      "conditions": [
+        {
+          "jsonKey": "debug",
+          "op": "!=",
+          "value": true
+        }
+      ]
+    },
+    {
+      "sort": 107,
+      "label": "Debug",
+      "description": "Turn on debug logging",
+      "validate": {
+        "defaultValue": false,
+        "immutable": false
+      },
+      "jsonKey": "debug",
+      "uiType": "Switch"
+    },
+    {
+      "sort": 108,
+      "label": "BackoffLimit",
+      "description": "Retries for a failed run",
+      "validate": {
+        "defaultValue": 3,
+        "immutable": false
+      },
+      "jsonKey": "backoffLimit",
+      "uiType": "Number",
+      "conditions": [
+        {
+          "jsonKey": "mode",
+          "value": "job"
+        }
+      ]
+    },
+    {
+      "sort": 109,
+      "label": "Cpu",
+      "description": "CPU for the container",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "cpu",
+      "uiType": "CPU"
+    },
+    {
+      "sort": 110,
+      "label": "Memory",
+      "description": "Memory for the container",
+      "validate": {
+        "pattern": "^[0-9]+(\\.[0-9]+)?([KMGTPE]i|[kMGTPE])?$",
+        "immutable": false
+      },
+      "jsonKey": "memory",
+      "uiType": "Memory"
+    },
+    {
+      "sort": 111,
+      "label": "Notes",
+      "description": "A note for the team",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "notes",
+      "uiType": "TextArea"
+    },
+    {
+      "sort": 112,
+      "label": "Args",
+      "description": "Arguments for the command",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "args",
+      "uiType": "Strings"
+    },
+    {
+      "sort": 113,
+      "label": "ProbePorts",
+      "description": "Ports to probe",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "probePorts",
+      "uiType": "Numbers"
+    },
+    {
+      "sort": 114,
+      "label": "PodLabels",
+      "description": "Labels on the pods",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "podLabels",
+      "uiType": "KV",
+      "additionalParameter": {
+        "sort": 0,
+        "label": "",
+        "description": "",
+        "validate": {
+          "required": true,
+          "immutable": false
+        },
+        "jsonKey": "",
+        "uiType": "Input"
+      },
+      "additional": true
+    },
+    {
+      "sort": 115,
+      "label": "Env",
+      "description": "Environment variables",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "env",
+      "uiType": "Structs",
+      "style": {
+        "colSpan": 0,
+        "format": "table",
+        "rowKey": "name"
+      },
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Name",
+          "description": "The variable's name",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "name",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "Value",
+          "description": "Its value",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "value",
+          "uiType": "Input",
+          "style": {
+            "colSpan": 12
+          }
+        }
+      ]
+    },
+    {
+      "sort": 116,
+      "label": "KeySecret",
+      "description": "A Secret the app reads its key from",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "keySecret",
+      "uiType": "SecretSelect"
+    },
+    {
+      "sort": 117,
+      "label": "BaseImage",
+      "description": "The base image",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "baseImage",
+      "uiType": "ImageInput"
+    },
+    {
+      "sort": 118,
+      "label": "Timeout",
+      "description": "How long to wait",
+      "validate": {
+        "options": [
+          {
+            "label": "30s",
+            "value": "30s"
+          },
+          {
+            "label": "1m",
+            "value": "1m"
+          },
+          {
+            "label": "5m",
+            "value": "5m"
+          }
+        ],
+        "immutable": false
+      },
+      "jsonKey": "timeout",
+      "uiType": "Duration"
+    },
+    {
+      "sort": 119,
+      "label": "Sparkle",
+      "description": "A widget this VelaUX doesn't know",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "sparkle",
+      "uiType": "Sparkles"
+    },
+    {
+      "sort": 120,
+      "label": "Cluster",
+      "description": "The cluster to run on",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "cluster",
+      "uiType": "Input",
+      "style": {
+        "colSpan": 0,
+        "optionsFrom": "clusters"
+      }
+    },
+    {
+      "sort": 121,
+      "label": "Env2",
+      "description": "The env it belongs to",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "env2",
+      "uiType": "Input",
+      "style": {
+        "colSpan": 0,
+        "optionsFrom": "envs"
+      }
+    },
+    {
+      "sort": 122,
+      "label": "Database",
+      "description": "A database Config",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "database",
+      "uiType": "Input",
+      "style": {
+        "colSpan": 0,
+        "optionsFrom": "configs:postgres"
+      }
+    },
+    {
+      "sort": 123,
+      "label": "ChartVersion",
+      "description": "A chart version",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "chartVersion",
+      "uiType": "Input",
+      "style": {
+        "colSpan": 0,
+        "optionsFrom": "chart:https://charts.example.com"
+      }
+    },
+    {
+      "sort": 124,
+      "label": "Metrics",
+      "description": "Metrics through Prometheus",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "metrics",
+      "uiType": "Switch",
+      "style": {
+        "colSpan": 0,
+        "requiresAddon": "prometheus-server"
+      }
+    },
+    {
+      "sort": 125,
+      "label": "ExposeType",
+      "description": "How it is exposed",
+      "validate": {
+        "options": [
+          {
+            "label": "ClusterIP",
+            "value": "ClusterIP"
+          },
+          {
+            "label": "NodePort",
+            "value": "NodePort"
+          },
+          {
+            "label": "LoadBalancer",
+            "value": "LoadBalancer"
+          }
+        ],
+        "defaultValue": "ClusterIP",
+        "immutable": false
+      },
+      "jsonKey": "exposeType",
+      "uiType": "Select",
+      "style": {
+        "colSpan": 0,
+        "optionsRequireAddon": {
+          "LoadBalancer": "metallb"
+        }
+      }
+    },
+    {
+      "sort": 126,
+      "label": "AdminPassword",
+      "description": "The admin password",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "adminPassword",
+      "uiType": "Input",
+      "style": {
+        "colSpan": 0,
+        "generate": "password"
+      }
+    },
+    {
+      "sort": 127,
+      "label": "Token",
+      "description": "An API token",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "token",
+      "uiType": "Password"
+    },
+    {
+      "sort": 128,
+      "label": "Extra",
+      "description": "Extra values, as YAML",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "extra",
+      "uiType": "YAML",
+      "additionalParameter": {
+        "sort": 0,
+        "label": "",
+        "description": "",
+        "validate": {
+          "required": true,
+          "immutable": false
+        },
+        "jsonKey": "",
+        "uiType": "Input"
+      },
+      "additional": true
+    },
+    {
+      "sort": 129,
+      "label": "Anything",
+      "description": "Anything at all",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "anything",
+      "uiType": "Input"
+    },
+    {
+      "sort": 130,
+      "label": "After",
+      "description": "Another component this one waits for",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "after",
+      "uiType": "ComponentSelect"
+    },
+    {
+      "sort": 131,
+      "label": "Legacy",
+      "description": "Kept from an older version",
+      "validate": {
+        "defaultValue": "",
+        "immutable": false
+      },
+      "jsonKey": "legacy",
+      "uiType": "Input",
+      "disable": true
+    },
+    {
+      "sort": 132,
+      "label": "VolumeName",
+      "description": "The name of the volume, written once",
+      "validate": {
+        "immutable": true
+      },
+      "jsonKey": "volumeName",
+      "uiType": "Input"
+    },
+    {
+      "sort": 133,
+      "label": "Url",
+      "description": "The service's address",
+      "validate": {
+        "pattern": "^https?://",
+        "message": "an http or https URL",
+        "immutable": false
+      },
+      "jsonKey": "url",
+      "uiType": "Input",
+      "style": {
+        "colSpan": 0,
+        "docs": "https://kubevela.io/docs"
+      }
+    },
+    {
+      "sort": 134,
+      "label": "Storage",
+      "description": "How the app stores data",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "storage",
+      "uiType": "Group",
+      "subParameterGroupOption": [
+        {
+          "label": "Claim",
+          "keys": [
+            "claimName"
+          ]
+        },
+        {
+          "label": "Host Path",
+          "keys": [
+            "path"
+          ],
+          "advanced": true
+        }
+      ],
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Claim",
+          "description": "A volume claim",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "claimName",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "Host Path",
+          "description": "A host path",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "path",
+          "uiType": "Input"
+        }
+      ]
+    },
+    {
+      "sort": 135,
+      "label": "Probe",
+      "description": "The probe",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "probe",
+      "uiType": "Group",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Path",
+          "description": "Path to probe",
+          "validate": {
+            "defaultValue": "/healthz",
+            "immutable": false
+          },
+          "jsonKey": "path",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "Period",
+          "description": "Seconds between probes",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "period",
+          "uiType": "Number",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        }
+      ]
+    },
+    {
+      "sort": 136,
+      "label": "Tuning",
+      "description": "Tuning knobs",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "tuning",
+      "uiType": "Group",
+      "style": {
+        "colSpan": 0,
+        "section": "Tuning"
+      },
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Threads",
+          "description": "Worker threads",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "threads",
+          "uiType": "Number"
+        }
+      ]
+    },
+    {
+      "sort": 137,
+      "label": "Concurrency",
+      "description": "Concurrency",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "concurrency",
+      "uiType": "Number",
+      "style": {
+        "colSpan": 0,
+        "section": "Tuning"
+      }
+    },
+    {
+      "sort": 138,
+      "label": "Rare",
+      "description": "A rarely needed flag",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "rare",
+      "uiType": "Switch",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 139,
+      "label": "Size",
+      "description": "Sizing, in cores or a quantity",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "size",
+      "uiType": "Input"
+    }
+  ]
+}

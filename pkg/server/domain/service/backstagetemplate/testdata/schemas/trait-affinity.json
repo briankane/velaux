@@ -1,0 +1,2731 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "Universal pod scheduling trait (nodeSelector, affinity, tolerations, …). Patches workloads with spec.template, helmchart chart resources, and when the component output is an Application (type: addon / type: crate) upserts itself onto that Application's components and overlays auxiliary controller Deployments. Trait fields overlay any values already present."
+  },
+  "labels": {
+    "custom.definition.oam.dev/ui-hidden": "true"
+  },
+  "name": "affinity",
+  "openapi": {
+    "properties": {
+      "affinity": {
+        "description": "Raw Kubernetes affinity object. When set, used as-is and takes precedence over the wrapped podAffinity/podAntiAffinity/nodeAffinity fields below.",
+        "properties": {
+          "nodeAffinity": {
+            "additionalProperties": {},
+            "title": "nodeAffinity",
+            "type": "object"
+          },
+          "podAffinity": {
+            "additionalProperties": {},
+            "title": "podAffinity",
+            "type": "object"
+          },
+          "podAntiAffinity": {
+            "additionalProperties": {},
+            "title": "podAntiAffinity",
+            "type": "object"
+          }
+        },
+        "title": "affinity",
+        "type": "object"
+      },
+      "nodeAffinity": {
+        "description": "Specify the node affinity scheduling rules (ignored when affinity is set)",
+        "properties": {
+          "preferred": {
+            "items": {
+              "properties": {
+                "preference": {
+                  "properties": {
+                    "matchExpressions": {
+                      "items": {
+                        "properties": {
+                          "key": {
+                            "title": "key",
+                            "type": "string"
+                          },
+                          "operator": {
+                            "default": "In",
+                            "enum": [
+                              "In",
+                              "NotIn",
+                              "Exists",
+                              "DoesNotExist",
+                              "Gt",
+                              "Lt"
+                            ],
+                            "title": "operator",
+                            "type": "string"
+                          },
+                          "values": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "title": "values",
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "key"
+                        ],
+                        "type": "object"
+                      },
+                      "title": "matchExpressions",
+                      "type": "array"
+                    },
+                    "matchFields": {
+                      "items": {
+                        "properties": {
+                          "key": {
+                            "title": "key",
+                            "type": "string"
+                          },
+                          "operator": {
+                            "default": "In",
+                            "enum": [
+                              "In",
+                              "NotIn",
+                              "Exists",
+                              "DoesNotExist",
+                              "Gt",
+                              "Lt"
+                            ],
+                            "title": "operator",
+                            "type": "string"
+                          },
+                          "values": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "title": "values",
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "key"
+                        ],
+                        "type": "object"
+                      },
+                      "title": "matchFields",
+                      "type": "array"
+                    }
+                  },
+                  "title": "preference",
+                  "type": "object"
+                },
+                "weight": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "title": "weight",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "weight",
+                "preference"
+              ],
+              "type": "object"
+            },
+            "title": "preferred",
+            "type": "array"
+          },
+          "required": {
+            "properties": {
+              "nodeSelectorTerms": {
+                "items": {
+                  "properties": {
+                    "matchExpressions": {
+                      "items": {
+                        "properties": {
+                          "key": {
+                            "title": "key",
+                            "type": "string"
+                          },
+                          "operator": {
+                            "default": "In",
+                            "enum": [
+                              "In",
+                              "NotIn",
+                              "Exists",
+                              "DoesNotExist",
+                              "Gt",
+                              "Lt"
+                            ],
+                            "title": "operator",
+                            "type": "string"
+                          },
+                          "values": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "title": "values",
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "key"
+                        ],
+                        "type": "object"
+                      },
+                      "title": "matchExpressions",
+                      "type": "array"
+                    },
+                    "matchFields": {
+                      "items": {
+                        "properties": {
+                          "key": {
+                            "title": "key",
+                            "type": "string"
+                          },
+                          "operator": {
+                            "default": "In",
+                            "enum": [
+                              "In",
+                              "NotIn",
+                              "Exists",
+                              "DoesNotExist",
+                              "Gt",
+                              "Lt"
+                            ],
+                            "title": "operator",
+                            "type": "string"
+                          },
+                          "values": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "title": "values",
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "key"
+                        ],
+                        "type": "object"
+                      },
+                      "title": "matchFields",
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                },
+                "title": "nodeSelectorTerms",
+                "type": "array"
+              }
+            },
+            "required": [
+              "nodeSelectorTerms"
+            ],
+            "title": "required",
+            "type": "object"
+          }
+        },
+        "title": "nodeAffinity",
+        "type": "object"
+      },
+      "nodeSelector": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "Standard Kubernetes nodeSelector; overlays any existing nodeSelector (e.g. from Helm values)",
+        "title": "nodeSelector",
+        "type": "object"
+      },
+      "podAffinity": {
+        "description": "Specify the pod affinity scheduling rules (ignored when affinity is set)",
+        "properties": {
+          "preferred": {
+            "items": {
+              "properties": {
+                "podAffinityTerm": {
+                  "properties": {
+                    "labelSelector": {
+                      "properties": {
+                        "matchExpressions": {
+                          "items": {
+                            "properties": {
+                              "key": {
+                                "title": "key",
+                                "type": "string"
+                              },
+                              "operator": {
+                                "default": "In",
+                                "enum": [
+                                  "In",
+                                  "NotIn",
+                                  "Exists",
+                                  "DoesNotExist"
+                                ],
+                                "title": "operator",
+                                "type": "string"
+                              },
+                              "values": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "title": "values",
+                                "type": "array"
+                              }
+                            },
+                            "required": [
+                              "key"
+                            ],
+                            "type": "object"
+                          },
+                          "title": "matchExpressions",
+                          "type": "array"
+                        },
+                        "matchLabels": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "title": "matchLabels",
+                          "type": "object"
+                        }
+                      },
+                      "title": "labelSelector",
+                      "type": "object"
+                    },
+                    "namespace": {
+                      "title": "namespace",
+                      "type": "string"
+                    },
+                    "namespaceSelector": {
+                      "properties": {
+                        "matchExpressions": {
+                          "items": {
+                            "properties": {
+                              "key": {
+                                "title": "key",
+                                "type": "string"
+                              },
+                              "operator": {
+                                "default": "In",
+                                "enum": [
+                                  "In",
+                                  "NotIn",
+                                  "Exists",
+                                  "DoesNotExist"
+                                ],
+                                "title": "operator",
+                                "type": "string"
+                              },
+                              "values": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "title": "values",
+                                "type": "array"
+                              }
+                            },
+                            "required": [
+                              "key"
+                            ],
+                            "type": "object"
+                          },
+                          "title": "matchExpressions",
+                          "type": "array"
+                        },
+                        "matchLabels": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "title": "matchLabels",
+                          "type": "object"
+                        }
+                      },
+                      "title": "namespaceSelector",
+                      "type": "object"
+                    },
+                    "namespaces": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "title": "namespaces",
+                      "type": "array"
+                    },
+                    "topologyKey": {
+                      "title": "topologyKey",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "topologyKey"
+                  ],
+                  "title": "podAffinityTerm",
+                  "type": "object"
+                },
+                "weight": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "title": "weight",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "weight",
+                "podAffinityTerm"
+              ],
+              "type": "object"
+            },
+            "title": "preferred",
+            "type": "array"
+          },
+          "required": {
+            "items": {
+              "properties": {
+                "labelSelector": {
+                  "properties": {
+                    "matchExpressions": {
+                      "items": {
+                        "properties": {
+                          "key": {
+                            "title": "key",
+                            "type": "string"
+                          },
+                          "operator": {
+                            "default": "In",
+                            "enum": [
+                              "In",
+                              "NotIn",
+                              "Exists",
+                              "DoesNotExist"
+                            ],
+                            "title": "operator",
+                            "type": "string"
+                          },
+                          "values": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "title": "values",
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "key"
+                        ],
+                        "type": "object"
+                      },
+                      "title": "matchExpressions",
+                      "type": "array"
+                    },
+                    "matchLabels": {
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "title": "matchLabels",
+                      "type": "object"
+                    }
+                  },
+                  "title": "labelSelector",
+                  "type": "object"
+                },
+                "namespace": {
+                  "title": "namespace",
+                  "type": "string"
+                },
+                "namespaceSelector": {
+                  "properties": {
+                    "matchExpressions": {
+                      "items": {
+                        "properties": {
+                          "key": {
+                            "title": "key",
+                            "type": "string"
+                          },
+                          "operator": {
+                            "default": "In",
+                            "enum": [
+                              "In",
+                              "NotIn",
+                              "Exists",
+                              "DoesNotExist"
+                            ],
+                            "title": "operator",
+                            "type": "string"
+                          },
+                          "values": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "title": "values",
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "key"
+                        ],
+                        "type": "object"
+                      },
+                      "title": "matchExpressions",
+                      "type": "array"
+                    },
+                    "matchLabels": {
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "title": "matchLabels",
+                      "type": "object"
+                    }
+                  },
+                  "title": "namespaceSelector",
+                  "type": "object"
+                },
+                "namespaces": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "title": "namespaces",
+                  "type": "array"
+                },
+                "topologyKey": {
+                  "title": "topologyKey",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "topologyKey"
+              ],
+              "type": "object"
+            },
+            "title": "required",
+            "type": "array"
+          }
+        },
+        "title": "podAffinity",
+        "type": "object"
+      },
+      "podAntiAffinity": {
+        "description": "Specify the pod anti-affinity scheduling rules (ignored when affinity is set)",
+        "properties": {
+          "preferred": {
+            "items": {
+              "properties": {
+                "podAffinityTerm": {
+                  "properties": {
+                    "labelSelector": {
+                      "properties": {
+                        "matchExpressions": {
+                          "items": {
+                            "properties": {
+                              "key": {
+                                "title": "key",
+                                "type": "string"
+                              },
+                              "operator": {
+                                "default": "In",
+                                "enum": [
+                                  "In",
+                                  "NotIn",
+                                  "Exists",
+                                  "DoesNotExist"
+                                ],
+                                "title": "operator",
+                                "type": "string"
+                              },
+                              "values": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "title": "values",
+                                "type": "array"
+                              }
+                            },
+                            "required": [
+                              "key"
+                            ],
+                            "type": "object"
+                          },
+                          "title": "matchExpressions",
+                          "type": "array"
+                        },
+                        "matchLabels": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "title": "matchLabels",
+                          "type": "object"
+                        }
+                      },
+                      "title": "labelSelector",
+                      "type": "object"
+                    },
+                    "namespace": {
+                      "title": "namespace",
+                      "type": "string"
+                    },
+                    "namespaceSelector": {
+                      "properties": {
+                        "matchExpressions": {
+                          "items": {
+                            "properties": {
+                              "key": {
+                                "title": "key",
+                                "type": "string"
+                              },
+                              "operator": {
+                                "default": "In",
+                                "enum": [
+                                  "In",
+                                  "NotIn",
+                                  "Exists",
+                                  "DoesNotExist"
+                                ],
+                                "title": "operator",
+                                "type": "string"
+                              },
+                              "values": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "title": "values",
+                                "type": "array"
+                              }
+                            },
+                            "required": [
+                              "key"
+                            ],
+                            "type": "object"
+                          },
+                          "title": "matchExpressions",
+                          "type": "array"
+                        },
+                        "matchLabels": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "title": "matchLabels",
+                          "type": "object"
+                        }
+                      },
+                      "title": "namespaceSelector",
+                      "type": "object"
+                    },
+                    "namespaces": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "title": "namespaces",
+                      "type": "array"
+                    },
+                    "topologyKey": {
+                      "title": "topologyKey",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "topologyKey"
+                  ],
+                  "title": "podAffinityTerm",
+                  "type": "object"
+                },
+                "weight": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "title": "weight",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "weight",
+                "podAffinityTerm"
+              ],
+              "type": "object"
+            },
+            "title": "preferred",
+            "type": "array"
+          },
+          "required": {
+            "items": {
+              "properties": {
+                "labelSelector": {
+                  "properties": {
+                    "matchExpressions": {
+                      "items": {
+                        "properties": {
+                          "key": {
+                            "title": "key",
+                            "type": "string"
+                          },
+                          "operator": {
+                            "default": "In",
+                            "enum": [
+                              "In",
+                              "NotIn",
+                              "Exists",
+                              "DoesNotExist"
+                            ],
+                            "title": "operator",
+                            "type": "string"
+                          },
+                          "values": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "title": "values",
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "key"
+                        ],
+                        "type": "object"
+                      },
+                      "title": "matchExpressions",
+                      "type": "array"
+                    },
+                    "matchLabels": {
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "title": "matchLabels",
+                      "type": "object"
+                    }
+                  },
+                  "title": "labelSelector",
+                  "type": "object"
+                },
+                "namespace": {
+                  "title": "namespace",
+                  "type": "string"
+                },
+                "namespaceSelector": {
+                  "properties": {
+                    "matchExpressions": {
+                      "items": {
+                        "properties": {
+                          "key": {
+                            "title": "key",
+                            "type": "string"
+                          },
+                          "operator": {
+                            "default": "In",
+                            "enum": [
+                              "In",
+                              "NotIn",
+                              "Exists",
+                              "DoesNotExist"
+                            ],
+                            "title": "operator",
+                            "type": "string"
+                          },
+                          "values": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "title": "values",
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "key"
+                        ],
+                        "type": "object"
+                      },
+                      "title": "matchExpressions",
+                      "type": "array"
+                    },
+                    "matchLabels": {
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "title": "matchLabels",
+                      "type": "object"
+                    }
+                  },
+                  "title": "namespaceSelector",
+                  "type": "object"
+                },
+                "namespaces": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "title": "namespaces",
+                  "type": "array"
+                },
+                "topologyKey": {
+                  "title": "topologyKey",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "topologyKey"
+              ],
+              "type": "object"
+            },
+            "title": "required",
+            "type": "array"
+          }
+        },
+        "title": "podAntiAffinity",
+        "type": "object"
+      },
+      "priorityClassName": {
+        "description": "PriorityClass name for the pod",
+        "title": "priorityClassName",
+        "type": "string"
+      },
+      "schedulerName": {
+        "description": "Name of the scheduler to use",
+        "title": "schedulerName",
+        "type": "string"
+      },
+      "tolerations": {
+        "description": "Standard Kubernetes tolerations; overlays any existing tolerations",
+        "items": {
+          "properties": {
+            "effect": {
+              "enum": [
+                "NoSchedule",
+                "PreferNoSchedule",
+                "NoExecute"
+              ],
+              "title": "effect",
+              "type": "string"
+            },
+            "key": {
+              "title": "key",
+              "type": "string"
+            },
+            "operator": {
+              "default": "Equal",
+              "enum": [
+                "Equal",
+                "Exists"
+              ],
+              "title": "operator",
+              "type": "string"
+            },
+            "tolerationSeconds": {
+              "description": "Specify the period of time the toleration",
+              "title": "tolerationSeconds",
+              "type": "integer"
+            },
+            "value": {
+              "title": "value",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "title": "tolerations",
+        "type": "array"
+      },
+      "topologySpreadConstraints": {
+        "description": "Standard Kubernetes topologySpreadConstraints; overlays any existing constraints",
+        "items": {
+          "properties": {
+            "labelSelector": {
+              "properties": {
+                "matchExpressions": {
+                  "items": {
+                    "properties": {
+                      "key": {
+                        "title": "key",
+                        "type": "string"
+                      },
+                      "operator": {
+                        "default": "In",
+                        "enum": [
+                          "In",
+                          "NotIn",
+                          "Exists",
+                          "DoesNotExist"
+                        ],
+                        "title": "operator",
+                        "type": "string"
+                      },
+                      "values": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "title": "values",
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "key"
+                    ],
+                    "type": "object"
+                  },
+                  "title": "matchExpressions",
+                  "type": "array"
+                },
+                "matchLabels": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "matchLabels",
+                  "type": "object"
+                }
+              },
+              "title": "labelSelector",
+              "type": "object"
+            },
+            "matchLabelKeys": {
+              "items": {
+                "type": "string"
+              },
+              "title": "matchLabelKeys",
+              "type": "array"
+            },
+            "maxSkew": {
+              "description": "Kubernetes rejects maxSkew \u003c 1",
+              "minimum": 1,
+              "title": "maxSkew",
+              "type": "integer"
+            },
+            "minDomains": {
+              "description": "Kubernetes rejects minDomains \u003c 1; only meaningful with DoNotSchedule",
+              "minimum": 1,
+              "title": "minDomains",
+              "type": "integer"
+            },
+            "nodeAffinityPolicy": {
+              "default": "Honor",
+              "enum": [
+                "Honor",
+                "Ignore"
+              ],
+              "title": "nodeAffinityPolicy",
+              "type": "string"
+            },
+            "nodeTaintsPolicy": {
+              "default": "Honor",
+              "enum": [
+                "Honor",
+                "Ignore"
+              ],
+              "title": "nodeTaintsPolicy",
+              "type": "string"
+            },
+            "topologyKey": {
+              "title": "topologyKey",
+              "type": "string"
+            },
+            "whenUnsatisfiable": {
+              "default": "DoNotSchedule",
+              "enum": [
+                "DoNotSchedule",
+                "ScheduleAnyway"
+              ],
+              "title": "whenUnsatisfiable",
+              "type": "string"
+            }
+          },
+          "required": [
+            "maxSkew",
+            "topologyKey"
+          ],
+          "type": "object"
+        },
+        "title": "topologySpreadConstraints",
+        "type": "array"
+      }
+    },
+    "type": "object"
+  },
+  "spec": {
+    "appliesToWorkloads": [
+      "*"
+    ],
+    "podDisruptive": true
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "NodeSelector",
+      "description": "Standard Kubernetes nodeSelector; overlays any existing nodeSelector (e.g. from Helm values)",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "nodeSelector",
+      "uiType": "KV",
+      "additionalParameter": {
+        "sort": 0,
+        "label": "",
+        "description": "",
+        "validate": {
+          "required": true,
+          "immutable": false
+        },
+        "jsonKey": "",
+        "uiType": "Input"
+      },
+      "additional": true
+    },
+    {
+      "sort": 101,
+      "label": "Affinity",
+      "description": "Raw Kubernetes affinity object. When set, used as-is and takes precedence over the wrapped podAffinity/podAntiAffinity/nodeAffinity fields below.",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "affinity",
+      "uiType": "Group",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "NodeAffinity",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "nodeAffinity",
+          "uiType": "KV",
+          "additionalParameter": {
+            "sort": 0,
+            "label": "",
+            "description": "",
+            "validate": {
+              "required": true,
+              "immutable": false
+            },
+            "jsonKey": "",
+            "uiType": "Input"
+          },
+          "additional": true
+        },
+        {
+          "sort": 101,
+          "label": "PodAffinity",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "podAffinity",
+          "uiType": "KV",
+          "additionalParameter": {
+            "sort": 0,
+            "label": "",
+            "description": "",
+            "validate": {
+              "required": true,
+              "immutable": false
+            },
+            "jsonKey": "",
+            "uiType": "Input"
+          },
+          "additional": true
+        },
+        {
+          "sort": 102,
+          "label": "PodAntiAffinity",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "podAntiAffinity",
+          "uiType": "KV",
+          "additionalParameter": {
+            "sort": 0,
+            "label": "",
+            "description": "",
+            "validate": {
+              "required": true,
+              "immutable": false
+            },
+            "jsonKey": "",
+            "uiType": "Input"
+          },
+          "additional": true
+        }
+      ]
+    },
+    {
+      "sort": 102,
+      "label": "PodAffinity",
+      "description": "Specify the pod affinity scheduling rules (ignored when affinity is set)",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "podAffinity",
+      "uiType": "Group",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Required",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "required",
+          "uiType": "Structs",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "LabelSelector",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "labelSelector",
+              "uiType": "Group",
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "MatchLabels",
+                  "description": "",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "matchLabels",
+                  "uiType": "KV",
+                  "additionalParameter": {
+                    "sort": 0,
+                    "label": "",
+                    "description": "",
+                    "validate": {
+                      "required": true,
+                      "immutable": false
+                    },
+                    "jsonKey": "",
+                    "uiType": "Input"
+                  },
+                  "additional": true
+                },
+                {
+                  "sort": 101,
+                  "label": "MatchExpressions",
+                  "description": "",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "matchExpressions",
+                  "uiType": "Structs",
+                  "subParameters": [
+                    {
+                      "sort": 100,
+                      "label": "Key",
+                      "description": "",
+                      "validate": {
+                        "required": true,
+                        "immutable": false
+                      },
+                      "jsonKey": "key",
+                      "uiType": "Input"
+                    },
+                    {
+                      "sort": 101,
+                      "label": "Operator",
+                      "description": "",
+                      "validate": {
+                        "options": [
+                          {
+                            "label": "In",
+                            "value": "In"
+                          },
+                          {
+                            "label": "NotIn",
+                            "value": "NotIn"
+                          },
+                          {
+                            "label": "Exists",
+                            "value": "Exists"
+                          },
+                          {
+                            "label": "DoesNotExist",
+                            "value": "DoesNotExist"
+                          }
+                        ],
+                        "defaultValue": "In",
+                        "immutable": false
+                      },
+                      "jsonKey": "operator",
+                      "uiType": "Select"
+                    },
+                    {
+                      "sort": 102,
+                      "label": "Values",
+                      "description": "",
+                      "validate": {
+                        "immutable": false
+                      },
+                      "jsonKey": "values",
+                      "uiType": "Strings"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "sort": 101,
+              "label": "Namespace",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "namespace",
+              "uiType": "Input"
+            },
+            {
+              "sort": 102,
+              "label": "Namespaces",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "namespaces",
+              "uiType": "Strings"
+            },
+            {
+              "sort": 103,
+              "label": "TopologyKey",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "topologyKey",
+              "uiType": "Input"
+            },
+            {
+              "sort": 104,
+              "label": "NamespaceSelector",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "namespaceSelector",
+              "uiType": "Group",
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "MatchLabels",
+                  "description": "",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "matchLabels",
+                  "uiType": "KV",
+                  "additionalParameter": {
+                    "sort": 0,
+                    "label": "",
+                    "description": "",
+                    "validate": {
+                      "required": true,
+                      "immutable": false
+                    },
+                    "jsonKey": "",
+                    "uiType": "Input"
+                  },
+                  "additional": true
+                },
+                {
+                  "sort": 101,
+                  "label": "MatchExpressions",
+                  "description": "",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "matchExpressions",
+                  "uiType": "Structs",
+                  "subParameters": [
+                    {
+                      "sort": 100,
+                      "label": "Key",
+                      "description": "",
+                      "validate": {
+                        "required": true,
+                        "immutable": false
+                      },
+                      "jsonKey": "key",
+                      "uiType": "Input"
+                    },
+                    {
+                      "sort": 101,
+                      "label": "Operator",
+                      "description": "",
+                      "validate": {
+                        "options": [
+                          {
+                            "label": "In",
+                            "value": "In"
+                          },
+                          {
+                            "label": "NotIn",
+                            "value": "NotIn"
+                          },
+                          {
+                            "label": "Exists",
+                            "value": "Exists"
+                          },
+                          {
+                            "label": "DoesNotExist",
+                            "value": "DoesNotExist"
+                          }
+                        ],
+                        "defaultValue": "In",
+                        "immutable": false
+                      },
+                      "jsonKey": "operator",
+                      "uiType": "Select"
+                    },
+                    {
+                      "sort": 102,
+                      "label": "Values",
+                      "description": "",
+                      "validate": {
+                        "immutable": false
+                      },
+                      "jsonKey": "values",
+                      "uiType": "Strings"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "sort": 101,
+          "label": "Preferred",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "preferred",
+          "uiType": "Structs",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Weight",
+              "description": "",
+              "validate": {
+                "required": true,
+                "max": 100,
+                "min": 1,
+                "immutable": false
+              },
+              "jsonKey": "weight",
+              "uiType": "Number"
+            },
+            {
+              "sort": 101,
+              "label": "PodAffinityTerm",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "podAffinityTerm",
+              "uiType": "Group",
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "LabelSelector",
+                  "description": "",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "labelSelector",
+                  "uiType": "Group",
+                  "subParameters": [
+                    {
+                      "sort": 100,
+                      "label": "MatchLabels",
+                      "description": "",
+                      "validate": {
+                        "immutable": false
+                      },
+                      "jsonKey": "matchLabels",
+                      "uiType": "KV",
+                      "additionalParameter": {
+                        "sort": 0,
+                        "label": "",
+                        "description": "",
+                        "validate": {
+                          "required": true,
+                          "immutable": false
+                        },
+                        "jsonKey": "",
+                        "uiType": "Input"
+                      },
+                      "additional": true
+                    },
+                    {
+                      "sort": 101,
+                      "label": "MatchExpressions",
+                      "description": "",
+                      "validate": {
+                        "immutable": false
+                      },
+                      "jsonKey": "matchExpressions",
+                      "uiType": "Structs",
+                      "subParameters": [
+                        {
+                          "sort": 100,
+                          "label": "Key",
+                          "description": "",
+                          "validate": {
+                            "required": true,
+                            "immutable": false
+                          },
+                          "jsonKey": "key",
+                          "uiType": "Input"
+                        },
+                        {
+                          "sort": 101,
+                          "label": "Operator",
+                          "description": "",
+                          "validate": {
+                            "options": [
+                              {
+                                "label": "In",
+                                "value": "In"
+                              },
+                              {
+                                "label": "NotIn",
+                                "value": "NotIn"
+                              },
+                              {
+                                "label": "Exists",
+                                "value": "Exists"
+                              },
+                              {
+                                "label": "DoesNotExist",
+                                "value": "DoesNotExist"
+                              }
+                            ],
+                            "defaultValue": "In",
+                            "immutable": false
+                          },
+                          "jsonKey": "operator",
+                          "uiType": "Select"
+                        },
+                        {
+                          "sort": 102,
+                          "label": "Values",
+                          "description": "",
+                          "validate": {
+                            "immutable": false
+                          },
+                          "jsonKey": "values",
+                          "uiType": "Strings"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "sort": 101,
+                  "label": "Namespace",
+                  "description": "",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "namespace",
+                  "uiType": "Input"
+                },
+                {
+                  "sort": 102,
+                  "label": "Namespaces",
+                  "description": "",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "namespaces",
+                  "uiType": "Strings"
+                },
+                {
+                  "sort": 103,
+                  "label": "TopologyKey",
+                  "description": "",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "topologyKey",
+                  "uiType": "Input"
+                },
+                {
+                  "sort": 104,
+                  "label": "NamespaceSelector",
+                  "description": "",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "namespaceSelector",
+                  "uiType": "Group",
+                  "subParameters": [
+                    {
+                      "sort": 100,
+                      "label": "MatchLabels",
+                      "description": "",
+                      "validate": {
+                        "immutable": false
+                      },
+                      "jsonKey": "matchLabels",
+                      "uiType": "KV",
+                      "additionalParameter": {
+                        "sort": 0,
+                        "label": "",
+                        "description": "",
+                        "validate": {
+                          "required": true,
+                          "immutable": false
+                        },
+                        "jsonKey": "",
+                        "uiType": "Input"
+                      },
+                      "additional": true
+                    },
+                    {
+                      "sort": 101,
+                      "label": "MatchExpressions",
+                      "description": "",
+                      "validate": {
+                        "immutable": false
+                      },
+                      "jsonKey": "matchExpressions",
+                      "uiType": "Structs",
+                      "subParameters": [
+                        {
+                          "sort": 100,
+                          "label": "Key",
+                          "description": "",
+                          "validate": {
+                            "required": true,
+                            "immutable": false
+                          },
+                          "jsonKey": "key",
+                          "uiType": "Input"
+                        },
+                        {
+                          "sort": 101,
+                          "label": "Operator",
+                          "description": "",
+                          "validate": {
+                            "options": [
+                              {
+                                "label": "In",
+                                "value": "In"
+                              },
+                              {
+                                "label": "NotIn",
+                                "value": "NotIn"
+                              },
+                              {
+                                "label": "Exists",
+                                "value": "Exists"
+                              },
+                              {
+                                "label": "DoesNotExist",
+                                "value": "DoesNotExist"
+                              }
+                            ],
+                            "defaultValue": "In",
+                            "immutable": false
+                          },
+                          "jsonKey": "operator",
+                          "uiType": "Select"
+                        },
+                        {
+                          "sort": 102,
+                          "label": "Values",
+                          "description": "",
+                          "validate": {
+                            "immutable": false
+                          },
+                          "jsonKey": "values",
+                          "uiType": "Strings"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sort": 103,
+      "label": "PodAntiAffinity",
+      "description": "Specify the pod anti-affinity scheduling rules (ignored when affinity is set)",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "podAntiAffinity",
+      "uiType": "Group",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Required",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "required",
+          "uiType": "Structs",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "LabelSelector",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "labelSelector",
+              "uiType": "Group",
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "MatchLabels",
+                  "description": "",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "matchLabels",
+                  "uiType": "KV",
+                  "additionalParameter": {
+                    "sort": 0,
+                    "label": "",
+                    "description": "",
+                    "validate": {
+                      "required": true,
+                      "immutable": false
+                    },
+                    "jsonKey": "",
+                    "uiType": "Input"
+                  },
+                  "additional": true
+                },
+                {
+                  "sort": 101,
+                  "label": "MatchExpressions",
+                  "description": "",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "matchExpressions",
+                  "uiType": "Structs",
+                  "subParameters": [
+                    {
+                      "sort": 100,
+                      "label": "Key",
+                      "description": "",
+                      "validate": {
+                        "required": true,
+                        "immutable": false
+                      },
+                      "jsonKey": "key",
+                      "uiType": "Input"
+                    },
+                    {
+                      "sort": 101,
+                      "label": "Operator",
+                      "description": "",
+                      "validate": {
+                        "options": [
+                          {
+                            "label": "In",
+                            "value": "In"
+                          },
+                          {
+                            "label": "NotIn",
+                            "value": "NotIn"
+                          },
+                          {
+                            "label": "Exists",
+                            "value": "Exists"
+                          },
+                          {
+                            "label": "DoesNotExist",
+                            "value": "DoesNotExist"
+                          }
+                        ],
+                        "defaultValue": "In",
+                        "immutable": false
+                      },
+                      "jsonKey": "operator",
+                      "uiType": "Select"
+                    },
+                    {
+                      "sort": 102,
+                      "label": "Values",
+                      "description": "",
+                      "validate": {
+                        "immutable": false
+                      },
+                      "jsonKey": "values",
+                      "uiType": "Strings"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "sort": 101,
+              "label": "Namespace",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "namespace",
+              "uiType": "Input"
+            },
+            {
+              "sort": 102,
+              "label": "Namespaces",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "namespaces",
+              "uiType": "Strings"
+            },
+            {
+              "sort": 103,
+              "label": "TopologyKey",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "topologyKey",
+              "uiType": "Input"
+            },
+            {
+              "sort": 104,
+              "label": "NamespaceSelector",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "namespaceSelector",
+              "uiType": "Group",
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "MatchLabels",
+                  "description": "",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "matchLabels",
+                  "uiType": "KV",
+                  "additionalParameter": {
+                    "sort": 0,
+                    "label": "",
+                    "description": "",
+                    "validate": {
+                      "required": true,
+                      "immutable": false
+                    },
+                    "jsonKey": "",
+                    "uiType": "Input"
+                  },
+                  "additional": true
+                },
+                {
+                  "sort": 101,
+                  "label": "MatchExpressions",
+                  "description": "",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "matchExpressions",
+                  "uiType": "Structs",
+                  "subParameters": [
+                    {
+                      "sort": 100,
+                      "label": "Key",
+                      "description": "",
+                      "validate": {
+                        "required": true,
+                        "immutable": false
+                      },
+                      "jsonKey": "key",
+                      "uiType": "Input"
+                    },
+                    {
+                      "sort": 101,
+                      "label": "Operator",
+                      "description": "",
+                      "validate": {
+                        "options": [
+                          {
+                            "label": "In",
+                            "value": "In"
+                          },
+                          {
+                            "label": "NotIn",
+                            "value": "NotIn"
+                          },
+                          {
+                            "label": "Exists",
+                            "value": "Exists"
+                          },
+                          {
+                            "label": "DoesNotExist",
+                            "value": "DoesNotExist"
+                          }
+                        ],
+                        "defaultValue": "In",
+                        "immutable": false
+                      },
+                      "jsonKey": "operator",
+                      "uiType": "Select"
+                    },
+                    {
+                      "sort": 102,
+                      "label": "Values",
+                      "description": "",
+                      "validate": {
+                        "immutable": false
+                      },
+                      "jsonKey": "values",
+                      "uiType": "Strings"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "sort": 101,
+          "label": "Preferred",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "preferred",
+          "uiType": "Structs",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Weight",
+              "description": "",
+              "validate": {
+                "required": true,
+                "max": 100,
+                "min": 1,
+                "immutable": false
+              },
+              "jsonKey": "weight",
+              "uiType": "Number"
+            },
+            {
+              "sort": 101,
+              "label": "PodAffinityTerm",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "podAffinityTerm",
+              "uiType": "Group",
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "LabelSelector",
+                  "description": "",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "labelSelector",
+                  "uiType": "Group",
+                  "subParameters": [
+                    {
+                      "sort": 100,
+                      "label": "MatchLabels",
+                      "description": "",
+                      "validate": {
+                        "immutable": false
+                      },
+                      "jsonKey": "matchLabels",
+                      "uiType": "KV",
+                      "additionalParameter": {
+                        "sort": 0,
+                        "label": "",
+                        "description": "",
+                        "validate": {
+                          "required": true,
+                          "immutable": false
+                        },
+                        "jsonKey": "",
+                        "uiType": "Input"
+                      },
+                      "additional": true
+                    },
+                    {
+                      "sort": 101,
+                      "label": "MatchExpressions",
+                      "description": "",
+                      "validate": {
+                        "immutable": false
+                      },
+                      "jsonKey": "matchExpressions",
+                      "uiType": "Structs",
+                      "subParameters": [
+                        {
+                          "sort": 100,
+                          "label": "Key",
+                          "description": "",
+                          "validate": {
+                            "required": true,
+                            "immutable": false
+                          },
+                          "jsonKey": "key",
+                          "uiType": "Input"
+                        },
+                        {
+                          "sort": 101,
+                          "label": "Operator",
+                          "description": "",
+                          "validate": {
+                            "options": [
+                              {
+                                "label": "In",
+                                "value": "In"
+                              },
+                              {
+                                "label": "NotIn",
+                                "value": "NotIn"
+                              },
+                              {
+                                "label": "Exists",
+                                "value": "Exists"
+                              },
+                              {
+                                "label": "DoesNotExist",
+                                "value": "DoesNotExist"
+                              }
+                            ],
+                            "defaultValue": "In",
+                            "immutable": false
+                          },
+                          "jsonKey": "operator",
+                          "uiType": "Select"
+                        },
+                        {
+                          "sort": 102,
+                          "label": "Values",
+                          "description": "",
+                          "validate": {
+                            "immutable": false
+                          },
+                          "jsonKey": "values",
+                          "uiType": "Strings"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "sort": 101,
+                  "label": "Namespace",
+                  "description": "",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "namespace",
+                  "uiType": "Input"
+                },
+                {
+                  "sort": 102,
+                  "label": "Namespaces",
+                  "description": "",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "namespaces",
+                  "uiType": "Strings"
+                },
+                {
+                  "sort": 103,
+                  "label": "TopologyKey",
+                  "description": "",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "topologyKey",
+                  "uiType": "Input"
+                },
+                {
+                  "sort": 104,
+                  "label": "NamespaceSelector",
+                  "description": "",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "namespaceSelector",
+                  "uiType": "Group",
+                  "subParameters": [
+                    {
+                      "sort": 100,
+                      "label": "MatchLabels",
+                      "description": "",
+                      "validate": {
+                        "immutable": false
+                      },
+                      "jsonKey": "matchLabels",
+                      "uiType": "KV",
+                      "additionalParameter": {
+                        "sort": 0,
+                        "label": "",
+                        "description": "",
+                        "validate": {
+                          "required": true,
+                          "immutable": false
+                        },
+                        "jsonKey": "",
+                        "uiType": "Input"
+                      },
+                      "additional": true
+                    },
+                    {
+                      "sort": 101,
+                      "label": "MatchExpressions",
+                      "description": "",
+                      "validate": {
+                        "immutable": false
+                      },
+                      "jsonKey": "matchExpressions",
+                      "uiType": "Structs",
+                      "subParameters": [
+                        {
+                          "sort": 100,
+                          "label": "Key",
+                          "description": "",
+                          "validate": {
+                            "required": true,
+                            "immutable": false
+                          },
+                          "jsonKey": "key",
+                          "uiType": "Input"
+                        },
+                        {
+                          "sort": 101,
+                          "label": "Operator",
+                          "description": "",
+                          "validate": {
+                            "options": [
+                              {
+                                "label": "In",
+                                "value": "In"
+                              },
+                              {
+                                "label": "NotIn",
+                                "value": "NotIn"
+                              },
+                              {
+                                "label": "Exists",
+                                "value": "Exists"
+                              },
+                              {
+                                "label": "DoesNotExist",
+                                "value": "DoesNotExist"
+                              }
+                            ],
+                            "defaultValue": "In",
+                            "immutable": false
+                          },
+                          "jsonKey": "operator",
+                          "uiType": "Select"
+                        },
+                        {
+                          "sort": 102,
+                          "label": "Values",
+                          "description": "",
+                          "validate": {
+                            "immutable": false
+                          },
+                          "jsonKey": "values",
+                          "uiType": "Strings"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sort": 104,
+      "label": "NodeAffinity",
+      "description": "Specify the node affinity scheduling rules (ignored when affinity is set)",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "nodeAffinity",
+      "uiType": "Group",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Required",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "required",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "NodeSelectorTerms",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "nodeSelectorTerms",
+              "uiType": "Structs",
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "MatchExpressions",
+                  "description": "",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "matchExpressions",
+                  "uiType": "Structs",
+                  "subParameters": [
+                    {
+                      "sort": 100,
+                      "label": "Key",
+                      "description": "",
+                      "validate": {
+                        "required": true,
+                        "immutable": false
+                      },
+                      "jsonKey": "key",
+                      "uiType": "Input"
+                    },
+                    {
+                      "sort": 101,
+                      "label": "Operator",
+                      "description": "",
+                      "validate": {
+                        "options": [
+                          {
+                            "label": "In",
+                            "value": "In"
+                          },
+                          {
+                            "label": "NotIn",
+                            "value": "NotIn"
+                          },
+                          {
+                            "label": "Exists",
+                            "value": "Exists"
+                          },
+                          {
+                            "label": "DoesNotExist",
+                            "value": "DoesNotExist"
+                          },
+                          {
+                            "label": "Gt",
+                            "value": "Gt"
+                          },
+                          {
+                            "label": "Lt",
+                            "value": "Lt"
+                          }
+                        ],
+                        "defaultValue": "In",
+                        "immutable": false
+                      },
+                      "jsonKey": "operator",
+                      "uiType": "Select"
+                    },
+                    {
+                      "sort": 102,
+                      "label": "Values",
+                      "description": "",
+                      "validate": {
+                        "immutable": false
+                      },
+                      "jsonKey": "values",
+                      "uiType": "Strings"
+                    }
+                  ]
+                },
+                {
+                  "sort": 101,
+                  "label": "MatchFields",
+                  "description": "",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "matchFields",
+                  "uiType": "Structs",
+                  "subParameters": [
+                    {
+                      "sort": 100,
+                      "label": "Key",
+                      "description": "",
+                      "validate": {
+                        "required": true,
+                        "immutable": false
+                      },
+                      "jsonKey": "key",
+                      "uiType": "Input"
+                    },
+                    {
+                      "sort": 101,
+                      "label": "Operator",
+                      "description": "",
+                      "validate": {
+                        "options": [
+                          {
+                            "label": "In",
+                            "value": "In"
+                          },
+                          {
+                            "label": "NotIn",
+                            "value": "NotIn"
+                          },
+                          {
+                            "label": "Exists",
+                            "value": "Exists"
+                          },
+                          {
+                            "label": "DoesNotExist",
+                            "value": "DoesNotExist"
+                          },
+                          {
+                            "label": "Gt",
+                            "value": "Gt"
+                          },
+                          {
+                            "label": "Lt",
+                            "value": "Lt"
+                          }
+                        ],
+                        "defaultValue": "In",
+                        "immutable": false
+                      },
+                      "jsonKey": "operator",
+                      "uiType": "Select"
+                    },
+                    {
+                      "sort": 102,
+                      "label": "Values",
+                      "description": "",
+                      "validate": {
+                        "immutable": false
+                      },
+                      "jsonKey": "values",
+                      "uiType": "Strings"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "sort": 101,
+          "label": "Preferred",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "preferred",
+          "uiType": "Structs",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Weight",
+              "description": "",
+              "validate": {
+                "required": true,
+                "max": 100,
+                "min": 1,
+                "immutable": false
+              },
+              "jsonKey": "weight",
+              "uiType": "Number"
+            },
+            {
+              "sort": 101,
+              "label": "Preference",
+              "description": "",
+              "validate": {
+                "required": true,
+                "immutable": false
+              },
+              "jsonKey": "preference",
+              "uiType": "Group",
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "MatchExpressions",
+                  "description": "",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "matchExpressions",
+                  "uiType": "Structs",
+                  "subParameters": [
+                    {
+                      "sort": 100,
+                      "label": "Key",
+                      "description": "",
+                      "validate": {
+                        "required": true,
+                        "immutable": false
+                      },
+                      "jsonKey": "key",
+                      "uiType": "Input"
+                    },
+                    {
+                      "sort": 101,
+                      "label": "Operator",
+                      "description": "",
+                      "validate": {
+                        "options": [
+                          {
+                            "label": "In",
+                            "value": "In"
+                          },
+                          {
+                            "label": "NotIn",
+                            "value": "NotIn"
+                          },
+                          {
+                            "label": "Exists",
+                            "value": "Exists"
+                          },
+                          {
+                            "label": "DoesNotExist",
+                            "value": "DoesNotExist"
+                          },
+                          {
+                            "label": "Gt",
+                            "value": "Gt"
+                          },
+                          {
+                            "label": "Lt",
+                            "value": "Lt"
+                          }
+                        ],
+                        "defaultValue": "In",
+                        "immutable": false
+                      },
+                      "jsonKey": "operator",
+                      "uiType": "Select"
+                    },
+                    {
+                      "sort": 102,
+                      "label": "Values",
+                      "description": "",
+                      "validate": {
+                        "immutable": false
+                      },
+                      "jsonKey": "values",
+                      "uiType": "Strings"
+                    }
+                  ]
+                },
+                {
+                  "sort": 101,
+                  "label": "MatchFields",
+                  "description": "",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "matchFields",
+                  "uiType": "Structs",
+                  "subParameters": [
+                    {
+                      "sort": 100,
+                      "label": "Key",
+                      "description": "",
+                      "validate": {
+                        "required": true,
+                        "immutable": false
+                      },
+                      "jsonKey": "key",
+                      "uiType": "Input"
+                    },
+                    {
+                      "sort": 101,
+                      "label": "Operator",
+                      "description": "",
+                      "validate": {
+                        "options": [
+                          {
+                            "label": "In",
+                            "value": "In"
+                          },
+                          {
+                            "label": "NotIn",
+                            "value": "NotIn"
+                          },
+                          {
+                            "label": "Exists",
+                            "value": "Exists"
+                          },
+                          {
+                            "label": "DoesNotExist",
+                            "value": "DoesNotExist"
+                          },
+                          {
+                            "label": "Gt",
+                            "value": "Gt"
+                          },
+                          {
+                            "label": "Lt",
+                            "value": "Lt"
+                          }
+                        ],
+                        "defaultValue": "In",
+                        "immutable": false
+                      },
+                      "jsonKey": "operator",
+                      "uiType": "Select"
+                    },
+                    {
+                      "sort": 102,
+                      "label": "Values",
+                      "description": "",
+                      "validate": {
+                        "immutable": false
+                      },
+                      "jsonKey": "values",
+                      "uiType": "Strings"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sort": 105,
+      "label": "Tolerations",
+      "description": "Standard Kubernetes tolerations; overlays any existing tolerations",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "tolerations",
+      "uiType": "Structs",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Key",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "key",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "Operator",
+          "description": "",
+          "validate": {
+            "options": [
+              {
+                "label": "Equal",
+                "value": "Equal"
+              },
+              {
+                "label": "Exists",
+                "value": "Exists"
+              }
+            ],
+            "defaultValue": "Equal",
+            "immutable": false
+          },
+          "jsonKey": "operator",
+          "uiType": "Select"
+        },
+        {
+          "sort": 102,
+          "label": "Value",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "value",
+          "uiType": "Input"
+        },
+        {
+          "sort": 103,
+          "label": "Effect",
+          "description": "",
+          "validate": {
+            "options": [
+              {
+                "label": "NoSchedule",
+                "value": "NoSchedule"
+              },
+              {
+                "label": "PreferNoSchedule",
+                "value": "PreferNoSchedule"
+              },
+              {
+                "label": "NoExecute",
+                "value": "NoExecute"
+              }
+            ],
+            "immutable": false
+          },
+          "jsonKey": "effect",
+          "uiType": "Select"
+        },
+        {
+          "sort": 104,
+          "label": "TolerationSeconds",
+          "description": "Specify the period of time the toleration",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "tolerationSeconds",
+          "uiType": "Number"
+        }
+      ]
+    },
+    {
+      "sort": 106,
+      "label": "SchedulerName",
+      "description": "Name of the scheduler to use",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "schedulerName",
+      "uiType": "Input"
+    },
+    {
+      "sort": 107,
+      "label": "PriorityClassName",
+      "description": "PriorityClass name for the pod",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "priorityClassName",
+      "uiType": "Input"
+    },
+    {
+      "sort": 108,
+      "label": "TopologySpreadConstraints",
+      "description": "Standard Kubernetes topologySpreadConstraints; overlays any existing constraints",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "topologySpreadConstraints",
+      "uiType": "Structs",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "MaxSkew",
+          "description": "Kubernetes rejects maxSkew \u003c 1",
+          "validate": {
+            "required": true,
+            "min": 1,
+            "immutable": false
+          },
+          "jsonKey": "maxSkew",
+          "uiType": "Number"
+        },
+        {
+          "sort": 101,
+          "label": "TopologyKey",
+          "description": "",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "topologyKey",
+          "uiType": "Input"
+        },
+        {
+          "sort": 102,
+          "label": "WhenUnsatisfiable",
+          "description": "",
+          "validate": {
+            "options": [
+              {
+                "label": "DoNotSchedule",
+                "value": "DoNotSchedule"
+              },
+              {
+                "label": "ScheduleAnyway",
+                "value": "ScheduleAnyway"
+              }
+            ],
+            "defaultValue": "DoNotSchedule",
+            "immutable": false
+          },
+          "jsonKey": "whenUnsatisfiable",
+          "uiType": "Select"
+        },
+        {
+          "sort": 103,
+          "label": "LabelSelector",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "labelSelector",
+          "uiType": "Group",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "MatchLabels",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "matchLabels",
+              "uiType": "KV",
+              "additionalParameter": {
+                "sort": 0,
+                "label": "",
+                "description": "",
+                "validate": {
+                  "required": true,
+                  "immutable": false
+                },
+                "jsonKey": "",
+                "uiType": "Input"
+              },
+              "additional": true
+            },
+            {
+              "sort": 101,
+              "label": "MatchExpressions",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "matchExpressions",
+              "uiType": "Structs",
+              "subParameters": [
+                {
+                  "sort": 100,
+                  "label": "Key",
+                  "description": "",
+                  "validate": {
+                    "required": true,
+                    "immutable": false
+                  },
+                  "jsonKey": "key",
+                  "uiType": "Input"
+                },
+                {
+                  "sort": 101,
+                  "label": "Operator",
+                  "description": "",
+                  "validate": {
+                    "options": [
+                      {
+                        "label": "In",
+                        "value": "In"
+                      },
+                      {
+                        "label": "NotIn",
+                        "value": "NotIn"
+                      },
+                      {
+                        "label": "Exists",
+                        "value": "Exists"
+                      },
+                      {
+                        "label": "DoesNotExist",
+                        "value": "DoesNotExist"
+                      }
+                    ],
+                    "defaultValue": "In",
+                    "immutable": false
+                  },
+                  "jsonKey": "operator",
+                  "uiType": "Select"
+                },
+                {
+                  "sort": 102,
+                  "label": "Values",
+                  "description": "",
+                  "validate": {
+                    "immutable": false
+                  },
+                  "jsonKey": "values",
+                  "uiType": "Strings"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "sort": 104,
+          "label": "MinDomains",
+          "description": "Kubernetes rejects minDomains \u003c 1; only meaningful with DoNotSchedule",
+          "validate": {
+            "min": 1,
+            "immutable": false
+          },
+          "jsonKey": "minDomains",
+          "uiType": "Number"
+        },
+        {
+          "sort": 105,
+          "label": "MatchLabelKeys",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "matchLabelKeys",
+          "uiType": "Strings"
+        },
+        {
+          "sort": 106,
+          "label": "NodeAffinityPolicy",
+          "description": "",
+          "validate": {
+            "options": [
+              {
+                "label": "Honor",
+                "value": "Honor"
+              },
+              {
+                "label": "Ignore",
+                "value": "Ignore"
+              }
+            ],
+            "defaultValue": "Honor",
+            "immutable": false
+          },
+          "jsonKey": "nodeAffinityPolicy",
+          "uiType": "Select"
+        },
+        {
+          "sort": 107,
+          "label": "NodeTaintsPolicy",
+          "description": "",
+          "validate": {
+            "options": [
+              {
+                "label": "Honor",
+                "value": "Honor"
+              },
+              {
+                "label": "Ignore",
+                "value": "Ignore"
+              }
+            ],
+            "defaultValue": "Honor",
+            "immutable": false
+          },
+          "jsonKey": "nodeTaintsPolicy",
+          "uiType": "Select"
+        }
+      ]
+    }
+  ]
+}

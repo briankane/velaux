@@ -1,0 +1,110 @@
+---
+definition: topologyspreadconstraints
+branch:
+  title: topologyspreadconstraints
+  required:
+    - type
+    - properties
+  properties:
+    type:
+      type: string
+      const: topologyspreadconstraints
+      default: topologyspreadconstraints
+      ui:widget: hidden
+    properties:
+      type: object
+      properties:
+        constraints:
+          title: Constraints
+          type: array
+          items:
+            type: object
+            properties:
+              maxSkew:
+                title: MaxSkew
+                description: Describe the degree to which Pods may be unevenly distributed
+                type: integer
+              topologyKey:
+                title: TopologyKey
+                description: Specify the key of node labels
+                type: string
+              whenUnsatisfiable:
+                title: WhenUnsatisfiable
+                description: Indicate how to deal with a Pod if it doesn't satisfy the spread constraint
+                type: string
+                enum:
+                  - DoNotSchedule
+                  - ScheduleAnyway
+                default: DoNotSchedule
+              labelSelector:
+                title: LabelSelector
+                description: labelSelector to find matching Pods
+                type: object
+                properties:
+                  matchLabels:
+                    title: MatchLabels
+                    type: object
+                    additionalProperties:
+                      type: string
+                  matchExpressions:
+                    title: MatchExpressions
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        key:
+                          title: Key
+                          type: string
+                        operator:
+                          title: Operator
+                          type: string
+                          enum:
+                            - In
+                            - NotIn
+                            - Exists
+                            - DoesNotExist
+                          default: In
+                        values:
+                          title: Values
+                          type: array
+                          items:
+                            type: string
+                      required:
+                        - key
+              minDomains:
+                title: MinDomains
+                description: Advanced. Indicate a minimum number of eligible domains
+                type: integer
+              matchLabelKeys:
+                title: MatchLabelKeys
+                description: Advanced. A list of pod label keys to select the pods over which spreading will be calculated
+                type: array
+                items:
+                  type: string
+              nodeAffinityPolicy:
+                title: NodeAffinityPolicy
+                description: Advanced. Indicate how we will treat Pod's nodeAffinity/nodeSelector when calculating pod topology spread skew
+                type: string
+                enum:
+                  - Honor
+                  - Ignore
+                default: Honor
+              nodeTaintsPolicy:
+                title: NodeTaintsPolicy
+                description: Advanced. Indicate how we will treat node taints when calculating pod topology spread skew
+                type: string
+                enum:
+                  - Honor
+                  - Ignore
+                default: Honor
+            required:
+              - maxSkew
+              - topologyKey
+              - labelSelector
+      required:
+        - constraints
+      ui:label: false
+example:
+  - type: topologyspreadconstraints
+    properties:
+      constraints: []

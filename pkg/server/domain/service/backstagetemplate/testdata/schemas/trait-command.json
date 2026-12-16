@@ -1,0 +1,273 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "Add command on K8s pod for your workload which follows the pod spec in path 'spec.template'"
+  },
+  "labels": {},
+  "name": "command",
+  "openapi": {
+    "default": {
+      "addArgs": null,
+      "args": null,
+      "command": null,
+      "containerName": "",
+      "delArgs": null
+    },
+    "oneOf": [
+      {},
+      {
+        "required": [
+          "containers"
+        ]
+      }
+    ],
+    "properties": {
+      "addArgs": {
+        "description": "Specify the args to add in the target container, existing args will be kept, cannot be used with `args`",
+        "items": {
+          "type": "string"
+        },
+        "nullable": true,
+        "title": "addArgs",
+        "type": "array",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "args": {
+        "description": "Specify the args to use in the target container, if set, it will override existing args",
+        "items": {
+          "type": "string"
+        },
+        "nullable": true,
+        "title": "args",
+        "type": "array"
+      },
+      "command": {
+        "description": "Specify the command to use in the target container, if not set, it will not be changed",
+        "items": {
+          "type": "string"
+        },
+        "nullable": true,
+        "title": "command",
+        "type": "array"
+      },
+      "containerName": {
+        "default": "",
+        "description": "Specify the name of the target container, if not set, use the component name",
+        "title": "containerName",
+        "type": "string"
+      },
+      "containers": {
+        "description": "Specify the commands for multiple containers",
+        "items": {
+          "properties": {
+            "addArgs": {
+              "description": "Specify the args to add in the target container, existing args will be kept, cannot be used with `args`",
+              "items": {
+                "type": "string"
+              },
+              "nullable": true,
+              "title": "addArgs",
+              "type": "array",
+              "x-vela-ui": {
+                "advanced": true
+              }
+            },
+            "args": {
+              "description": "Specify the args to use in the target container, if set, it will override existing args",
+              "items": {
+                "type": "string"
+              },
+              "nullable": true,
+              "title": "args",
+              "type": "array"
+            },
+            "command": {
+              "description": "Specify the command to use in the target container, if not set, it will not be changed",
+              "items": {
+                "type": "string"
+              },
+              "nullable": true,
+              "title": "command",
+              "type": "array"
+            },
+            "containerName": {
+              "default": "",
+              "description": "Specify the name of the target container, if not set, use the component name",
+              "title": "containerName",
+              "type": "string"
+            },
+            "delArgs": {
+              "description": "Specify the existing args to delete in the target container, cannot be used with `args`",
+              "items": {
+                "type": "string"
+              },
+              "nullable": true,
+              "title": "delArgs",
+              "type": "array",
+              "x-vela-ui": {
+                "advanced": true
+              }
+            }
+          },
+          "type": "object"
+        },
+        "title": "containers",
+        "type": "array"
+      },
+      "delArgs": {
+        "description": "Specify the existing args to delete in the target container, cannot be used with `args`",
+        "items": {
+          "type": "string"
+        },
+        "nullable": true,
+        "title": "delArgs",
+        "type": "array",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      }
+    },
+    "type": "object"
+  },
+  "spec": {
+    "appliesToWorkloads": [
+      "deployments.apps",
+      "statefulsets.apps",
+      "daemonsets.apps",
+      "jobs.batch"
+    ]
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "ContainerName",
+      "description": "Specify the name of the target container, if not set, use the component name",
+      "validate": {
+        "defaultValue": "",
+        "immutable": false
+      },
+      "jsonKey": "containerName",
+      "uiType": "Input"
+    },
+    {
+      "sort": 101,
+      "label": "Command",
+      "description": "Specify the command to use in the target container, if not set, it will not be changed",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "command",
+      "uiType": "Strings"
+    },
+    {
+      "sort": 102,
+      "label": "Args",
+      "description": "Specify the args to use in the target container, if set, it will override existing args",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "args",
+      "uiType": "Strings"
+    },
+    {
+      "sort": 103,
+      "label": "AddArgs",
+      "description": "Specify the args to add in the target container, existing args will be kept, cannot be used with `args`",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "addArgs",
+      "uiType": "Strings",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 104,
+      "label": "DelArgs",
+      "description": "Specify the existing args to delete in the target container, cannot be used with `args`",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "delArgs",
+      "uiType": "Strings",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 105,
+      "label": "Containers",
+      "description": "Specify the commands for multiple containers",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "containers",
+      "uiType": "Structs",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "ContainerName",
+          "description": "Specify the name of the target container, if not set, use the component name",
+          "validate": {
+            "defaultValue": "",
+            "immutable": false
+          },
+          "jsonKey": "containerName",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "Command",
+          "description": "Specify the command to use in the target container, if not set, it will not be changed",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "command",
+          "uiType": "Strings"
+        },
+        {
+          "sort": 102,
+          "label": "Args",
+          "description": "Specify the args to use in the target container, if set, it will override existing args",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "args",
+          "uiType": "Strings"
+        },
+        {
+          "sort": 103,
+          "label": "AddArgs",
+          "description": "Specify the args to add in the target container, existing args will be kept, cannot be used with `args`",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "addArgs",
+          "uiType": "Strings",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 104,
+          "label": "DelArgs",
+          "description": "Specify the existing args to delete in the target container, cannot be used with `args`",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "delArgs",
+          "uiType": "Strings",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        }
+      ]
+    }
+  ]
+}

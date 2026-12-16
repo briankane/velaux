@@ -1,0 +1,105 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "Automatically scale the component based on CPU usage."
+  },
+  "labels": {},
+  "name": "cpuscaler",
+  "openapi": {
+    "properties": {
+      "cpuUtil": {
+        "default": 50,
+        "description": "Specify the average CPU utilization, for example, 50 means the CPU usage is 50%",
+        "title": "cpuUtil",
+        "type": "integer"
+      },
+      "max": {
+        "default": 10,
+        "description": "Specify the maximum number of of replicas to which the autoscaler can scale up",
+        "title": "max",
+        "type": "integer"
+      },
+      "min": {
+        "default": 1,
+        "description": "Specify the minimal number of replicas to which the autoscaler can scale down",
+        "title": "min",
+        "type": "integer"
+      },
+      "targetAPIVersion": {
+        "default": "apps/v1",
+        "description": "Specify the apiVersion of scale target",
+        "title": "targetAPIVersion",
+        "type": "string"
+      },
+      "targetKind": {
+        "default": "Deployment",
+        "description": "Specify the kind of scale target",
+        "title": "targetKind",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
+  "spec": {
+    "appliesToWorkloads": [
+      "deployments.apps",
+      "statefulsets.apps"
+    ]
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "Min",
+      "description": "Specify the minimal number of replicas to which the autoscaler can scale down",
+      "validate": {
+        "defaultValue": 1,
+        "immutable": false
+      },
+      "jsonKey": "min",
+      "uiType": "Number"
+    },
+    {
+      "sort": 101,
+      "label": "Max",
+      "description": "Specify the maximum number of of replicas to which the autoscaler can scale up",
+      "validate": {
+        "defaultValue": 10,
+        "immutable": false
+      },
+      "jsonKey": "max",
+      "uiType": "Number"
+    },
+    {
+      "sort": 102,
+      "label": "CpuUtil",
+      "description": "Specify the average CPU utilization, for example, 50 means the CPU usage is 50%",
+      "validate": {
+        "defaultValue": 50,
+        "immutable": false
+      },
+      "jsonKey": "cpuUtil",
+      "uiType": "Number"
+    },
+    {
+      "sort": 103,
+      "label": "TargetAPIVersion",
+      "description": "Specify the apiVersion of scale target",
+      "validate": {
+        "defaultValue": "apps/v1",
+        "immutable": false
+      },
+      "jsonKey": "targetAPIVersion",
+      "uiType": "Input"
+    },
+    {
+      "sort": 104,
+      "label": "TargetKind",
+      "description": "Specify the kind of scale target",
+      "validate": {
+        "defaultValue": "Deployment",
+        "immutable": false
+      },
+      "jsonKey": "targetKind",
+      "uiType": "Input"
+    }
+  ]
+}

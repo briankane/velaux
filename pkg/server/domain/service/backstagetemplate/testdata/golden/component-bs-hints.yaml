@@ -1,0 +1,309 @@
+---
+definition: bs-hints
+properties:
+  - image
+  - replicas
+  - mode
+  - port
+  - schedule
+  - portName
+  - quiet
+  - debug
+  - backoffLimit
+  - cpu
+  - memory
+  - notes
+  - args
+  - probePorts
+  - podLabels
+  - env
+  - keySecret
+  - baseImage
+  - timeout
+  - sparkle
+  - cluster
+  - env2
+  - database
+  - chartVersion
+  - exposeType
+  - volumeName
+  - url
+  - storage
+  - probe
+  - tuning
+  - concurrency
+  - rare
+  - size
+pages:
+  - title: Hints
+    schema:
+      type: object
+      properties:
+        image:
+          title: Container Image
+          description: The container image, such as nginx:1.27
+          type: string
+          ui:placeholder: nginx:1.27
+        replicas:
+          title: Replicas
+          description: How many to run
+          type: integer
+          minimum: 1
+          maximum: 10
+          ui:placeholder: 'Default: 1'
+        mode:
+          title: Mode
+          description: Where it runs
+          type: string
+          oneOf:
+            - const: web
+              title: Web Service
+            - const: job
+              title: Batch Job
+          default: web
+        quiet:
+          title: Quiet
+          description: 'Shown unless debug is on: a negation, so always shown here'
+          type: boolean
+        debug:
+          title: Debug
+          description: Turn on debug logging
+          type: boolean
+          default: false
+        cpu:
+          title: Cpu
+          description: CPU for the container
+          type: string
+          pattern: ^[0-9]+(\.[0-9]+)?m?$
+          ui:placeholder: 500m
+        memory:
+          title: Memory
+          description: Memory for the container
+          type: string
+          pattern: ^[0-9]+(\.[0-9]+)?([KMGTPE]i|[kMGTPE])?$
+          ui:placeholder: 512Mi
+        notes:
+          title: Notes
+          description: A note for the team
+          type: string
+          ui:widget: textarea
+        args:
+          title: Args
+          description: Arguments for the command
+          type: array
+          items:
+            type: string
+        probePorts:
+          title: ProbePorts
+          description: Ports to probe
+          type: array
+          items:
+            type: integer
+        podLabels:
+          title: PodLabels
+          description: Labels on the pods
+          type: object
+          additionalProperties:
+            type: string
+        env:
+          title: Env
+          description: Environment variables
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                title: Name
+                description: The variable's name
+                type: string
+              value:
+                title: Value
+                description: Its value
+                type: string
+            required:
+              - name
+        keySecret:
+          title: KeySecret
+          description: A Secret the app reads its key from
+          type: string
+          ui:help: A Secret in the Application's namespace.
+        baseImage:
+          title: BaseImage
+          description: The base image
+          type: string
+        timeout:
+          title: Timeout
+          description: How long to wait
+          type: string
+          examples:
+            - 30s
+            - 1m
+            - 5m
+        sparkle:
+          title: Sparkle
+          description: A widget this VelaUX doesn't know
+          type: string
+        cluster:
+          title: Cluster
+          description: The cluster to run on
+          type: string
+          enum:
+            - local
+            - us-west
+        env2:
+          title: Env2
+          description: The env it belongs to
+          type: string
+          enum:
+            - prod
+            - staging
+        database:
+          title: Database
+          description: A database Config
+          type: string
+          ui:help: The name of a Config made from the postgres template.
+        chartVersion:
+          title: ChartVersion
+          description: A chart version
+          type: string
+        exposeType:
+          title: ExposeType
+          description: How it is exposed
+          type: string
+          enum:
+            - ClusterIP
+            - NodePort
+          default: ClusterIP
+        volumeName:
+          title: VolumeName
+          description: The name of the volume, written once
+          type: string
+          ui:help: Can't be changed once deployed.
+        url:
+          title: Url
+          description: |-
+            The service's address
+
+            [Learn more](https://kubevela.io/docs)
+          type: string
+          pattern: ^https?://
+          ui:help: 'Expected: an http or https URL.'
+        storage:
+          title: Storage
+          description: How the app stores data
+          type: object
+          properties: {}
+          oneOf:
+            - title: Claim
+              properties:
+                claimName:
+                  title: Claim
+                  description: A volume claim
+                  type: string
+              required:
+                - claimName
+            - title: Host Path
+              properties:
+                path:
+                  title: Host Path
+                  description: A host path
+                  type: string
+              required:
+                - path
+        probe:
+          title: Probe
+          description: The probe
+          type: object
+          properties:
+            path:
+              title: Path
+              description: Path to probe
+              type: string
+              ui:placeholder: 'Default: /healthz'
+            period:
+              title: Period
+              description: Advanced. Seconds between probes
+              type: integer
+        size:
+          title: Size
+          description: Sizing, in cores or a quantity
+          type: string
+      required:
+        - image
+      allOf:
+        - if:
+            properties:
+              mode:
+                const: web
+            required:
+              - mode
+          then:
+            properties:
+              port:
+                title: Port
+                description: The port it listens on, with mode web
+                type: integer
+        - if:
+            properties:
+              mode:
+                enum:
+                  - job
+            required:
+              - mode
+          then:
+            properties:
+              schedule:
+                title: Schedule
+                description: How often it runs, with mode job
+                type: string
+        - if:
+            required:
+              - port
+          then:
+            properties:
+              portName:
+                title: PortName
+                description: Shown once a port is set
+                type: string
+        - if:
+            properties:
+              mode:
+                const: job
+            required:
+              - mode
+          then:
+            properties:
+              backoffLimit:
+                title: BackoffLimit
+                description: Retries for a failed run
+                type: integer
+                ui:placeholder: 'Default: 3'
+    example:
+      image: example
+  - title: Tuning
+    schema:
+      type: object
+      properties:
+        tuning:
+          title: Tuning
+          description: Tuning knobs
+          type: object
+          properties:
+            threads:
+              title: Threads
+              description: Worker threads
+              type: integer
+        concurrency:
+          title: Concurrency
+          description: Concurrency
+          type: integer
+    example: {}
+  - title: Advanced
+    schema:
+      type: object
+      properties:
+        rare:
+          title: Rare
+          description: A rarely needed flag
+          type: boolean
+    example: {}

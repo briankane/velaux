@@ -1,0 +1,101 @@
+---
+definition: hpa
+branch:
+  title: hpa
+  required:
+    - type
+    - properties
+  properties:
+    type:
+      type: string
+      const: hpa
+      default: hpa
+      ui:widget: hidden
+    properties:
+      type: object
+      properties:
+        min:
+          title: Min
+          description: Specify the minimal number of replicas to which the autoscaler can scale down
+          type: integer
+          ui:placeholder: 'Default: 1'
+        max:
+          title: Max
+          description: Specify the maximum number of of replicas to which the autoscaler can scale up
+          type: integer
+          ui:placeholder: 'Default: 10'
+        targetAPIVersion:
+          title: TargetAPIVersion
+          description: Advanced. Specify the apiVersion of scale target
+          type: string
+          ui:placeholder: 'Default: apps/v1'
+        targetKind:
+          title: TargetKind
+          description: Specify the kind of scale target
+          type: string
+          ui:placeholder: 'Default: Deployment'
+        cpu:
+          title: Cpu
+          type: object
+          properties:
+            type:
+              title: Type
+              description: Specify resource metrics in terms of percentage("Utilization") or direct value("AverageValue")
+              type: string
+              enum:
+                - Utilization
+                - AverageValue
+              default: Utilization
+            value:
+              title: Value
+              description: Specify the value of CPU utilization or averageValue
+              type: integer
+              ui:placeholder: 'Default: 50'
+        mem:
+          title: Mem
+          type: object
+          anyOf:
+            - title: Not set
+              type: object
+              maxProperties: 0
+            - title: Set
+              type: object
+              properties:
+                type:
+                  title: Type
+                  description: Specify resource metrics in terms of percentage("Utilization") or direct value("AverageValue")
+                  type: string
+                  enum:
+                    - Utilization
+                    - AverageValue
+                  default: Utilization
+                value:
+                  title: Value
+                  description: Specify  the value of MEM utilization or averageValue
+                  type: integer
+                  ui:placeholder: 'Default: 50'
+        podCustomMetrics:
+          title: PodCustomMetrics
+          description: Specify custom metrics of pod type
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                title: Name
+                description: Specify name of custom metrics
+                type: string
+              value:
+                title: Value
+                description: Specify target value of custom metrics
+                type: string
+            required:
+              - name
+              - value
+      required:
+        - cpu
+      ui:label: false
+example:
+  - type: hpa
+    properties:
+      cpu: {}

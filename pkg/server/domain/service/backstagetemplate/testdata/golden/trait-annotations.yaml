@@ -1,0 +1,19 @@
+---
+definition: annotations
+branch:
+  title: annotations
+  required:
+    - type
+  properties:
+    type:
+      type: string
+      const: annotations
+      default: annotations
+      ui:widget: hidden
+    properties:
+      type: object
+      additionalProperties:
+        type: string
+      ui:label: false
+example:
+  - type: annotations

@@ -1,0 +1,35 @@
+---
+definition: pure-ingress
+branch:
+  title: pure-ingress
+  required:
+    - type
+    - properties
+  properties:
+    type:
+      type: string
+      const: pure-ingress
+      default: pure-ingress
+      ui:widget: hidden
+    properties:
+      type: object
+      properties:
+        domain:
+          title: Domain
+          description: Specify the domain you want to expose
+          type: string
+        http:
+          title: Http
+          description: Specify the mapping relationship between the http path and the workload port
+          type: object
+          additionalProperties:
+            type: integer
+      required:
+        - domain
+        - http
+      ui:label: false
+example:
+  - type: pure-ingress
+    properties:
+      domain: example
+      http: {}

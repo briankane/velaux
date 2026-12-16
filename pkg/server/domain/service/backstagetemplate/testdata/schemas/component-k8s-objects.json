@@ -1,0 +1,171 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "K8s-objects allow users to specify raw K8s objects in properties"
+  },
+  "labels": {},
+  "name": "k8s-objects",
+  "openapi": {
+    "properties": {
+      "kstatus": {
+        "description": "Judge the objects' health with kstatus, the readiness rules kubectl and Flux use. Without it the component is healthy once its objects are applied",
+        "properties": {
+          "enabled": {
+            "default": false,
+            "description": "Switch kstatus health on. Off by default here; a crate's auxiliary tiers have it on unless their kstatus block sets enabled: false.",
+            "title": "enabled",
+            "type": "boolean"
+          },
+          "exclude": {
+            "description": "Objects not checked. An entry matches an object when every field it sets matches: the output name (output, objects-1, ...), group, kind or name",
+            "items": {
+              "properties": {
+                "group": {
+                  "title": "group",
+                  "type": "string"
+                },
+                "kind": {
+                  "title": "kind",
+                  "type": "string"
+                },
+                "name": {
+                  "title": "name",
+                  "type": "string"
+                },
+                "output": {
+                  "title": "output",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "title": "exclude",
+            "type": "array"
+          },
+          "strict": {
+            "default": false,
+            "description": "For kinds kstatus has no rules for, wait for Ready=True, Established=True or an observed generation that has caught up. kstatus otherwise calls such an object healthy before its controller has reported anything",
+            "title": "strict",
+            "type": "boolean"
+          }
+        },
+        "title": "kstatus",
+        "type": "object"
+      },
+      "objects": {
+        "items": {
+          "type": "object"
+        },
+        "title": "objects",
+        "type": "array"
+      }
+    },
+    "required": [
+      "objects"
+    ],
+    "type": "object"
+  },
+  "spec": {
+    "workload": {
+      "type": "autodetects.core.oam.dev"
+    }
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "Objects",
+      "description": "",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "objects",
+      "uiType": "Structs"
+    },
+    {
+      "sort": 101,
+      "label": "Kstatus",
+      "description": "Judge the objects' health with kstatus, the readiness rules kubectl and Flux use. Without it the component is healthy once its objects are applied",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "kstatus",
+      "uiType": "Group",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Enabled",
+          "description": "Switch kstatus health on. Off by default here; a crate's auxiliary tiers have it on unless their kstatus block sets enabled: false.",
+          "validate": {
+            "defaultValue": false,
+            "immutable": false
+          },
+          "jsonKey": "enabled",
+          "uiType": "Switch"
+        },
+        {
+          "sort": 101,
+          "label": "Strict",
+          "description": "For kinds kstatus has no rules for, wait for Ready=True, Established=True or an observed generation that has caught up. kstatus otherwise calls such an object healthy before its controller has reported anything",
+          "validate": {
+            "defaultValue": false,
+            "immutable": false
+          },
+          "jsonKey": "strict",
+          "uiType": "Switch"
+        },
+        {
+          "sort": 102,
+          "label": "Exclude",
+          "description": "Objects not checked. An entry matches an object when every field it sets matches: the output name (output, objects-1, ...), group, kind or name",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "exclude",
+          "uiType": "Structs",
+          "subParameters": [
+            {
+              "sort": 100,
+              "label": "Output",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "output",
+              "uiType": "Input"
+            },
+            {
+              "sort": 101,
+              "label": "Group",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "group",
+              "uiType": "Input"
+            },
+            {
+              "sort": 102,
+              "label": "Kind",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "kind",
+              "uiType": "Input"
+            },
+            {
+              "sort": 103,
+              "label": "Name",
+              "description": "",
+              "validate": {
+                "immutable": false
+              },
+              "jsonKey": "name",
+              "uiType": "Input"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

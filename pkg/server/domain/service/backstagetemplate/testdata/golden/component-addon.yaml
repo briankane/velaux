@@ -1,0 +1,3 @@
+---
+definition: addon
+refused: 'addon: properties takes free-form YAML, which the form can''t ask for'

@@ -1,0 +1,403 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "Adds security context to the container spec in path 'spec.template.spec.containers.[].securityContext'."
+  },
+  "labels": {},
+  "name": "securitycontext",
+  "openapi": {
+    "default": {
+      "allowPrivilegeEscalation": false,
+      "containerName": "",
+      "privileged": false,
+      "readOnlyRootFilesystem": false,
+      "runAsNonRoot": true
+    },
+    "description": "with no fields set, the single-container form applies",
+    "oneOf": [
+      {},
+      {
+        "required": [
+          "containers"
+        ]
+      }
+    ],
+    "properties": {
+      "addCapabilities": {
+        "items": {
+          "type": "string"
+        },
+        "title": "addCapabilities",
+        "type": "array",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "allowPrivilegeEscalation": {
+        "default": false,
+        "title": "allowPrivilegeEscalation",
+        "type": "boolean"
+      },
+      "containerName": {
+        "default": "",
+        "description": "Specify the name of the target container, if not set, use the component name",
+        "title": "containerName",
+        "type": "string"
+      },
+      "containers": {
+        "description": "Specify the container image for multiple containers",
+        "items": {
+          "properties": {
+            "addCapabilities": {
+              "items": {
+                "type": "string"
+              },
+              "title": "addCapabilities",
+              "type": "array",
+              "x-vela-ui": {
+                "advanced": true
+              }
+            },
+            "allowPrivilegeEscalation": {
+              "default": false,
+              "title": "allowPrivilegeEscalation",
+              "type": "boolean"
+            },
+            "containerName": {
+              "default": "",
+              "description": "Specify the name of the target container, if not set, use the component name",
+              "title": "containerName",
+              "type": "string"
+            },
+            "dropCapabilities": {
+              "items": {
+                "type": "string"
+              },
+              "title": "dropCapabilities",
+              "type": "array",
+              "x-vela-ui": {
+                "advanced": true
+              }
+            },
+            "privileged": {
+              "default": false,
+              "title": "privileged",
+              "type": "boolean",
+              "x-vela-ui": {
+                "advanced": true
+              }
+            },
+            "readOnlyRootFilesystem": {
+              "default": false,
+              "title": "readOnlyRootFilesystem",
+              "type": "boolean"
+            },
+            "runAsGroup": {
+              "title": "runAsGroup",
+              "type": "integer",
+              "x-vela-ui": {
+                "advanced": true
+              }
+            },
+            "runAsNonRoot": {
+              "default": true,
+              "title": "runAsNonRoot",
+              "type": "boolean"
+            },
+            "runAsUser": {
+              "title": "runAsUser",
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "title": "containers",
+        "type": "array"
+      },
+      "dropCapabilities": {
+        "items": {
+          "type": "string"
+        },
+        "title": "dropCapabilities",
+        "type": "array",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "privileged": {
+        "default": false,
+        "title": "privileged",
+        "type": "boolean",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "readOnlyRootFilesystem": {
+        "default": false,
+        "title": "readOnlyRootFilesystem",
+        "type": "boolean"
+      },
+      "runAsGroup": {
+        "title": "runAsGroup",
+        "type": "integer",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "runAsNonRoot": {
+        "default": true,
+        "title": "runAsNonRoot",
+        "type": "boolean"
+      },
+      "runAsUser": {
+        "title": "runAsUser",
+        "type": "integer"
+      }
+    },
+    "type": "object"
+  },
+  "spec": {
+    "appliesToWorkloads": [
+      "deployments.apps",
+      "statefulsets.apps",
+      "daemonsets.apps",
+      "jobs.batch"
+    ],
+    "podDisruptive": true
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "ContainerName",
+      "description": "Specify the name of the target container, if not set, use the component name",
+      "validate": {
+        "defaultValue": "",
+        "immutable": false
+      },
+      "jsonKey": "containerName",
+      "uiType": "Input"
+    },
+    {
+      "sort": 101,
+      "label": "AddCapabilities",
+      "description": "",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "addCapabilities",
+      "uiType": "Strings",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 102,
+      "label": "AllowPrivilegeEscalation",
+      "description": "",
+      "validate": {
+        "defaultValue": false,
+        "immutable": false
+      },
+      "jsonKey": "allowPrivilegeEscalation",
+      "uiType": "Switch"
+    },
+    {
+      "sort": 103,
+      "label": "DropCapabilities",
+      "description": "",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "dropCapabilities",
+      "uiType": "Strings",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 104,
+      "label": "Privileged",
+      "description": "",
+      "validate": {
+        "defaultValue": false,
+        "immutable": false
+      },
+      "jsonKey": "privileged",
+      "uiType": "Switch",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 105,
+      "label": "ReadOnlyRootFilesystem",
+      "description": "",
+      "validate": {
+        "defaultValue": false,
+        "immutable": false
+      },
+      "jsonKey": "readOnlyRootFilesystem",
+      "uiType": "Switch"
+    },
+    {
+      "sort": 106,
+      "label": "RunAsNonRoot",
+      "description": "",
+      "validate": {
+        "defaultValue": true,
+        "immutable": false
+      },
+      "jsonKey": "runAsNonRoot",
+      "uiType": "Switch"
+    },
+    {
+      "sort": 107,
+      "label": "RunAsUser",
+      "description": "",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "runAsUser",
+      "uiType": "Number"
+    },
+    {
+      "sort": 108,
+      "label": "RunAsGroup",
+      "description": "",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "runAsGroup",
+      "uiType": "Number",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 109,
+      "label": "Containers",
+      "description": "Specify the container image for multiple containers",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "containers",
+      "uiType": "Structs",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "ContainerName",
+          "description": "Specify the name of the target container, if not set, use the component name",
+          "validate": {
+            "defaultValue": "",
+            "immutable": false
+          },
+          "jsonKey": "containerName",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "AddCapabilities",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "addCapabilities",
+          "uiType": "Strings",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 102,
+          "label": "AllowPrivilegeEscalation",
+          "description": "",
+          "validate": {
+            "defaultValue": false,
+            "immutable": false
+          },
+          "jsonKey": "allowPrivilegeEscalation",
+          "uiType": "Switch"
+        },
+        {
+          "sort": 103,
+          "label": "DropCapabilities",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "dropCapabilities",
+          "uiType": "Strings",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 104,
+          "label": "Privileged",
+          "description": "",
+          "validate": {
+            "defaultValue": false,
+            "immutable": false
+          },
+          "jsonKey": "privileged",
+          "uiType": "Switch",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        },
+        {
+          "sort": 105,
+          "label": "ReadOnlyRootFilesystem",
+          "description": "",
+          "validate": {
+            "defaultValue": false,
+            "immutable": false
+          },
+          "jsonKey": "readOnlyRootFilesystem",
+          "uiType": "Switch"
+        },
+        {
+          "sort": 106,
+          "label": "RunAsNonRoot",
+          "description": "",
+          "validate": {
+            "defaultValue": true,
+            "immutable": false
+          },
+          "jsonKey": "runAsNonRoot",
+          "uiType": "Switch"
+        },
+        {
+          "sort": 107,
+          "label": "RunAsUser",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "runAsUser",
+          "uiType": "Number"
+        },
+        {
+          "sort": 108,
+          "label": "RunAsGroup",
+          "description": "",
+          "validate": {
+            "immutable": false
+          },
+          "jsonKey": "runAsGroup",
+          "uiType": "Number",
+          "style": {
+            "colSpan": 0,
+            "advanced": true
+          }
+        }
+      ]
+    }
+  ]
+}

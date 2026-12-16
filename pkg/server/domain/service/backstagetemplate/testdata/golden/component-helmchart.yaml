@@ -1,0 +1,431 @@
+---
+definition: helmchart
+properties:
+  - chart
+  - release
+  - valuesFrom
+  - healthStatus
+  - options
+pages:
+  - title: helmchart
+    schema:
+      type: object
+      properties:
+        chart:
+          title: Chart
+          description: Chart source configuration
+          type: object
+          properties:
+            source:
+              title: Source
+              description: |-
+                Chart location - automatically detected based on format:
+                - OCI: "oci://ghcr.io/org/charts/app"
+                - Direct URL: "https://example.com/charts/app-1.0.0.tgz"
+                - Repo chart: "postgresql" (requires repoURL to be set)
+              type: string
+            repoURL:
+              title: RepoURL
+              description: Repository URL for repository-based charts
+              type: string
+            version:
+              title: Version
+              description: Version/tag for repository and OCI charts (ignored for direct URLs)
+              type: string
+              ui:placeholder: 'Default: latest'
+            auth:
+              title: Auth
+              description: |-
+                Authentication for private chart repositories.
+
+                The referenced Secret MUST be one of:
+                  - kubernetes.io/basic-auth       (keys: username, password)
+                  - kubernetes.io/dockerconfigjson (key:  .dockerconfigjson)
+                  - kubernetes.io/tls              (keys: tls.crt, tls.key; optional ca.crt)
+                  - Opaque                         (keys: username+password OR token,
+                                                    optionally caFile/certFile/keyFile/insecureSkipTLS,
+                                                    plus insecurePlainHTTP for OCI sources only)
+
+                Bearer tokens (RFC 6750) are honored on any HTTPS chart source
+                (Helm repositories and direct .tgz URLs).
+                They MUST NOT be combined with insecureSkipTLS (RFC 6750 mandates TLS),
+                MUST NOT be set alongside basic-auth keys in the same Secret, and
+                MUST NOT be used with OCI sources (the registry performs its own
+                Basic->Bearer exchange per the OCI Distribution Spec).
+
+                Token values are passed opaquely per RFC 7519; KubeVela does not
+                decode, validate, or inspect JWT structure or claims. Token freshness,
+                audience, and revocation remain the user's responsibility.
+
+                The Secret MUST live in the Application namespace. Any other is
+                rejected, the release namespace included (mirrors the valuesFrom
+                policy).
+
+                Leave auth.secretRef out to use a Helm registry added with
+                `vela helm registry add`: a registry whose URL serves the chart and
+                that allows the Application's namespace supplies its credentials.
+                auth.secretRef, when set, always wins.
+              type: object
+              properties:
+                secretRef:
+                  title: SecretRef
+                  description: Reference to a Kubernetes Secret containing credentials.
+                  type: object
+                  anyOf:
+                    - title: Not set
+                      type: object
+                      maxProperties: 0
+                    - title: Set
+                      type: object
+                      properties:
+                        name:
+                          title: Name
+                          description: Secret name.
+                          type: string
+                        namespace:
+                          title: Namespace
+                          description: Secret namespace. MAY be omitted (defaults to the Application namespace).
+                          type: string
+                      required:
+                        - name
+          required:
+            - source
+        release:
+          title: Release
+          description: Release configuration (optional - uses context defaults)
+          type: object
+          properties:
+            name:
+              title: Name
+              description: Release name (defaults to component name)
+              type: string
+            namespace:
+              title: Namespace
+              description: Target namespace (defaults to Application namespace)
+              type: string
+        valuesFrom:
+          title: ValuesFrom
+          description: Additional values sources merged in array order. Later entries override earlier ones on conflict, and inline `values` override everything in valuesFrom. Deep-merges map keys; arrays are replaced (not concatenated); null is preserved. On every reconcile the controller computes a content fingerprint over all referenced sources and folds it into the workflow revision; an external edit to a referenced ConfigMap/Secret triggers a `helm upgrade` on the next reconcile (default resync ~5 min). Sources are read from the control-plane cluster regardless of where the chart is deployed. Suppressed when the `app.oam.dev/publishVersion` annotation is set so explicit pins remain hard.
+          type: array
+          items:
+            type: object
+            properties:
+              kind:
+                title: Kind
+                description: Source kind. Only Secret and ConfigMap are supported; OCIRepository is reserved for a future release.
+                type: string
+                enum:
+                  - Secret
+                  - ConfigMap
+              name:
+                title: Name
+                description: Name of the Secret or ConfigMap.
+                type: string
+              namespace:
+                title: Namespace
+                description: Namespace of the Secret or ConfigMap. Defaults to, and MUST be, the Application's own namespace. Any other is rejected, the release namespace included, to prevent cross-tenant reads via the controller's cluster-wide RBAC.
+                type: string
+              key:
+                title: Key
+                description: Key inside .data whose value is parsed as YAML. Defaults to "values.yaml" (FluxCD / Helm convention). Only ConfigMap.data and Secret.data are read; ConfigMap.binaryData is rejected.
+                type: string
+              optional:
+                title: Optional
+                description: If true, a missing Secret/ConfigMap or missing key is skipped silently. Parse errors and permission errors still fail the render.
+                type: boolean
+                default: false
+            required:
+              - kind
+              - name
+        healthStatus:
+          title: HealthStatus
+          description: Health status criteria - defines when the Helm deployment is considered healthy
+          type: array
+          items:
+            type: object
+            properties:
+              resource:
+                title: Resource
+                description: Resource to check
+                type: object
+                properties:
+                  kind:
+                    title: Kind
+                    description: Resource kind (e.g., "Deployment", "StatefulSet", "Job", "Service")
+                    type: string
+                  name:
+                    title: Name
+                    description: 'Optional: specific resource name (if not specified, checks first of kind)'
+                    type: string
+                required:
+                  - kind
+              condition:
+                title: Condition
+                description: |-
+                  Health condition to verify.
+                  The type must match an actual Kubernetes .status.conditions[].type value.
+                  Common condition types by resource kind:
+                    Deployment:  "Available", "Progressing"
+                    StatefulSet: "Available"
+                    Pod:         "Ready", "ContainersReady", "Initialized", "PodScheduled"
+                    Job:         "Complete", "Failed"
+                    Node:        "Ready"
+                  Note: resources without .status.conditions (e.g., Service, ConfigMap)
+                  will always evaluate to unhealthy — do not use them as health criteria.
+                type: object
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    description: 'Expected status (default: "True", use "False" for conditions like Progressing)'
+                    type: string
+                    enum:
+                      - "True"
+                      - "False"
+                required:
+                  - type
+            required:
+              - resource
+              - condition
+        options:
+          title: Options
+          description: Rendering options
+          type: object
+          anyOf:
+            - title: Not set
+              type: object
+              maxProperties: 0
+            - title: Set
+              type: object
+              properties:
+                includeCRDs:
+                  title: IncludeCRDs
+                  type: boolean
+                  default: true
+                skipTests:
+                  title: SkipTests
+                  type: boolean
+                  default: true
+                  description: Advanced.
+                skipHooks:
+                  title: SkipHooks
+                  type: boolean
+                  default: false
+                  description: Advanced.
+                createNamespace:
+                  title: CreateNamespace
+                  type: boolean
+                  default: true
+                timeout:
+                  title: Timeout
+                  type: string
+                  ui:placeholder: 'Default: 5m'
+                maxHistory:
+                  title: MaxHistory
+                  type: integer
+                  ui:placeholder: 'Default: 10'
+                  description: Advanced.
+                atomic:
+                  title: Atomic
+                  type: boolean
+                  default: false
+                wait:
+                  title: Wait
+                  type: boolean
+                  default: false
+                force:
+                  title: Force
+                  type: boolean
+                  default: false
+                  description: Advanced.
+                recreatePods:
+                  title: RecreatePods
+                  type: boolean
+                  default: false
+                  description: Advanced.
+                cleanupOnFail:
+                  title: CleanupOnFail
+                  type: boolean
+                  default: false
+                  description: Advanced.
+                cache:
+                  title: Cache
+                  description: Advanced. Cache configuration
+                  type: object
+                  properties:
+                    key:
+                      title: Key
+                      description: |-
+                        Cache key prefix (defaults to "{context.appName}-{context.name}")
+                        Examples: "shared", "dev-cluster", "prod-env"
+                      type: string
+                    ttl:
+                      title: Ttl
+                      description: |-
+                        TTL for this specific chart (overrides automatic detection)
+                        Examples: "24h", "5m", "30s", "0" (disable cache)
+                      type: string
+                    immutableTTL:
+                      title: ImmutableTTL
+                      description: |-
+                        Or specify different TTLs for immutable vs mutable versions.
+                        When omitted, the controller's cluster-wide defaults apply
+                        (--helm-cache-immutable-ttl default "24h",
+                        --helm-cache-mutable-ttl default "5m").
+                      type: string
+                    mutableTTL:
+                      title: MutableTTL
+                      type: string
+                postRender:
+                  title: PostRender
+                  description: |-
+                    Post-rendering transformations applied after Helm renders manifests
+                    but before KubeVela stamps its ownership labels. kustomize runs first,
+                    then cue, then KubeVela's labels, so neither can patch the labels away.
+                  type: object
+                  properties:
+                    cue:
+                      title: Cue
+                      description: CUE template evaluated once per rendered resource, with that resource bound to context.resource. Its `patch` field is merged back into the resource with trait patch semantics. Producing no `patch` leaves the resource untouched.
+                      type: object
+                      anyOf:
+                        - title: Not set
+                          type: object
+                          maxProperties: 0
+                        - title: Set
+                          type: object
+                          properties:
+                            template:
+                              title: Template
+                              type: string
+                          required:
+                            - template
+                    kustomize:
+                      title: Kustomize
+                      description: Kustomize patches applied to rendered manifests. All sub-fields are optional.
+                      type: object
+                      anyOf:
+                        - title: Not set
+                          type: object
+                          maxProperties: 0
+                        - title: Set
+                          type: object
+                          properties:
+                            patches:
+                              title: Patches
+                              description: JSON 6902 or strategic-merge patches (preferred). Each entry needs an inline patch string. target is optional, since a strategic-merge patch names its resource itself.
+                              type: array
+                              items:
+                                type: object
+                                properties:
+                                  target:
+                                    title: Target
+                                    type: object
+                                    properties:
+                                      kind:
+                                        title: Kind
+                                        type: string
+                                      name:
+                                        title: Name
+                                        type: string
+                                      namespace:
+                                        title: Namespace
+                                        type: string
+                                      group:
+                                        title: Group
+                                        type: string
+                                        description: Advanced.
+                                      version:
+                                        title: Version
+                                        type: string
+                                        description: Advanced.
+                                      annotationSelector:
+                                        title: AnnotationSelector
+                                        type: string
+                                        description: Advanced.
+                                      labelSelector:
+                                        title: LabelSelector
+                                        type: string
+                                        description: Advanced.
+                                  patch:
+                                    title: Patch
+                                    type: string
+                                required:
+                                  - patch
+                            patchesJson6902:
+                              title: PatchesJson6902
+                              description: RFC 6902 JSON Patch operations (deprecated; prefer `patches`).
+                              type: array
+                              items:
+                                type: object
+                                properties:
+                                  target:
+                                    title: Target
+                                    type: object
+                                    properties:
+                                      kind:
+                                        title: Kind
+                                        type: string
+                                      name:
+                                        title: Name
+                                        type: string
+                                      namespace:
+                                        title: Namespace
+                                        type: string
+                                      group:
+                                        title: Group
+                                        type: string
+                                      version:
+                                        title: Version
+                                        type: string
+                                  patch:
+                                    title: Patch
+                                    type: string
+                                required:
+                                  - target
+                                  - patch
+                            images:
+                              title: Images
+                              description: Image tag and/or digest replacements.
+                              type: array
+                              items:
+                                type: object
+                                properties:
+                                  name:
+                                    title: Name
+                                    type: string
+                                  newName:
+                                    title: NewName
+                                    type: string
+                                  newTag:
+                                    title: NewTag
+                                    type: string
+                                  digest:
+                                    title: Digest
+                                    type: string
+                                required:
+                                  - name
+                            replicas:
+                              title: Replicas
+                              description: Override replica counts by workload name.
+                              type: array
+                              items:
+                                type: object
+                                properties:
+                                  name:
+                                    title: Name
+                                    type: string
+                                  count:
+                                    title: Count
+                                    type: integer
+                                    minimum: 0
+                                required:
+                                  - name
+                                  - count
+      required:
+        - chart
+    example:
+      chart:
+        source: example

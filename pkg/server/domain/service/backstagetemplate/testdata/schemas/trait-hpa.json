@@ -1,0 +1,290 @@
+{
+  "annotations": {
+    "definition.oam.dev/description": "Configure k8s HPA for Deployment or Statefulsets"
+  },
+  "labels": {},
+  "name": "hpa",
+  "openapi": {
+    "properties": {
+      "cpu": {
+        "properties": {
+          "type": {
+            "default": "Utilization",
+            "description": "Specify resource metrics in terms of percentage(\"Utilization\") or direct value(\"AverageValue\")",
+            "enum": [
+              "Utilization",
+              "AverageValue"
+            ],
+            "title": "type",
+            "type": "string"
+          },
+          "value": {
+            "default": 50,
+            "description": "Specify the value of CPU utilization or averageValue",
+            "title": "value",
+            "type": "integer"
+          }
+        },
+        "title": "cpu",
+        "type": "object"
+      },
+      "max": {
+        "default": 10,
+        "description": "Specify the maximum number of of replicas to which the autoscaler can scale up",
+        "title": "max",
+        "type": "integer"
+      },
+      "mem": {
+        "properties": {
+          "type": {
+            "default": "Utilization",
+            "description": "Specify resource metrics in terms of percentage(\"Utilization\") or direct value(\"AverageValue\")",
+            "enum": [
+              "Utilization",
+              "AverageValue"
+            ],
+            "title": "type",
+            "type": "string"
+          },
+          "value": {
+            "default": 50,
+            "description": "Specify  the value of MEM utilization or averageValue",
+            "title": "value",
+            "type": "integer"
+          }
+        },
+        "title": "mem",
+        "type": "object"
+      },
+      "min": {
+        "default": 1,
+        "description": "Specify the minimal number of replicas to which the autoscaler can scale down",
+        "title": "min",
+        "type": "integer"
+      },
+      "podCustomMetrics": {
+        "description": "Specify custom metrics of pod type",
+        "items": {
+          "properties": {
+            "name": {
+              "description": "Specify name of custom metrics",
+              "title": "name",
+              "type": "string"
+            },
+            "value": {
+              "description": "Specify target value of custom metrics",
+              "title": "value",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "value"
+          ],
+          "type": "object"
+        },
+        "title": "podCustomMetrics",
+        "type": "array"
+      },
+      "targetAPIVersion": {
+        "default": "apps/v1",
+        "description": "Specify the apiVersion of scale target",
+        "title": "targetAPIVersion",
+        "type": "string",
+        "x-vela-ui": {
+          "advanced": true
+        }
+      },
+      "targetKind": {
+        "default": "Deployment",
+        "description": "Specify the kind of scale target",
+        "title": "targetKind",
+        "type": "string"
+      }
+    },
+    "required": [
+      "cpu"
+    ],
+    "type": "object"
+  },
+  "spec": {
+    "appliesToWorkloads": [
+      "deployments.apps",
+      "statefulsets.apps"
+    ],
+    "podDisruptive": false
+  },
+  "ui": [
+    {
+      "sort": 100,
+      "label": "Min",
+      "description": "Specify the minimal number of replicas to which the autoscaler can scale down",
+      "validate": {
+        "defaultValue": 1,
+        "immutable": false
+      },
+      "jsonKey": "min",
+      "uiType": "Number"
+    },
+    {
+      "sort": 101,
+      "label": "Max",
+      "description": "Specify the maximum number of of replicas to which the autoscaler can scale up",
+      "validate": {
+        "defaultValue": 10,
+        "immutable": false
+      },
+      "jsonKey": "max",
+      "uiType": "Number"
+    },
+    {
+      "sort": 102,
+      "label": "TargetAPIVersion",
+      "description": "Specify the apiVersion of scale target",
+      "validate": {
+        "defaultValue": "apps/v1",
+        "immutable": false
+      },
+      "jsonKey": "targetAPIVersion",
+      "uiType": "Input",
+      "style": {
+        "colSpan": 0,
+        "advanced": true
+      }
+    },
+    {
+      "sort": 103,
+      "label": "TargetKind",
+      "description": "Specify the kind of scale target",
+      "validate": {
+        "defaultValue": "Deployment",
+        "immutable": false
+      },
+      "jsonKey": "targetKind",
+      "uiType": "Input"
+    },
+    {
+      "sort": 104,
+      "label": "Cpu",
+      "description": "",
+      "validate": {
+        "required": true,
+        "immutable": false
+      },
+      "jsonKey": "cpu",
+      "uiType": "Group",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Type",
+          "description": "Specify resource metrics in terms of percentage(\"Utilization\") or direct value(\"AverageValue\")",
+          "validate": {
+            "options": [
+              {
+                "label": "Utilization",
+                "value": "Utilization"
+              },
+              {
+                "label": "AverageValue",
+                "value": "AverageValue"
+              }
+            ],
+            "defaultValue": "Utilization",
+            "immutable": false
+          },
+          "jsonKey": "type",
+          "uiType": "Select"
+        },
+        {
+          "sort": 101,
+          "label": "Value",
+          "description": "Specify the value of CPU utilization or averageValue",
+          "validate": {
+            "defaultValue": 50,
+            "immutable": false
+          },
+          "jsonKey": "value",
+          "uiType": "Number"
+        }
+      ]
+    },
+    {
+      "sort": 105,
+      "label": "Mem",
+      "description": "",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "mem",
+      "uiType": "Group",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Type",
+          "description": "Specify resource metrics in terms of percentage(\"Utilization\") or direct value(\"AverageValue\")",
+          "validate": {
+            "options": [
+              {
+                "label": "Utilization",
+                "value": "Utilization"
+              },
+              {
+                "label": "AverageValue",
+                "value": "AverageValue"
+              }
+            ],
+            "defaultValue": "Utilization",
+            "immutable": false
+          },
+          "jsonKey": "type",
+          "uiType": "Select"
+        },
+        {
+          "sort": 101,
+          "label": "Value",
+          "description": "Specify  the value of MEM utilization or averageValue",
+          "validate": {
+            "defaultValue": 50,
+            "immutable": false
+          },
+          "jsonKey": "value",
+          "uiType": "Number"
+        }
+      ]
+    },
+    {
+      "sort": 106,
+      "label": "PodCustomMetrics",
+      "description": "Specify custom metrics of pod type",
+      "validate": {
+        "immutable": false
+      },
+      "jsonKey": "podCustomMetrics",
+      "uiType": "Structs",
+      "subParameters": [
+        {
+          "sort": 100,
+          "label": "Name",
+          "description": "Specify name of custom metrics",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "name",
+          "uiType": "Input"
+        },
+        {
+          "sort": 101,
+          "label": "Value",
+          "description": "Specify target value of custom metrics",
+          "validate": {
+            "required": true,
+            "immutable": false
+          },
+          "jsonKey": "value",
+          "uiType": "Input"
+        }
+      ]
+    }
+  ]
+}

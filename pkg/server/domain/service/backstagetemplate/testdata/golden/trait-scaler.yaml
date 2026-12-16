@@ -1,0 +1,23 @@
+---
+definition: scaler
+branch:
+  title: scaler
+  required:
+    - type
+  properties:
+    type:
+      type: string
+      const: scaler
+      default: scaler
+      ui:widget: hidden
+    properties:
+      type: object
+      properties:
+        replicas:
+          title: Replicas
+          description: Specify the number of workload
+          type: integer
+          ui:placeholder: 'Default: 1'
+      ui:label: false
+example:
+  - type: scaler

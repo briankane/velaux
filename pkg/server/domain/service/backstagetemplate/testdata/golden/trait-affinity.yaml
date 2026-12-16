@@ -1,0 +1,754 @@
+---
+definition: affinity
+branch:
+  title: affinity
+  required:
+    - type
+  properties:
+    type:
+      type: string
+      const: affinity
+      default: affinity
+      ui:widget: hidden
+    properties:
+      type: object
+      properties:
+        nodeSelector:
+          title: NodeSelector
+          description: Standard Kubernetes nodeSelector; overlays any existing nodeSelector (e.g. from Helm values)
+          type: object
+          additionalProperties:
+            type: string
+        affinity:
+          title: Affinity
+          description: Raw Kubernetes affinity object. When set, used as-is and takes precedence over the wrapped podAffinity/podAntiAffinity/nodeAffinity fields below.
+          type: object
+          properties: {}
+        podAffinity:
+          title: PodAffinity
+          description: Specify the pod affinity scheduling rules (ignored when affinity is set)
+          type: object
+          anyOf:
+            - title: Not set
+              type: object
+              maxProperties: 0
+            - title: Set
+              type: object
+              properties:
+                required:
+                  title: Required
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      labelSelector:
+                        title: LabelSelector
+                        type: object
+                        anyOf:
+                          - title: Not set
+                            type: object
+                            maxProperties: 0
+                          - title: Set
+                            type: object
+                            properties:
+                              matchLabels:
+                                title: MatchLabels
+                                type: object
+                                additionalProperties:
+                                  type: string
+                              matchExpressions:
+                                title: MatchExpressions
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    key:
+                                      title: Key
+                                      type: string
+                                    operator:
+                                      title: Operator
+                                      type: string
+                                      enum:
+                                        - In
+                                        - NotIn
+                                        - Exists
+                                        - DoesNotExist
+                                      default: In
+                                    values:
+                                      title: Values
+                                      type: array
+                                      items:
+                                        type: string
+                                  required:
+                                    - key
+                      namespace:
+                        title: Namespace
+                        type: string
+                      namespaces:
+                        title: Namespaces
+                        type: array
+                        items:
+                          type: string
+                      topologyKey:
+                        title: TopologyKey
+                        type: string
+                      namespaceSelector:
+                        title: NamespaceSelector
+                        type: object
+                        anyOf:
+                          - title: Not set
+                            type: object
+                            maxProperties: 0
+                          - title: Set
+                            type: object
+                            properties:
+                              matchLabels:
+                                title: MatchLabels
+                                type: object
+                                additionalProperties:
+                                  type: string
+                              matchExpressions:
+                                title: MatchExpressions
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    key:
+                                      title: Key
+                                      type: string
+                                    operator:
+                                      title: Operator
+                                      type: string
+                                      enum:
+                                        - In
+                                        - NotIn
+                                        - Exists
+                                        - DoesNotExist
+                                      default: In
+                                    values:
+                                      title: Values
+                                      type: array
+                                      items:
+                                        type: string
+                                  required:
+                                    - key
+                    required:
+                      - topologyKey
+                preferred:
+                  title: Preferred
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      weight:
+                        title: Weight
+                        type: integer
+                        minimum: 1
+                        maximum: 100
+                      podAffinityTerm:
+                        title: PodAffinityTerm
+                        type: object
+                        properties:
+                          labelSelector:
+                            title: LabelSelector
+                            type: object
+                            anyOf:
+                              - title: Not set
+                                type: object
+                                maxProperties: 0
+                              - title: Set
+                                type: object
+                                properties:
+                                  matchLabels:
+                                    title: MatchLabels
+                                    type: object
+                                    additionalProperties:
+                                      type: string
+                                  matchExpressions:
+                                    title: MatchExpressions
+                                    type: array
+                                    items:
+                                      type: object
+                                      properties:
+                                        key:
+                                          title: Key
+                                          type: string
+                                        operator:
+                                          title: Operator
+                                          type: string
+                                          enum:
+                                            - In
+                                            - NotIn
+                                            - Exists
+                                            - DoesNotExist
+                                          default: In
+                                        values:
+                                          title: Values
+                                          type: array
+                                          items:
+                                            type: string
+                                      required:
+                                        - key
+                          namespace:
+                            title: Namespace
+                            type: string
+                          namespaces:
+                            title: Namespaces
+                            type: array
+                            items:
+                              type: string
+                          topologyKey:
+                            title: TopologyKey
+                            type: string
+                          namespaceSelector:
+                            title: NamespaceSelector
+                            type: object
+                            anyOf:
+                              - title: Not set
+                                type: object
+                                maxProperties: 0
+                              - title: Set
+                                type: object
+                                properties:
+                                  matchLabels:
+                                    title: MatchLabels
+                                    type: object
+                                    additionalProperties:
+                                      type: string
+                                  matchExpressions:
+                                    title: MatchExpressions
+                                    type: array
+                                    items:
+                                      type: object
+                                      properties:
+                                        key:
+                                          title: Key
+                                          type: string
+                                        operator:
+                                          title: Operator
+                                          type: string
+                                          enum:
+                                            - In
+                                            - NotIn
+                                            - Exists
+                                            - DoesNotExist
+                                          default: In
+                                        values:
+                                          title: Values
+                                          type: array
+                                          items:
+                                            type: string
+                                      required:
+                                        - key
+                        required:
+                          - topologyKey
+                    required:
+                      - weight
+                      - podAffinityTerm
+        podAntiAffinity:
+          title: PodAntiAffinity
+          description: Specify the pod anti-affinity scheduling rules (ignored when affinity is set)
+          type: object
+          anyOf:
+            - title: Not set
+              type: object
+              maxProperties: 0
+            - title: Set
+              type: object
+              properties:
+                required:
+                  title: Required
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      labelSelector:
+                        title: LabelSelector
+                        type: object
+                        anyOf:
+                          - title: Not set
+                            type: object
+                            maxProperties: 0
+                          - title: Set
+                            type: object
+                            properties:
+                              matchLabels:
+                                title: MatchLabels
+                                type: object
+                                additionalProperties:
+                                  type: string
+                              matchExpressions:
+                                title: MatchExpressions
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    key:
+                                      title: Key
+                                      type: string
+                                    operator:
+                                      title: Operator
+                                      type: string
+                                      enum:
+                                        - In
+                                        - NotIn
+                                        - Exists
+                                        - DoesNotExist
+                                      default: In
+                                    values:
+                                      title: Values
+                                      type: array
+                                      items:
+                                        type: string
+                                  required:
+                                    - key
+                      namespace:
+                        title: Namespace
+                        type: string
+                      namespaces:
+                        title: Namespaces
+                        type: array
+                        items:
+                          type: string
+                      topologyKey:
+                        title: TopologyKey
+                        type: string
+                      namespaceSelector:
+                        title: NamespaceSelector
+                        type: object
+                        anyOf:
+                          - title: Not set
+                            type: object
+                            maxProperties: 0
+                          - title: Set
+                            type: object
+                            properties:
+                              matchLabels:
+                                title: MatchLabels
+                                type: object
+                                additionalProperties:
+                                  type: string
+                              matchExpressions:
+                                title: MatchExpressions
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    key:
+                                      title: Key
+                                      type: string
+                                    operator:
+                                      title: Operator
+                                      type: string
+                                      enum:
+                                        - In
+                                        - NotIn
+                                        - Exists
+                                        - DoesNotExist
+                                      default: In
+                                    values:
+                                      title: Values
+                                      type: array
+                                      items:
+                                        type: string
+                                  required:
+                                    - key
+                    required:
+                      - topologyKey
+                preferred:
+                  title: Preferred
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      weight:
+                        title: Weight
+                        type: integer
+                        minimum: 1
+                        maximum: 100
+                      podAffinityTerm:
+                        title: PodAffinityTerm
+                        type: object
+                        properties:
+                          labelSelector:
+                            title: LabelSelector
+                            type: object
+                            anyOf:
+                              - title: Not set
+                                type: object
+                                maxProperties: 0
+                              - title: Set
+                                type: object
+                                properties:
+                                  matchLabels:
+                                    title: MatchLabels
+                                    type: object
+                                    additionalProperties:
+                                      type: string
+                                  matchExpressions:
+                                    title: MatchExpressions
+                                    type: array
+                                    items:
+                                      type: object
+                                      properties:
+                                        key:
+                                          title: Key
+                                          type: string
+                                        operator:
+                                          title: Operator
+                                          type: string
+                                          enum:
+                                            - In
+                                            - NotIn
+                                            - Exists
+                                            - DoesNotExist
+                                          default: In
+                                        values:
+                                          title: Values
+                                          type: array
+                                          items:
+                                            type: string
+                                      required:
+                                        - key
+                          namespace:
+                            title: Namespace
+                            type: string
+                          namespaces:
+                            title: Namespaces
+                            type: array
+                            items:
+                              type: string
+                          topologyKey:
+                            title: TopologyKey
+                            type: string
+                          namespaceSelector:
+                            title: NamespaceSelector
+                            type: object
+                            anyOf:
+                              - title: Not set
+                                type: object
+                                maxProperties: 0
+                              - title: Set
+                                type: object
+                                properties:
+                                  matchLabels:
+                                    title: MatchLabels
+                                    type: object
+                                    additionalProperties:
+                                      type: string
+                                  matchExpressions:
+                                    title: MatchExpressions
+                                    type: array
+                                    items:
+                                      type: object
+                                      properties:
+                                        key:
+                                          title: Key
+                                          type: string
+                                        operator:
+                                          title: Operator
+                                          type: string
+                                          enum:
+                                            - In
+                                            - NotIn
+                                            - Exists
+                                            - DoesNotExist
+                                          default: In
+                                        values:
+                                          title: Values
+                                          type: array
+                                          items:
+                                            type: string
+                                      required:
+                                        - key
+                        required:
+                          - topologyKey
+                    required:
+                      - weight
+                      - podAffinityTerm
+        nodeAffinity:
+          title: NodeAffinity
+          description: Specify the node affinity scheduling rules (ignored when affinity is set)
+          type: object
+          anyOf:
+            - title: Not set
+              type: object
+              maxProperties: 0
+            - title: Set
+              type: object
+              properties:
+                required:
+                  title: Required
+                  type: object
+                  anyOf:
+                    - title: Not set
+                      type: object
+                      maxProperties: 0
+                    - title: Set
+                      type: object
+                      properties:
+                        nodeSelectorTerms:
+                          title: NodeSelectorTerms
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              matchExpressions:
+                                title: MatchExpressions
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    key:
+                                      title: Key
+                                      type: string
+                                    operator:
+                                      title: Operator
+                                      type: string
+                                      enum:
+                                        - In
+                                        - NotIn
+                                        - Exists
+                                        - DoesNotExist
+                                        - Gt
+                                        - Lt
+                                      default: In
+                                    values:
+                                      title: Values
+                                      type: array
+                                      items:
+                                        type: string
+                                  required:
+                                    - key
+                              matchFields:
+                                title: MatchFields
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    key:
+                                      title: Key
+                                      type: string
+                                    operator:
+                                      title: Operator
+                                      type: string
+                                      enum:
+                                        - In
+                                        - NotIn
+                                        - Exists
+                                        - DoesNotExist
+                                        - Gt
+                                        - Lt
+                                      default: In
+                                    values:
+                                      title: Values
+                                      type: array
+                                      items:
+                                        type: string
+                                  required:
+                                    - key
+                      required:
+                        - nodeSelectorTerms
+                preferred:
+                  title: Preferred
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      weight:
+                        title: Weight
+                        type: integer
+                        minimum: 1
+                        maximum: 100
+                      preference:
+                        title: Preference
+                        type: object
+                        properties:
+                          matchExpressions:
+                            title: MatchExpressions
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                key:
+                                  title: Key
+                                  type: string
+                                operator:
+                                  title: Operator
+                                  type: string
+                                  enum:
+                                    - In
+                                    - NotIn
+                                    - Exists
+                                    - DoesNotExist
+                                    - Gt
+                                    - Lt
+                                  default: In
+                                values:
+                                  title: Values
+                                  type: array
+                                  items:
+                                    type: string
+                              required:
+                                - key
+                          matchFields:
+                            title: MatchFields
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                key:
+                                  title: Key
+                                  type: string
+                                operator:
+                                  title: Operator
+                                  type: string
+                                  enum:
+                                    - In
+                                    - NotIn
+                                    - Exists
+                                    - DoesNotExist
+                                    - Gt
+                                    - Lt
+                                  default: In
+                                values:
+                                  title: Values
+                                  type: array
+                                  items:
+                                    type: string
+                              required:
+                                - key
+                    required:
+                      - weight
+                      - preference
+        tolerations:
+          title: Tolerations
+          description: Standard Kubernetes tolerations; overlays any existing tolerations
+          type: array
+          items:
+            type: object
+            properties:
+              key:
+                title: Key
+                type: string
+              operator:
+                title: Operator
+                type: string
+                enum:
+                  - Equal
+                  - Exists
+                default: Equal
+              value:
+                title: Value
+                type: string
+              effect:
+                title: Effect
+                type: string
+                enum:
+                  - NoSchedule
+                  - PreferNoSchedule
+                  - NoExecute
+              tolerationSeconds:
+                title: TolerationSeconds
+                description: Specify the period of time the toleration
+                type: integer
+        schedulerName:
+          title: SchedulerName
+          description: Name of the scheduler to use
+          type: string
+        priorityClassName:
+          title: PriorityClassName
+          description: PriorityClass name for the pod
+          type: string
+        topologySpreadConstraints:
+          title: TopologySpreadConstraints
+          description: Standard Kubernetes topologySpreadConstraints; overlays any existing constraints
+          type: array
+          items:
+            type: object
+            properties:
+              maxSkew:
+                title: MaxSkew
+                description: Kubernetes rejects maxSkew < 1
+                type: integer
+                minimum: 1
+              topologyKey:
+                title: TopologyKey
+                type: string
+              whenUnsatisfiable:
+                title: WhenUnsatisfiable
+                type: string
+                enum:
+                  - DoNotSchedule
+                  - ScheduleAnyway
+                default: DoNotSchedule
+              labelSelector:
+                title: LabelSelector
+                type: object
+                anyOf:
+                  - title: Not set
+                    type: object
+                    maxProperties: 0
+                  - title: Set
+                    type: object
+                    properties:
+                      matchLabels:
+                        title: MatchLabels
+                        type: object
+                        additionalProperties:
+                          type: string
+                      matchExpressions:
+                        title: MatchExpressions
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            key:
+                              title: Key
+                              type: string
+                            operator:
+                              title: Operator
+                              type: string
+                              enum:
+                                - In
+                                - NotIn
+                                - Exists
+                                - DoesNotExist
+                              default: In
+                            values:
+                              title: Values
+                              type: array
+                              items:
+                                type: string
+                          required:
+                            - key
+              minDomains:
+                title: MinDomains
+                description: Kubernetes rejects minDomains < 1; only meaningful with DoNotSchedule
+                type: integer
+                minimum: 1
+              matchLabelKeys:
+                title: MatchLabelKeys
+                type: array
+                items:
+                  type: string
+              nodeAffinityPolicy:
+                title: NodeAffinityPolicy
+                type: string
+                enum:
+                  - Honor
+                  - Ignore
+                default: Honor
+              nodeTaintsPolicy:
+                title: NodeTaintsPolicy
+                type: string
+                enum:
+                  - Honor
+                  - Ignore
+                default: Honor
+            required:
+              - maxSkew
+              - topologyKey
+      ui:label: false
+example:
+  - type: affinity
