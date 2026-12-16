@@ -75,6 +75,15 @@ func reason(err error) string {
 	return err.Error()
 }
 
+// HubRefusal is a hub refusing a read for a reason of its own, such as the
+// caller's key: its business code and message.
+type HubRefusal struct {
+	Code    int32
+	Message string
+}
+
+func (r *HubRefusal) Error() string { return r.Message }
+
 // errNoPermission is a hub refusing the signed-in user, whose own roles there
 // decide; a refusal giving a reason of its own carries that instead.
 var errNoPermission = errors.New("your roles on this hub do not allow it")
@@ -110,6 +119,11 @@ type AllHubsService interface {
 	CatalogHubs(ctx context.Context, user string) ([]string, error)
 	// HubCatalog is one hub's Backstage catalog as the caller may read it, its Domain first.
 	HubCatalog(ctx context.Context, user, hub string, read CatalogRead) ([]backstagecatalog.Entity, error)
+	// TemplateHubs is the hubs whose software templates the caller may read.
+	TemplateHubs(ctx context.Context, user string) ([]string, error)
+	// HubTemplates is one hub's software templates as the caller may read
+	// them, each a JSON document with its keys in the hub's order.
+	HubTemplates(ctx context.Context, user, hub string, read TemplateRead) ([]json.RawMessage, error)
 }
 
 type allHubsServiceImpl struct {
@@ -524,6 +538,8 @@ func (h *hubServiceImpl) callAs(ctx context.Context, name, method, path, user st
 		case decoded && b.BusinessCode == bcode.ErrIdentityGroups.BusinessCode:
 			h.HubRefusedGroups(name)
 			return fmt.Errorf("%s", b.Message)
+		case decoded && res.StatusCode == http.StatusForbidden:
+			return &HubRefusal{Code: b.BusinessCode, Message: b.Message}
 		case decoded:
 			return fmt.Errorf("%s", b.Message)
 		}

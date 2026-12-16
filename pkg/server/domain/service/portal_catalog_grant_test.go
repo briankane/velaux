@@ -50,8 +50,8 @@ func catalogReaderGrants(t *testing.T, svc *permissionSetServiceImpl) []*apisv1.
 	return grants
 }
 
-// The install grants the portal's catalog account catalog-reader in every
-// project, on the portal's service account alone.
+// The install grants the portal's catalog account catalog-reader and
+// schema-reader in every project, on the portal's service account alone.
 func TestTheInstallGrantsThePortalsCatalogAccount(t *testing.T) {
 	ctx := context.Background()
 	svc, _ := catalogGrants(t)
@@ -65,6 +65,13 @@ func TestTheInstallGrantsThePortalsCatalogAccount(t *testing.T) {
 
 	require.NoError(t, svc.KeepPortalCatalogGrant(ctx, "backstage"))
 	assert.Len(t, catalogReaderGrants(t, svc), 1, "kept, not made twice")
+
+	schemas, err := svc.ListGrants(ctx, "schema-reader", "")
+	require.NoError(t, err)
+	require.Len(t, schemas, 1, "for the software templates")
+	assert.Equal(t, apisv1.GrantSubject{Kind: model.GrantToServiceAccount, Name: "backstage"}, schemas[0].Subject)
+	assert.Equal(t, model.AllProjects, schemas[0].Project)
+	assert.True(t, schemas[0].Installed)
 }
 
 func TestARevokedInstallGrantComesBack(t *testing.T) {
@@ -89,6 +96,9 @@ func TestAnotherAccountTakesTheGrantsPlace(t *testing.T) {
 
 	require.NoError(t, svc.KeepPortalCatalogGrant(ctx, ""))
 	assert.Empty(t, catalogReaderGrants(t, svc), "unset, the install's grant goes")
+	schemas, err := svc.ListGrants(ctx, "schema-reader", "")
+	require.NoError(t, err)
+	assert.Empty(t, schemas)
 }
 
 // A grant made by hand for the same account is the admin's and left alone.

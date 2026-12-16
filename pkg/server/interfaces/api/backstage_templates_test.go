@@ -19,8 +19,10 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/emicklei/go-restful/v3"
 	"github.com/stretchr/testify/assert"
@@ -29,6 +31,7 @@ import (
 	servercfg "github.com/kubevela/velaux/pkg/server/config"
 	"github.com/kubevela/velaux/pkg/server/domain/service"
 	"github.com/kubevela/velaux/pkg/server/domain/service/backstagetemplate"
+	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
 
 // fakeTemplates answers with one Template, recording what it was asked for.
@@ -97,4 +100,89 @@ func TestUnchangedTemplatesAreNotSentAgain(t *testing.T) {
 	require.NotEmpty(t, etag)
 	again := catalogCall(t, ws, templatesPath, map[string]string{"If-None-Match": etag})
 	assert.Equal(t, http.StatusNotModified, again.Code)
+}
+
+// fakeTemplatePortal is a portal's hubs serving templates, recording reads.
+type fakeTemplatePortal struct {
+	service.AllHubsService
+	hubs  []string
+	asked *service.TemplateRead
+	err   map[string]error
+}
+
+func (f fakeTemplatePortal) TemplateHubs(context.Context, string) ([]string, error) {
+	return f.hubs, nil
+}
+
+func (f fakeTemplatePortal) HubTemplates(_ context.Context, _, hub string, read service.TemplateRead) ([]json.RawMessage, error) {
+	*f.asked = read
+	if err := f.err[hub]; err != nil {
+		return nil, err
+	}
+	return []json.RawMessage{json.RawMessage(`{"apiVersion":"scaffolder.backstage.io/v1beta3","kind":"Template","metadata":{"name":"` + hub + `.kubevela-webservice"},"spec":{"type":"service"}}`)}, nil
+}
+
+func portalTemplatesRoute(t *testing.T, hubs []string, errs map[string]error) (*restful.WebService, *service.TemplateRead) {
+	t.Helper()
+	withSessions(t, parsingSessions{})
+	asked := &service.TemplateRead{}
+	b := &backstageCatalog{mode: servercfg.ModePortal, CatalogService: fakeCatalog{asked: &service.CatalogRead{}, publicURL: "https://portal.internal"}, RbacService: permAsker{},
+		AllHubsService: fakeTemplatePortal{hubs: hubs, asked: asked, err: errs}, UserService: activeUsers{}}
+	return b.GetWebServiceRoute(), asked
+}
+
+func TestAPortalsTemplatesAreAnIndexOfItsHubs(t *testing.T) {
+	ws, _ := portalTemplatesRoute(t, []string{"eu", "us"}, nil)
+	rec := catalogCall(t, ws, templatesPath+"?components=webservice,worker&traits=scaler", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, `---
+apiVersion: backstage.io/v1alpha1
+kind: Location
+metadata:
+  description: Software templates of hub eu of this VelaUX Global Portal.
+  name: kubevela-templates-eu
+spec:
+  target: ./hubs/eu/templates.yaml?components=webservice,worker&traits=scaler
+  type: url
+---
+apiVersion: backstage.io/v1alpha1
+kind: Location
+metadata:
+  description: Software templates of hub us of this VelaUX Global Portal.
+  name: kubevela-templates-us
+spec:
+  target: ./hubs/us/templates.yaml?components=webservice,worker&traits=scaler
+  type: url
+`, rec.Body.String(), "each target keeps the read's own query")
+
+	none, _ := portalTemplatesRoute(t, []string{}, nil)
+	assert.Equal(t, http.StatusForbidden, catalogCall(t, none, templatesPath, nil).Code, "an empty index would drop every hub's templates")
+	assert.Equal(t, http.StatusBadRequest, catalogCall(t, ws, templatesPath+"?components=A_B", nil).Code)
+}
+
+func TestAPortalServesAHubsTemplatesInOrder(t *testing.T) {
+	ws, asked := portalTemplatesRoute(t, []string{"eu"}, nil)
+	rec := catalogCall(t, ws, "/api/v1/catalog/backstage/hubs/eu/templates.yaml?components=webservice&linkBase=https://asked.example.com", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, "---\napiVersion: scaffolder.backstage.io/v1beta3\nkind: Template\nmetadata:\n  name: eu.kubevela-webservice\nspec:\n  type: service\n", rec.Body.String())
+	assert.Equal(t, service.TemplateRead{Components: []string{"webservice"}, LinkBase: "https://portal.internal", ExcludeNamespaces: []string{"vela-system"}}, *asked, "the portal's own address wins")
+}
+
+func TestAHubWhoseTemplatesCannotBeReadIsUnavailable(t *testing.T) {
+	busy := fmt.Errorf("%w: %w", bcode.ErrBackstageCatalogHubUnreachable, &service.HubBusyError{Wait: 30 * time.Second})
+	ws, _ := portalTemplatesRoute(t, []string{"eu", "us", "ap", "jp"}, map[string]error{
+		"us": bcode.ErrBackstageCatalogHubUnreachable.SetMessage("hub us is unreachable"),
+		"ap": busy,
+		"jp": bcode.ErrForbidden.SetMessage("hub jp: reading templates needs definition schemas: grant schema-reader"),
+	})
+	rec := catalogCall(t, ws, "/api/v1/catalog/backstage/hubs/us/templates.yaml", nil)
+	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
+	rec = catalogCall(t, ws, "/api/v1/catalog/backstage/hubs/ap/templates.yaml", nil)
+	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
+	assert.Equal(t, "30", rec.Header().Get("Retry-After"))
+	rec = catalogCall(t, ws, "/api/v1/catalog/backstage/hubs/jp/templates.yaml", nil)
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	assert.Contains(t, rec.Body.String(), "schema-reader")
+	assert.Equal(t, http.StatusOK, catalogCall(t, ws, "/api/v1/catalog/backstage/hubs/eu/templates.yaml", nil).Code, "another hub carries on")
+	assert.Equal(t, http.StatusBadRequest, catalogCall(t, ws, "/api/v1/catalog/backstage/hubs/EU.x/templates.yaml", nil).Code)
 }

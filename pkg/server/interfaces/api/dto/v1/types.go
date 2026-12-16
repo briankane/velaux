@@ -3301,6 +3301,9 @@ type HubHealth struct {
 	// BackstageCatalog is whether the hub serves its Backstage catalog, as it
 	// last said, kept while it is down.
 	BackstageCatalog bool `json:"backstageCatalog,omitempty"`
+	// BackstageTemplates is whether the hub serves its definitions as
+	// Backstage software templates, as it last said, kept while it is down.
+	BackstageTemplates bool `json:"backstageTemplates,omitempty"`
 }
 
 // CreateHubRequest adds a hub, with a service key minted on that hub.

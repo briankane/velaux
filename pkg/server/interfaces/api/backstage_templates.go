@@ -18,12 +18,16 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
+	"strconv"
 	"strings"
 
 	"github.com/emicklei/go-restful/v3"
 
 	"github.com/kubevela/velaux/pkg/server/domain/service"
+	"github.com/kubevela/velaux/pkg/server/domain/service/backstagecatalog"
 	"github.com/kubevela/velaux/pkg/server/domain/service/backstagetemplate"
+	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
 
@@ -101,4 +105,65 @@ func writeTemplates(req *restful.Request, res *restful.Response, docs []json.Raw
 		return
 	}
 	writeCatalog(req, res, mimeYAML, body)
+}
+
+// portalTemplatesIndex is a Location per hub, as portalIndex is for the
+// catalog, so one hub down leaves the others' templates updating.
+func (b *backstageCatalog) portalTemplatesIndex(req *restful.Request, res *restful.Response) {
+	if _, err := templateRead(req); err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	user, _ := req.Request.Context().Value(&apis.CtxKeyUser).(string)
+	hubs, err := b.AllHubsService.TemplateHubs(req.Request.Context(), user)
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	if len(hubs) == 0 {
+		// Backstage would take an empty index as every hub gone, and delete their templates.
+		bcode.ReturnError(req, res, bcode.ErrForbidden.SetMessage("no hub's templates may be read here"))
+		return
+	}
+	query := ""
+	if req.Request.URL.RawQuery != "" {
+		query = "?" + req.Request.URL.RawQuery
+	}
+	locations := make([]backstagecatalog.Entity, 0, len(hubs))
+	for _, h := range hubs {
+		locations = append(locations, backstagecatalog.Location("kubevela-templates-"+h,
+			"Software templates of hub "+h+" of this VelaUX Global Portal.", "./hubs/"+h+"/templates.yaml"+query))
+	}
+	writeEntities(req, res, locations)
+}
+
+// portalTemplates is one hub's software templates; a hub that cannot be read
+// now answers 503, as portalHub does.
+func (b *backstageCatalog) portalTemplates(req *restful.Request, res *restful.Response) {
+	read, err := templateRead(req)
+	hub := req.PathParameter("hub")
+	if err == nil && !catalogName.MatchString(hub) {
+		err = bcode.ErrBackstageCatalogQuery
+	}
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	read.Hub = ""
+	read.LinkBase = b.CatalogService.LinkBase(read.LinkBase)
+	user, _ := req.Request.Context().Value(&apis.CtxKeyUser).(string)
+	docs, err := b.AllHubsService.HubTemplates(req.Request.Context(), user, hub, read)
+	if err != nil {
+		var busy *service.HubBusyError
+		if errors.As(err, &busy) {
+			res.Header().Set("Retry-After", strconv.Itoa(int(busy.Wait.Seconds())))
+		}
+		var code *bcode.Bcode
+		if errors.As(err, &code) {
+			err = code
+		}
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	writeTemplates(req, res, docs)
 }

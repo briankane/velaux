@@ -34,8 +34,10 @@ import (
 // grants the token integrations' pass takes back when they do not name them.
 const portalCatalogGrantPrefix = "portal-catalog-"
 
-// portalCatalogSet is the permission set a portal's catalog account is granted.
-const portalCatalogSet = "catalog-reader"
+// portalCatalogSets are what a portal's catalog account is granted: the
+// catalog's entities, and the definition schemas its software templates are
+// drawn from.
+var portalCatalogSets = []string{"catalog-reader", "schema-reader"}
 
 // keptByInstall is whether grant id is one the install keeps, which the API
 // refuses to revoke.
@@ -43,8 +45,8 @@ func keptByInstall(id string) bool {
 	return strings.HasPrefix(id, portalCatalogGrantPrefix)
 }
 
-func portalCatalogGrantID(account string) string {
-	sum := sha256.Sum256([]byte(account))
+func portalCatalogGrantID(set, account string) string {
+	sum := sha256.Sum256([]byte(set + "/" + account))
 	return portalCatalogGrantPrefix + hex.EncodeToString(sum[:12])
 }
 
@@ -53,18 +55,20 @@ func (s *permissionSetServiceImpl) KeepPortalCatalogGrant(ctx context.Context, a
 	if err != nil {
 		return err
 	}
-	want := ""
+	want := map[string]string{}
 	if account != "" {
-		want = portalCatalogGrantID(account)
+		for _, set := range portalCatalogSets {
+			want[portalCatalogGrantID(set, account)] = set
+		}
 	}
 	var errs []error
-	have := false
+	have := map[string]bool{}
 	for _, g := range grants {
 		if !strings.HasPrefix(g.ID, portalCatalogGrantPrefix) {
 			continue
 		}
-		if g.ID == want && g.Set == portalCatalogSet && g.SubjectKind == model.GrantToServiceAccount && g.SubjectName == account && g.Project == model.AllProjects {
-			have = true
+		if set, ok := want[g.ID]; ok && g.Set == set && g.SubjectKind == model.GrantToServiceAccount && g.SubjectName == account && g.Project == model.AllProjects {
+			have[g.ID] = true
 			continue
 		}
 		if err := s.Store.Delete(ctx, &model.PermissionSetGrant{ID: g.ID}); err != nil {
@@ -73,13 +77,17 @@ func (s *permissionSetServiceImpl) KeepPortalCatalogGrant(ctx context.Context, a
 		}
 		klog.Infof("took back the install's %s grant to %s", g.Set, g.SubjectName)
 	}
-	if want != "" && !have {
-		g := &model.PermissionSetGrant{ID: want, Set: portalCatalogSet, SubjectKind: model.GrantToServiceAccount, SubjectName: account,
+	for _, set := range portalCatalogSets {
+		id := portalCatalogGrantID(set, account)
+		if account == "" || have[id] {
+			continue
+		}
+		g := &model.PermissionSetGrant{ID: id, Set: set, SubjectKind: model.GrantToServiceAccount, SubjectName: account,
 			Project: model.AllProjects, Creator: installedCreator}
 		if err := s.Store.Add(ctx, g); err != nil && !errors.Is(err, datastore.ErrRecordExist) {
 			errs = append(errs, err)
 		} else {
-			klog.Infof("granted %s in every project to the Global Portal's service account %s, as the install asks", portalCatalogSet, account)
+			klog.Infof("granted %s in every project to the Global Portal's service account %s, as the install asks", set, account)
 		}
 	}
 	return errors.Join(errs...)

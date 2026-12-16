@@ -102,6 +102,18 @@ func (b *backstageCatalog) GetWebServiceRoute() *restful.WebService {
 			Do(query).
 			Returns(403, "the hub refuses the caller", nil).
 			Returns(503, "the hub cannot be read now; Backstage keeps its entities", nil))
+		ws.Route(ws.GET("/templates.yaml").To(b.portalTemplatesIndex).
+			Doc("a Location per hub whose software templates the caller may read, for Backstage to follow").
+			Metadata(restfulspec.KeyOpenAPITags, tags).
+			Do(templateQuery).
+			Returns(403, "no hub's templates may be read", nil))
+		ws.Route(ws.GET("/hubs/{hub}/templates.yaml").To(b.portalTemplates).
+			Doc("one hub's software templates, their names qualified with the hub").
+			Metadata(restfulspec.KeyOpenAPITags, tags).
+			Param(ws.PathParameter("hub", "the hub").DataType("string")).
+			Do(templateQuery).
+			Returns(403, "the hub refuses the caller", nil).
+			Returns(503, "the hub cannot be read now; Backstage keeps its templates", nil))
 		ws.Filter(authCheckFilter)
 		ws.Filter(b.enabledUser)
 		return ws

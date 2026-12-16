@@ -43,7 +43,7 @@ type PermissionSetService interface {
 	// Revoke removes set's grant id; with project given, only a grant in it.
 	Revoke(ctx context.Context, set, id, project string) error
 	// KeepPortalCatalogGrant grants account, a Global Portal's service
-	// account, catalog-reader in every project, as the install asks, and takes
+	// account, catalog-reader and schema-reader in every project, as the install asks, and takes
 	// back the install's grant to any other; "" grants none.
 	KeepPortalCatalogGrant(ctx context.Context, account string) error
 	Init(ctx context.Context) error
