@@ -44,6 +44,8 @@ export interface PermissionSetGrant {
   /** The project it applies in, or * for every project. */
   project: string;
   creator?: string;
+  /** A grant the install makes and keeps; it cannot be revoked. */
+  installed?: boolean;
   createTime?: string;
 }
 

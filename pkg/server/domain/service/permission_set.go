@@ -367,7 +367,7 @@ func (s *permissionSetServiceImpl) Revoke(ctx context.Context, set, id, project 
 	if g.Set != set || (project != "" && g.Project != project) {
 		return bcode.ErrGrantNotFound
 	}
-	if strings.HasPrefix(g.ID, portalCatalogGrantPrefix) {
+	if keptByInstall(g.ID) {
 		return bcode.ErrGrantInstalled
 	}
 	return s.Store.Delete(ctx, g)
@@ -527,5 +527,5 @@ func convertPermissionSet(set *model.PermissionSet, grants int) *apisv1.Permissi
 
 func convertGrant(g *model.PermissionSetGrant) *apisv1.PermissionSetGrant {
 	return &apisv1.PermissionSetGrant{ID: g.ID, Set: g.Set, Subject: apisv1.GrantSubject{Kind: g.SubjectKind, Name: g.SubjectName},
-		Project: g.Project, Creator: g.Creator, CreateTime: g.CreateTime}
+		Project: g.Project, Creator: g.Creator, Installed: keptByInstall(g.ID), CreateTime: g.CreateTime}
 }

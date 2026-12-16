@@ -3576,12 +3576,14 @@ type GrantSubject struct {
 // PermissionSetGrant gives a set to a subject in a project, or in every
 // project (*).
 type PermissionSetGrant struct {
-	ID         string       `json:"id"`
-	Set        string       `json:"set"`
-	Subject    GrantSubject `json:"subject"`
-	Project    string       `json:"project"`
-	Creator    string       `json:"creator,omitempty"`
-	CreateTime time.Time    `json:"createTime"`
+	ID      string       `json:"id"`
+	Set     string       `json:"set"`
+	Subject GrantSubject `json:"subject"`
+	Project string       `json:"project"`
+	Creator string       `json:"creator,omitempty"`
+	// Installed is a grant the install makes and keeps; it cannot be revoked.
+	Installed  bool      `json:"installed,omitempty"`
+	CreateTime time.Time `json:"createTime"`
 }
 
 // CreateGrantRequest grants a set to a subject; the project is the request's

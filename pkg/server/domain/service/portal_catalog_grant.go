@@ -37,6 +37,12 @@ const portalCatalogGrantPrefix = "portal-catalog-"
 // portalCatalogSet is the permission set a portal's catalog account is granted.
 const portalCatalogSet = "catalog-reader"
 
+// keptByInstall is whether grant id is one the install keeps, which the API
+// refuses to revoke.
+func keptByInstall(id string) bool {
+	return strings.HasPrefix(id, portalCatalogGrantPrefix)
+}
+
 func portalCatalogGrantID(account string) string {
 	sum := sha256.Sum256([]byte(account))
 	return portalCatalogGrantPrefix + hex.EncodeToString(sum[:12])

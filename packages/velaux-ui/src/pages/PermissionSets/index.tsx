@@ -320,11 +320,17 @@ class PermissionSets extends Component<{}, State> {
             <Table.Column
               title={<Translation>Actions</Translation>}
               dataIndex="id"
-              cell={(v: string, i: number, g: PermissionSetGrant) => (
-                <Permission request={{ resource: 'permissionSet:*', action: 'grant' }} project={''}>
-                  <RowAction icon={<AiOutlineDelete />} label="Revoke" danger onClick={() => this.take(g)} />
-                </Permission>
-              )}
+              cell={(v: string, i: number, g: PermissionSetGrant) =>
+                g.installed ? (
+                  <span className="permission-set-muted" title="Change it in the install values">
+                    <Translation>Set by the install</Translation>
+                  </span>
+                ) : (
+                  <Permission request={{ resource: 'permissionSet:*', action: 'grant' }} project={''}>
+                    <RowAction icon={<AiOutlineDelete />} label="Revoke" danger onClick={() => this.take(g)} />
+                  </Permission>
+                )
+              }
             />
           </Table>
         </div>

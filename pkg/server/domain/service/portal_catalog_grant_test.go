@@ -109,3 +109,18 @@ func TestTheInstalledIntegrationsLeaveTheCatalogGrant(t *testing.T) {
 	require.NoError(t, (&tokenIntegrationServiceImpl{Store: store}).installGrants(ctx, map[string]map[string]bool{}))
 	assert.Len(t, catalogReaderGrants(t, svc), 1)
 }
+
+// The install's grant is listed as installed, so the UI offers no Revoke; one
+// made by hand is not.
+func TestTheInstallGrantIsListedAsInstalled(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := catalogGrants(t)
+	require.NoError(t, svc.KeepPortalCatalogGrant(ctx, "backstage"))
+	_, err := svc.Grant(ctx, "catalog-reader", "shop", "admin", apisv1.GrantSubject{Kind: model.GrantToUser, Name: "dana"})
+	require.NoError(t, err)
+	installed := map[string]bool{}
+	for _, g := range catalogReaderGrants(t, svc) {
+		installed[g.Subject.Name] = g.Installed
+	}
+	assert.Equal(t, map[string]bool{"backstage": true, "dana": false}, installed)
+}
