@@ -1,0 +1,860 @@
+---
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: eu.kubevela-worker
+  title: Worker (eu)
+  description: A web service.
+  tags:
+    - kubevela
+    - worker
+    - hub:eu
+  annotations:
+    kubevela.io/definition: worker
+    kubevela.io/definition-version: v1.12.0
+    kubevela.io/template-format: "1"
+    kubevela.io/hub: eu
+spec:
+  owner: group:default/kubevela
+  type: service
+  parameters:
+    - title: Application
+      required:
+        - application
+      properties:
+        application:
+          title: Application
+          type: object
+          required:
+            - name
+            - namespace
+            - owner
+          properties:
+            name:
+              title: Name
+              description: The Application's name, and its component's
+              type: string
+              pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+              maxLength: 63
+              ui:autofocus: true
+            namespace:
+              title: Namespace
+              description: 'Where it runs: a namespace of one of VelaUX''s environments, which puts the Application in that environment''s project'
+              type: string
+              oneOf:
+                - const: shop
+                  title: shop (env Shop Prod, project Shop)
+                - const: billing
+                  title: billing (env Billing, project Finance)
+            owner:
+              title: Owner
+              description: The team or person who owns it
+              type: string
+              ui:field: OwnerPicker
+              ui:options:
+                catalogFilter:
+                  kind:
+                    - Group
+                    - User
+            description:
+              title: Description
+              description: What it is for, shown in the catalog
+              type: string
+    - title: Worker
+      type: object
+      properties:
+        image:
+          title: Image
+          description: Which image would you like to use for your service
+          type: string
+        imagePullPolicy:
+          title: ImagePullPolicy
+          description: Specify image pull policy for your service
+          type: string
+        imagePullSecrets:
+          title: ImagePullSecrets
+          description: Specify image pull secrets for your service
+          type: array
+          items:
+            type: string
+        cmd:
+          title: Cmd
+          description: Commands to run in the container
+          type: array
+          items:
+            type: string
+        env:
+          title: Env
+          description: Define arguments by using environment variables
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                title: Name
+                description: Environment variable name
+                type: string
+              value:
+                title: Value
+                description: The value of the environment variable
+                type: string
+              valueFrom:
+                title: ValueFrom
+                description: Specifies a source the value of this var should come from
+                type: object
+                properties:
+                  fieldRef:
+                    title: FieldRef
+                    description: Selects a field of the pod, such as metadata.name or status.podIP
+                    type: object
+                    anyOf:
+                      - title: Not set
+                        type: object
+                        maxProperties: 0
+                      - title: Set
+                        type: object
+                        properties:
+                          fieldPath:
+                            title: FieldPath
+                            description: Path of the field to select, such as metadata.namespace
+                            type: string
+                          apiVersion:
+                            title: ApiVersion
+                            description: Version of the schema the fieldPath is written in, v1 by default
+                            type: string
+                        required:
+                          - fieldPath
+                  resourceFieldRef:
+                    title: ResourceFieldRef
+                    description: Selects a resource limit or request of a container, such as limits.memory
+                    type: object
+                    anyOf:
+                      - title: Not set
+                        type: object
+                        maxProperties: 0
+                      - title: Set
+                        type: object
+                        properties:
+                          resource:
+                            title: Resource
+                            description: The resource to select, such as limits.cpu or requests.memory
+                            type: string
+                          containerName:
+                            title: ContainerName
+                            description: Container to read the resource from, this container by default
+                            type: string
+                          divisor:
+                            title: Divisor
+                            description: Unit the value is expressed in, such as 1Mi, 1 by default
+                            type: string
+                        required:
+                          - resource
+                  secretKeyRef:
+                    title: SecretKeyRef
+                    description: Selects a key of a secret in the pod's namespace
+                    type: object
+                    anyOf:
+                      - title: Not set
+                        type: object
+                        maxProperties: 0
+                      - title: Set
+                        type: object
+                        properties:
+                          name:
+                            title: Name
+                            description: The name of the secret in the pod's namespace to select from
+                            type: string
+                          key:
+                            title: Key
+                            description: The key of the secret to select from. Must be a valid secret key
+                            type: string
+                        required:
+                          - name
+                          - key
+                  configMapKeyRef:
+                    title: ConfigMapKeyRef
+                    description: Selects a key of a config map in the pod's namespace
+                    type: object
+                    anyOf:
+                      - title: Not set
+                        type: object
+                        maxProperties: 0
+                      - title: Set
+                        type: object
+                        properties:
+                          name:
+                            title: Name
+                            description: The name of the config map in the pod's namespace to select from
+                            type: string
+                          key:
+                            title: Key
+                            description: The key of the config map to select from. Must be a valid secret key
+                            type: string
+                        required:
+                          - name
+                          - key
+            required:
+              - name
+        cpu:
+          title: Cpu
+          description: Number of CPU units for the service, like `0.5` (0.5 CPU core), `1` (1 CPU core)
+          type: string
+        memory:
+          title: Memory
+          description: Specifies the attributes of the memory resource required for the container.
+          type: string
+        volumeMounts:
+          title: VolumeMounts
+          type: object
+          anyOf:
+            - title: Not set
+              type: object
+              maxProperties: 0
+            - title: Set
+              type: object
+              properties:
+                pvc:
+                  title: Pvc
+                  description: Mount PVC type volume
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        title: Name
+                        type: string
+                      mountPath:
+                        title: MountPath
+                        type: string
+                      claimName:
+                        title: ClaimName
+                        description: The name of the PVC
+                        type: string
+                    required:
+                      - name
+                      - mountPath
+                      - claimName
+                configMap:
+                  title: ConfigMap
+                  description: Mount ConfigMap type volume
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        title: Name
+                        type: string
+                      mountPath:
+                        title: MountPath
+                        type: string
+                      defaultMode:
+                        title: DefaultMode
+                        type: integer
+                        ui:placeholder: 'Default: 420'
+                      cmName:
+                        title: CmName
+                        type: string
+                      items:
+                        title: Items
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            key:
+                              title: Key
+                              type: string
+                            path:
+                              title: Path
+                              type: string
+                            mode:
+                              title: Mode
+                              type: integer
+                              ui:placeholder: 'Default: 511'
+                          required:
+                            - key
+                            - path
+                    required:
+                      - name
+                      - mountPath
+                      - cmName
+                secret:
+                  title: Secret
+                  description: Mount Secret type volume
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        title: Name
+                        type: string
+                      mountPath:
+                        title: MountPath
+                        type: string
+                      defaultMode:
+                        title: DefaultMode
+                        type: integer
+                        ui:placeholder: 'Default: 420'
+                      secretName:
+                        title: SecretName
+                        type: string
+                      items:
+                        title: Items
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            key:
+                              title: Key
+                              type: string
+                            path:
+                              title: Path
+                              type: string
+                            mode:
+                              title: Mode
+                              type: integer
+                              ui:placeholder: 'Default: 511'
+                          required:
+                            - key
+                            - path
+                    required:
+                      - name
+                      - mountPath
+                      - secretName
+                emptyDir:
+                  title: EmptyDir
+                  description: Mount EmptyDir type volume
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        title: Name
+                        type: string
+                      mountPath:
+                        title: MountPath
+                        type: string
+                      medium:
+                        title: Medium
+                        type: string
+                        enum:
+                          - ""
+                          - Memory
+                        default: ""
+                    required:
+                      - name
+                      - mountPath
+                hostPath:
+                  title: HostPath
+                  description: Mount HostPath type volume
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        title: Name
+                        type: string
+                      mountPath:
+                        title: MountPath
+                        type: string
+                      path:
+                        title: Path
+                        type: string
+                    required:
+                      - name
+                      - mountPath
+                      - path
+        volumes:
+          title: Volumes
+          description: Deprecated field, use volumeMounts instead.
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                title: Name
+                type: string
+              mountPath:
+                title: MountPath
+                type: string
+              type:
+                title: Type
+                description: 'Specify volume type, options: "pvc","configMap","secret","emptyDir", default to emptyDir'
+                type: string
+                enum:
+                  - emptyDir
+                  - pvc
+                  - configMap
+                  - secret
+                default: emptyDir
+            required:
+              - name
+              - mountPath
+            allOf:
+              - if:
+                  properties:
+                    type:
+                      const: pvc
+                  required:
+                    - type
+                then:
+                  properties:
+                    claimName:
+                      title: ClaimName
+                      type: string
+                  required:
+                    - claimName
+              - if:
+                  properties:
+                    type:
+                      enum:
+                        - configMap
+                        - secret
+                  required:
+                    - type
+                then:
+                  properties:
+                    defaultMode:
+                      title: DefaultMode
+                      type: integer
+                      ui:placeholder: 'Default: 420'
+                    items:
+                      title: Items
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          key:
+                            title: Key
+                            type: string
+                          path:
+                            title: Path
+                            type: string
+                          mode:
+                            title: Mode
+                            type: integer
+                            ui:placeholder: 'Default: 511'
+                        required:
+                          - key
+                          - path
+              - if:
+                  properties:
+                    type:
+                      const: configMap
+                  required:
+                    - type
+                then:
+                  properties:
+                    cmName:
+                      title: CmName
+                      type: string
+                  required:
+                    - cmName
+              - if:
+                  properties:
+                    type:
+                      const: secret
+                  required:
+                    - type
+                then:
+                  properties:
+                    secretName:
+                      title: SecretName
+                      type: string
+                  required:
+                    - secretName
+              - if:
+                  properties:
+                    type:
+                      const: emptyDir
+                  required:
+                    - type
+                then:
+                  properties:
+                    medium:
+                      title: Medium
+                      type: string
+                      enum:
+                        - ""
+                        - Memory
+                      default: ""
+        livenessProbe:
+          title: LivenessProbe
+          description: Instructions for assessing whether the container is alive.
+          type: object
+          properties:
+            exec:
+              title: Exec
+              description: Instructions for assessing container health by executing a command. Either this attribute or the httpGet attribute or the tcpSocket attribute MUST be specified. This attribute is mutually exclusive with both the httpGet attribute and the tcpSocket attribute.
+              type: object
+              anyOf:
+                - title: Not set
+                  type: object
+                  maxProperties: 0
+                - title: Set
+                  type: object
+                  properties:
+                    command:
+                      title: Command
+                      description: A command to be executed inside the container to assess its health. Each space delimited token of the command is a separate array element. Commands exiting 0 are considered to be successful probes, whilst all other exit codes are considered failures.
+                      type: array
+                      items:
+                        type: string
+                  required:
+                    - command
+            httpGet:
+              title: HttpGet
+              description: Instructions for assessing container health by executing an HTTP GET request. Either this attribute or the exec attribute or the tcpSocket attribute MUST be specified. This attribute is mutually exclusive with both the exec attribute and the tcpSocket attribute.
+              type: object
+              anyOf:
+                - title: Not set
+                  type: object
+                  maxProperties: 0
+                - title: Set
+                  type: object
+                  properties:
+                    path:
+                      title: Path
+                      description: The endpoint, relative to the port, to which the HTTP GET request should be directed.
+                      type: string
+                    port:
+                      title: Port
+                      description: The TCP socket within the container to which the HTTP GET request should be directed.
+                      type: integer
+                    httpHeaders:
+                      title: HttpHeaders
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          name:
+                            title: Name
+                            type: string
+                          value:
+                            title: Value
+                            type: string
+                        required:
+                          - name
+                          - value
+                  required:
+                    - path
+                    - port
+            tcpSocket:
+              title: TcpSocket
+              description: Instructions for assessing container health by probing a TCP socket. Either this attribute or the exec attribute or the httpGet attribute MUST be specified. This attribute is mutually exclusive with both the exec attribute and the httpGet attribute.
+              type: object
+              anyOf:
+                - title: Not set
+                  type: object
+                  maxProperties: 0
+                - title: Set
+                  type: object
+                  properties:
+                    port:
+                      title: Port
+                      description: The TCP socket within the container that should be probed to assess container health.
+                      type: integer
+                  required:
+                    - port
+            initialDelaySeconds:
+              title: InitialDelaySeconds
+              description: Number of seconds after the container is started before the first probe is initiated.
+              type: integer
+              ui:placeholder: 'Default: 0'
+            periodSeconds:
+              title: PeriodSeconds
+              description: How often, in seconds, to execute the probe.
+              type: integer
+              ui:placeholder: 'Default: 10'
+            timeoutSeconds:
+              title: TimeoutSeconds
+              description: Number of seconds after which the probe times out.
+              type: integer
+              ui:placeholder: 'Default: 1'
+            successThreshold:
+              title: SuccessThreshold
+              description: Minimum consecutive successes for the probe to be considered successful after having failed.
+              type: integer
+              ui:placeholder: 'Default: 1'
+            failureThreshold:
+              title: FailureThreshold
+              description: Number of consecutive failures required to determine the container is not alive (liveness probe) or not ready (readiness probe).
+              type: integer
+              ui:placeholder: 'Default: 3'
+        readinessProbe:
+          title: ReadinessProbe
+          description: Instructions for assessing whether the container is in a suitable state to serve traffic.
+          type: object
+          properties:
+            exec:
+              title: Exec
+              description: Instructions for assessing container health by executing a command. Either this attribute or the httpGet attribute or the tcpSocket attribute MUST be specified. This attribute is mutually exclusive with both the httpGet attribute and the tcpSocket attribute.
+              type: object
+              anyOf:
+                - title: Not set
+                  type: object
+                  maxProperties: 0
+                - title: Set
+                  type: object
+                  properties:
+                    command:
+                      title: Command
+                      description: A command to be executed inside the container to assess its health. Each space delimited token of the command is a separate array element. Commands exiting 0 are considered to be successful probes, whilst all other exit codes are considered failures.
+                      type: array
+                      items:
+                        type: string
+                  required:
+                    - command
+            httpGet:
+              title: HttpGet
+              description: Instructions for assessing container health by executing an HTTP GET request. Either this attribute or the exec attribute or the tcpSocket attribute MUST be specified. This attribute is mutually exclusive with both the exec attribute and the tcpSocket attribute.
+              type: object
+              anyOf:
+                - title: Not set
+                  type: object
+                  maxProperties: 0
+                - title: Set
+                  type: object
+                  properties:
+                    path:
+                      title: Path
+                      description: The endpoint, relative to the port, to which the HTTP GET request should be directed.
+                      type: string
+                    port:
+                      title: Port
+                      description: The TCP socket within the container to which the HTTP GET request should be directed.
+                      type: integer
+                    httpHeaders:
+                      title: HttpHeaders
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          name:
+                            title: Name
+                            type: string
+                          value:
+                            title: Value
+                            type: string
+                        required:
+                          - name
+                          - value
+                  required:
+                    - path
+                    - port
+            tcpSocket:
+              title: TcpSocket
+              description: Instructions for assessing container health by probing a TCP socket. Either this attribute or the exec attribute or the httpGet attribute MUST be specified. This attribute is mutually exclusive with both the exec attribute and the httpGet attribute.
+              type: object
+              anyOf:
+                - title: Not set
+                  type: object
+                  maxProperties: 0
+                - title: Set
+                  type: object
+                  properties:
+                    port:
+                      title: Port
+                      description: The TCP socket within the container that should be probed to assess container health.
+                      type: integer
+                  required:
+                    - port
+            initialDelaySeconds:
+              title: InitialDelaySeconds
+              description: Number of seconds after the container is started before the first probe is initiated.
+              type: integer
+              ui:placeholder: 'Default: 0'
+            periodSeconds:
+              title: PeriodSeconds
+              description: How often, in seconds, to execute the probe.
+              type: integer
+              ui:placeholder: 'Default: 10'
+            timeoutSeconds:
+              title: TimeoutSeconds
+              description: Number of seconds after which the probe times out.
+              type: integer
+              ui:placeholder: 'Default: 1'
+            successThreshold:
+              title: SuccessThreshold
+              description: Minimum consecutive successes for the probe to be considered successful after having failed.
+              type: integer
+              ui:placeholder: 'Default: 1'
+            failureThreshold:
+              title: FailureThreshold
+              description: Number of consecutive failures required to determine the container is not alive (liveness probe) or not ready (readiness probe).
+              type: integer
+              ui:placeholder: 'Default: 3'
+      required:
+        - image
+    - title: Traits
+      properties:
+        traits:
+          title: Traits
+          description: Traits to attach, one row each.
+          type: array
+          items:
+            type: object
+            oneOf:
+              - title: Scaler
+                required:
+                  - type
+                properties:
+                  type:
+                    type: string
+                    const: scaler
+                    default: scaler
+                    ui:widget: hidden
+                  properties:
+                    type: object
+                    properties:
+                      replicas:
+                        title: Replicas
+                        description: Specify the number of workload
+                        type: integer
+                        ui:placeholder: 'Default: 1'
+                    ui:label: false
+    - title: Repository
+      properties:
+        repository:
+          type: object
+          ui:label: false
+          properties:
+            publish:
+              title: Publish to GitHub
+              description: Push the Application, as app.yaml, to a new GitHub repository. Needs GITHUB_TOKEN in the backstage addon's credentials Secret
+              type: boolean
+              default: false
+          dependencies:
+            publish:
+              oneOf:
+                - properties:
+                    publish:
+                      const: false
+                - properties:
+                    publish:
+                      const: true
+                    repoUrl:
+                      title: Repository
+                      type: string
+                      ui:field: RepoUrlPicker
+                      ui:options:
+                        allowedHosts:
+                          - github.com
+                  required:
+                    - repoUrl
+  steps:
+    - id: exists
+      name: Check the name is free
+      action: catalog:fetch
+      input:
+        entityRef: system:${{ parameters.application.namespace }}/eu.${{ parameters.application.name }}
+        optional: true
+    - id: write
+      name: Write the Application
+      action: catalog:write
+      if: ${{ not steps.exists.output.entity }}
+      input:
+        filePath: app.yaml
+        entity:
+          apiVersion: core.oam.dev/v1beta1
+          kind: Application
+          metadata:
+            name: ${{ parameters.application.name }}
+            namespace: ${{ parameters.application.namespace }}
+            annotations:
+              backstage.oam.dev/owner: ${{ parameters.application.owner }}
+              backstage.oam.dev/description: ${{ parameters.application.description }}
+          spec:
+            components:
+              - name: ${{ parameters.application.name }}
+                type: worker
+                properties:
+                  image: ${{ parameters.image }}
+                  imagePullPolicy: ${{ parameters.imagePullPolicy }}
+                  imagePullSecrets: ${{ parameters.imagePullSecrets }}
+                  cmd: ${{ parameters.cmd }}
+                  env: ${{ parameters.env }}
+                  cpu: ${{ parameters.cpu }}
+                  memory: ${{ parameters.memory }}
+                  volumeMounts: ${{ parameters.volumeMounts }}
+                  volumes: ${{ parameters.volumes }}
+                  livenessProbe: ${{ parameters.livenessProbe }}
+                  readinessProbe: ${{ parameters.readinessProbe }}
+                traits: ${{ parameters.traits or [] }}
+    - id: publish
+      name: Publish to GitHub
+      action: publish:github
+      if: ${{ (not steps.exists.output.entity) and parameters.repository.publish }}
+      input:
+        repoUrl: ${{ parameters.repository.repoUrl }}
+        description: KubeVela Application ${{ parameters.application.name }}, from Backstage's Worker template
+        defaultBranch: main
+  output:
+    links:
+      - title: Repository
+        if: ${{ steps.publish.output.remoteUrl }}
+        url: ${{ steps.publish.output.remoteUrl }}
+      - title: Open in VelaUX
+        if: ${{ not steps.exists.output.entity }}
+        icon: dashboard
+        url: https://portal.example.com/hubs/eu/applications/${{ parameters.application.name }}
+    text:
+      - title: Deploy it
+        if: ${{ not steps.exists.output.entity }}
+        content: |
+          Apply it on hub eu with `vela up -f app.yaml`, or commit it where Flux or Argo CD deploys from. Once it runs, it shows up in this catalog by itself.
+
+          ```yaml
+          apiVersion: core.oam.dev/v1beta1
+          kind: Application
+          metadata:
+            name: ${{ parameters.application.name | dump }}
+            namespace: ${{ parameters.application.namespace | dump }}
+            annotations:
+              backstage.oam.dev/owner: ${{ parameters.application.owner | dump }}
+          {%- if parameters.application.description %}
+              backstage.oam.dev/description: ${{ parameters.application.description | dump }}
+          {%- endif %}
+              backstage.io/source-template: template:default/eu.kubevela-worker
+          spec:
+            components:
+              - name: ${{ parameters.application.name | dump }}
+                type: worker
+                properties:{% if not (parameters.image is defined or parameters.imagePullPolicy is defined or parameters.imagePullSecrets is defined or parameters.cmd is defined or parameters.env is defined or parameters.cpu is defined or parameters.memory is defined or parameters.volumeMounts is defined or parameters.volumes is defined or parameters.livenessProbe is defined or parameters.readinessProbe is defined) %} {}{% endif %}
+          {%- if parameters.image is defined %}
+                  image: ${{ parameters.image | dump }}
+          {%- endif %}
+          {%- if parameters.imagePullPolicy is defined %}
+                  imagePullPolicy: ${{ parameters.imagePullPolicy | dump }}
+          {%- endif %}
+          {%- if parameters.imagePullSecrets is defined %}
+                  imagePullSecrets: ${{ parameters.imagePullSecrets | dump }}
+          {%- endif %}
+          {%- if parameters.cmd is defined %}
+                  cmd: ${{ parameters.cmd | dump }}
+          {%- endif %}
+          {%- if parameters.env is defined %}
+                  env: ${{ parameters.env | dump }}
+          {%- endif %}
+          {%- if parameters.cpu is defined %}
+                  cpu: ${{ parameters.cpu | dump }}
+          {%- endif %}
+          {%- if parameters.memory is defined %}
+                  memory: ${{ parameters.memory | dump }}
+          {%- endif %}
+          {%- if parameters.volumeMounts is defined %}
+                  volumeMounts: ${{ parameters.volumeMounts | dump }}
+          {%- endif %}
+          {%- if parameters.volumes is defined %}
+                  volumes: ${{ parameters.volumes | dump }}
+          {%- endif %}
+          {%- if parameters.livenessProbe is defined %}
+                  livenessProbe: ${{ parameters.livenessProbe | dump }}
+          {%- endif %}
+          {%- if parameters.readinessProbe is defined %}
+                  readinessProbe: ${{ parameters.readinessProbe | dump }}
+          {%- endif %}
+                traits: ${{ (parameters.traits or []) | dump }}
+          ```
+      - title: Not written
+        if: ${{ steps.exists.output.entity }}
+        content: An Application named ${{ parameters.application.name }} is already in ${{ parameters.application.namespace }} on hub eu. Pick another name.

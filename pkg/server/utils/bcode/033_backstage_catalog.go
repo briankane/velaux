@@ -28,3 +28,8 @@ var (
 	// ErrBackstageCatalogHub is a hub that answered a Global Portal's catalog read with an error.
 	ErrBackstageCatalogHub = NewBcode(502, 33003, "the hub could not serve its catalog")
 )
+
+var (
+	// ErrBackstageTemplateQuery is a templates read with a malformed component or trait name.
+	ErrBackstageTemplateQuery = NewBcode(400, 33004, "components and traits take names (lower case, digits and -) or *, comma-separated")
+)

@@ -540,5 +540,5 @@ func (u systemInfoServiceImpl) ExperimentalEnabled(ctx context.Context, feature 
 
 // serverFeatures is what this VelaUX serves that an older one does not.
 func serverFeatures() v1.ServerFeatures {
-	return v1.ServerFeatures{BackstageCatalog: true}
+	return v1.ServerFeatures{BackstageCatalog: true, BackstageTemplates: true}
 }

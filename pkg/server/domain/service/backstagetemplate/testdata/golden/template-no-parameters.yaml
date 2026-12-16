@@ -1,0 +1,156 @@
+---
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: kubevela-bare
+  title: Bare
+  tags:
+    - kubevela
+    - bare
+  annotations:
+    kubevela.io/definition: bare
+    kubevela.io/template-format: "1"
+spec:
+  owner: group:default/kubevela
+  type: service
+  parameters:
+    - title: Application
+      required:
+        - application
+      properties:
+        application:
+          title: Application
+          type: object
+          required:
+            - name
+            - namespace
+            - owner
+          properties:
+            name:
+              title: Name
+              description: The Application's name, and its component's
+              type: string
+              pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+              maxLength: 63
+              ui:autofocus: true
+            namespace:
+              title: Namespace
+              description: 'Where it runs: a namespace of one of VelaUX''s environments, which puts the Application in that environment''s project'
+              type: string
+              oneOf:
+                - const: shop
+                  title: shop (env Shop Prod, project Shop)
+                - const: billing
+                  title: billing (env Billing, project Finance)
+            owner:
+              title: Owner
+              description: The team or person who owns it
+              type: string
+              ui:field: OwnerPicker
+              ui:options:
+                catalogFilter:
+                  kind:
+                    - Group
+                    - User
+            description:
+              title: Description
+              description: What it is for, shown in the catalog
+              type: string
+    - title: Repository
+      properties:
+        repository:
+          type: object
+          ui:label: false
+          properties:
+            publish:
+              title: Publish to GitHub
+              description: Push the Application, as app.yaml, to a new GitHub repository. Needs GITHUB_TOKEN in the backstage addon's credentials Secret
+              type: boolean
+              default: false
+          dependencies:
+            publish:
+              oneOf:
+                - properties:
+                    publish:
+                      const: false
+                - properties:
+                    publish:
+                      const: true
+                    repoUrl:
+                      title: Repository
+                      type: string
+                      ui:field: RepoUrlPicker
+                      ui:options:
+                        allowedHosts:
+                          - github.com
+                  required:
+                    - repoUrl
+  steps:
+    - id: exists
+      name: Check the name is free
+      action: catalog:fetch
+      input:
+        entityRef: system:${{ parameters.application.namespace }}/${{ parameters.application.name }}
+        optional: true
+    - id: write
+      name: Write the Application
+      action: catalog:write
+      if: ${{ not steps.exists.output.entity }}
+      input:
+        filePath: app.yaml
+        entity:
+          apiVersion: core.oam.dev/v1beta1
+          kind: Application
+          metadata:
+            name: ${{ parameters.application.name }}
+            namespace: ${{ parameters.application.namespace }}
+            annotations:
+              backstage.oam.dev/owner: ${{ parameters.application.owner }}
+              backstage.oam.dev/description: ${{ parameters.application.description }}
+          spec:
+            components:
+              - name: ${{ parameters.application.name }}
+                type: bare
+                properties: {}
+                traits: ${{ parameters.traits or [] }}
+    - id: publish
+      name: Publish to GitHub
+      action: publish:github
+      if: ${{ (not steps.exists.output.entity) and parameters.repository.publish }}
+      input:
+        repoUrl: ${{ parameters.repository.repoUrl }}
+        description: KubeVela Application ${{ parameters.application.name }}, from Backstage's Bare template
+        defaultBranch: main
+  output:
+    links:
+      - title: Repository
+        if: ${{ steps.publish.output.remoteUrl }}
+        url: ${{ steps.publish.output.remoteUrl }}
+    text:
+      - title: Deploy it
+        if: ${{ not steps.exists.output.entity }}
+        content: |
+          Apply it with `vela up -f app.yaml`, or commit it where Flux or Argo CD deploys from. Once it runs, it shows up in this catalog by itself.
+
+          ```yaml
+          apiVersion: core.oam.dev/v1beta1
+          kind: Application
+          metadata:
+            name: ${{ parameters.application.name | dump }}
+            namespace: ${{ parameters.application.namespace | dump }}
+            annotations:
+              backstage.oam.dev/owner: ${{ parameters.application.owner | dump }}
+          {%- if parameters.application.description %}
+              backstage.oam.dev/description: ${{ parameters.application.description | dump }}
+          {%- endif %}
+              backstage.io/source-template: template:default/kubevela-bare
+          spec:
+            components:
+              - name: ${{ parameters.application.name | dump }}
+                type: bare
+                properties: {}
+                traits: ${{ (parameters.traits or []) | dump }}
+          ```
+      - title: Not written
+        if: ${{ steps.exists.output.entity }}
+        content: An Application named ${{ parameters.application.name }} is already in ${{ parameters.application.namespace }}. Pick another name.

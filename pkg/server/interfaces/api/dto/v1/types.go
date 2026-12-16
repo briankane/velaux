@@ -1839,6 +1839,8 @@ type SystemInfoResponse struct {
 type ServerFeatures struct {
 	// BackstageCatalog is GET /api/v1/catalog/backstage/catalog-info.yaml.
 	BackstageCatalog bool `json:"backstageCatalog"`
+	// BackstageTemplates is GET /api/v1/catalog/backstage/templates.yaml.
+	BackstageTemplates bool `json:"backstageTemplates"`
 }
 
 // SystemInfo system info

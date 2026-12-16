@@ -51,10 +51,12 @@ var catalogName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
 
 type backstageCatalog struct {
 	CatalogService service.BackstageCatalogService `inject:""`
-	RbacService    service.RBACService             `inject:""`
-	AllHubsService service.AllHubsService          `inject:""`
-	UserService    service.UserService             `inject:""`
-	mode           string
+	// TemplateService serves the hub's definitions as software templates.
+	TemplateService service.BackstageTemplateService `inject:""`
+	RbacService     service.RBACService              `inject:""`
+	AllHubsService  service.AllHubsService           `inject:""`
+	UserService     service.UserService              `inject:""`
+	mode            string
 }
 
 // NewBackstageCatalog is the API serving Applications as a Backstage catalog,
@@ -74,6 +76,15 @@ func (b *backstageCatalog) GetWebServiceRoute() *restful.WebService {
 		b.Param(ws.QueryParameter("excludeNamespaces", "namespaces left out, comma-separated; default vela-system, empty lists every one").DataType("string")).
 			Param(ws.QueryParameter("linkBase", "VelaUX's address for the links, where this VelaUX has no public URL set").DataType("string")).
 			Returns(200, "OK", []backstagecatalog.Entity{}).
+			Returns(304, "Not Modified", nil)
+	}
+
+	templateQuery := func(b *restful.RouteBuilder) {
+		b.Param(ws.QueryParameter("excludeNamespaces", "namespaces never offered, comma-separated; default vela-system, as the catalog leaves it out").DataType("string")).
+			Param(ws.QueryParameter("components", "component types that get a template, comma-separated, * for every one; default webservice, worker, task, cron-task, daemon, statefulset").DataType("string")).
+			Param(ws.QueryParameter("traits", "traits each template offers, comma-separated, * for every one that applies; default scaler, gateway, resource, env, labels, annotations, storage, hpa, backstage").DataType("string")).
+			Param(ws.QueryParameter("linkBase", "VelaUX's address for the run's link, where this VelaUX has no public URL set").DataType("string")).
+			Returns(200, "OK", nil).
 			Returns(304, "Not Modified", nil)
 	}
 
@@ -103,6 +114,13 @@ func (b *backstageCatalog) GetWebServiceRoute() *restful.WebService {
 		Param(ws.QueryParameter("hub", "qualify every name with this hub, as a Global Portal asks").DataType("string")).
 		Filter(KeyMayList(b.RbacService, "application")).
 		Returns(403, "the caller may read no project", nil))
+	ws.Route(ws.GET("/templates.yaml").To(b.hubTemplates).
+		Doc("a Backstage software template per component type named, drawn from its parameters and form hints; YAML, or JSON with Accept: application/json").
+		Metadata(restfulspec.KeyOpenAPITags, tags).
+		Do(templateQuery).
+		Param(ws.QueryParameter("hub", "qualify every name with this hub, as a Global Portal asks").DataType("string")).
+		Filter(KeyMayList(b.RbacService, "definition")).
+		Returns(403, "the caller may not read definition schemas", nil))
 
 	ws.Filter(authCheckFilter)
 	return ws

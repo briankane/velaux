@@ -3260,6 +3260,65 @@
 				}
 			}
 		},
+		"/api/v1/catalog/backstage/templates.yaml": {
+			"get": {
+				"produces": [
+					"application/yaml",
+					"application/json"
+				],
+				"tags": [
+					"backstage"
+				],
+				"summary": "a Backstage software template per component type named, drawn from its parameters and form hints; YAML, or JSON with Accept: application/json",
+				"operationId": "hubTemplates",
+				"parameters": [
+						{
+							"type": "string",
+							"description": "namespaces never offered, comma-separated; default vela-system, as the catalog leaves it out",
+							"name": "excludeNamespaces",
+							"in": "query"
+						},
+					{
+						"type": "string",
+						"description": "component types that get a template, comma-separated, * for every one; default webservice, worker, task, cron-task, daemon, statefulset",
+						"name": "components",
+						"in": "query"
+					},
+					{
+						"type": "string",
+						"description": "traits each template offers, comma-separated, * for every one that applies; default scaler, gateway, resource, env, labels, annotations, storage, hpa, backstage",
+						"name": "traits",
+						"in": "query"
+					},
+					{
+						"type": "string",
+						"description": "VelaUX's address for the run's link, where this VelaUX has no public URL set",
+						"name": "linkBase",
+						"in": "query"
+					},
+					{
+						"type": "string",
+						"description": "qualify every name with this hub, as a Global Portal asks",
+						"name": "hub",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK"
+					},
+					"304": {
+						"description": "Not Modified"
+					},
+					"400": {
+						"description": "a malformed component or trait name"
+					},
+					"403": {
+						"description": "the caller may not read definition schemas"
+					}
+				}
+			}
+		},
 		"/api/v1/cloudshell": {
 			"post": {
 				"consumes": [
