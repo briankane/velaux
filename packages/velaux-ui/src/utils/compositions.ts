@@ -28,6 +28,22 @@ export function innerServices(services: ComponentStatus[], parent: ComponentStat
   return services.filter((s) => parentOf(s.name) === parent.name && samePlacement(s, parent));
 }
 
+// PartRole is what a composition part is on the graph: a composition, which
+// runs parts of its own, or a part that keeps an object outside the cluster.
+export type PartRole = 'composition' | 'external';
+
+// partRole is a part's role, undefined for one that is neither, such as a
+// plain component a composition dispatches.
+export function partRole(part?: CompositionPart): PartRole | undefined {
+  if (!part) {
+    return undefined;
+  }
+  if ((part.children || []).length > 0) {
+    return 'composition';
+  }
+  return (part.records || []).length > 0 ? 'external' : undefined;
+}
+
 // recordLabel names an object outside the cluster by its kind and identity.
 export function recordLabel(record: CompositionRecord): string {
   const id = Object.values(record.id || {})

@@ -31,6 +31,9 @@ export interface TreeNode {
   readersElsewhere?: SourceConsumer[];
   // For a resource a component applied: that component, and the trait if one did.
   origin?: ResourceOrigin;
+  // For a component node that is a composition part: a composition, or a
+  // part keeping an object outside the cluster; each has its own icon.
+  partRole?: 'composition' | 'external';
   // For an object outside the cluster: the composition part that recorded it.
   record?: { part: CompositionPart; record: CompositionRecord };
 }

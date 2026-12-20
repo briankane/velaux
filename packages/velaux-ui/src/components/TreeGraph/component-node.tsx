@@ -8,7 +8,7 @@ import { layoutTraits, maxTraitRows, traitArea } from './traits';
 
 import './component-node.less';
 import type { TraitStatus } from '@velaux/data';
-import { BsBox } from 'react-icons/bs';
+import { BsBox, BsBoxes, BsCloud } from 'react-icons/bs';
 
 import { StatusBadge } from '../StatusBadge';
 
@@ -78,8 +78,8 @@ export const ComponentNode = (props: ComponentNodeProps) => {
       }}
     >
       {WithBalloon(
-        <div className={classNames('icon')}>
-          <BsBox />
+        <div className={classNames('icon', node.partRole && `icon-${node.partRole}`)}>
+          {node.partRole === 'composition' ? <BsBoxes /> : node.partRole === 'external' ? <BsCloud /> : <BsBox />}
         </div>
       )}
       <div className="component-node-body">

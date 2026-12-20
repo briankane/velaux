@@ -3,6 +3,7 @@ import { expect } from 'chai';
 import {
   innerServices,
   observedAge,
+  partRole,
   partTone,
   planCounts,
   planSign,
@@ -57,6 +58,16 @@ describe('observedAge', () => {
   });
   it('says so when it was never read', () => {
     expect(observedAge(undefined, now)).to.equal('not read yet');
+  });
+});
+
+describe('partRole', () => {
+  const part = { path: 'a', component: 'a', type: 't', settled: true, healthy: true };
+  it('tells a composition from a part that keeps an outside object', () => {
+    expect(partRole({ ...part, children: ['db'] })).to.equal('composition');
+    expect(partRole({ ...part, records: [{ kind: 'dbaas-database', id: { id: 'db-1' } }] })).to.equal('external');
+    expect(partRole(part)).to.equal(undefined);
+    expect(partRole(undefined)).to.equal(undefined);
   });
 });
 

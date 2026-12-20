@@ -69,7 +69,9 @@ const CompositionPlans = (props: Props) => {
       setPlans([]);
       return;
     }
-    listCompositionPlans({ appName, envName }).then((res: { plans?: HeldCompositionPlan[] }) => setPlans(res?.plans || []));
+    listCompositionPlans({ appName, envName }).then((res: { plans?: HeldCompositionPlan[] }) =>
+      setPlans(res?.plans || [])
+    );
   }, [held, appName, envName, props.status]);
 
   if (!held || plans.length === 0) {
@@ -77,7 +79,13 @@ const CompositionPlans = (props: Props) => {
   }
   const resource = `project:${props.projectName}/application:${appName}/envBinding:${envName}`;
   const approve = (plan: HeldCompositionPlan) => {
-    approveCompositionPlan({ appName, envName, component: plan.component, cluster: plan.cluster, planned: plan.planned })
+    approveCompositionPlan({
+      appName,
+      envName,
+      component: plan.component,
+      cluster: plan.cluster,
+      planned: plan.planned,
+    })
       .then(() => {
         Message.success(i18n.t('Plan approved: the component applies it on its next reconcile').toString());
         setConfirm(undefined);
@@ -129,7 +137,16 @@ const CompositionPlans = (props: Props) => {
           title={i18n.t('Approve this plan?').toString()}
           onClose={() => setConfirm(undefined)}
           onCancel={() => setConfirm(undefined)}
-          onOk={() => approve(confirm)}
+          footer={
+            <div>
+              <Button type="primary" onClick={() => approve(confirm)}>
+                <Translation>Approve</Translation>
+              </Button>
+              <Button style={{ marginLeft: 8 }} onClick={() => setConfirm(undefined)}>
+                <Translation>Cancel</Translation>
+              </Button>
+            </div>
+          }
           locale={locale().Dialog}
         >
           <p className="composition-plans-hint">

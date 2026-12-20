@@ -328,8 +328,9 @@ function renderRecordNode(id: string, node: GraphNode) {
     return null;
   }
   const { part, record } = node.record;
-  const tone = partTone(part);
   const drift = part.observed?.drift || [];
+  // Drift is a warning on an otherwise healthy object; a failure still shows as one.
+  const tone: Tone = drift.length > 0 && !part.failed ? 'suspended' : partTone(part);
   const graphNode = (
     <div
       key={id}
@@ -350,7 +351,7 @@ function renderRecordNode(id: string, node: GraphNode) {
             <StatusBadge
               tone={tone}
               label={i18n.t(
-                drift.length > 0
+                drift.length > 0 && !part.failed
                   ? 'Drifted'
                   : part.failed
                     ? 'Failed'
