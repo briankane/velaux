@@ -36,7 +36,8 @@ import { lanesNeeded, orthoPath, routeDefaults, routeEdges } from './orthogonal'
 import { Link } from 'dva/router';
 import { Dropdown, Menu, Tag, Balloon } from '@alifd/next';
 import { FaEllipsisV } from 'react-icons/fa';
-import { BsArrowReturnRight, BsBox, BsDatabase, BsGearWideConnected } from 'react-icons/bs';
+import { BsArrowReturnRight, BsBox, BsCloud, BsDatabase, BsGearWideConnected } from 'react-icons/bs';
+import { observedAge, partTone, recordTooltip } from '../../utils/compositions';
 
 import { StatusBadge } from '../StatusBadge';
 import type { Tone } from '../StatusBadge';
@@ -319,6 +320,68 @@ function renderSourceNode(props: TreeGraphProps, id: string, node: GraphNode) {
   );
 }
 
+// renderRecordNode draws an object a composition part made or adopted
+// outside the cluster: its part's health, how long ago it was read and what
+// drifted, linking to where it is read.
+function renderRecordNode(id: string, node: GraphNode) {
+  if (!node.record) {
+    return null;
+  }
+  const { part, record } = node.record;
+  const tone = partTone(part);
+  const drift = part.observed?.drift || [];
+  const graphNode = (
+    <div
+      key={id}
+      className={classNames('graph-node', 'graph-node-source', 'graph-node-record', `tone-${tone}`)}
+      style={{
+        ...placeAt(node, true),
+      }}
+    >
+      <div className="icon">
+        <BsCloud />
+      </div>
+      <div className="component-node-body">
+        <div className="name">
+          <div className="component-node-title">
+            <span className="component-node-name" title={node.resource.name}>
+              {node.resource.name}
+            </span>
+            <StatusBadge
+              tone={tone}
+              label={i18n.t(
+                drift.length > 0
+                  ? 'Drifted'
+                  : part.failed
+                    ? 'Failed'
+                    : part.settled
+                      ? part.healthy
+                        ? 'Healthy'
+                        : 'Unhealthy'
+                      : 'Progressing'
+              )}
+            />
+          </div>
+          <div className="definition-line">
+            <span className="definition-name">{part.path}</span>
+            <span className="definition-version">{observedAge(part.observed?.observedAt)}</span>
+          </div>
+        </div>
+      </div>
+      {record.at && (
+        <a className="record-link" href={record.at} target="_blank" rel="noopener noreferrer" title={record.at}>
+          <BsArrowReturnRight />
+        </a>
+      )}
+    </div>
+  );
+  return (
+    <Balloon trigger={graphNode} closable={false} popupClassName={statusTooltipPopupClass}>
+      <StatusTooltip {...recordTooltip(part, record)} />
+    </Balloon>
+  );
+}
+
 // renderFlowNode labels a dependency with what moves along it: how many fields
 // pass, or none for an order alone; all of them on hover. It sits on its edge,
 // centred where the edge is drawn through.
@@ -551,6 +614,8 @@ export const TreeGraph = (props: TreeGraphProps) => {
         return <React.Fragment key={key}>{renderSourceNode(props, key, node)}</React.Fragment>;
       case 'flow':
         return <React.Fragment key={key}>{renderFlowNode(key, node)}</React.Fragment>;
+      case 'record':
+        return <React.Fragment key={key}>{renderRecordNode(key, node)}</React.Fragment>;
       default:
         return <React.Fragment key={key}>{renderResourceNode(props, key, node)}</React.Fragment>;
     }

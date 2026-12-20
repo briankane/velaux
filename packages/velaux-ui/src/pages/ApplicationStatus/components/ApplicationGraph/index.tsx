@@ -12,6 +12,8 @@ import { resourceOrigin } from './origins';
 import { treeNodeKey } from '../../../../components/TreeGraph/utils';
 import { placementKey, sourceLinks, sourceReads } from './sources';
 import { flowNodes } from './flows';
+import { recordClusters, recordNodes } from './compositions';
+import { innerServices, topServices } from '../../../../utils/compositions';
 import { getApplicationDataFlows } from '../../../../api/application';
 import { ProjectContext } from '../../../../context';
 import type {
@@ -22,6 +24,7 @@ import type {
   ApplicationComponent,
   ComponentStatus,
   AppliedResource,
+  CompositionPart,
   ResourceTreeNode,
 } from '@velaux/data';
 
@@ -40,6 +43,8 @@ type Props = {
   env?: EnvBinding;
   resources: AppliedResource[];
   components?: ApplicationComponent[];
+  // compositionParts are the composition parts the env deploys, from its tracker.
+  compositionParts?: CompositionPart[];
   graphType: 'resource-graph' | 'application-graph';
 };
 
@@ -184,6 +189,17 @@ class ApplicationGraph extends React.Component<Props, State> {
           }
         }
       });
+      // Objects outside the cluster sit beside what was applied there.
+      const parts = this.props.compositionParts || [];
+      recordClusters(parts).forEach((cluster) => {
+        if (!clusterTree.get(cluster)) {
+          clusterTree.set(cluster, { resource: { name: cluster }, nodeType: 'cluster' });
+        }
+        const node = clusterTree.get(cluster);
+        if (node) {
+          node.leafNodes = (node.leafNodes || []).concat(recordNodes(parts, cluster));
+        }
+      });
     } else if (graphType === 'application-graph') {
       const { applicationStatus, components } = this.props;
       const services = (applicationStatus && applicationStatus.services) || [];
@@ -193,7 +209,16 @@ class ApplicationGraph extends React.Component<Props, State> {
         componentMap.set(com.name, com);
         types[com.name] = com.componentType;
       });
-      services.map((s) => {
+      // A composition's inner parts hang under the component that runs them.
+      const withInner = (s: ComponentStatus): TreeNode => {
+        const node = this.convertComponentNode(s, componentMap.get(s.name));
+        const inner = innerServices(services, s).map(withInner);
+        if (inner.length > 0) {
+          node.leafNodes = inner;
+        }
+        return node;
+      };
+      topServices(services).map((s) => {
         const cluster = s.cluster || 'local';
         const namespace = s.namespace;
         const name = `${cluster}/${namespace}`;
@@ -207,6 +232,10 @@ class ApplicationGraph extends React.Component<Props, State> {
             sourceReads(s.name, s.cluster, s.namespace, applicationStatus?.sources)
           );
           const componentNode = this.convertComponentNode(s, component, dependencies);
+          const inner = innerServices(services, s).map(withInner);
+          if (inner.length > 0) {
+            componentNode.leafNodes = inner;
+          }
           this.placements.set(placementKey(s.cluster, s.namespace, s.name), treeNodeKey(componentNode));
           clusterNode.leafNodes = (clusterNode.leafNodes || []).concat(componentNode);
         }

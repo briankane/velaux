@@ -1,10 +1,19 @@
-import type { ApplicationSourceStatus, DataFlow, SourceConsumer, TraitStatus, ResourceTreeNode } from '@velaux/data';
+import type {
+  ApplicationSourceStatus,
+  CompositionPart,
+  CompositionRecord,
+  DataFlow,
+  SourceConsumer,
+  TraitStatus,
+  ResourceTreeNode,
+} from '@velaux/data';
 
 import type { DependencyItem } from '../../utils/dependencies';
 
 export interface TreeNode {
   resource: ResourceTreeNode;
-  nodeType: 'app' | 'cluster' | 'component' | 'trait' | 'policy' | 'resource' | 'pod' | 'target' | 'source' | 'flow';
+  nodeType:
+    'app' | 'cluster' | 'component' | 'trait' | 'policy' | 'resource' | 'pod' | 'target' | 'source' | 'flow' | 'record';
   leafNodes?: TreeNode[];
   // For a component node: what it depends on and what depends on it.
   dependencies?: DependencyItem[];
@@ -22,6 +31,8 @@ export interface TreeNode {
   readersElsewhere?: SourceConsumer[];
   // For a resource a component applied: that component, and the trait if one did.
   origin?: ResourceOrigin;
+  // For an object outside the cluster: the composition part that recorded it.
+  record?: { part: CompositionPart; record: CompositionRecord };
 }
 
 // ResourceOrigin is the component that applied a resource, its type, and the

@@ -18,7 +18,9 @@
     cursor: pointer;
     // Only the hover eases: a node moves in step with its edges, which are
     // drawn where it lands.
-    transition: border-color 0.2s linear, box-shadow 0.2s linear;
+    transition:
+      border-color 0.2s linear,
+      box-shadow 0.2s linear;
     &:hover {
       border-color: #cbd5e1;
       box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
@@ -364,5 +366,15 @@
     .circle {
       flex: none;
     }
+  }
+}
+
+// A record links out to where its object is read.
+.graph-node-record {
+  .record-link {
+    position: absolute;
+    right: 8px;
+    bottom: 6px;
+    color: #64748b;
   }
 }

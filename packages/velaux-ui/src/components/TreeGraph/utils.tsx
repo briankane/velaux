@@ -125,7 +125,7 @@ export function getNodeSize(node: TreeNode): { width: number; height: number } {
     width = 180;
     height = 40;
   }
-  if (node.nodeType == 'source') {
+  if (node.nodeType == 'source' || node.nodeType == 'record') {
     width = 280;
     height = 64;
   }

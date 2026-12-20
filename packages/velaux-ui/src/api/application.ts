@@ -362,3 +362,29 @@ export function checkExpression(
 export function setExpressionOptIn(appName: string, enabled: boolean) {
   return put(`${url}/${appName}/expressions`, { enabled }).then((res) => res);
 }
+
+// listCompositionParts is every composition part an env deploys: inner
+// components and the objects outside the cluster they record.
+export function listCompositionParts(params: { appName: string; envName: string }) {
+  return get(`${url}/${params.appName}/envs/${params.envName}/compositions`, {});
+}
+
+// listCompositionPlans is every composition plan held in an env, waiting for approval.
+export function listCompositionPlans(params: { appName: string; envName: string }) {
+  return get(`${url}/${params.appName}/envs/${params.envName}/composition-plans`, {});
+}
+
+// approveCompositionPlan approves the plan held for a component on a
+// cluster; planned is the hash the reviewer was shown.
+export function approveCompositionPlan(params: {
+  appName: string;
+  envName: string;
+  component: string;
+  cluster: string;
+  planned: string;
+}) {
+  return post(`${url}/${params.appName}/envs/${params.envName}/composition-plans/${params.component}/approve`, {
+    cluster: params.cluster,
+    planned: params.planned,
+  });
+}
