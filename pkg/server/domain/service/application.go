@@ -79,6 +79,12 @@ type ApplicationService interface {
 	// GetApplicationResourceTree is the resource tree an env deploys, with kstatus
 	// health for the kinds KubeVela does not check itself.
 	GetApplicationResourceTree(ctx context.Context, app *model.Application, envName string, opts ResourceTreeOptions) (*apisv1.VelaQLViewResponse, error)
+	// ListCompositionParts is every composition part of the Application an env deploys.
+	ListCompositionParts(ctx context.Context, app *model.Application, envName string) ([]apisv1.CompositionPart, error)
+	// ListCompositionPlans is every plan held for the Application an env deploys.
+	ListCompositionPlans(ctx context.Context, app *model.Application, envName string) ([]apisv1.HeldCompositionPlan, error)
+	// ApproveCompositionPlan approves the plan held for a component on a cluster.
+	ApproveCompositionPlan(ctx context.Context, app *model.Application, envName, component string, req apisv1.ApproveCompositionPlanRequest) error
 	// GetApplicationDataFlows is what moves between the sources and components an env deploys.
 	GetApplicationDataFlows(ctx context.Context, app *model.Application, envName string) (*apisv1.ApplicationDataFlowsResponse, error)
 	ListApplications(ctx context.Context, listOptions apisv1.ListApplicationOptions) ([]*apisv1.ApplicationBase, error)
