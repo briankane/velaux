@@ -7,6 +7,7 @@ export const allCapabilities: ControllerCapabilities = {
   workflowRestart: true,
   workflowLoops: true,
   globalSharedWorkflows: true,
+  applicationTriggers: true,
 };
 
 // capabilitiesOf is the capabilities a system_info response reports, with any

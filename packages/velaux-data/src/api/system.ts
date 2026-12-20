@@ -67,4 +67,6 @@ export interface ControllerCapabilities {
   // globalSharedWorkflows is whether an Application in any namespace can run
   // a shared Workflow in the system namespace.
   globalSharedWorkflows: boolean;
+  // applicationTriggers is whether it runs an Application's spec.triggers.
+  applicationTriggers: boolean;
 }

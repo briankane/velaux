@@ -219,6 +219,20 @@ export interface TypeRedirect {
   denied?: boolean;
 }
 
+// ApplicationTrigger is one of an Application's spec.triggers, which KubeVela
+// runs; not VelaUX's webhooks (Trigger).
+export interface ApplicationTrigger {
+  name: string;
+  source: { type: string; properties?: Record<string, any> };
+  filter?: string;
+  action: { type: string; step?: string; version?: string };
+  // debounce and cooldown are durations, such as 30s or 10m.
+  debounce?: string;
+  cooldown?: string;
+  concurrency?: string;
+  suspend?: boolean;
+}
+
 // ApplicationTriggerStatus is one of spec.triggers as the controller runs it.
 export interface ApplicationTriggerStatus {
   name: string;
