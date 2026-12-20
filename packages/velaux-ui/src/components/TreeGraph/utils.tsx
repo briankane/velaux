@@ -129,6 +129,10 @@ export function getNodeSize(node: TreeNode): { width: number; height: number } {
     width = 280;
     height = 64;
   }
+  if (node.nodeType == 'triggers') {
+    width = 300;
+    height = 46 + 60 * (node.triggerRows?.length || 0);
+  }
   if (node.nodeType == 'flow') {
     width = 44;
     height = 18;

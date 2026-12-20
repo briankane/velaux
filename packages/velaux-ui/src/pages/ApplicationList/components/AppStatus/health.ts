@@ -1,4 +1,4 @@
-import type { AppHealth, ApplicationStatusSummary } from '@velaux/data';
+import type { AppHealth, ApplicationStatusSummary, ApplicationTriggerStatus } from '@velaux/data';
 import type { Tone } from '../../../../components/StatusBadge';
 
 // healthLabels names each health as the list shows it.
@@ -44,6 +44,7 @@ export interface EnvironmentStatus {
     services?: Array<{ healthy?: boolean }>;
     paused?: boolean;
     changedOutsideVelaux?: boolean;
+    triggers?: ApplicationTriggerStatus[];
   };
 }
 

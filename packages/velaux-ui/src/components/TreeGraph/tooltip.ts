@@ -1,5 +1,13 @@
 import { splitType } from '../../utils/definitionVersion';
-import type { ApplicationSourceStatus, ResourceTreeNode, SourceConsumer } from '@velaux/data';
+import type {
+  ApplicationSourceStatus,
+  ApplicationTrigger,
+  ApplicationTriggerStatus,
+  ResourceTreeNode,
+  SourceConsumer,
+} from '@velaux/data';
+import { actionSummary, sourceSummary } from '../../utils/appTrigger';
+import { observedSummary } from '../../utils/triggerStatus';
 import type { StatusTooltipProps } from '../StatusTooltip';
 import type { ResourceOrigin } from './interface';
 import { summaryEntries } from '../../utils/status';
@@ -84,6 +92,27 @@ export function sourceTooltip(source: ApplicationSourceStatus, elsewhere: Source
       ['Also read by', elsewhere.map((c) => `${c.name} (${c.definitionKind})`).join(', ') || undefined],
     ]),
     message: source.message || (source.resolutions || []).find((r) => r.message)?.message,
+  };
+}
+
+// triggerTooltip describes a trigger as the environment runs it: what fires
+// it and what it does, when it last fired and how, and when it fires next.
+// The node's badge carries its state, so the tooltip claims no health.
+export function triggerTooltip(status: ApplicationTriggerStatus, spec?: ApplicationTrigger): StatusTooltipProps {
+  const local = (t?: string) => (t ? new Date(t).toLocaleString() : undefined);
+  return {
+    title: status.name,
+    summary: summaryEntries([
+      ['Kind', 'Trigger'],
+      ['When', spec ? sourceSummary(spec) : undefined],
+      ['Does', spec ? actionSummary(spec) : undefined],
+      ['Suspended', status.suspended ? 'Yes' : undefined],
+      ['Last fired', local(status.lastFired)],
+      ['Last result', status.lastResult],
+      ['Next', local(status.nextFire)],
+      ['Found', observedSummary(status.observed)],
+    ]),
+    message: status.message,
   };
 }
 

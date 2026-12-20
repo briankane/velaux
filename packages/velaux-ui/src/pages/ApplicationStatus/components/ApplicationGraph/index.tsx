@@ -12,11 +12,13 @@ import { resourceOrigin } from './origins';
 import { treeNodeKey } from '../../../../components/TreeGraph/utils';
 import { placementKey, sourceLinks, sourceReads } from './sources';
 import { flowNodes } from './flows';
-import { getApplicationDataFlows } from '../../../../api/application';
+import { getAppTriggers, getApplicationDataFlows } from '../../../../api/application';
+import { triggerGroup } from './triggers';
 import { ProjectContext } from '../../../../context';
 import type {
   ApplicationDetail,
   ApplicationStatus,
+  ApplicationTrigger,
   DataFlow,
   EnvBinding,
   ApplicationComponent,
@@ -49,6 +51,8 @@ type State = {
   zoom: number;
   // flows are what moves between sources and components; undefined until read.
   flows?: DataFlow[];
+  // appTriggers are the application's spec.triggers, for what each trigger node does.
+  appTriggers?: ApplicationTrigger[];
 };
 
 class ApplicationGraph extends React.Component<Props, State> {
@@ -74,12 +78,18 @@ class ApplicationGraph extends React.Component<Props, State> {
     }
   }
 
-  // loadFlows reads the data flows the service graph draws between dependencies.
+  // loadFlows reads the data flows the service graph draws between
+  // dependencies, and the triggers' spec, for what each one does.
   loadFlows() {
     const { application, env, graphType } = this.props;
     if (graphType !== 'application-graph' || !application?.name || !env?.name) {
       return;
     }
+    getAppTriggers(application.name).then((res: { triggers?: ApplicationTrigger[] }) => {
+      if (res) {
+        this.setState({ appTriggers: res.triggers || [] });
+      }
+    });
     getApplicationDataFlows({ name: application.name, envName: env.name }).then((res: any) => {
       if (res && Array.isArray(res.flows)) {
         this.setState({ flows: res.flows });
@@ -258,7 +268,12 @@ class ApplicationGraph extends React.Component<Props, State> {
       const sourceNodes = this.buildSourceNodes();
       root.leafNodes = sourceNodes.concat(root.leafNodes || []);
       const sourceKeys = new Map(sourceNodes.map((n) => [n.resource.name, treeNodeKey(n)]));
-      root.detached = flowNodes(this.state.flows || [], this.placements, sourceKeys);
+      const triggers = triggerGroup(
+        this.props.applicationStatus?.triggers,
+        this.state.appTriggers || [],
+        treeNodeKey(root)
+      );
+      root.detached = flowNodes(this.state.flows || [], this.placements, sourceKeys).concat(triggers ? [triggers] : []);
     }
     return root;
   }

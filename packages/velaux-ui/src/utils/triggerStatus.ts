@@ -39,3 +39,40 @@ export function observedSummary(observed?: Record<string, string>): string | und
   const commit = observed.commit ? observed.commit.slice(0, 7) : undefined;
   return observed.version || observed.tag || commit;
 }
+
+// TriggerOverview is one trigger as the application overview shows it: its
+// latest firing in any environment, and in which.
+export type TriggerOverview = {
+  name: string;
+  lastFired?: string;
+  lastResult?: string;
+  lastEnv?: string;
+  // failing are the environments whose last firing failed.
+  failing: string[];
+};
+
+// triggerOverview reads each of the application's triggers across its
+// environments' statuses, in spec order.
+export function triggerOverview(
+  names: string[],
+  statuses: Array<{ envName: string; status?: { triggers?: ApplicationTriggerStatus[] } }>
+): TriggerOverview[] {
+  return names.map((name) => {
+    const o: TriggerOverview = { name, failing: [] };
+    (statuses || []).forEach((s) => {
+      const t = s.status?.triggers?.find((x) => x.name === name);
+      if (!t?.lastFired) {
+        return;
+      }
+      if (t.lastResult === 'Failed') {
+        o.failing.push(s.envName);
+      }
+      if (!o.lastFired || Date.parse(t.lastFired) > Date.parse(o.lastFired)) {
+        o.lastFired = t.lastFired;
+        o.lastResult = t.lastResult;
+        o.lastEnv = s.envName;
+      }
+    });
+    return o;
+  });
+}

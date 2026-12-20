@@ -67,6 +67,7 @@ import PolicyList from './components/PolicyList';
 import SourceDialog from './components/SourceDialog';
 import AppTriggerList from './components/AppTriggerList';
 import AppTriggerDialog from './components/AppTriggerDialog';
+import TriggerOverviewList from './components/TriggerOverviewList';
 import SourceList from './components/SourceList';
 import TraitDialog from './components/TraitDialog';
 import TriggerDialog from './components/TriggerDialog';
@@ -794,6 +795,7 @@ class ApplicationConfig extends Component<Props, State> {
 
             <div className="app-overview-stats">
               {[
+                { n: appTriggers.length, label: 'Triggers', to: 'config/triggers' },
                 { n: statistics?.envCount, label: 'Environments', to: 'environments' },
                 { n: statistics?.targetCount, label: 'Targets', to: 'environments' },
                 { n: components?.length, label: 'Components', to: 'config/components' },
@@ -816,6 +818,18 @@ class ApplicationConfig extends Component<Props, State> {
               applicationAllStatus={(this.props.applicationAllStatus || []) as EnvironmentStatus[]}
               dispatch={this.props.dispatch}
             />
+            {appTriggers.length > 0 && (
+              <>
+                <div className="app-overview-section">
+                  <Translation>Triggers</Translation>
+                </div>
+                <TriggerOverviewList
+                  appName={appName}
+                  triggers={appTriggers}
+                  statuses={(this.props.applicationAllStatus || []) as EnvironmentStatus[]}
+                />
+              </>
+            )}
           </div>
         )}
         <Row wrap={true} className="app-spec">

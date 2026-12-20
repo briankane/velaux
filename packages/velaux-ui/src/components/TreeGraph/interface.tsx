@@ -1,10 +1,29 @@
-import type { ApplicationSourceStatus, DataFlow, SourceConsumer, TraitStatus, ResourceTreeNode } from '@velaux/data';
+import type {
+  ApplicationSourceStatus,
+  ApplicationTrigger,
+  ApplicationTriggerStatus,
+  DataFlow,
+  SourceConsumer,
+  TraitStatus,
+  ResourceTreeNode,
+} from '@velaux/data';
 
 import type { DependencyItem } from '../../utils/dependencies';
 
 export interface TreeNode {
   resource: ResourceTreeNode;
-  nodeType: 'app' | 'cluster' | 'component' | 'trait' | 'policy' | 'resource' | 'pod' | 'target' | 'source' | 'flow';
+  nodeType:
+    | 'app'
+    | 'cluster'
+    | 'component'
+    | 'trait'
+    | 'policy'
+    | 'resource'
+    | 'pod'
+    | 'target'
+    | 'source'
+    | 'flow'
+    | 'triggers';
   leafNodes?: TreeNode[];
   // For a component node: what it depends on and what depends on it.
   dependencies?: DependencyItem[];
@@ -20,6 +39,9 @@ export interface TreeNode {
   // For a source node: the binding's status, and its readers with no node here.
   source?: ApplicationSourceStatus;
   readersElsewhere?: SourceConsumer[];
+  // For the triggers node: each trigger as the environment runs it, and the
+  // spec it came from.
+  triggerRows?: Array<{ status: ApplicationTriggerStatus; spec?: ApplicationTrigger }>;
   // For a resource a component applied: that component, and the trait if one did.
   origin?: ResourceOrigin;
 }

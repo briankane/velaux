@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 
-import { firingResult, observedSummary, triggerState } from '../triggerStatus';
+import { firingResult, observedSummary, triggerOverview, triggerState } from '../triggerStatus';
 
 describe('triggerState', () => {
   it('reads a suspended trigger as suspended, whatever it did last', () => {
@@ -34,5 +34,25 @@ describe('observedSummary', () => {
     expect(observedSummary({ tag: 'v2', digest: 'sha256:x' })).to.equal('v2');
     expect(observedSummary({ ref: 'main', commit: '0123456789ab' })).to.equal('0123456');
     expect(observedSummary(undefined)).to.equal(undefined);
+  });
+});
+
+describe('triggerOverview', () => {
+  const statuses = [
+    {
+      envName: 'dev',
+      status: { triggers: [{ name: 'rotate', lastFired: '2026-12-20T10:00:00Z', lastResult: 'Failed' }] },
+    },
+    {
+      envName: 'prod',
+      status: { triggers: [{ name: 'rotate', lastFired: '2026-12-20T11:00:00Z', lastResult: 'Succeeded' }] },
+    },
+    { envName: 'qa' },
+  ];
+  it('takes the latest firing in any environment and names those failing', () => {
+    expect(triggerOverview(['rotate', 'nightly'], statuses)).to.deep.equal([
+      { name: 'rotate', lastFired: '2026-12-20T11:00:00Z', lastResult: 'Succeeded', lastEnv: 'prod', failing: ['dev'] },
+      { name: 'nightly', failing: [] },
+    ]);
   });
 });
