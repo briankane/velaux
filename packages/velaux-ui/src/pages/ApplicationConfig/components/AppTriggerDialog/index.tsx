@@ -232,6 +232,17 @@ class AppTriggerDialog extends React.Component<Props, State> {
                   '',
                   actionType === 'restart-step'
                 )}
+              {actionType === 'pause-reconciliation' && (
+                <Col span={12} style={{ padding: '0 8px' }}>
+                  <Form.Item label=" ">
+                    <span className="app-trigger-action-hint">
+                      {i18n
+                        .t('Stops applying changes until resumed. Triggers keep firing, so another can resume it.')
+                        .toString()}
+                    </span>
+                  </Form.Item>
+                </Col>
+              )}
               {actionType === 'update-revision' &&
                 this.text('version', 'Version', 'Empty bumps the last number of the publishVersion.', 'v1.2.0')}
             </Row>

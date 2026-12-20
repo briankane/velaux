@@ -338,6 +338,14 @@ var _ = Describe("Test application service function", Ordered, func() {
 		Expect(appService.DeleteAppTrigger(ctx, appModel, "restart-dev")).Should(BeNil())
 		Expect(appService.Store.Delete(ctx, wf)).Should(Succeed())
 
+		By("a trigger may pause and resume reconciliation")
+		freeze := rotate
+		freeze.Name = "freeze"
+		freeze.Action = v1beta1.ApplicationTriggerAction{Type: "pause-reconciliation"}
+		_, err = appService.CreateAppTrigger(ctx, appModel, freeze)
+		Expect(err).Should(BeNil())
+		Expect(appService.DeleteAppTrigger(ctx, appModel, "freeze")).Should(BeNil())
+
 		By("a kind the namespace may allow is left to admission")
 		deploys := rotate
 		deploys.Name = "on-deploy"

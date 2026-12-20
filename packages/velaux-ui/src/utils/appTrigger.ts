@@ -3,7 +3,8 @@ import type { ApplicationTrigger } from '@velaux/data';
 // sourceTypes are the sources KubeVela runs a trigger on.
 export const sourceTypes = ['resource-watcher', 'cronjob', 'application', 'helm-repository', 'oci', 'git'];
 
-// actionTypes are what a trigger can do to the Application's workflow.
+// actionTypes are what a trigger can do: to the Application's workflow, or
+// to whether the controller reconciles it.
 export const actionTypes = [
   'restart-workflow',
   'update-revision',
@@ -12,6 +13,8 @@ export const actionTypes = [
   'terminate',
   'restart-step',
   'rollback',
+  'pause-reconciliation',
+  'resume-reconciliation',
 ];
 
 // stepActions are the actions that name a step; restart-step needs one.
