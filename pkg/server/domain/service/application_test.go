@@ -271,9 +271,20 @@ var _ = Describe("Test application service function", Ordered, func() {
 		_, err = appService.UpdateSource(ctx, appModel, "missing", v1.UpdateSourceRequest{Type: "db-lookup"})
 		Expect(err).Should(Equal(bcode.ErrApplicationSourceNotExist))
 
-		By("the rendered Application carries the sources")
+		By("the rendered Application carries the sources and the triggers")
+		appModel.Triggers = []v1beta1.ApplicationTrigger{{Name: "nightly",
+			Source: v1beta1.ApplicationTriggerSource{Type: "cronjob", Properties: &runtime.RawExtension{Raw: []byte(`{"schedule":"0 2 * * *"}`)}},
+			Action: v1beta1.ApplicationTriggerAction{Type: "restart-workflow"}}}
+		Expect(appService.Store.Put(ctx, appModel)).Should(BeNil())
+		appModel, err = appService.GetApplication(ctx, testApp)
+		Expect(err).Should(BeNil())
 		oamApp, err := appService.renderOAMApplication(ctx, appModel, "", "app-dev", "")
 		Expect(err).Should(BeNil())
+		Expect(oamApp.Spec.Triggers).Should(HaveLen(1), "VelaUX keeps the triggers it synced, so a deploy does not remove them")
+		Expect(oamApp.Spec.Triggers[0].Name).Should(Equal("nightly"))
+		Expect(string(oamApp.Spec.Triggers[0].Source.Properties.Raw)).Should(MatchJSON(`{"schedule":"0 2 * * *"}`))
+		appModel.Triggers = nil
+		Expect(appService.Store.Put(ctx, appModel)).Should(BeNil())
 		Expect(oamApp.Spec.Sources).Should(HaveLen(1))
 		Expect(string(oamApp.Spec.Sources[0].Properties.Raw)).Should(MatchJSON(`{"secret":"other"}`))
 		Expect(*oamApp.Spec.Sources[0].AutoUpdate).Should(BeTrue(), "the binding's autoUpdate reaches the Application")

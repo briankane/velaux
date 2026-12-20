@@ -46,6 +46,9 @@ type Application struct {
 	// They are kept as the CR spells them, so the fields VelaUX does not edit
 	// survive a sync.
 	Sources []v1beta1.ApplicationSource `json:"sources,omitempty" gorm:"serializer:json"`
+	// Triggers are the Application's spec.triggers, which KubeVela runs; kept
+	// as the CR spells them, so a deploy writes back what the sync read.
+	Triggers []v1beta1.ApplicationTrigger `json:"triggers,omitempty" gorm:"serializer:json"`
 }
 
 // TableName return custom table name

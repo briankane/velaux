@@ -1259,6 +1259,7 @@ func (c *applicationServiceImpl) renderOAMApplication(ctx context.Context, appMo
 		application.Spec.Policies = append(application.Spec.Policies, appPolicy)
 	}
 	application.Spec.Sources = appModel.Sources
+	application.Spec.Triggers = appModel.Triggers
 	if workflow != nil {
 		application.Annotations[oam.AnnotationWorkflowName] = workflow.Name
 		application.Spec.Workflow = applicationWorkflowSpec(workflow)
