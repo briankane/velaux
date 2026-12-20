@@ -29,13 +29,13 @@ require (
 	github.com/grafana/grafana v1.9.2-0.20230216173926-a0bea04a0274
 	github.com/julienschmidt/httprouter v1.3.0
 	github.com/koding/websocketproxy v0.0.0-20181220232114-7ed82d81a28c
-	github.com/kubevela/pkg v1.11.1-0.20261126171820-6b8007f3ec60
+	github.com/kubevela/pkg v1.12.0
 	github.com/kubevela/prism v1.7.1-0.20261008155615-dba749127f62
-	github.com/kubevela/workflow v0.8.0-alpha.3
+	github.com/kubevela/workflow v0.8.0
 	github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd
-	github.com/oam-dev/cluster-gateway v1.10.0-alpha.1
+	github.com/oam-dev/cluster-gateway v1.10.0
 	github.com/oam-dev/kubevela v1.12.0-alpha.4.0.20261207125914-c41186d8b893
-	github.com/oam-dev/terraform-controller v0.9.1
+	github.com/oam-dev/terraform-controller v0.9.2
 	github.com/onsi/ginkgo/v2 v2.32.1
 	github.com/onsi/gomega v1.43.0
 	github.com/pkg/errors v0.9.1
@@ -205,6 +205,7 @@ require (
 	github.com/kballard/go-shellquote v0.0.0-20180428030007-95032a82bc51 // indirect
 	github.com/kevinburke/ssh_config v1.2.0 // indirect
 	github.com/klauspost/compress v1.20.5 // indirect
+	github.com/kubevela/kube-trigger v0.1.2-0.20261009024712-394932042ab6 // indirect
 	github.com/kylelemons/godebug v1.1.0 // indirect
 	github.com/lann/builder v0.0.0-20180802200727-47ae307949d0 // indirect
 	github.com/lann/ps v0.0.0-20150810152359-62de8c46ede0 // indirect
@@ -357,4 +358,9 @@ replace (
 	sigs.k8s.io/apiserver-network-proxy/konnectivity-client => sigs.k8s.io/apiserver-network-proxy/konnectivity-client v0.0.36
 )
 
-replace github.com/kubevela/workflow => github.com/kubevela/workflow v0.8.0-alpha.1.0.20261201111329-0800eb52324f
+replace github.com/kubevela/workflow => github.com/kubevela/workflow v0.8.0
+
+// Fork pins for KubeVela's spec.triggers (KEP-2.39), until they merge upstream.
+replace github.com/oam-dev/kubevela => github.com/briankane/kubevela v0.0.0-20261220110626-5e8ec3afb994
+
+replace github.com/kubevela/kube-trigger => github.com/briankane/kube-trigger v0.0.0-20261220105823-2f0cf45d78a2
