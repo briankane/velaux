@@ -101,6 +101,7 @@ var keySets = []*model.PermissionSet{
 				"project:{projectName}/application:*/policy:*",
 				"project:{projectName}/application:*/revision:*",
 				"project:{projectName}/application:*/source:*",
+				"project:{projectName}/application:*/appTrigger:*",
 				"project:{projectName}/application:*/trigger:*",
 				"project:{projectName}/application:*/workflow:*",
 				"project:{projectName}/application:*/workflow:*/record:*",

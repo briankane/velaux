@@ -472,6 +472,9 @@ var ResourceMaps = map[string]resourceMetadata{
 					"source": {
 						pathName: "sourceName",
 					},
+					"appTrigger": {
+						pathName: "appTriggerName",
+					},
 					"revision": {
 						pathName: "revision",
 					},

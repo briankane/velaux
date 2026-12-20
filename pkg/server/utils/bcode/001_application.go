@@ -124,3 +124,12 @@ var ErrComponentDependsOn = NewBcode(400, 10034, "the component's dependsOn is n
 
 // ErrNeedsNewerKubeVela means the cluster's KubeVela controller is too old to honour the request.
 var ErrNeedsNewerKubeVela = NewBcode(400, 10035, "this needs a newer KubeVela")
+
+// ErrAppTriggerExist means the application already has a spec.triggers entry of that name
+var ErrAppTriggerExist = NewBcode(400, 10036, "the application already has a trigger of that name")
+
+// ErrAppTriggerNotExist means the application has no spec.triggers entry of that name
+var ErrAppTriggerNotExist = NewBcode(404, 10037, "the application has no trigger of that name")
+
+// ErrInvalidAppTrigger means KubeVela would refuse the trigger; the message says why
+var ErrInvalidAppTrigger = NewBcode(400, 10038, "the trigger is not valid")

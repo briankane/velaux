@@ -28,6 +28,8 @@ import (
 	restfulspec "github.com/emicklei/go-restful-openapi/v2"
 	"github.com/emicklei/go-restful/v3"
 
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
+
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/domain/service"
 	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
@@ -341,6 +343,63 @@ func (c *application) GetWebServiceRoute() *restful.WebService {
 		Filter(c.appCheckFilter).
 		Param(ws.PathParameter("appName", "identifier of the application").DataType("string")).
 		Param(ws.PathParameter("sourceName", "identifier of the application source").DataType("string")).
+		Metadata(restfulspec.KeyOpenAPITags, tags).
+		Returns(200, "OK", apis.EmptyResponse{}).
+		Returns(400, "Bad Request", bcode.Bcode{}).
+		Writes(apis.EmptyResponse{}))
+
+	// app-triggers are the Application's spec.triggers, which KubeVela runs;
+	// /triggers are VelaUX's webhooks.
+	ws.Route(ws.GET("/{appName}/app-triggers").To(c.listAppTriggers).
+		Doc("list the spec.triggers of an application").
+		Filter(c.RbacService.CheckPerm("appTrigger", "list")).
+		Filter(c.appCheckFilter).
+		Param(ws.PathParameter("appName", "identifier of the application").DataType("string")).
+		Metadata(restfulspec.KeyOpenAPITags, tags).
+		Returns(200, "OK", apis.ListAppTriggersResponse{}).
+		Returns(400, "Bad Request", bcode.Bcode{}).
+		Writes(apis.ListAppTriggersResponse{}))
+
+	ws.Route(ws.GET("/{appName}/app-triggers/{appTriggerName}").To(c.detailAppTrigger).
+		Doc("detail one of an application's spec.triggers").
+		Filter(c.RbacService.CheckPerm("appTrigger", "detail")).
+		Filter(c.appCheckFilter).
+		Param(ws.PathParameter("appName", "identifier of the application").DataType("string")).
+		Param(ws.PathParameter("appTriggerName", "name of the trigger").DataType("string")).
+		Metadata(restfulspec.KeyOpenAPITags, tags).
+		Returns(200, "OK", v1beta1.ApplicationTrigger{}).
+		Returns(404, "Not Found", bcode.Bcode{}).
+		Writes(v1beta1.ApplicationTrigger{}))
+
+	ws.Route(ws.POST("/{appName}/app-triggers").To(c.createAppTrigger).
+		Doc("add a trigger to an application's spec.triggers").
+		Filter(c.RbacService.CheckPerm("appTrigger", "create")).
+		Filter(c.appCheckFilter).
+		Param(ws.PathParameter("appName", "identifier of the application").DataType("string")).
+		Metadata(restfulspec.KeyOpenAPITags, tags).
+		Reads(v1beta1.ApplicationTrigger{}).
+		Returns(200, "OK", v1beta1.ApplicationTrigger{}).
+		Returns(400, "Bad Request", bcode.Bcode{}).
+		Writes(v1beta1.ApplicationTrigger{}))
+
+	ws.Route(ws.PUT("/{appName}/app-triggers/{appTriggerName}").To(c.updateAppTrigger).
+		Doc("replace one of an application's spec.triggers").
+		Filter(c.RbacService.CheckPerm("appTrigger", "update")).
+		Filter(c.appCheckFilter).
+		Param(ws.PathParameter("appName", "identifier of the application").DataType("string")).
+		Param(ws.PathParameter("appTriggerName", "name of the trigger").DataType("string")).
+		Metadata(restfulspec.KeyOpenAPITags, tags).
+		Reads(v1beta1.ApplicationTrigger{}).
+		Returns(200, "OK", v1beta1.ApplicationTrigger{}).
+		Returns(400, "Bad Request", bcode.Bcode{}).
+		Writes(v1beta1.ApplicationTrigger{}))
+
+	ws.Route(ws.DELETE("/{appName}/app-triggers/{appTriggerName}").To(c.deleteAppTrigger).
+		Doc("delete one of an application's spec.triggers").
+		Filter(c.RbacService.CheckPerm("appTrigger", "delete")).
+		Filter(c.appCheckFilter).
+		Param(ws.PathParameter("appName", "identifier of the application").DataType("string")).
+		Param(ws.PathParameter("appTriggerName", "name of the trigger").DataType("string")).
 		Metadata(restfulspec.KeyOpenAPITags, tags).
 		Returns(200, "OK", apis.EmptyResponse{}).
 		Returns(400, "Bad Request", bcode.Bcode{}).
@@ -1409,6 +1468,76 @@ func (c *application) updateApplicationSource(req *restful.Request, res *restful
 func (c *application) deleteApplicationSource(req *restful.Request, res *restful.Response) {
 	app := req.Request.Context().Value(&apis.CtxKeyApplication).(*model.Application)
 	if err := c.ApplicationService.DeleteSource(req.Request.Context(), app, req.PathParameter("sourceName")); err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	if err := res.WriteEntity(apis.EmptyResponse{}); err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+}
+
+func (c *application) listAppTriggers(req *restful.Request, res *restful.Response) {
+	app := req.Request.Context().Value(&apis.CtxKeyApplication).(*model.Application)
+	triggers := c.ApplicationService.ListAppTriggers(req.Request.Context(), app)
+	if err := res.WriteEntity(apis.ListAppTriggersResponse{Triggers: triggers}); err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+}
+
+func (c *application) detailAppTrigger(req *restful.Request, res *restful.Response) {
+	app := req.Request.Context().Value(&apis.CtxKeyApplication).(*model.Application)
+	t, err := c.ApplicationService.DetailAppTrigger(req.Request.Context(), app, req.PathParameter("appTriggerName"))
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	if err := res.WriteEntity(t); err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+}
+
+func (c *application) createAppTrigger(req *restful.Request, res *restful.Response) {
+	app := req.Request.Context().Value(&apis.CtxKeyApplication).(*model.Application)
+	var t v1beta1.ApplicationTrigger
+	if err := req.ReadEntity(&t); err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	created, err := c.ApplicationService.CreateAppTrigger(req.Request.Context(), app, t)
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	if err := res.WriteEntity(created); err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+}
+
+func (c *application) updateAppTrigger(req *restful.Request, res *restful.Response) {
+	app := req.Request.Context().Value(&apis.CtxKeyApplication).(*model.Application)
+	var t v1beta1.ApplicationTrigger
+	if err := req.ReadEntity(&t); err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	updated, err := c.ApplicationService.UpdateAppTrigger(req.Request.Context(), app, req.PathParameter("appTriggerName"), t)
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	if err := res.WriteEntity(updated); err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+}
+
+func (c *application) deleteAppTrigger(req *restful.Request, res *restful.Response) {
+	app := req.Request.Context().Value(&apis.CtxKeyApplication).(*model.Application)
+	if err := c.ApplicationService.DeleteAppTrigger(req.Request.Context(), app, req.PathParameter("appTriggerName")); err != nil {
 		bcode.ReturnError(req, res, err)
 		return
 	}

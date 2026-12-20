@@ -1418,6 +1418,11 @@ type CreateSourceRequest struct {
 	AutoUpdate *bool `json:"autoUpdate,omitempty"`
 }
 
+// ListAppTriggersResponse is an application's spec.triggers, as the Application spells them
+type ListAppTriggersResponse struct {
+	Triggers []v1beta1.ApplicationTrigger `json:"triggers"`
+}
+
 // UpdateSourceRequest changes the type or parameter of an application source
 type UpdateSourceRequest struct {
 	Type string `json:"type" validate:"checktype"`
@@ -1937,6 +1942,8 @@ type ControllerCapabilities struct {
 	// GlobalSharedWorkflows is whether it finds a workflowRef in the system
 	// namespace when the Application's namespace has no Workflow of that name.
 	GlobalSharedWorkflows bool `json:"globalSharedWorkflows"`
+	// ApplicationTriggers is whether it runs an Application's spec.triggers.
+	ApplicationTriggers bool `json:"applicationTriggers"`
 }
 
 // ChartVersionListResponse contains helm chart versions info

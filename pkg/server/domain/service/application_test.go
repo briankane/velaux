@@ -296,6 +296,80 @@ var _ = Describe("Test application service function", Ordered, func() {
 		Expect(appModel.Sources).Should(BeEmpty())
 	})
 
+	It("Test application triggers", func() {
+		ctx := context.TODO()
+		appModel, err := appService.GetApplication(ctx, testApp)
+		Expect(err).Should(BeNil())
+		rotate := v1beta1.ApplicationTrigger{Name: "on-rotate",
+			Source: v1beta1.ApplicationTriggerSource{Type: "resource-watcher", Properties: &runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1","kind":"Secret","name":"db-creds"}`)}},
+			Filter: "context.changed.data != _|_", Action: v1beta1.ApplicationTriggerAction{Type: "restart-workflow"}}
+
+		created, err := appService.CreateAppTrigger(ctx, appModel, rotate)
+		Expect(err).Should(BeNil())
+		Expect(created.Name).Should(Equal("on-rotate"))
+		_, err = appService.CreateAppTrigger(ctx, appModel, rotate)
+		Expect(err).Should(Equal(bcode.ErrAppTriggerExist))
+
+		By("a trigger KubeVela would refuse is refused with its reason")
+		bad := rotate
+		bad.Name = "every-pod"
+		bad.Action = v1beta1.ApplicationTriggerAction{Type: "restart-step"}
+		_, err = appService.CreateAppTrigger(ctx, appModel, bad)
+		Expect(err).ShouldNot(BeNil())
+		Expect(err.Error()).Should(ContainSubstring("step"))
+		_, err = appService.CreateAppTrigger(ctx, appModel, v1beta1.ApplicationTrigger{Name: "Bad Name",
+			Source: v1beta1.ApplicationTriggerSource{Type: "cronjob", Properties: &runtime.RawExtension{Raw: []byte(`{"schedule":"0 2 * * *"}`)}},
+			Action: v1beta1.ApplicationTriggerAction{Type: "restart-workflow"}})
+		Expect(err).ShouldNot(BeNil(), "a name must be a DNS label")
+
+		By("a step must be in one of the application's workflows")
+		wf := &model.Workflow{Name: "triggers-wf", AppPrimaryKey: appModel.PrimaryKey(),
+			Steps: []model.WorkflowStep{{WorkflowStepBase: model.WorkflowStepBase{Name: "deploy-dev", Type: "deploy"}}}}
+		Expect(appService.Store.Add(ctx, wf)).Should(Succeed())
+		restart := rotate
+		restart.Name = "restart-dev"
+		restart.Action = v1beta1.ApplicationTriggerAction{Type: "restart-step", Step: "deploy-prod"}
+		_, err = appService.CreateAppTrigger(ctx, appModel, restart)
+		Expect(err).ShouldNot(BeNil())
+		Expect(err.Error()).Should(ContainSubstring("deploy-prod"))
+		restart.Action.Step = "deploy-dev"
+		_, err = appService.CreateAppTrigger(ctx, appModel, restart)
+		Expect(err).Should(BeNil())
+		Expect(appService.DeleteAppTrigger(ctx, appModel, "restart-dev")).Should(BeNil())
+		Expect(appService.Store.Delete(ctx, wf)).Should(Succeed())
+
+		By("a kind the namespace may allow is left to admission")
+		deploys := rotate
+		deploys.Name = "on-deploy"
+		deploys.Source.Properties = &runtime.RawExtension{Raw: []byte(`{"apiVersion":"apps/v1","kind":"Deployment"}`)}
+		_, err = appService.CreateAppTrigger(ctx, appModel, deploys)
+		Expect(err).Should(BeNil())
+		Expect(appService.DeleteAppTrigger(ctx, appModel, "on-deploy")).Should(BeNil())
+
+		By("updating keeps the name from the path and can suspend it")
+		rotate.Suspend = true
+		rotate.Name = "ignored"
+		updated, err := appService.UpdateAppTrigger(ctx, appModel, "on-rotate", rotate)
+		Expect(err).Should(BeNil())
+		Expect(updated.Name).Should(Equal("on-rotate"))
+		Expect(updated.Suspend).Should(BeTrue())
+		_, err = appService.UpdateAppTrigger(ctx, appModel, "missing", rotate)
+		Expect(err).Should(Equal(bcode.ErrAppTriggerNotExist))
+
+		appModel, err = appService.GetApplication(ctx, testApp)
+		Expect(err).Should(BeNil())
+		Expect(appService.ListAppTriggers(ctx, appModel)).Should(HaveLen(1))
+		one, err := appService.DetailAppTrigger(ctx, appModel, "on-rotate")
+		Expect(err).Should(BeNil())
+		Expect(one.Suspend).Should(BeTrue())
+
+		Expect(appService.DeleteAppTrigger(ctx, appModel, "on-rotate")).Should(BeNil())
+		Expect(appService.DeleteAppTrigger(ctx, appModel, "on-rotate")).Should(Equal(bcode.ErrAppTriggerNotExist))
+		appModel, err = appService.GetApplication(ctx, testApp)
+		Expect(err).Should(BeNil())
+		Expect(appModel.Triggers).Should(BeEmpty())
+	})
+
 	It("Test ListApplications function", func() {
 		_, err := appService.ListApplications(context.WithValue(context.TODO(), &v1.CtxKeyUser, FakeAdminName), v1.ListApplicationOptions{})
 		Expect(err).Should(BeNil())
