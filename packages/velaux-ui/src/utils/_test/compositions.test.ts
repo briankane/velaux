@@ -7,6 +7,7 @@ import {
   partTone,
   planCounts,
   planSign,
+  recordId,
   recordLabel,
   recordTooltip,
   topServices,
@@ -35,6 +36,13 @@ describe('topServices and innerServices', () => {
     expect(innerServices(services, services[0]).map((s) => s.name)).to.deep.equal(['orders/db', 'orders/user']);
     expect(innerServices(services, services[1]).map((s) => s.name)).to.deep.equal(['orders/db/replica']);
     expect(innerServices(services, services[5])).to.deep.equal([]);
+  });
+});
+
+describe('recordId', () => {
+  it('joins the identity values in order', () => {
+    expect(recordId({ kind: 'dbaas-user', id: { id: 'db-1', name: 'app' } })).to.equal('db-1/app');
+    expect(recordId({ kind: 'thing' })).to.equal('');
   });
 });
 

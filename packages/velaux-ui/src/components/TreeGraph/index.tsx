@@ -37,7 +37,7 @@ import { Link } from 'dva/router';
 import { Dropdown, Menu, Tag, Balloon } from '@alifd/next';
 import { FaEllipsisV } from 'react-icons/fa';
 import { BsArrowReturnRight, BsBox, BsCloud, BsDatabase, BsGearWideConnected } from 'react-icons/bs';
-import { observedAge, partTone, recordTooltip } from '../../utils/compositions';
+import { partTone, recordTooltip } from '../../utils/compositions';
 
 import { StatusBadge } from '../StatusBadge';
 import type { Tone } from '../StatusBadge';
@@ -321,8 +321,8 @@ function renderSourceNode(props: TreeGraphProps, id: string, node: GraphNode) {
 }
 
 // renderRecordNode draws an object a composition part made or adopted
-// outside the cluster: its part's health, how long ago it was read and what
-// drifted, linking to where it is read.
+// outside the cluster as a resource is drawn: its identity, definition and the
+// part that keeps it, with its health, read age and drift on hover.
 function renderRecordNode(id: string, node: GraphNode) {
   if (!node.record) {
     return null;
@@ -331,57 +331,61 @@ function renderRecordNode(id: string, node: GraphNode) {
   const drift = part.observed?.drift || [];
   // Drift is a warning on an otherwise healthy object; a failure still shows as one.
   const tone: Tone = drift.length > 0 && !part.failed ? 'suspended' : partTone(part);
-  const graphNode = (
+  const ownCard = (trigger: React.ReactElement) => hoverCard(trigger, recordTooltip(part, record));
+  return (
     <div
       key={id}
-      className={classNames('graph-node', 'graph-node-source', 'graph-node-record', `tone-${tone}`)}
+      className={classNames(
+        'graph-node',
+        'graph-node-resource',
+        'graph-node-edge',
+        'graph-node-record',
+        `tone-${tone}`
+      )}
       style={{
-        ...placeAt(node, true),
+        ...placeAt(node),
       }}
     >
-      <div className="icon">
-        <BsCloud />
-      </div>
-      <div className="component-node-body">
-        <div className="name">
-          <div className="component-node-title">
-            <span className="component-node-name" title={node.resource.name}>
-              {node.resource.name}
-            </span>
-            <StatusBadge
-              tone={tone}
-              label={i18n.t(
-                drift.length > 0 && !part.failed
-                  ? 'Drifted'
-                  : part.failed
-                    ? 'Failed'
-                    : part.settled
-                      ? part.healthy
-                        ? 'Healthy'
-                        : 'Unhealthy'
-                      : 'Progressing'
-              )}
-            />
-          </div>
-          <div className="definition-line">
-            <span className="definition-name">{part.path}</span>
-            <span className="definition-version">{observedAge(part.observed?.observedAt)}</span>
-          </div>
+      {ownCard(
+        <div className={classNames('icon')}>
+          <span className="record-icon">
+            <BsCloud />
+          </span>
         </div>
+      )}
+      <div className={classNames('name')}>
+        {ownCard(
+          <div>
+            <div className="resource-node-name">
+              <span>{node.resource.name}</span>
+              <span className={classNames('circle', recordCircle[tone])} />
+            </div>
+            <div className="kind">{node.resource.kind}</div>
+          </div>
+        )}
+        {node.origin && <ResourceOriginLine origin={node.origin} />}
       </div>
       {record.at && (
-        <a className="record-link" href={record.at} target="_blank" rel="noopener noreferrer" title={record.at}>
-          <BsArrowReturnRight />
-        </a>
+        <div className={classNames('actions')}>
+          <Dropdown trigger={<FaEllipsisV />}>
+            <Menu>
+              <Menu.Item onClick={() => window.open(record.at, '_blank', 'noopener,noreferrer')}>
+                {i18n.t('Open')}
+              </Menu.Item>
+            </Menu>
+          </Dropdown>
+        </div>
       )}
     </div>
   );
-  return (
-    <Balloon trigger={graphNode} closable={false} popupClassName={statusTooltipPopupClass}>
-      <StatusTooltip {...recordTooltip(part, record)} />
-    </Balloon>
-  );
 }
+
+// recordCircle is the status dot for a record's tone; drift is a warning.
+const recordCircle: Partial<Record<Tone, string>> = {
+  ...toneCircle,
+  suspended: 'circle-warning',
+  failed: 'circle-failure',
+};
 
 // renderFlowNode labels a dependency with what moves along it: how many fields
 // pass, or none for an order alone; all of them on hover. It sits on its edge,

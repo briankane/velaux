@@ -1,10 +1,11 @@
 import type { CompositionPart } from '@velaux/data';
 
 import type { TreeNode } from '../../../../components/TreeGraph/interface';
-import { recordLabel } from '../../../../utils/compositions';
+import { recordId } from '../../../../utils/compositions';
 
 // recordNodes are the objects outside the cluster that composition parts on
-// cluster recorded, one node each, named by kind and identity.
+// cluster recorded, one node each: named by identity, with the definition as
+// its kind and the part that keeps it as its component, as a resource has.
 export function recordNodes(parts: CompositionPart[], cluster: string): TreeNode[] {
   return parts
     .filter((p) => (p.cluster || 'local') === cluster)
@@ -13,13 +14,12 @@ export function recordNodes(parts: CompositionPart[], cluster: string): TreeNode
         nodeType: 'record' as const,
         // A create still running is recorded as its operation until it is done.
         resource: {
-          name: record.kind.endsWith('/operation')
-            ? `${record.kind.replace(/\/operation$/, '')} (creating)`
-            : recordLabel(record),
-          kind: record.kind,
+          name: record.kind.endsWith('/operation') ? 'creating' : recordId(record) || record.kind,
+          kind: record.kind.replace(/\/operation$/, ''),
           cluster: part.cluster,
           namespace: part.namespace,
         },
+        origin: { component: part.path, type: part.type, healthy: part.healthy, message: part.message },
         record: { part, record },
       }))
     );

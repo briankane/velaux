@@ -44,11 +44,16 @@ export function partRole(part?: CompositionPart): PartRole | undefined {
   return (part.records || []).length > 0 ? 'external' : undefined;
 }
 
-// recordLabel names an object outside the cluster by its kind and identity.
-export function recordLabel(record: CompositionRecord): string {
-  const id = Object.values(record.id || {})
+// recordId is a record's identity alone, its values joined in order.
+export function recordId(record: CompositionRecord): string {
+  return Object.values(record.id || {})
     .map((v) => String(v))
     .join('/');
+}
+
+// recordLabel names an object outside the cluster by its kind and identity.
+export function recordLabel(record: CompositionRecord): string {
+  const id = recordId(record);
   return id ? `${record.kind} ${id}` : record.kind;
 }
 

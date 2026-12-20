@@ -369,12 +369,15 @@
   }
 }
 
-// A record links out to where its object is read.
-.graph-node-record {
-  .record-link {
-    position: absolute;
-    right: 8px;
-    bottom: 6px;
-    color: #64748b;
-  }
+// A record's icon is drawn like a resource kind without an icon of its own.
+.graph-node-record .record-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  color: #fff;
+  font-size: 18px;
+  background-color: #1b58f4;
+  border-radius: 50%;
 }
