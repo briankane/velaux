@@ -81,7 +81,7 @@ export type Tab = {
 };
 
 // appTabs are the application page's tabs, in the order a reader builds an
-// application up: what it reads, what it runs, its rules, what starts it, then
+// application up: what starts it, what it reads, what it runs, its rules, then
 // how it is delivered and where.
 export function appTabs(appName: string): Tab[] {
   const base = `/applications/${appName}`;
@@ -93,11 +93,11 @@ export function appTabs(appName: string): Tab[] {
   });
   return [
     { key: 'overview', label: 'Overview', to: `${base}/config`, active: (path) => path === `${base}/config` },
+    { key: 'triggers', label: 'Triggers', ...config('triggers') },
+    { key: 'webhooks', label: 'Webhooks', ...config('webhooks') },
     { key: 'sources', label: 'Sources', ...config('sources') },
     { key: 'components', label: 'Components', ...config('components') },
     { key: 'policies', label: 'Policies', ...config('policies') },
-    { key: 'triggers', label: 'Triggers', ...config('triggers') },
-    { key: 'webhooks', label: 'Webhooks', ...config('webhooks') },
     {
       key: 'workflows',
       group: 'Deploy',
