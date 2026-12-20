@@ -138,10 +138,10 @@ github.com/blang/semver/v4 v4.0.0 h1:1PFHFE6yCCTv8C1TeyNNarDzntLi7wMI5i/pzqYIsAM
 github.com/blang/semver/v4 v4.0.0/go.mod h1:IbckMUScFkM3pff0VJDNKRiT6TG/YpiHIM2yvyW5YoQ=
 github.com/briandowns/spinner v1.23.0 h1:alDF2guRWqa/FOZZYWjlMIx2L6H0wyewPxo/CH4Pt2A=
 github.com/briandowns/spinner v1.23.0/go.mod h1:rPG4gmXeN3wQV/TsAY4w8lPdIM6RX3yqeBQJSrbXjuE=
-github.com/briankane/kube-trigger v0.0.0-20261220105823-2f0cf45d78a2 h1:rCTQAipZAErx+5Xx1hjPX4klbM9mjlOBROoA5/VjwaI=
-github.com/briankane/kube-trigger v0.0.0-20261220105823-2f0cf45d78a2/go.mod h1:iHk3nQUVCm8CrA8bd4Im/0+NNhPILQtlrboCHetb5uM=
-github.com/briankane/kubevela v0.0.0-20261220110626-5e8ec3afb994 h1:/wwi/BM4S5AtXhXPGqrfftwM1w6XPsYTfaadw22K/JY=
-github.com/briankane/kubevela v0.0.0-20261220110626-5e8ec3afb994/go.mod h1:eblX0KSEFHajrBoZfUFHG54rLT63160ry47EgwApncY=
+github.com/briankane/kube-trigger v0.0.0-20261220121806-e4d3920104b7 h1:LszXfWNfZM1O2pW0hjn2F36G2ic8gv0N7ELGAEsCyNg=
+github.com/briankane/kube-trigger v0.0.0-20261220121806-e4d3920104b7/go.mod h1:iHk3nQUVCm8CrA8bd4Im/0+NNhPILQtlrboCHetb5uM=
+github.com/briankane/kubevela v0.0.0-20261220121905-4e8046881ce6 h1:wEfEiu4Y3fHhSiUqnRIQo9YD2CSCaRhJ/W9qljQxRU8=
+github.com/briankane/kubevela v0.0.0-20261220121905-4e8046881ce6/go.mod h1:QcXqybxJSCisDD9+K2J7U61woSNYx15PmYK/a61X+v0=
 github.com/buger/jsonparser v1.1.1/go.mod h1:6RYKKt7H4d4+iWqouImQ9R2FZql3VbhNgx27UK13J/0=
 github.com/buger/jsonparser v1.1.2 h1:frqHqw7otoVbk5M8LlE/L7HTnIq2v9RX6EJ48i9AxJk=
 github.com/buger/jsonparser v1.1.2/go.mod h1:6RYKKt7H4d4+iWqouImQ9R2FZql3VbhNgx27UK13J/0=
