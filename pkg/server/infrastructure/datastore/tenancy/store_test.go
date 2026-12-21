@@ -173,3 +173,27 @@ func TestStoreLeavesOtherTablesToTheDatastore(t *testing.T) {
 	require.NoError(t, s.DataStore.Get(ctx, old))
 	require.Equal(t, "Shop", old.Alias, "the datastore's own records stay as they were")
 }
+
+func TestStoreReadsAnEnvInItsProjectsOwnNamespace(t *testing.T) {
+	ctx := context.Background()
+	c := fake.NewClientBuilder().WithScheme(common.Scheme).Build()
+	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, c)
+	require.NoError(t, err)
+	require.NoError(t, ds.Add(ctx, &model.Project{Name: "default", Owner: "admin", Namespace: "default"}))
+	require.NoError(t, ds.Add(ctx, &model.Env{Name: "default", Project: "default", Namespace: "default"}))
+	_, err = Migrate(ctx, ds, c, "vela-system")
+	require.NoError(t, err)
+	s := &Store{DataStore: ds, Client: c}
+
+	envs, err := s.List(ctx, &model.Env{Project: "default"}, nil)
+	require.NoError(t, err)
+	require.Len(t, envs, 1, "VelaUX's own default env shares its project's namespace")
+	require.Equal(t, "default", envs[0].(*model.Env).Namespace)
+
+	require.NoError(t, s.Delete(ctx, &model.Env{Name: "default"}))
+	require.NoError(t, c.Get(ctx, client.ObjectKey{Name: "default"}, &v1alpha1.Project{}), "the project keeps its home")
+	envs, err = s.List(ctx, &model.Env{Project: "default"}, nil)
+	require.NoError(t, err)
+	require.Empty(t, envs)
+	require.NoError(t, s.Add(ctx, &model.Env{Name: "default", Project: "default", Namespace: "default"}), "and it can be an env again")
+}

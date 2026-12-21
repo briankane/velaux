@@ -256,6 +256,28 @@ func (s *Store) read(ctx context.Context) (*hub, error) {
 	return &hub{tenants: ts.Items, projects: ps.Items}, nil
 }
 
+// envs are the Projects that are VelaUX envs: every Project of a Tenant but its home, which holds the Tenant's
+// Configs and is an env only where VelaUX made one there.
+func (h *hub) envs() []*v1alpha1.Project {
+	homes := map[string]string{}
+	for i := range h.tenants {
+		homes[h.tenants[i].Name] = home(&h.tenants[i])
+	}
+	var out []*v1alpha1.Project
+	for i := range h.projects {
+		p := &h.projects[i]
+		hn, ok := homes[p.Spec.Tenant]
+		if !ok {
+			continue
+		}
+		if _, env := p.Annotations[kvtenancy.AnnotationVelaUXEnv]; hn == p.Name && !env {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
 func (s *Store) records(ctx context.Context, table string) ([]datastore.Entity, error) {
 	h, err := s.read(ctx)
 	if err != nil {
@@ -268,18 +290,7 @@ func (s *Store) records(ctx context.Context, table string) ([]datastore.Entity, 
 			out = append(out, projectOf(&h.tenants[i]))
 		}
 	case (&model.Env{}).TableName():
-		homes := map[string]string{}
-		for _, t := range h.tenants {
-			homes[t.Name] = home(&t)
-		}
-		for i := range h.projects {
-			p := &h.projects[i]
-			if p.Spec.Tenant == "" || homes[p.Spec.Tenant] == p.Name {
-				continue
-			}
-			if _, ok := homes[p.Spec.Tenant]; !ok {
-				continue
-			}
+		for _, p := range h.envs() {
 			out = append(out, envOf(p))
 		}
 	case (&model.Target{}).TableName():
@@ -623,17 +634,21 @@ func (s *Store) removeProject(ctx context.Context, p *model.Project) error {
 }
 
 // envProject is the Project an env is, by env name.
-func (s *Store) envProject(ctx context.Context, name string) (*v1alpha1.Project, error) {
-	var ps v1alpha1.ProjectList
-	if err := s.Client.List(ctx, &ps); err != nil {
-		return nil, datastore.NewDBError(err)
+func (s *Store) envProject(ctx context.Context, name string) (*v1alpha1.Project, bool, error) {
+	h, err := s.read(ctx)
+	if err != nil {
+		return nil, false, err
 	}
-	for i := range ps.Items {
-		if envName(&ps.Items[i]) == name {
-			return &ps.Items[i], nil
+	for _, p := range h.envs() {
+		if envName(p) == name {
+			for i := range h.tenants {
+				if h.tenants[i].Name == p.Spec.Tenant {
+					return p, home(&h.tenants[i]) == p.Name, nil
+				}
+			}
 		}
 	}
-	return nil, datastore.ErrRecordNotExist
+	return nil, false, datastore.ErrRecordNotExist
 }
 
 // pins are the Project's targets for an env's named targets, from its Tenant.
@@ -670,8 +685,16 @@ func (s *Store) writeEnv(ctx context.Context, e *model.Env) error {
 		setJSON(a, kvtenancy.AnnotationVelaUXEnvTargets, e.Targets, len(e.Targets) == 0)
 		p.Spec.Targets = pins
 	}
-	existing, err := s.envProject(ctx, e.Name)
+	existing, _, err := s.envProject(ctx, e.Name)
 	if errors.Is(err, datastore.ErrRecordNotExist) {
+		// An env made in its project's own namespace is that Tenant's home.
+		hp := &v1alpha1.Project{}
+		if err := s.Client.Get(ctx, client.ObjectKey{Name: e.Namespace}, hp); err == nil && hp.Spec.Tenant == e.Project {
+			return s.edit(ctx, hp, hp.Name, func() error {
+				set(hp)
+				return nil
+			})
+		}
 		p := &v1alpha1.Project{ObjectMeta: metav1.ObjectMeta{Name: e.Namespace, Annotations: map[string]string{kvtenancy.AnnotationAdopt: "true"}},
 			Spec: v1alpha1.ProjectSpec{Tenant: e.Project}}
 		set(p)
@@ -690,11 +713,21 @@ func (s *Store) writeEnv(ctx context.Context, e *model.Env) error {
 	})
 }
 
-// removeEnv deletes the env's Project; its namespace stays.
+// removeEnv deletes the env's Project, whose namespace stays. An env in its Tenant's home leaves the home in place.
 func (s *Store) removeEnv(ctx context.Context, e *model.Env) error {
-	p, err := s.envProject(ctx, e.Name)
+	p, isHome, err := s.envProject(ctx, e.Name)
 	if err != nil {
 		return err
+	}
+	if isHome {
+		hp := &v1alpha1.Project{}
+		return s.edit(ctx, hp, p.Name, func() error {
+			for _, k := range []string{kvtenancy.AnnotationVelaUXEnv, kvtenancy.AnnotationAlias, kvtenancy.AnnotationDescription, kvtenancy.AnnotationVelaUXEnvTargets} {
+				delete(hp.Annotations, k)
+			}
+			hp.Spec.Targets = nil
+			return nil
+		})
 	}
 	if err := s.Client.Delete(ctx, p); client.IgnoreNotFound(err) != nil {
 		return datastore.NewDBError(err)

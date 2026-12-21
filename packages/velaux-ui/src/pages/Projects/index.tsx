@@ -1,4 +1,6 @@
 import { Table, Button, Pagination, Dialog, Message } from '@alifd/next';
+import type { Tenancy } from '../../api/system_config';
+import { loadTenancy } from '../../api/system_config';
 import { Link } from 'dva/router';
 import React, { Fragment, Component } from 'react';
 import { RowAction } from '../../components/RowAction';
@@ -33,6 +35,7 @@ type State = {
   editProjectItem: Project;
   isLoading: boolean;
   userList: User[];
+  tenancy?: Tenancy;
 };
 
 @connect()
@@ -54,6 +57,9 @@ class Projects extends Component<Props, State> {
   componentDidMount() {
     this.listProjects();
     this.listUser();
+    loadTenancy()
+      .then((tenancy) => this.setState({ tenancy }))
+      .catch(() => {});
   }
 
   listProjects = async () => {
@@ -147,6 +153,41 @@ class Projects extends Component<Props, State> {
       () => {
         this.listProjects();
       }
+    );
+  };
+
+  renderTenancy = () => {
+    const { tenancy } = this.state;
+    if (!tenancy?.enabled) {
+      return null;
+    }
+    const report = tenancy.report || [];
+    return (
+      <div className="tenancy-notes">
+        <Message type="notice">
+          <Translation>
+            Each project is a KubeVela Tenant and each of its environments a Project, so this page, kubectl and GitOps
+            change the same objects.
+          </Translation>
+        </Message>
+        <If condition={report.length > 0}>
+          <Message
+            type="warning"
+            title={
+              <span>
+                <Translation>Moved onto Tenants</Translation> {momentDate(tenancy.migratedAt)}.{' '}
+                {report.length} <Translation>items need a hand</Translation>
+              </span>
+            }
+          >
+            <ul className="tenancy-report">
+              {report.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </Message>
+        </If>
+      </div>
     );
   };
 
@@ -244,6 +285,7 @@ class Projects extends Component<Props, State> {
               </Permission>,
             ]}
           />
+          {this.renderTenancy()}
           <Table locale={locale().Table} dataSource={list} loading={isLoading}>
             {columns.map((col, key) => (
               <Column {...col} key={key} align={'left'} />
