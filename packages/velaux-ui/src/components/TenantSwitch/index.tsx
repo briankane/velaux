@@ -1,7 +1,8 @@
 import { Dialog, Input } from '@alifd/next';
 import { connect } from 'dva';
 import React, { useEffect, useState } from 'react';
-import { AiOutlineApartment, AiOutlineCheck, AiOutlineSwap } from 'react-icons/ai';
+import { AiOutlineApartment, AiOutlineCheck, AiOutlineSetting, AiOutlineSwap } from 'react-icons/ai';
+import { Link } from 'dva/router';
 
 import type { Tenant } from '../../api/tenants';
 import { allProjects, projectKey } from '../../utils/currentProject';
@@ -63,6 +64,19 @@ export const SwitchTenantItem = connect(fromStore)(({ tenants, dispatch }: Store
       <AiOutlineSwap size={16} />
       <Translation>Switch Tenant</Translation>
     </div>
+  );
+});
+
+/** TenantSettingsItem opens the settings of the Tenant the page is in. */
+export const TenantSettingsItem = connect(fromStore)(({ tenants }: StoreProps) => {
+  if (!activeTenant(tenants)) {
+    return null;
+  }
+  return (
+    <Link className="user-flyout-item" to="/tenant-settings/overview">
+      <AiOutlineSetting size={16} />
+      <Translation>Tenant Settings</Translation>
+    </Link>
   );
 });
 

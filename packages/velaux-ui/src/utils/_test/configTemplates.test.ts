@@ -4,9 +4,9 @@ import type { Config, ConfigTemplate } from '@velaux/data';
 import { templateFilterItems, templateOptions } from '../../pages/Configs/templates';
 
 describe('config template filter', () => {
-  const template = (name: string, namespace: string, alias?: string) => ({ name, namespace, alias } as ConfigTemplate);
+  const template = (name: string, namespace: string, alias?: string) => ({ name, namespace, alias }) as ConfigTemplate;
   const config = (name: string, templateName: string, templateAlias?: string) =>
-    ({ name, template: { name: templateName, namespace: 'vela-system' }, templateAlias } as Config);
+    ({ name, template: { name: templateName, namespace: 'vela-system' }, templateAlias }) as Config;
   const labels = { project: 'Project', global: 'Global' };
 
   it('offers the templates the page can create from', () => {

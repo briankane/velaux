@@ -1,3 +1,4 @@
+import { AiOutlineApartment } from 'react-icons/ai';
 import { Project, ApplicationBase, EnvBinding, Menu, MenuTypes, Workspace, LoginUserInfo } from '@velaux/data';
 import * as React from 'react';
 import _ from 'lodash';
@@ -344,6 +345,17 @@ const defaultWorkspaceMenus: Menu[] = [
     name: 'project-list',
     permission: { resource: 'project:*', action: 'list' },
     relatedRoute: ['/platform/projects$'],
+  },
+  {
+    catalog: 'Admin',
+    workspace: 'admin',
+    type: MenuTypes.Workspace,
+    to: '/platform/tenants',
+    icon: <AiOutlineApartment></AiOutlineApartment>,
+    label: 'Tenants',
+    name: 'tenant-list',
+    permission: { resource: 'project:*', action: 'create' },
+    relatedRoute: ['^/platform/tenants$'],
   },
   {
     catalog: 'Admin',

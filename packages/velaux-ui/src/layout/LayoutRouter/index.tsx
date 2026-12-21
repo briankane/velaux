@@ -1,3 +1,5 @@
+import PlatformTenants from '../../pages/PlatformTenants';
+import TenantSettings from '../../pages/TenantSettings';
 import { Redirect, Route, Switch } from 'dva/router';
 import React from 'react';
 
@@ -68,24 +70,22 @@ import { isPortalRoot } from '../../utils/hubBase';
 
 // RootPage is a portal's hubs, or a hub's applications, once the server has
 // said which it is.
-const RootPage = connect((store: any) => ({ systemInfo: store.user.systemInfo }))(
-  ({ systemInfo }: { systemInfo?: SystemInfo }) => {
-    if (!systemInfo?.platformID) {
-      return null;
-    }
-    return isPortalRoot(systemInfo.mode) ? <PortalHubs /> : <Redirect to="/applications" />;
+const RootPage = connect((store: any) => ({ systemInfo: store.user.systemInfo }))(({
+  systemInfo,
+}: {
+  systemInfo?: SystemInfo;
+}) => {
+  if (!systemInfo?.platformID) {
+    return null;
   }
-);
+  return isPortalRoot(systemInfo.mode) ? <PortalHubs /> : <Redirect to="/applications" />;
+});
 import { AppConfigPage, AppRootPage } from '../AppRootPage';
 
 export default function Router() {
   return (
     <Switch>
-      <Route
-        exact
-        path="/"
-        render={() => <RootPage />}
-      />
+      <Route exact path="/" render={() => <RootPage />} />
       <Route
         exact
         path="/projects"
@@ -324,6 +324,9 @@ export default function Router() {
           return <Users {...props} />;
         }}
       />
+      <Route exact path="/platform/tenants" component={PlatformTenants} />
+      <Route exact path="/tenant-settings" render={() => <Redirect to="/tenant-settings/overview" />} />
+      <Route exact path="/tenant-settings/:tab" component={TenantSettings} />
       <Route
         exact
         path="/platform/projects"

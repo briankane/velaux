@@ -30,7 +30,7 @@ import { getData, setData } from '../../utils/cache';
 import { locale } from '../../utils/locale';
 import { getBrowserNameAndVersion } from '../../utils/utils';
 import CloudShell from '../CloudShell';
-import { SwitchTenantItem, TenantDialog, TenantLine } from '../../components/TenantSwitch';
+import { SwitchTenantItem, TenantDialog, TenantLine, TenantSettingsItem } from '../../components/TenantSwitch';
 import { AssumeRoleItems } from '../../components/AssumeRole';
 
 import { LayoutMode, Workspace } from '@velaux/data';
@@ -333,6 +333,7 @@ class Header extends Component<Props, State> {
                 ))}
                 <div className="user-flyout-divider" />
                 <SwitchTenantItem />
+                <TenantSettingsItem />
                 <AssumeRoleItems />
                 <div className="user-flyout-item user-flyout-logout" onClick={this.onLogout}>
                   <AiOutlineLogout size={16} />
