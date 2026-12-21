@@ -197,3 +197,29 @@ func TestStoreReadsAnEnvInItsProjectsOwnNamespace(t *testing.T) {
 	require.Empty(t, envs)
 	require.NoError(t, s.Add(ctx, &model.Env{Name: "default", Project: "default", Namespace: "default"}), "and it can be an env again")
 }
+
+func TestAMemberWhoMayOnlyAssumeIsAMemberAndKeepsIt(t *testing.T) {
+	ctx, c, s := migrated(t)
+	tenant := &v1alpha1.Tenant{}
+	require.NoError(t, c.Get(ctx, client.ObjectKey{Name: "shop"}, tenant))
+	eve := rbacv1.Subject{APIGroup: rbacv1.GroupName, Kind: rbacv1.UserKind, Name: "eve"}
+	tenant.Spec.Members = append(tenant.Spec.Members, v1alpha1.Member{Subject: eve, Assume: []v1alpha1.ProjectRole{v1alpha1.ProjectRoleDeveloper}})
+	require.NoError(t, c.Update(ctx, tenant))
+
+	pu := &model.ProjectUser{Username: "eve", ProjectName: "shop"}
+	require.NoError(t, s.Get(ctx, pu), "listed though she holds nothing standing")
+	require.Empty(t, pu.UserRoles)
+
+	require.NoError(t, s.Put(ctx, &model.ProjectUser{Username: "eve", ProjectName: "shop", UserRoles: []string{"project-viewer"}}))
+	require.NoError(t, c.Get(ctx, client.ObjectKey{Name: "shop"}, tenant))
+	var hers []v1alpha1.Member
+	for _, m := range tenant.Spec.Members {
+		if m.Subject.Name == "eve" {
+			hers = append(hers, m)
+		}
+	}
+	require.ElementsMatch(t, []v1alpha1.Member{
+		{Subject: eve, Assume: []v1alpha1.ProjectRole{v1alpha1.ProjectRoleDeveloper}},
+		{Subject: eve, Role: v1alpha1.ProjectRoleViewer},
+	}, hers, "a VelaUX role change leaves what she may assume")
+}

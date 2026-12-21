@@ -389,6 +389,8 @@ func membersOf(t *v1alpha1.Tenant) []*model.ProjectUser {
 		}
 		if r := velauxRole(m.Role); r != "" {
 			roles[m.Subject.Name] = append(roles[m.Subject.Name], r)
+		} else if _, ok := roles[m.Subject.Name]; !ok && len(m.Assume) > 0 {
+			roles[m.Subject.Name] = nil
 		}
 	}
 	for u, rs := range rolesByUser(t, kvtenancy.AnnotationVelaUXMemberRoles) {
@@ -813,6 +815,9 @@ func setMember(t *v1alpha1.Tenant, user string, roles, groupRoles []string) {
 	var members []v1alpha1.Member
 	for _, m := range t.Spec.Members {
 		if m.Subject.Kind == rbacv1.UserKind && m.Subject.Name == user && velauxRole(m.Role) != "" {
+			if len(m.Assume) > 0 {
+				members = append(members, v1alpha1.Member{Subject: m.Subject, Assume: m.Assume})
+			}
 			continue
 		}
 		members = append(members, m)
