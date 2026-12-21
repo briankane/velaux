@@ -229,8 +229,9 @@ func (s *Store) Count(ctx context.Context, q datastore.Entity, op *datastore.Fil
 	return int64(len(matching(all, q, op))), nil
 }
 
+// find reads one record whatever tenant ctx is scoped to: the scope narrows lists, never a lookup.
 func (s *Store) find(ctx context.Context, e datastore.Entity) (datastore.Entity, error) {
-	all, err := s.records(ctx, e.TableName())
+	all, err := s.records(context.WithValue(ctx, tenantKey{}, ""), e.TableName())
 	if err != nil {
 		return nil, err
 	}
@@ -246,6 +247,8 @@ func (s *Store) find(ctx context.Context, e datastore.Entity) (datastore.Entity,
 type hub struct {
 	tenants  []v1alpha1.Tenant
 	projects []v1alpha1.Project
+	by       map[string]*v1alpha1.Tenant
+	parentOf map[string]bool
 }
 
 func (s *Store) read(ctx context.Context) (*hub, error) {
@@ -257,7 +260,14 @@ func (s *Store) read(ctx context.Context) (*hub, error) {
 	if err := s.Client.List(ctx, &ps); err != nil {
 		return nil, datastore.NewDBError(err)
 	}
-	return &hub{tenants: ts.Items, projects: ps.Items}, nil
+	h := &hub{tenants: ts.Items, projects: ps.Items, by: map[string]*v1alpha1.Tenant{}, parentOf: map[string]bool{}}
+	for i := range h.tenants {
+		h.by[h.tenants[i].Name] = &h.tenants[i]
+		if p := h.tenants[i].Spec.Parent; p != "" {
+			h.parentOf[p] = true
+		}
+	}
+	return h, nil
 }
 
 // envs are the Projects that are VelaUX envs: every Project of a Tenant but its home, which holds the Tenant's
@@ -291,20 +301,30 @@ func (s *Store) records(ctx context.Context, table string) ([]datastore.Entity, 
 	switch table {
 	case (&model.Project{}).TableName():
 		for i := range h.tenants {
-			out = append(out, projectOf(&h.tenants[i]))
+			if t := &h.tenants[i]; h.shownAsProject(t) && h.inScope(ctx, t.Name) {
+				out = append(out, projectOf(t))
+			}
 		}
 	case (&model.Env{}).TableName():
 		for _, p := range h.envs() {
-			out = append(out, envOf(p))
+			if h.inScope(ctx, p.Spec.Tenant) {
+				out = append(out, envOf(p))
+			}
 		}
 	case (&model.Target{}).TableName():
 		for i := range h.tenants {
+			if !h.inScope(ctx, h.tenants[i].Name) {
+				continue
+			}
 			for _, t := range targetsOf(&h.tenants[i]) {
 				out = append(out, t)
 			}
 		}
 	case (&model.ProjectUser{}).TableName():
 		for i := range h.tenants {
+			if !h.inScope(ctx, h.tenants[i].Name) {
+				continue
+			}
 			for _, u := range membersOf(&h.tenants[i]) {
 				out = append(out, u)
 			}

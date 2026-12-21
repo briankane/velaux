@@ -17,6 +17,7 @@ limitations under the License.
 package api
 
 import (
+	"slices"
 	"time"
 
 	restfulspec "github.com/emicklei/go-restful-openapi/v2"
@@ -25,6 +26,7 @@ import (
 	accessv1alpha1 "github.com/oam-dev/kubevela/apis/access.oam.dev/v1alpha1"
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
+	"github.com/kubevela/velaux/pkg/server/domain/service"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
 	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
@@ -252,6 +254,49 @@ func (s *session) end(req *restful.Request, res *restful.Response) {
 	}
 	s.forget(u.Name)
 	out, err := s.response(req, ss, u)
+	write(req, res, out, err)
+}
+
+// tenants lists the tenants a person may switch to. The list only narrows what VelaUX shows; the hub's RBAC decides.
+type tenants struct {
+	Store datastore.DataStore `inject:"datastore"`
+}
+
+// NewTenants is the tenants API.
+func NewTenants() Interface {
+	return &tenants{}
+}
+
+func (t *tenants) GetWebServiceRoute() *restful.WebService {
+	ws := new(restful.WebService)
+	ws.Path(versionPrefix + "/tenants").Consumes(restful.MIME_JSON).Produces(restful.MIME_JSON).
+		Doc("the tenants a person may switch to")
+	ws.Route(ws.GET("").To(t.list).
+		Doc("the tenants a person may switch to").
+		Metadata(restfulspec.KeyOpenAPITags, []string{"tenant"}).
+		Returns(200, "OK", apis.TenantsResponse{}).
+		Writes(apis.TenantsResponse{}))
+	ws.Filter(authCheckFilter)
+	return ws
+}
+
+func (t *tenants) list(req *restful.Request, res *restful.Response) {
+	out := &apis.TenantsResponse{Tenants: []apis.TenantBase{}}
+	ts, ok := t.Store.(*tenancy.Store)
+	if !ok {
+		write(req, res, out, nil)
+		return
+	}
+	name, _ := req.Request.Context().Value(&apis.CtxKeyUser).(string)
+	u := &model.User{Name: name}
+	if err := t.Store.Get(req.Request.Context(), u); err != nil {
+		bcode.ReturnError(req, res, bcode.ErrUnauthorized)
+		return
+	}
+	found, err := ts.Tenants(req.Request.Context(), u.Name, u.Groups, slices.Contains(u.UserRoles, service.AdminRole))
+	for _, f := range found {
+		out.Tenants = append(out.Tenants, apis.TenantBase{Name: f.Name, Alias: f.Alias, Path: f.Path, Projects: f.Projects})
+	}
 	write(req, res, out, err)
 }
 

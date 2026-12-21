@@ -91,6 +91,9 @@ const (
 	// DexRoutePath the route prefix to request the dex service
 	DexRoutePath = "/dex"
 
+	// TenantHeader names the tenant the page is scoped to, from its /tenants/<tenant> path.
+	TenantHeader = "X-Vela-Tenant"
+
 	// BuildPublicPath the route prefix to request the build static files.
 	BuildPublicPath = "public/build"
 )
@@ -452,7 +455,7 @@ func (s *restServer) RegisterAPIRoute() restfulSpec.Config {
 	// Add container filter to enable CORS
 	cors := restful.CrossOriginResourceSharing{
 		ExposeHeaders:  []string{},
-		AllowedHeaders: []string{"Content-Type", "Accept", "Authorization", "RefreshToken"},
+		AllowedHeaders: []string{"Content-Type", "Accept", "Authorization", "RefreshToken", TenantHeader},
 		AllowedMethods: []string{"GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"},
 		CookiesAllowed: true,
 		Container:      s.webContainer}
@@ -582,6 +585,8 @@ func (s *restServer) ServeHTTP(res http.ResponseWriter, req *http.Request) {
 	default:
 		for _, pre := range api.GetAPIPrefix() {
 			if strings.HasPrefix(req.URL.Path, pre) {
+				// The page's tenant narrows what lists return; it is read from the page's path, not trusted further.
+				req = req.WithContext(tenancy.WithTenant(req.Context(), req.Header.Get(TenantHeader)))
 				s.webContainer.ServeHTTP(res, req)
 				return
 			}

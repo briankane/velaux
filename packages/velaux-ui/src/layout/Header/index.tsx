@@ -30,6 +30,7 @@ import { getData, setData } from '../../utils/cache';
 import { locale } from '../../utils/locale';
 import { getBrowserNameAndVersion } from '../../utils/utils';
 import CloudShell from '../CloudShell';
+import { SwitchTenantItem, TenantDialog, TenantLine } from '../../components/TenantSwitch';
 import { AssumeRoleItems } from '../../components/AssumeRole';
 
 import { LayoutMode, Workspace } from '@velaux/data';
@@ -295,7 +296,12 @@ class Header extends Component<Props, State> {
               trigger={
                 <div className="sidebar-user" title={userName}>
                   <span className="sidebar-avatar">{(userName || '?').slice(0, 1).toUpperCase()}</span>
-                  {!collapsed && <span className="sidebar-user-name">{userName}</span>}
+                  {!collapsed && (
+                    <span className="sidebar-user-text">
+                      <span className="sidebar-user-name">{userName}</span>
+                      <TenantLine />
+                    </span>
+                  )}
                 </div>
               }
             >
@@ -307,6 +313,7 @@ class Header extends Component<Props, State> {
                     {userInfo?.name && userInfo.name !== userName && (
                       <div className="user-flyout-sub">{userInfo.name}</div>
                     )}
+                    <TenantLine className="user-flyout-sub" />
                   </div>
                 </div>
                 {adminMenus.length > 0 && (
@@ -325,6 +332,7 @@ class Header extends Component<Props, State> {
                   </Link>
                 ))}
                 <div className="user-flyout-divider" />
+                <SwitchTenantItem />
                 <AssumeRoleItems />
                 <div className="user-flyout-item user-flyout-logout" onClick={this.onLogout}>
                   <AiOutlineLogout size={16} />
@@ -332,6 +340,7 @@ class Header extends Component<Props, State> {
                 </div>
               </div>
             </Dropdown>
+            <TenantDialog />
           </If>
           {(customisation.logoURL || customisation.iconURL) && (
             <a

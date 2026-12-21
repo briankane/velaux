@@ -1901,6 +1901,19 @@ type ApprovalRequest struct {
 	Asked     time.Time `json:"asked"`
 }
 
+// TenantsResponse are the tenants a person is offered.
+type TenantsResponse struct {
+	Tenants []TenantBase `json:"tenants"`
+}
+
+// TenantBase is a tenant the person can switch to: a Tenant other Tenants name as parent.
+type TenantBase struct {
+	Name     string   `json:"name"`
+	Alias    string   `json:"alias"`
+	Path     []string `json:"path"`
+	Projects []string `json:"projects"`
+}
+
 // DecideRequest answers an assumption: Approve or Deny.
 type DecideRequest struct {
 	Decision string `json:"decision"`
