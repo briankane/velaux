@@ -61,7 +61,7 @@ export const SwitchTenantItem = connect(fromStore)(({ tenants, dispatch }: Store
   return (
     <div className="user-flyout-item" onClick={() => dispatch({ type: 'tenants/set', payload: { switching: true } })}>
       <AiOutlineSwap size={16} />
-      <Translation>Switch tenant</Translation>
+      <Translation>Switch Tenant</Translation>
     </div>
   );
 });
@@ -91,7 +91,7 @@ export const TenantDialog = connect(fromStore)(({ tenants, switching, dispatch }
     <Dialog
       v2
       visible={switching}
-      title={<Translation>Switch tenant</Translation>}
+      title={<Translation>Switch Tenant</Translation>}
       locale={locale().Dialog}
       onClose={close}
       footer={false}
@@ -100,7 +100,7 @@ export const TenantDialog = connect(fromStore)(({ tenants, switching, dispatch }
       {tenants.length > 6 && (
         <Input
           className="tenant-search"
-          placeholder="Search tenants"
+          placeholder="Search Tenants"
           value={query}
           onChange={(v: string) => setQuery(v)}
           autoFocus
