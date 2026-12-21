@@ -1,6 +1,4 @@
 import { Table, Button, Pagination, Dialog, Message } from '@alifd/next';
-import type { Tenancy } from '../../api/system_config';
-import { loadTenancy } from '../../api/system_config';
 import { Link } from 'dva/router';
 import React, { Fragment, Component } from 'react';
 import { RowAction } from '../../components/RowAction';
@@ -35,7 +33,6 @@ type State = {
   editProjectItem: Project;
   isLoading: boolean;
   userList: User[];
-  tenancy?: Tenancy;
 };
 
 @connect()
@@ -57,9 +54,6 @@ class Projects extends Component<Props, State> {
   componentDidMount() {
     this.listProjects();
     this.listUser();
-    loadTenancy()
-      .then((tenancy) => this.setState({ tenancy }))
-      .catch(() => {});
   }
 
   listProjects = async () => {
@@ -153,64 +147,6 @@ class Projects extends Component<Props, State> {
       () => {
         this.listProjects();
       }
-    );
-  };
-
-  renderTenancy = () => {
-    const { tenancy } = this.state;
-    if (!tenancy?.enabled) {
-      return null;
-    }
-    const report = tenancy.report || [];
-    const wildcards = tenancy.wildcards || [];
-    return (
-      <div className="tenancy-notes">
-        <Message type="notice">
-          <Translation>
-            Each project is a KubeVela Tenant and each of its environments a Project, so this page, kubectl and GitOps
-            change the same objects.
-          </Translation>
-        </Message>
-        <If condition={report.length > 0}>
-          <Message
-            type="warning"
-            title={
-              <span>
-                <Translation>Moved onto Tenants</Translation> {momentDate(tenancy.migratedAt)}.{' '}
-                {report.length} <Translation>items need a hand</Translation>
-              </span>
-            }
-          >
-            <ul className="tenancy-report">
-              {report.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          </Message>
-        </If>
-        <If condition={wildcards.length > 0}>
-          <Message
-            type="notice"
-            title={
-              <Translation>
-                These roles hold every definition, package and cluster, and may assume any role, whatever the Tenants
-                grant
-              </Translation>
-            }
-          >
-            <table className="tenancy-wildcards">
-              <tbody>
-                {wildcards.map((w) => (
-                  <tr key={w.role}>
-                    <td className="tenancy-wildcard-role">{w.role}</td>
-                    <td>{w.holders.join(', ')}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Message>
-        </If>
-      </div>
     );
   };
 
@@ -308,7 +244,6 @@ class Projects extends Component<Props, State> {
               </Permission>,
             ]}
           />
-          {this.renderTenancy()}
           <Table locale={locale().Table} dataSource={list} loading={isLoading}>
             {columns.map((col, key) => (
               <Column {...col} key={key} align={'left'} />
