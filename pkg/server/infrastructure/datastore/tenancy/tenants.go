@@ -27,7 +27,8 @@ import (
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 )
 
-// A tenant, in VelaUX, is a Tenant other Tenants name as parent; a leaf Tenant is a VelaUX project. The tenant a
+// A tenant, in VelaUX, is a Tenant other Tenants name as parent, or a Tenant with neither parent nor children, which is
+// its own only project; any other leaf Tenant is a VelaUX project. A hub with no nested Tenants has no tenants. The tenant a
 // request is scoped to narrows what lists return; it is never a boundary, which the hub's RBAC is.
 
 type tenantKey struct{}
@@ -131,6 +132,9 @@ func (s *Store) Tenants(ctx context.Context, user string, groups []string, platf
 		return nil, err
 	}
 	by, parents := h.by, h.parentOf
+	if len(parents) == 0 {
+		return nil, nil
+	}
 	reached := map[string]bool{}
 	reach := func(tenant string) {
 		for _, n := range chain(by, tenant) {
@@ -150,7 +154,7 @@ func (s *Store) Tenants(ctx context.Context, user string, groups []string, platf
 	}
 	var out []Tenant
 	for name := range reached {
-		if !parents[name] {
+		if !parents[name] && by[name].Spec.Parent != "" {
 			continue
 		}
 		up := chain(by, name)

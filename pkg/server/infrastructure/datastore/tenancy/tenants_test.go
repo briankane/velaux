@@ -55,6 +55,7 @@ func acme(t *testing.T) (context.Context, *Store) {
 		tenant("shop", "retail", "Shop", user("cat")), project("shop", "shop"), project("shop-dev", "shop"),
 		tenant("blog", "acme", "Blog"), project("blog", "blog"), project("blog-live", "blog", user("dan")),
 		tenant("studio", "", "Studio"), project("studio", "studio"),
+		tenant("solo", "", "Solo", user("cat")), project("solo", "solo"),
 		tenant("games", "studio", "Games", user("cat")), project("games", "games"),
 	).Build()
 	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, c)
@@ -74,7 +75,7 @@ func names(t *testing.T, s *Store, ctx context.Context) []string {
 
 func TestATenantIsATenantWithChildrenAndALeafIsAProject(t *testing.T) {
 	ctx, s := acme(t)
-	require.ElementsMatch(t, []string{"acme", "shop", "blog", "games"}, names(t, s, ctx),
+	require.ElementsMatch(t, []string{"acme", "shop", "blog", "games", "solo"}, names(t, s, ctx),
 		"retail and studio own only their homes, so they are tenants alone; acme owns acme-tools, so it is a project too")
 }
 
@@ -100,10 +101,11 @@ func TestAPersonIsOfferedEveryTenantTheyReachInside(t *testing.T) {
 		}
 		return out
 	}
-	require.Equal(t, []string{"acme", "retail", "studio"}, offered("cat", false), "a member of shop reaches retail and acme above it")
+	require.Equal(t, []string{"acme", "retail", "solo", "studio"}, offered("cat", false),
+		"a member of shop reaches retail and acme above it; solo, with no parent and no children, is its own tenant")
 	require.Equal(t, []string{"acme"}, offered("dan", false), "a member of a Project reaches its tenant's parents")
 	require.Empty(t, offered("eve", false))
-	require.Equal(t, []string{"acme", "retail", "studio"}, offered("eve", true), "a platform admin is offered every tenant")
+	require.Equal(t, []string{"acme", "retail", "solo", "studio"}, offered("eve", true), "a platform admin is offered every tenant")
 
 	ts, err := s.Tenants(ctx, "cat", nil, false)
 	require.NoError(t, err)
@@ -122,7 +124,20 @@ func TestATenantNarrowsAPersonsProjects(t *testing.T) {
 		}
 		return out
 	}
-	require.ElementsMatch(t, []string{"shop", "games"}, member(ctx))
+	require.ElementsMatch(t, []string{"shop", "games", "solo"}, member(ctx))
 	require.ElementsMatch(t, []string{"shop"}, member(WithTenant(ctx, "acme")))
 	require.ElementsMatch(t, []string{"games"}, member(WithTenant(ctx, "studio")))
+}
+
+func TestAHubWithNoNestedTenantsOffersNone(t *testing.T) {
+	ctx := context.Background()
+	c := fake.NewClientBuilder().WithScheme(common.Scheme).WithObjects(
+		&v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "shop"}, Spec: v1alpha1.TenantSpec{Members: []v1alpha1.Member{user("cat")}}},
+		&v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "blog"}, Spec: v1alpha1.TenantSpec{Members: []v1alpha1.Member{user("cat")}}},
+	).Build()
+	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, c)
+	require.NoError(t, err)
+	ts, err := (&Store{DataStore: ds, Client: c}).Tenants(ctx, "cat", nil, true)
+	require.NoError(t, err)
+	require.Empty(t, ts, "projects alone need no switcher")
 }

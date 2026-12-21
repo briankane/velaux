@@ -20,14 +20,8 @@ const fromStore = (store: any) => ({ ...store.tenants });
 
 const label = (t: Tenant) => t.path.join(' / ');
 
-/** activeTenant is the tenant the page is scoped to, the only one offered, or undefined for every tenant. */
-const activeTenant = (tenants: Tenant[]) => {
-  const name = tenantName();
-  if (name) {
-    return tenants.find((t) => t.name === name) || { name, alias: name, path: [name], projects: [] };
-  }
-  return tenants.length === 1 ? tenants[0] : undefined;
-};
+/** activeTenant is the tenant the page is scoped to. */
+const activeTenant = (tenants: Tenant[]) => tenants.find((t) => t.name === tenantName());
 
 const switchTo = (name: string) => {
   try {
@@ -49,12 +43,12 @@ export const TenantLine = connect(fromStore)(({
     dispatch({ type: 'tenants/load' });
   }, [dispatch]);
   const active = activeTenant(tenants);
-  if (!active && tenants.length === 0) {
+  if (!active) {
     return null;
   }
   return (
-    <span className={className || 'tenant-line'} title={active ? label(active) : undefined}>
-      {active ? active.alias : <Translation>All tenants</Translation>}
+    <span className={className || 'tenant-line'} title={label(active)}>
+      {active.alias}
     </span>
   );
 });
@@ -81,7 +75,7 @@ export const TenantDialog = connect(fromStore)(({ tenants, switching, dispatch }
   const close = () => dispatch({ type: 'tenants/set', payload: { switching: false } });
   const row = (name: string, title: React.ReactNode, sub?: React.ReactNode) => (
     <div
-      key={name || '*'}
+      key={name}
       className={'tenant-row' + (name === current ? ' active' : '')}
       onClick={() => (name === current ? close() : switchTo(name))}
     >
@@ -113,7 +107,6 @@ export const TenantDialog = connect(fromStore)(({ tenants, switching, dispatch }
         />
       )}
       <div className="tenant-rows">
-        {!q && row('', <Translation>All tenants</Translation>)}
         {shown.map((t) =>
           row(
             t.name,
