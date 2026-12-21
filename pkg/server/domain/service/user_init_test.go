@@ -1,0 +1,54 @@
+/*
+Copyright 2026 The KubeVela Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package service
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+
+	"github.com/oam-dev/kubevela/pkg/utils/common"
+
+	"github.com/kubevela/velaux/pkg/server/domain/model"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/kubeapi"
+)
+
+type syncOnlyRBAC struct{ RBACService }
+
+func (syncOnlyRBAC) SyncDefaultRoleAndUsersForProject(context.Context, *model.Project) error {
+	return nil
+}
+
+func TestTheFirstAdminClaimsOnlyProjectsWithNoOwner(t *testing.T) {
+	ctx := context.Background()
+	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, fake.NewClientBuilder().WithScheme(common.Scheme).Build())
+	require.NoError(t, err)
+	require.NoError(t, ds.Add(ctx, &model.Project{Name: "shop", Owner: "ann"}))
+	require.NoError(t, ds.Add(ctx, &model.Project{Name: "orphan"}))
+
+	u := &userServiceImpl{Store: ds, RbacService: syncOnlyRBAC{}}
+	require.NoError(t, u.InitDefaultProjectEnvTarget(ctx, "default", "admin"))
+
+	shop, orphan := &model.Project{Name: "shop"}, &model.Project{Name: "orphan"}
+	require.NoError(t, ds.Get(ctx, shop))
+	require.NoError(t, ds.Get(ctx, orphan))
+	require.Equal(t, "ann", shop.Owner, "a project with an owner keeps it")
+	require.Equal(t, "admin", orphan.Owner)
+}

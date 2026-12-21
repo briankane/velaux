@@ -194,7 +194,8 @@ func (u *userServiceImpl) makeFirstAdmin(ctx context.Context, req apisv1.InitAdm
 }
 
 // InitDefaultProjectEnvTarget gives adminUser the default project, target and
-// env. A portal has none: projects live on its hubs.
+// env, or the existing projects that have no owner. A portal has none: projects
+// live on its hubs.
 func (u *userServiceImpl) InitDefaultProjectEnvTarget(ctx context.Context, defaultNamespace string, adminUser string) error {
 	if u.Portal {
 		return nil
@@ -207,9 +208,11 @@ func (u *userServiceImpl) InitDefaultProjectEnvTarget(ctx context.Context, defau
 	if len(entities) > 0 {
 		for _, project := range entities {
 			pro := project.(*model.Project)
-			pro.Owner = adminUser
-			if err := u.Store.Put(ctx, pro); err != nil {
-				return err
+			if pro.Owner == "" {
+				pro.Owner = adminUser
+				if err := u.Store.Put(ctx, pro); err != nil {
+					return err
+				}
 			}
 			if err := u.RbacService.SyncDefaultRoleAndUsersForProject(ctx, pro); err != nil {
 				return fmt.Errorf("fail to sync the default role and users for the project %s %w", pro.Name, err)
