@@ -26,6 +26,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
+	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 )
 
 func TestTenantSettingsShowOnlyWhatThePersonReachesAndMayChange(t *testing.T) {
@@ -83,4 +84,22 @@ func TestTenantWritesKeepWhatTheyDoNotChange(t *testing.T) {
 		"only a Tenant's own children are removed through it")
 	require.NoError(t, s.AddChild(ctx, "ann", nil, "retail", "outlet", "Outlet"))
 	require.NoError(t, s.Remove(ctx, "ann", nil, "retail", &v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "outlet"}}))
+}
+
+func TestOnlyHubAdminsChooseThePlatformsPeople(t *testing.T) {
+	ctx, s := acme(t)
+	platform, project := kvtenancy.PlatformObjects()
+	platform.Spec.Admins = []rbacv1.Subject{{Kind: rbacv1.UserKind, APIGroup: rbacv1.GroupName, Name: "ann"}}
+	require.NoError(t, s.Client.Create(ctx, platform))
+	require.NoError(t, s.Client.Create(ctx, project))
+	s.As = func(string, []string) (client.Client, error) { return s.Client, nil }
+	// ann may update the Platform by name and create Projects, as its admin; only a hub admin updates every Tenant.
+	s.Allowed = func(verb, resource, name string) bool {
+		return (verb == "update" && name == platform.Name) || (verb == "create" && resource == "projects")
+	}
+
+	got, err := s.TenantSettings(ctx, "ann", nil, false, platform.Name)
+	require.NoError(t, err)
+	require.True(t, got.Platform)
+	require.Equal(t, Can{}, got.Can, "the Platform's people are a hub admin's, and nothing goes under it")
 }

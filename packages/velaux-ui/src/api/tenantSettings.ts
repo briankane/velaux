@@ -31,6 +31,8 @@ export interface TargetSelector {
 
 /** TenantSettings are a Tenant and what the person may change of it. */
 export interface TenantSettings {
+  /** platform is set for the Tenant holding the system namespace. */
+  platform?: boolean;
   name: string;
   alias: string;
   parent?: string;

@@ -1918,6 +1918,7 @@ type TenantBase struct {
 
 // TenantSettings are a Tenant as its settings page shows it, with what the person may change.
 type TenantSettings struct {
+	Platform   bool                                                     `json:"platform,omitempty"`
 	Name       string                                                   `json:"name"`
 	Alias      string                                                   `json:"alias"`
 	Parent     string                                                   `json:"parent,omitempty"`

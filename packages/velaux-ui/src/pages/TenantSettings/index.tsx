@@ -297,7 +297,8 @@ const TenantSettings = (props: Props) => {
   const above = s.parent
     ? `${t('Set by the admins of')} ${s.path[s.path.length - 2] || s.parent}`
     : t('Set by hub admins');
-  const own = t('Changed by this Tenant’s admins');
+  const own = s.platform ? t('Chosen by hub admins') : t('Changed by this Tenant’s admins');
+  const fixed = t('The Platform holds only its own Project');
   const admins = s.admins || [];
   const members = s.members || [];
   const query = new URLSearchParams(props.location.search).get('tenant') ? `?tenant=${name}` : '';
@@ -458,7 +459,7 @@ const TenantSettings = (props: Props) => {
 
       {tab === 'projects' && (
         <div className="tenant-section">
-          {!s.can.projects && <ReadOnly by={own} />}
+          {!s.can.projects && <ReadOnly by={s.platform ? fixed : own} />}
           <div className="tenant-section-head">
             <h3>
               <Translation>Projects</Translation>
@@ -514,7 +515,7 @@ const TenantSettings = (props: Props) => {
 
       {tab === 'children' && (
         <div className="tenant-section">
-          {!s.can.children && <ReadOnly by={own} />}
+          {!s.can.children && <ReadOnly by={s.platform ? fixed : own} />}
           <div className="tenant-section-head">
             <h3>
               <Translation>Child Tenants</Translation>

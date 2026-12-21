@@ -107,7 +107,7 @@ func (t *tenantSettings) settings(req *restful.Request, res *restful.Response, t
 		t.settings(req, res, ts, u, name, err)
 		return
 	}
-	out := apis.TenantSettings{Name: s.Name, Alias: s.Alias, Parent: s.Parent, Path: s.Path, Admins: s.Admins, Members: s.Members,
+	out := apis.TenantSettings{Platform: s.Platform, Name: s.Name, Alias: s.Alias, Parent: s.Parent, Path: s.Path, Admins: s.Admins, Members: s.Members,
 		Projects: s.Projects, Home: s.Home, Sessions: s.Sessions, Targets: s.Targets, Attributes: s.Attributes, Children: []apis.TenantChild{},
 		Can: apis.TenantCan{People: s.Can.People, Children: s.Can.Children, Projects: s.Can.Projects, Policies: s.Can.Policies}}
 	for _, c := range s.Children {

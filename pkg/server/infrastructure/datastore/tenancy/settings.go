@@ -38,6 +38,8 @@ var ErrNotReached = errors.New("tenant not found")
 
 // Settings are a Tenant as its settings page shows it.
 type Settings struct {
+	// Platform is set for the Tenant holding the system namespace.
+	Platform bool
 	Name     string
 	Alias    string
 	Parent   string
@@ -138,6 +140,12 @@ func (s *Store) TenantSettings(ctx context.Context, user string, groups []string
 	c, err := s.person(user, groups)
 	if err != nil {
 		return nil, err
+	}
+	if out.Platform = name == kvtenancy.PlatformTenant(); out.Platform {
+		// The Platform holds the system namespace alone, and only a hub admin chooses its people.
+		hubAdmin := s.allowed(ctx, c, "update", "tenants", "")
+		out.Can = Can{People: hubAdmin, Policies: hubAdmin}
+		return out, nil
 	}
 	own := s.allowed(ctx, c, "update", "tenants", name)
 	out.Can = Can{People: own, Children: own, Projects: own && s.allowed(ctx, c, "create", "projects", "")}
