@@ -23,6 +23,7 @@ import (
 	"github.com/stretchr/testify/require"
 	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
@@ -238,4 +239,30 @@ func TestMigrateTakesOnlyWhatVelaUXMade(t *testing.T) {
 	require.Equal(t, []string{"shop", "dev", "prod"}, m.Projects, "the env synced from namespace orders is left out")
 	require.Contains(t, m.Report, "env "+model.AutoGenEnvNamePrefix+"orders (namespace orders) was synced from its Applications, not made in VelaUX: run vela access migrate for it")
 	require.Contains(t, m.Report, "target "+model.AutoGenTargetNamePrefix+"eu-orders was synced from Applications, not made in VelaUX: run vela access migrate for it")
+}
+
+func TestTenancyWaitsForAMigration(t *testing.T) {
+	ctx, c, ds := shop(t)
+	on, why, err := Ready(ctx, c, "vela-system", false)
+	require.NoError(t, err)
+	require.False(t, on, "nothing migrated: VelaUX stays on its datastore")
+	require.Contains(t, why, "--tenancy-migrate")
+
+	platform, _ := kvtenancy.PlatformObjects()
+	require.NoError(t, c.Create(ctx, platform))
+	on, _, _ = Ready(ctx, c, "vela-system", false)
+	require.False(t, on, "the Platform Tenant is KubeVela's own, not a migration")
+
+	on, _, _ = Ready(ctx, c, "vela-system", true)
+	require.True(t, on, "--tenancy-migrate migrates")
+
+	_, err = Migrate(ctx, ds, c, "vela-system")
+	require.NoError(t, err)
+	on, _, _ = Ready(ctx, c, "vela-system", false)
+	require.True(t, on, "once migrated, it stays on")
+
+	ctx, c, _ = shop(t)
+	require.NoError(t, c.Create(ctx, &v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "migrated"}}))
+	on, _, _ = Ready(ctx, c, "vela-system", false)
+	require.True(t, on, "Tenants written by vela access migrate")
 }

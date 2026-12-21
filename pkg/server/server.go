@@ -790,23 +790,37 @@ func (s *restServer) keepLocalHubToken(ctx context.Context) {
 	}
 }
 
-// withTenancy puts the datastore's projects, envs, targets and members on the hub's Tenants and Projects, migrating
-// them once, when --tenancy says so.
+// withTenancy puts the datastore's projects, envs, targets and members on the hub's Tenants and Projects when
+// --tenancy says so, migrating what VelaUX made once under --tenancy-migrate. On auto, a hub that serves Tenants
+// before anything is migrated keeps VelaUX on its datastore, as on a KubeVela release without them.
 func (s *restServer) withTenancy(ds datastore.DataStore, c client.Client, cfg *rest.Config) (datastore.DataStore, error) {
+	ctx := context.Background()
 	on := s.cfg.Tenancy == "on"
 	if s.cfg.Tenancy == "auto" {
-		_, err := c.RESTMapper().RESTMapping(schema.GroupKind{Group: v1alpha1.Group, Kind: "Tenant"}, v1alpha1.Version)
-		on = err == nil
+		if _, err := c.RESTMapper().RESTMapping(schema.GroupKind{Group: v1alpha1.Group, Kind: "Tenant"}, v1alpha1.Version); err == nil {
+			ready, why, err := tenancy.Ready(ctx, c, types.DefaultKubeVelaNS, s.cfg.TenancyMigrate)
+			if err != nil {
+				return nil, fmt.Errorf("read whether projects are on Tenants: %w", err)
+			}
+			if !ready {
+				klog.Warning(why)
+			}
+			on = ready
+		}
 	}
 	if !on {
 		return ds, nil
 	}
-	m, err := tenancy.Migrate(context.Background(), ds, c, types.DefaultKubeVelaNS)
-	if err != nil {
-		return nil, fmt.Errorf("migrate projects onto Tenants: %w", err)
+	if s.cfg.TenancyMigrate {
+		m, err := tenancy.Migrate(ctx, ds, c, types.DefaultKubeVelaNS)
+		if err != nil {
+			return nil, fmt.Errorf("migrate projects onto Tenants: %w", err)
+		}
+		klog.Infof("Projects, envs, targets and members are kept on Tenants and Projects (migrated %s, %d Tenants, %d Projects, %d reported)",
+			m.Time.Format(time.RFC3339), len(m.Tenants), len(m.Projects), len(m.Report))
+	} else {
+		klog.Info("Projects, envs, targets and members are kept on Tenants and Projects")
 	}
-	klog.Infof("Projects, envs, targets and members are kept on Tenants and Projects (migrated %s, %d Tenants, %d Projects, %d reported)",
-		m.Time.Format(time.RFC3339), len(m.Tenants), len(m.Projects), len(m.Report))
 	sessions := &tenancy.Sessions{Config: cfg, Client: c}
 	clients.SessionToken = sessions.Token
 	return &tenancy.Store{DataStore: ds, Client: c, Asker: &tenancy.Asker{Config: cfg, Token: sessions.Token}, Sessions: sessions}, nil

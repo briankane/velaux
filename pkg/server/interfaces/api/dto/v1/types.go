@@ -1924,7 +1924,7 @@ type TenantSettings struct {
 	Alias      string                                                   `json:"alias"`
 	Parent     string                                                   `json:"parent,omitempty"`
 	Path       []string                                                 `json:"path"`
-	Admins     []corev1alpha1.TenantAdmin                                   `json:"admins"`
+	Admins     []corev1alpha1.TenantAdmin                               `json:"admins"`
 	Members    []corev1alpha1.Member                                    `json:"members"`
 	Children   []TenantChild                                            `json:"children"`
 	Projects   []string                                                 `json:"projects"`
@@ -1953,7 +1953,7 @@ type TenantCan struct {
 // TenantPeople are a Tenant's admins and members.
 type TenantPeople struct {
 	Admins  []corev1alpha1.TenantAdmin `json:"admins"`
-	Members []corev1alpha1.Member  `json:"members"`
+	Members []corev1alpha1.Member      `json:"members"`
 }
 
 // TenantPolicies are what a Tenant may reach, set from the level above.

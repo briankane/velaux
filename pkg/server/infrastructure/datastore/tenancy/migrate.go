@@ -28,6 +28,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
@@ -177,4 +178,26 @@ func velauxData(ctx context.Context, ds datastore.DataStore) (kvtenancy.VelaUXDa
 		d.Roles[r.Project][r.Name] = r.Permissions
 	}
 	return d, synced, nil
+}
+
+// Ready reports whether VelaUX, on a hub that serves Tenants, keeps its records on them: once its datastore has
+// been migrated, when migrate (--tenancy-migrate) asks it to migrate now, or once vela access migrate has written
+// a Tenant besides the Platform. Otherwise why says what turns it on.
+func Ready(ctx context.Context, c client.Client, namespace string, migrate bool) (bool, string, error) {
+	if migrate {
+		return true, "", nil
+	}
+	if m, err := ReadMigration(ctx, c, namespace); err != nil || m != nil {
+		return m != nil, "", err
+	}
+	var tl v1alpha1.TenantList
+	if err := c.List(ctx, &tl); err != nil {
+		return false, "", err
+	}
+	for _, t := range tl.Items {
+		if t.Name != kvtenancy.PlatformTenant() {
+			return true, "", nil
+		}
+	}
+	return false, "the hub serves Tenants, but VelaUX's projects are not on them yet: start VelaUX with --tenancy-migrate to move the projects and envs it made, and run vela access migrate for namespaces it only synced", nil
 }
