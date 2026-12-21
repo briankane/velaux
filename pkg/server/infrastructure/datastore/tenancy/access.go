@@ -164,8 +164,8 @@ func (s *Store) ProjectRoles(ctx context.Context, user string, groups []string, 
 	}
 	var namespaces []string
 	for i := range h.projects {
-		if h.projects[i].Spec.Tenant == project {
-			namespaces = append(namespaces, h.projects[i].Name)
+		if kvtenancy.ProjectTenant(&h.projects[i]) == project {
+			namespaces = append(namespaces, kvtenancy.ProjectNamespace(&h.projects[i]))
 		}
 	}
 	var roles []string

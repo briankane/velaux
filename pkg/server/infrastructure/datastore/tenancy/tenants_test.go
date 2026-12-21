@@ -47,7 +47,9 @@ func acme(t *testing.T) (context.Context, *Store) {
 			Spec: v1alpha1.TenantSpec{Parent: parent, Members: members}}
 	}
 	project := func(name, tenant string, members ...v1alpha1.Member) *v1alpha1.Project {
-		return &v1alpha1.Project{ObjectMeta: metav1.ObjectMeta{Name: name}, Spec: v1alpha1.ProjectSpec{Tenant: tenant, Members: members}}
+		p := kvtenancy.AdoptingProject(name, tenant)
+		p.Spec.Members = members
+		return p
 	}
 	c := fake.NewClientBuilder().WithScheme(common.Scheme).WithObjects(
 		tenant("acme", "", "Acme"), project("acme", "acme"), project("acme-tools", "acme"),

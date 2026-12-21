@@ -64,14 +64,14 @@ func TestTenantWritesKeepWhatTheyDoNotChange(t *testing.T) {
 		v1alpha1.ProjectRoleAdmin: {OperationImpact: []v1alpha1.OperationImpact{"Disruptive"}}}
 	require.NoError(t, s.Client.Update(ctx, tn))
 
-	admins := []rbacv1.Subject{{Kind: rbacv1.UserKind, APIGroup: rbacv1.GroupName, Name: "ann"}}
+	admins := []v1alpha1.TenantAdmin{{Subject: rbacv1.Subject{Kind: rbacv1.UserKind, APIGroup: rbacv1.GroupName, Name: "ann"}}}
 	require.NoError(t, s.SetPeople(ctx, "ann", nil, "shop", admins, []v1alpha1.Member{user("cat"), user("dan")}))
 	require.Equal(t, admins, shop().Spec.Admins)
 	require.Len(t, shop().Spec.Members, 2)
 
 	dev := &v1alpha1.SessionLimits{MaxDuration: metav1.Duration{Duration: 15 * time.Minute}, RequireReason: true}
 	require.NoError(t, s.SetPolicies(ctx, "ada", nil, "shop", Policies{
-		Sessions: map[v1alpha1.ProjectRole]*v1alpha1.SessionLimits{v1alpha1.ProjectRoleDeveloper: dev},
+		Sessions:   map[v1alpha1.ProjectRole]*v1alpha1.SessionLimits{v1alpha1.ProjectRoleDeveloper: dev},
 		Attributes: map[string]string{"costCentre": "retail-42"}}))
 	got := shop()
 	require.Equal(t, dev, got.Spec.ProjectRoles[v1alpha1.ProjectRoleDeveloper].Sessions)
@@ -89,7 +89,7 @@ func TestTenantWritesKeepWhatTheyDoNotChange(t *testing.T) {
 func TestOnlyHubAdminsChooseThePlatformsPeople(t *testing.T) {
 	ctx, s := acme(t)
 	platform, project := kvtenancy.PlatformObjects()
-	platform.Spec.Admins = []rbacv1.Subject{{Kind: rbacv1.UserKind, APIGroup: rbacv1.GroupName, Name: "ann"}}
+	platform.Spec.Admins = []v1alpha1.TenantAdmin{{Subject: rbacv1.Subject{Kind: rbacv1.UserKind, APIGroup: rbacv1.GroupName, Name: "ann"}}}
 	require.NoError(t, s.Client.Create(ctx, platform))
 	require.NoError(t, s.Client.Create(ctx, project))
 	s.As = func(string, []string) (client.Client, error) { return s.Client, nil }

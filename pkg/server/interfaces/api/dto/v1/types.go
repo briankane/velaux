@@ -30,7 +30,6 @@ import (
 	workflowv1alpha1 "github.com/kubevela/workflow/api/v1alpha1"
 	"helm.sh/helm/v3/pkg/repo"
 	corev1 "k8s.io/api/core/v1"
-	rbacv1 "k8s.io/api/rbac/v1"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/common"
 	corev1alpha1 "github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
@@ -1925,7 +1924,7 @@ type TenantSettings struct {
 	Alias      string                                                   `json:"alias"`
 	Parent     string                                                   `json:"parent,omitempty"`
 	Path       []string                                                 `json:"path"`
-	Admins     []rbacv1.Subject                                         `json:"admins"`
+	Admins     []corev1alpha1.TenantAdmin                                   `json:"admins"`
 	Members    []corev1alpha1.Member                                    `json:"members"`
 	Children   []TenantChild                                            `json:"children"`
 	Projects   []string                                                 `json:"projects"`
@@ -1953,8 +1952,8 @@ type TenantCan struct {
 
 // TenantPeople are a Tenant's admins and members.
 type TenantPeople struct {
-	Admins  []rbacv1.Subject      `json:"admins"`
-	Members []corev1alpha1.Member `json:"members"`
+	Admins  []corev1alpha1.TenantAdmin `json:"admins"`
+	Members []corev1alpha1.Member  `json:"members"`
 }
 
 // TenantPolicies are what a Tenant may reach, set from the level above.

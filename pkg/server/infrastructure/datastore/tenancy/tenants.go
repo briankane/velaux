@@ -86,10 +86,10 @@ func (h *hub) shownAsProject(t *v1alpha1.Tenant) bool {
 	}
 	for i := range h.projects {
 		p := &h.projects[i]
-		if p.Spec.Tenant != t.Name {
+		if kvtenancy.ProjectTenant(p) != t.Name {
 			continue
 		}
-		if _, env := p.Annotations[kvtenancy.AnnotationVelaUXEnv]; p.Name != home(t) || env {
+		if _, env := p.Annotations[kvtenancy.AnnotationVelaUXEnv]; kvtenancy.ProjectNamespace(p) != home(t) || env {
 			return true
 		}
 	}
@@ -118,6 +118,14 @@ func holds(subjects []rbacv1.Subject, user string, groups []string) bool {
 	return false
 }
 
+func adminSubjects(as []v1alpha1.TenantAdmin) []rbacv1.Subject {
+	out := make([]rbacv1.Subject, 0, len(as))
+	for _, a := range as {
+		out = append(out, a.Subject)
+	}
+	return out
+}
+
 func memberSubjects(ms []v1alpha1.Member) []rbacv1.Subject {
 	out := make([]rbacv1.Subject, 0, len(ms))
 	for _, m := range ms {
@@ -137,13 +145,13 @@ func (h *hub) reached(user string, groups []string, platformAdmin bool) map[stri
 	}
 	for i := range h.tenants {
 		t := &h.tenants[i]
-		if platformAdmin || holds(t.Spec.Admins, user, groups) || holds(memberSubjects(t.Spec.Members), user, groups) {
+		if platformAdmin || holds(adminSubjects(t.Spec.Admins), user, groups) || holds(memberSubjects(t.Spec.Members), user, groups) {
 			reach(t.Name)
 		}
 	}
 	for i := range h.projects {
 		if p := &h.projects[i]; holds(memberSubjects(p.Spec.Members), user, groups) {
-			reach(p.Spec.Tenant)
+			reach(kvtenancy.ProjectTenant(p))
 		}
 	}
 	return out

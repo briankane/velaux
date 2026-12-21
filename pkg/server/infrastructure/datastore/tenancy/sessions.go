@@ -23,6 +23,8 @@ import (
 	"sync"
 	"time"
 
+	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
+
 	"github.com/google/uuid"
 
 	authenticationv1 "k8s.io/api/authentication/v1"
@@ -110,9 +112,9 @@ func (s *Sessions) namespaces(ctx context.Context, project string) ([]string, er
 		return nil, err
 	}
 	var out []string
-	for _, p := range ps.Items {
-		if p.Spec.Tenant == project {
-			out = append(out, p.Name)
+	for i := range ps.Items {
+		if kvtenancy.ProjectTenant(&ps.Items[i]) == project {
+			out = append(out, kvtenancy.ProjectNamespace(&ps.Items[i]))
 		}
 	}
 	sort.Strings(out)
@@ -366,8 +368,8 @@ func (s *Sessions) Requests(ctx context.Context, user string, groups []string) (
 		return nil, err
 	}
 	project := map[string]string{}
-	for _, p := range ps.Items {
-		project[p.Name] = p.Spec.Tenant
+	for i := range ps.Items {
+		project[kvtenancy.ProjectNamespace(&ps.Items[i])] = kvtenancy.ProjectTenant(&ps.Items[i])
 	}
 	me, err := s.as(user, groups)
 	if err != nil {

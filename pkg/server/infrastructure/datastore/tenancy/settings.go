@@ -22,7 +22,6 @@ import (
 	"sort"
 
 	authorizationv1 "k8s.io/api/authorization/v1"
-	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -44,7 +43,7 @@ type Settings struct {
 	Alias    string
 	Parent   string
 	Path     []string
-	Admins   []rbacv1.Subject
+	Admins   []v1alpha1.TenantAdmin
 	Members  []v1alpha1.Member
 	Children []Child
 	// Projects are the Projects the Tenant owns itself; Home is the one holding its shared Configs.
@@ -132,7 +131,7 @@ func (s *Store) TenantSettings(ctx context.Context, user string, groups []string
 	}
 	sort.Slice(out.Children, func(i, j int) bool { return out.Children[i].Alias < out.Children[j].Alias })
 	for i := range h.projects {
-		if p := &h.projects[i]; p.Spec.Tenant == name {
+		if p := &h.projects[i]; kvtenancy.ProjectTenant(p) == name {
 			out.Projects = append(out.Projects, p.Name)
 		}
 	}
@@ -172,7 +171,7 @@ func (s *Store) change(ctx context.Context, user string, groups []string, name s
 }
 
 // SetPeople writes a Tenant's admins and members.
-func (s *Store) SetPeople(ctx context.Context, user string, groups []string, name string, admins []rbacv1.Subject, members []v1alpha1.Member) error {
+func (s *Store) SetPeople(ctx context.Context, user string, groups []string, name string, admins []v1alpha1.TenantAdmin, members []v1alpha1.Member) error {
 	return s.change(ctx, user, groups, name, func(t *v1alpha1.Tenant) {
 		t.Spec.Admins, t.Spec.Members = admins, members
 	})
@@ -227,7 +226,7 @@ func (s *Store) AddProject(ctx context.Context, user string, groups []string, na
 	if err != nil {
 		return err
 	}
-	return c.Create(ctx, &v1alpha1.Project{ObjectMeta: metav1.ObjectMeta{Name: project}, Spec: v1alpha1.ProjectSpec{Tenant: name}})
+	return c.Create(ctx, &v1alpha1.Project{ObjectMeta: metav1.ObjectMeta{Namespace: kvtenancy.TenantNamespace(name), Name: project}})
 }
 
 // Remove deletes a child Tenant or a Project of name, as the person; its namespaces stay, as its deletion policy says.
@@ -241,7 +240,7 @@ func (s *Store) Remove(ctx context.Context, user string, groups []string, name s
 			return ErrNotReached
 		}
 	case *v1alpha1.Project:
-		if o.Spec.Tenant != name {
+		if kvtenancy.ProjectTenant(o) != name {
 			return ErrNotReached
 		}
 	}

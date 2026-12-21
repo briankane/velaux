@@ -64,20 +64,20 @@ func TestMigrateWritesTenantsOnce(t *testing.T) {
 	m, err := Migrate(ctx, ds, c, "vela-system")
 	require.NoError(t, err)
 	require.Equal(t, []string{"shop"}, m.Tenants)
-	require.Equal(t, []string{"shop", "shop-dev", "shop-prod"}, m.Projects)
+	require.Equal(t, []string{"shop", "dev", "prod"}, m.Projects, "named in their Tenant, holding namespaces shop, shop-dev and shop-prod")
 	require.Contains(t, m.Report, "user bob holds custom role deployer in VelaUX project shop (permissions app-management): VelaUX keeps it, tenancy does not; give them a project role on Tenant shop")
 	require.Contains(t, m.Report, "user admin holds VelaUX platform roles admin: there is no hub membership to map them to yet; bind them as hub admins are bound today")
 
 	prod := &v1alpha1.Project{}
-	require.NoError(t, c.Get(ctx, client.ObjectKey{Name: "shop-prod"}, prod))
+	require.NoError(t, c.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-shop", Name: "prod"}, prod))
 	require.Equal(t, []v1alpha1.TargetSelector{{Cluster: "eu", Envs: []string{"shop"}}}, prod.Spec.Targets)
-	require.Equal(t, "true", prod.Annotations[kvtenancy.AnnotationAdopt], "the env's namespace is adopted in place")
+	require.Equal(t, "shop-prod", prod.Spec.Namespace, "the env's namespace is adopted in place")
 
 	require.NoError(t, c.Delete(ctx, prod))
 	again, err := Migrate(ctx, ds, c, "vela-system")
 	require.NoError(t, err)
 	require.Equal(t, m.Projects, again.Projects, "a second start reads the record")
-	require.True(t, apierrors.IsNotFound(c.Get(ctx, client.ObjectKey{Name: "shop-prod"}, &v1alpha1.Project{})), "and writes nothing again")
+	require.True(t, apierrors.IsNotFound(c.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-shop", Name: "prod"}, &v1alpha1.Project{})), "and writes nothing again")
 }
 
 // migrated is shop after migration, read through the Store.
@@ -126,12 +126,12 @@ func TestStoreWritesVelaUXRecordsAsTenants(t *testing.T) {
 
 	require.NoError(t, s.Add(ctx, &model.Env{Name: "qa", Project: "shop", Namespace: "shop-qa", Targets: []string{"eu"}}))
 	qa := &v1alpha1.Project{}
-	require.NoError(t, c.Get(ctx, client.ObjectKey{Name: "shop-qa"}, qa))
-	require.Equal(t, "shop", qa.Spec.Tenant)
+	require.NoError(t, c.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-shop", Name: "qa"}, qa))
+	require.Equal(t, "shop-qa", qa.Spec.Namespace)
 	require.Equal(t, []v1alpha1.TargetSelector{{Cluster: "eu", Envs: []string{"shop"}}}, qa.Spec.Targets)
 
 	require.NoError(t, s.Put(ctx, &model.Target{Name: "eu", Project: "shop", Cluster: &model.ClusterTarget{ClusterName: "eu-west", Namespace: "shop"}}))
-	require.NoError(t, c.Get(ctx, client.ObjectKey{Name: "shop-qa"}, qa))
+	require.NoError(t, c.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-shop", Name: "qa"}, qa))
 	require.Equal(t, []v1alpha1.TargetSelector{{Cluster: "eu-west", Envs: []string{"shop"}}}, qa.Spec.Targets, "an env follows its target")
 
 	require.NoError(t, s.Put(ctx, &model.ProjectUser{Username: "bob", ProjectName: "shop", UserRoles: []string{"project-viewer"}}))
@@ -152,13 +152,13 @@ func TestStoreWritesVelaUXRecordsAsTenants(t *testing.T) {
 	require.Equal(t, []string{"project-viewer"}, dan.GroupRoles, "roles through groups stay VelaUX's until sign-in sets them again")
 
 	require.NoError(t, s.Delete(ctx, &model.Env{Name: "qa"}))
-	require.True(t, apierrors.IsNotFound(c.Get(ctx, client.ObjectKey{Name: "shop-qa"}, &v1alpha1.Project{})))
+	require.True(t, apierrors.IsNotFound(c.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-shop", Name: "qa"}, &v1alpha1.Project{})))
 
 	require.NoError(t, s.Add(ctx, &model.Project{Name: "blog", Owner: "cat", Namespace: "blog"}))
-	require.NoError(t, c.Get(ctx, client.ObjectKey{Name: "blog"}, &v1alpha1.Project{}), "a new project's namespace is its Tenant's home Project")
+	require.NoError(t, c.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-blog", Name: "blog"}, &v1alpha1.Project{}), "a new project's namespace is its Tenant's home Project")
 	require.NoError(t, s.Delete(ctx, &model.Project{Name: "blog"}))
 	require.True(t, apierrors.IsNotFound(c.Get(ctx, client.ObjectKey{Name: "blog"}, &v1alpha1.Tenant{})))
-	require.True(t, apierrors.IsNotFound(c.Get(ctx, client.ObjectKey{Name: "blog"}, &v1alpha1.Project{})))
+	require.True(t, apierrors.IsNotFound(c.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-blog", Name: "blog"}, &v1alpha1.Project{})))
 }
 
 func TestStoreLeavesOtherTablesToTheDatastore(t *testing.T) {
@@ -191,7 +191,7 @@ func TestStoreReadsAnEnvInItsProjectsOwnNamespace(t *testing.T) {
 	require.Equal(t, "default", envs[0].(*model.Env).Namespace)
 
 	require.NoError(t, s.Delete(ctx, &model.Env{Name: "default"}))
-	require.NoError(t, c.Get(ctx, client.ObjectKey{Name: "default"}, &v1alpha1.Project{}), "the project keeps its home")
+	require.NoError(t, c.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-default", Name: "default"}, &v1alpha1.Project{}), "the project keeps its home")
 	envs, err = s.List(ctx, &model.Env{Project: "default"}, nil)
 	require.NoError(t, err)
 	require.Empty(t, envs)

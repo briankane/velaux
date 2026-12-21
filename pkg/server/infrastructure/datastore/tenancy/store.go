@@ -283,11 +283,11 @@ func (h *hub) envs() []*v1alpha1.Project {
 	var out []*v1alpha1.Project
 	for i := range h.projects {
 		p := &h.projects[i]
-		hn, ok := homes[p.Spec.Tenant]
+		hn, ok := homes[kvtenancy.ProjectTenant(p)]
 		if !ok {
 			continue
 		}
-		if _, env := p.Annotations[kvtenancy.AnnotationVelaUXEnv]; hn == p.Name && !env {
+		if _, env := p.Annotations[kvtenancy.AnnotationVelaUXEnv]; hn == kvtenancy.ProjectNamespace(p) && !env {
 			continue
 		}
 		out = append(out, p)
@@ -310,7 +310,7 @@ func (s *Store) records(ctx context.Context, table string) ([]datastore.Entity, 
 		}
 	case (&model.Env{}).TableName():
 		for _, p := range h.envs() {
-			if h.inScope(ctx, p.Spec.Tenant) {
+			if h.inScope(ctx, kvtenancy.ProjectTenant(p)) {
 				out = append(out, envOf(p))
 			}
 		}
@@ -336,9 +336,10 @@ func (s *Store) records(ctx context.Context, table string) ([]datastore.Entity, 
 	return out, nil
 }
 
+// home is the namespace of a Tenant's VelaUX project, which holds its Configs.
 func home(t *v1alpha1.Tenant) string {
-	if t.Spec.Home != "" {
-		return t.Spec.Home
+	if n := t.Annotations[kvtenancy.AnnotationVelaUXNamespace]; n != "" {
+		return n
 	}
 	return t.Name
 }
@@ -364,7 +365,7 @@ func envName(p *v1alpha1.Project) string {
 
 func envOf(p *v1alpha1.Project) *model.Env {
 	e := &model.Env{Name: envName(p), Alias: p.Annotations[kvtenancy.AnnotationAlias], Description: p.Annotations[kvtenancy.AnnotationDescription],
-		Project: p.Spec.Tenant, Namespace: p.Name}
+		Project: kvtenancy.ProjectTenant(p), Namespace: kvtenancy.ProjectNamespace(p)}
 	_ = json.Unmarshal([]byte(p.Annotations[kvtenancy.AnnotationVelaUXEnvTargets]), &e.Targets)
 	stamp(&e.BaseModel, p.ObjectMeta)
 	return e
@@ -535,13 +536,18 @@ func compareFloat(a, b float64) int {
 }
 
 // edit changes a Tenant or Project and writes it, again on a conflict.
-func (s *Store) edit(ctx context.Context, obj client.Object, name string, change func() error) error {
+func (s *Store) edit(ctx context.Context, obj client.Object, key client.ObjectKey, change func() error, project ...func(*v1alpha1.Project)) error {
 	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
-		if err := s.Client.Get(ctx, client.ObjectKey{Name: name}, obj); err != nil {
+		if err := s.Client.Get(ctx, key, obj); err != nil {
 			return err
 		}
 		if err := change(); err != nil {
 			return err
+		}
+		if p, ok := obj.(*v1alpha1.Project); ok {
+			for _, f := range project {
+				f(p)
+			}
 		}
 		return s.Client.Update(ctx, obj)
 	})
@@ -616,13 +622,12 @@ func (s *Store) writeProject(ctx context.Context, p *model.Project) error {
 	t := &v1alpha1.Tenant{}
 	err := s.Client.Get(ctx, client.ObjectKey{Name: p.Name}, t)
 	if apierrors.IsNotFound(err) {
-		t = &v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: p.Name, Annotations: map[string]string{}}, Spec: v1alpha1.TenantSpec{Home: ns}}
+		t = &v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: p.Name, Annotations: map[string]string{kvtenancy.AnnotationVelaUXNamespace: ns}}}
 		setProjectAnnotations(t, p)
 		if err := s.Client.Create(ctx, t); err != nil {
 			return datastore.NewDBError(err)
 		}
-		hp := &v1alpha1.Project{ObjectMeta: metav1.ObjectMeta{Name: ns, Annotations: map[string]string{kvtenancy.AnnotationAdopt: "true"}},
-			Spec: v1alpha1.ProjectSpec{Tenant: p.Name}}
+		hp := kvtenancy.AdoptingProject(ns, p.Name)
 		if err := s.Client.Create(ctx, hp); err != nil && !apierrors.IsAlreadyExists(err) {
 			return datastore.NewDBError(err)
 		}
@@ -631,7 +636,7 @@ func (s *Store) writeProject(ctx context.Context, p *model.Project) error {
 	if err != nil {
 		return datastore.NewDBError(err)
 	}
-	return s.edit(ctx, t, p.Name, func() error {
+	return s.edit(ctx, t, client.ObjectKey{Name: p.Name}, func() error {
 		setProjectAnnotations(t, p)
 		return nil
 	})
@@ -671,8 +676,8 @@ func (s *Store) envProject(ctx context.Context, name string) (*v1alpha1.Project,
 	for _, p := range h.envs() {
 		if envName(p) == name {
 			for i := range h.tenants {
-				if h.tenants[i].Name == p.Spec.Tenant {
-					return p, home(&h.tenants[i]) == p.Name, nil
+				if h.tenants[i].Name == kvtenancy.ProjectTenant(p) {
+					return p, home(&h.tenants[i]) == kvtenancy.ProjectNamespace(p), nil
 				}
 			}
 		}
@@ -717,15 +722,18 @@ func (s *Store) writeEnv(ctx context.Context, e *model.Env) error {
 	existing, _, err := s.envProject(ctx, e.Name)
 	if errors.Is(err, datastore.ErrRecordNotExist) {
 		// An env made in its project's own namespace is that Tenant's home.
-		hp := &v1alpha1.Project{}
-		if err := s.Client.Get(ctx, client.ObjectKey{Name: e.Namespace}, hp); err == nil && hp.Spec.Tenant == e.Project {
-			return s.edit(ctx, hp, hp.Name, func() error {
-				set(hp)
-				return nil
-			})
+		h, err := s.read(ctx)
+		if err != nil {
+			return err
 		}
-		p := &v1alpha1.Project{ObjectMeta: metav1.ObjectMeta{Name: e.Namespace, Annotations: map[string]string{kvtenancy.AnnotationAdopt: "true"}},
-			Spec: v1alpha1.ProjectSpec{Tenant: e.Project}}
+		for i := range h.projects {
+			if hp := &h.projects[i]; kvtenancy.ProjectNamespace(hp) == e.Namespace && kvtenancy.ProjectTenant(hp) == e.Project {
+				return s.edit(ctx, &v1alpha1.Project{}, client.ObjectKeyFromObject(hp), func() error {
+					return nil
+				}, set)
+			}
+		}
+		p := kvtenancy.AdoptingProject(e.Namespace, e.Project)
 		set(p)
 		if err := s.Client.Create(ctx, p); err != nil {
 			return datastore.NewDBError(err)
@@ -735,11 +743,7 @@ func (s *Store) writeEnv(ctx context.Context, e *model.Env) error {
 	if err != nil {
 		return err
 	}
-	p := &v1alpha1.Project{}
-	return s.edit(ctx, p, existing.Name, func() error {
-		set(p)
-		return nil
-	})
+	return s.edit(ctx, &v1alpha1.Project{}, client.ObjectKeyFromObject(existing), func() error { return nil }, set)
 }
 
 // removeEnv deletes the env's Project, whose namespace stays. An env in its Tenant's home leaves the home in place.
@@ -750,7 +754,7 @@ func (s *Store) removeEnv(ctx context.Context, e *model.Env) error {
 	}
 	if isHome {
 		hp := &v1alpha1.Project{}
-		return s.edit(ctx, hp, p.Name, func() error {
+		return s.edit(ctx, hp, client.ObjectKeyFromObject(p), func() error {
 			for _, k := range []string{kvtenancy.AnnotationVelaUXEnv, kvtenancy.AnnotationAlias, kvtenancy.AnnotationDescription, kvtenancy.AnnotationVelaUXEnvTargets} {
 				delete(hp.Annotations, k)
 			}
@@ -767,7 +771,7 @@ func (s *Store) removeEnv(ctx context.Context, e *model.Env) error {
 // writeTarget keeps a named target on its project's Tenant, and pins every env naming it again.
 func (s *Store) writeTarget(ctx context.Context, tg *model.Target) error {
 	t := &v1alpha1.Tenant{}
-	if err := s.edit(ctx, t, tg.Project, func() error {
+	if err := s.edit(ctx, t, client.ObjectKey{Name: tg.Project}, func() error {
 		named := namedTargets(t)
 		info := kvtenancy.VelaUXTargetInfo{Alias: tg.Alias, Description: tg.Description, Variable: tg.Variable}
 		if tg.Cluster != nil {
@@ -789,7 +793,7 @@ func (s *Store) removeTarget(ctx context.Context, tg *model.Target) error {
 	}
 	project := found.(*model.Target).Project
 	t := &v1alpha1.Tenant{}
-	if err := s.edit(ctx, t, project, func() error {
+	if err := s.edit(ctx, t, client.ObjectKey{Name: project}, func() error {
 		named := namedTargets(t)
 		delete(named, tg.Name)
 		setJSON(annotations(t), kvtenancy.AnnotationVelaUXTargets, named, len(named) == 0)
@@ -820,7 +824,7 @@ func (s *Store) repin(ctx context.Context, project, target string) error {
 // writeMember sets a user's roles on the project's Tenant: built-in roles as members, others for VelaUX alone.
 func (s *Store) writeMember(ctx context.Context, u *model.ProjectUser) error {
 	t := &v1alpha1.Tenant{}
-	return s.edit(ctx, t, u.ProjectName, func() error {
+	return s.edit(ctx, t, client.ObjectKey{Name: u.ProjectName}, func() error {
 		setMember(t, u.Username, u.UserRoles, u.GroupRoles)
 		return nil
 	})
@@ -828,7 +832,7 @@ func (s *Store) writeMember(ctx context.Context, u *model.ProjectUser) error {
 
 func (s *Store) removeMember(ctx context.Context, u *model.ProjectUser) error {
 	t := &v1alpha1.Tenant{}
-	return s.edit(ctx, t, u.ProjectName, func() error {
+	return s.edit(ctx, t, client.ObjectKey{Name: u.ProjectName}, func() error {
 		setMember(t, u.Username, nil, nil)
 		return nil
 	})
