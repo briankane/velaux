@@ -1,0 +1,215 @@
+/*
+Copyright 2026 The KubeVela Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package api
+
+import (
+	"errors"
+	"slices"
+	"strings"
+
+	restfulspec "github.com/emicklei/go-restful-openapi/v2"
+	"github.com/emicklei/go-restful/v3"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
+
+	"github.com/kubevela/velaux/pkg/server/domain/model"
+	"github.com/kubevela/velaux/pkg/server/domain/service"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
+	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
+	"github.com/kubevela/velaux/pkg/server/utils/bcode"
+)
+
+// tenantSettings administers Tenants. Any signed-in person may call it: it shows only Tenants they are in, and every
+// change is written as them, so the hub's RBAC and admission decide it.
+type tenantSettings struct {
+	Store datastore.DataStore `inject:"datastore"`
+}
+
+// NewTenantSettings is the Tenant settings API.
+func NewTenantSettings() Interface {
+	return &tenantSettings{}
+}
+
+func (t *tenantSettings) GetWebServiceRoute() *restful.WebService {
+	ws := new(restful.WebService)
+	ws.Path(versionPrefix + "/tenant_settings").Consumes(restful.MIME_JSON).Produces(restful.MIME_JSON).
+		Doc("administer Tenants, as the person")
+	tags := []string{"tenant"}
+	tenant := ws.PathParameter("tenantName", "the Tenant").DataType("string")
+	ws.Route(ws.POST("").To(t.createTop).Doc("create a top-level Tenant").Metadata(restfulspec.KeyOpenAPITags, tags).
+		Reads(apis.NewTenantChild{}).Returns(200, "OK", apis.TenantSettings{}).Writes(apis.TenantSettings{}))
+	ws.Route(ws.GET("/{tenantName}").To(t.get).Doc("a Tenant and what the person may change of it").Metadata(restfulspec.KeyOpenAPITags, tags).
+		Param(tenant).Returns(200, "OK", apis.TenantSettings{}).Writes(apis.TenantSettings{}))
+	ws.Route(ws.PUT("/{tenantName}/people").To(t.people).Doc("set a Tenant's admins and members").Metadata(restfulspec.KeyOpenAPITags, tags).
+		Param(tenant).Reads(apis.TenantPeople{}).Returns(200, "OK", apis.TenantSettings{}).Writes(apis.TenantSettings{}))
+	ws.Route(ws.PUT("/{tenantName}/policies").To(t.policies).Doc("set what a Tenant may reach").Metadata(restfulspec.KeyOpenAPITags, tags).
+		Param(tenant).Reads(apis.TenantPolicies{}).Returns(200, "OK", apis.TenantSettings{}).Writes(apis.TenantSettings{}))
+	ws.Route(ws.POST("/{tenantName}/children").To(t.addChild).Doc("create a Tenant below").Metadata(restfulspec.KeyOpenAPITags, tags).
+		Param(tenant).Reads(apis.NewTenantChild{}).Returns(200, "OK", apis.TenantSettings{}).Writes(apis.TenantSettings{}))
+	ws.Route(ws.DELETE("/{tenantName}/children/{childName}").To(t.removeChild).Doc("delete a Tenant below; its namespaces stay").
+		Metadata(restfulspec.KeyOpenAPITags, tags).Param(tenant).Param(ws.PathParameter("childName", "the child Tenant").DataType("string")).
+		Returns(200, "OK", apis.TenantSettings{}).Writes(apis.TenantSettings{}))
+	ws.Route(ws.POST("/{tenantName}/projects").To(t.addProject).Doc("create a Project of the Tenant").Metadata(restfulspec.KeyOpenAPITags, tags).
+		Param(tenant).Reads(apis.NewTenantChild{}).Returns(200, "OK", apis.TenantSettings{}).Writes(apis.TenantSettings{}))
+	ws.Route(ws.DELETE("/{tenantName}/projects/{projectName}").To(t.removeProject).Doc("delete a Project of the Tenant; its namespace stays").
+		Metadata(restfulspec.KeyOpenAPITags, tags).Param(tenant).Param(ws.PathParameter("projectName", "the Project").DataType("string")).
+		Returns(200, "OK", apis.TenantSettings{}).Writes(apis.TenantSettings{}))
+	ws.Filter(authCheckFilter)
+	return ws
+}
+
+func (t *tenantSettings) who(req *restful.Request) (*tenancy.Store, *model.User, error) {
+	ts, ok := t.Store.(*tenancy.Store)
+	if !ok {
+		return nil, nil, bcode.ErrNotFound
+	}
+	name, _ := req.Request.Context().Value(&apis.CtxKeyUser).(string)
+	u := &model.User{Name: name}
+	if err := t.Store.Get(req.Request.Context(), u); err != nil {
+		return nil, nil, bcode.ErrUnauthorized
+	}
+	return ts, u, nil
+}
+
+// settings answers with the Tenant as it now stands, or the hub's refusal in its own words.
+func (t *tenantSettings) settings(req *restful.Request, res *restful.Response, ts *tenancy.Store, u *model.User, name string, err error) {
+	if err != nil {
+		switch {
+		case errors.Is(err, tenancy.ErrNotReached), apierrors.IsNotFound(err):
+			bcode.ReturnError(req, res, refusal(404, "Tenant "+name+" not found"))
+		case apierrors.IsForbidden(err), apierrors.IsInvalid(err), apierrors.IsAlreadyExists(err):
+			bcode.ReturnError(req, res, refusal(403, hubReason(err)))
+		default:
+			bcode.ReturnError(req, res, err)
+		}
+		return
+	}
+	s, err := ts.TenantSettings(req.Request.Context(), u.Name, u.Groups, slices.Contains(u.UserRoles, service.AdminRole), name)
+	if err != nil {
+		t.settings(req, res, ts, u, name, err)
+		return
+	}
+	out := apis.TenantSettings{Name: s.Name, Alias: s.Alias, Parent: s.Parent, Path: s.Path, Admins: s.Admins, Members: s.Members,
+		Projects: s.Projects, Home: s.Home, Sessions: s.Sessions, Targets: s.Targets, Attributes: s.Attributes, Children: []apis.TenantChild{},
+		Can: apis.TenantCan{People: s.Can.People, Children: s.Can.Children, Projects: s.Can.Projects, Policies: s.Can.Policies}}
+	for _, c := range s.Children {
+		out.Children = append(out.Children, apis.TenantChild{Name: c.Name, Alias: c.Alias, Projects: c.Projects})
+	}
+	write(req, res, out, nil)
+}
+
+// hubReason is what the hub said, without the API server's preamble.
+func hubReason(err error) string {
+	var status apierrors.APIStatus
+	if errors.As(err, &status) {
+		if m := status.Status().Message; m != "" {
+			if i := strings.LastIndex(m, "denied request: "); i >= 0 {
+				return m[i+len("denied request: "):]
+			}
+			return m
+		}
+	}
+	return err.Error()
+}
+
+func (t *tenantSettings) handle(req *restful.Request, res *restful.Response, act func(ts *tenancy.Store, u *model.User) (string, error)) {
+	ts, u, err := t.who(req)
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	name, err := act(ts, u)
+	t.settings(req, res, ts, u, name, err)
+}
+
+func (t *tenantSettings) get(req *restful.Request, res *restful.Response) {
+	t.handle(req, res, func(*tenancy.Store, *model.User) (string, error) { return req.PathParameter("tenantName"), nil })
+}
+
+func (t *tenantSettings) people(req *restful.Request, res *restful.Response) {
+	t.handle(req, res, func(ts *tenancy.Store, u *model.User) (string, error) {
+		name := req.PathParameter("tenantName")
+		var body apis.TenantPeople
+		if err := req.ReadEntity(&body); err != nil {
+			return name, err
+		}
+		return name, ts.SetPeople(req.Request.Context(), u.Name, u.Groups, name, body.Admins, body.Members)
+	})
+}
+
+func (t *tenantSettings) policies(req *restful.Request, res *restful.Response) {
+	t.handle(req, res, func(ts *tenancy.Store, u *model.User) (string, error) {
+		name := req.PathParameter("tenantName")
+		var body apis.TenantPolicies
+		if err := req.ReadEntity(&body); err != nil {
+			return name, err
+		}
+		return name, ts.SetPolicies(req.Request.Context(), u.Name, u.Groups, name,
+			tenancy.Policies{Sessions: body.Sessions, Targets: body.Targets, Attributes: body.Attributes})
+	})
+}
+
+func (t *tenantSettings) addChild(req *restful.Request, res *restful.Response) {
+	t.handle(req, res, func(ts *tenancy.Store, u *model.User) (string, error) {
+		name := req.PathParameter("tenantName")
+		var body apis.NewTenantChild
+		if err := req.ReadEntity(&body); err != nil {
+			return name, err
+		}
+		return name, ts.AddChild(req.Request.Context(), u.Name, u.Groups, name, body.Name, body.Alias)
+	})
+}
+
+func (t *tenantSettings) createTop(req *restful.Request, res *restful.Response) {
+	t.handle(req, res, func(ts *tenancy.Store, u *model.User) (string, error) {
+		var body apis.NewTenantChild
+		if err := req.ReadEntity(&body); err != nil {
+			return "", err
+		}
+		return body.Name, ts.AddChild(req.Request.Context(), u.Name, u.Groups, "", body.Name, body.Alias)
+	})
+}
+
+func (t *tenantSettings) addProject(req *restful.Request, res *restful.Response) {
+	t.handle(req, res, func(ts *tenancy.Store, u *model.User) (string, error) {
+		name := req.PathParameter("tenantName")
+		var body apis.NewTenantChild
+		if err := req.ReadEntity(&body); err != nil {
+			return name, err
+		}
+		return name, ts.AddProject(req.Request.Context(), u.Name, u.Groups, name, body.Name)
+	})
+}
+
+func (t *tenantSettings) removeChild(req *restful.Request, res *restful.Response) {
+	t.remove(req, res, &v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: req.PathParameter("childName")}})
+}
+
+func (t *tenantSettings) removeProject(req *restful.Request, res *restful.Response) {
+	t.remove(req, res, &v1alpha1.Project{ObjectMeta: metav1.ObjectMeta{Name: req.PathParameter("projectName")}})
+}
+
+func (t *tenantSettings) remove(req *restful.Request, res *restful.Response, obj client.Object) {
+	t.handle(req, res, func(ts *tenancy.Store, u *model.User) (string, error) {
+		name := req.PathParameter("tenantName")
+		return name, ts.Remove(req.Request.Context(), u.Name, u.Groups, name, obj)
+	})
+}

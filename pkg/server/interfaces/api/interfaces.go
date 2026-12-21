@@ -104,6 +104,7 @@ func InitAPIBean(mode string) []interface{} {
 	RegisterAPI(NewSession())
 	RegisterAPI(NewApprovals())
 	RegisterAPI(NewTenants())
+	RegisterAPI(NewTenantSettings())
 	RegisterAPI(NewEnv())
 	RegisterAPI(NewPipeline())
 	RegisterAPI(NewSharedWorkflow())

@@ -124,21 +124,13 @@ func memberSubjects(ms []v1alpha1.Member) []rbacv1.Subject {
 	return out
 }
 
-// Tenants are the tenants a person is offered: those where they are an admin or a member of the tenant, of a tenant
-// below it, or of a Project of either. A platform admin is offered every tenant.
-func (s *Store) Tenants(ctx context.Context, user string, groups []string, platformAdmin bool) ([]Tenant, error) {
-	h, err := s.read(ctx)
-	if err != nil {
-		return nil, err
-	}
-	by, parents := h.by, h.parentOf
-	if len(parents) == 0 {
-		return nil, nil
-	}
-	reached := map[string]bool{}
+// reached are the Tenants a person is in, as an admin or a member, or above one they are in, or a Project of; a
+// platform admin reaches every one.
+func (h *hub) reached(user string, groups []string, platformAdmin bool) map[string]bool {
+	out := map[string]bool{}
 	reach := func(tenant string) {
-		for _, n := range chain(by, tenant) {
-			reached[n] = true
+		for _, n := range chain(h.by, tenant) {
+			out[n] = true
 		}
 	}
 	for i := range h.tenants {
@@ -152,6 +144,21 @@ func (s *Store) Tenants(ctx context.Context, user string, groups []string, platf
 			reach(p.Spec.Tenant)
 		}
 	}
+	return out
+}
+
+// Tenants are the tenants a person is offered: those where they are an admin or a member of the tenant, of a tenant
+// below it, or of a Project of either. A platform admin is offered every tenant.
+func (s *Store) Tenants(ctx context.Context, user string, groups []string, platformAdmin bool) ([]Tenant, error) {
+	h, err := s.read(ctx)
+	if err != nil {
+		return nil, err
+	}
+	by, parents := h.by, h.parentOf
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	reached := h.reached(user, groups, platformAdmin)
 	var out []Tenant
 	for name := range reached {
 		if !parents[name] && by[name].Spec.Parent != "" {

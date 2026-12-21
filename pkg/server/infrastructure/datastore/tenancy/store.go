@@ -50,6 +50,9 @@ type Store struct {
 	Asker *Asker
 	// Sessions holds the sessions people open from VelaUX.
 	Sessions *Sessions
+	// As and Allowed stand in for acting as the person and asking the hub, in tests.
+	As      func(user string, groups []string) (client.Client, error)
+	Allowed func(verb, resource, name string) bool
 }
 
 var _ datastore.DataStore = &Store{}

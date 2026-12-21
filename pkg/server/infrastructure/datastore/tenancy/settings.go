@@ -1,0 +1,245 @@
+/*
+Copyright 2026 The KubeVela Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package tenancy
+
+import (
+	"context"
+	"errors"
+	"sort"
+
+	authorizationv1 "k8s.io/api/authorization/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
+	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
+)
+
+// A Tenant is administered as the person: VelaUX reads it, asks the hub what the person may change, and writes as
+// them, so the hub's admission decides every change.
+
+// ErrNotReached is a Tenant the person is in no part of.
+var ErrNotReached = errors.New("tenant not found")
+
+// Settings are a Tenant as its settings page shows it.
+type Settings struct {
+	Name     string
+	Alias    string
+	Parent   string
+	Path     []string
+	Admins   []rbacv1.Subject
+	Members  []v1alpha1.Member
+	Children []Child
+	// Projects are the Projects the Tenant owns itself; Home is the one holding its shared Configs.
+	Projects   []string
+	Home       string
+	Sessions   map[v1alpha1.ProjectRole]*v1alpha1.SessionLimits
+	Targets    []v1alpha1.TargetSelector
+	Attributes map[string]string
+	Can        Can
+}
+
+// Child is a Tenant directly below.
+type Child struct {
+	Name     string
+	Alias    string
+	Projects int
+}
+
+// Can is what the person may change: People are the Tenant's admins and members, Children and Projects what sits
+// below it, Policies what it may reach, which is the level above's.
+type Can struct {
+	People   bool
+	Children bool
+	Projects bool
+	Policies bool
+}
+
+// Policies are the fields the level above sets.
+type Policies struct {
+	Sessions   map[v1alpha1.ProjectRole]*v1alpha1.SessionLimits
+	Targets    []v1alpha1.TargetSelector
+	Attributes map[string]string
+}
+
+func (s *Store) person(user string, groups []string) (client.Client, error) {
+	if s.As != nil {
+		return s.As(user, groups)
+	}
+	if s.Sessions == nil {
+		return nil, errors.New("tenancy is off")
+	}
+	return s.Sessions.as(user, groups)
+}
+
+func (s *Store) allowed(ctx context.Context, c client.Client, verb, resource, name string) bool {
+	if s.Allowed != nil {
+		return s.Allowed(verb, resource, name)
+	}
+	r := &authorizationv1.SelfSubjectAccessReview{Spec: authorizationv1.SelfSubjectAccessReviewSpec{ResourceAttributes: &authorizationv1.ResourceAttributes{
+		Verb: verb, Group: "core.oam.dev", Resource: resource, Name: name}}}
+	return c.Create(ctx, r) == nil && r.Status.Allowed
+}
+
+// TenantSettings reads a Tenant the person reaches, and what they may change of it.
+func (s *Store) TenantSettings(ctx context.Context, user string, groups []string, platformAdmin bool, name string) (*Settings, error) {
+	h, err := s.read(ctx)
+	if err != nil {
+		return nil, err
+	}
+	t, ok := h.by[name]
+	if !ok || !h.reached(user, groups, platformAdmin)[name] {
+		return nil, ErrNotReached
+	}
+	out := &Settings{Name: t.Name, Alias: alias(t), Parent: t.Spec.Parent, Admins: t.Spec.Admins, Members: t.Spec.Members,
+		Home: home(t), Targets: t.Spec.Targets, Attributes: t.Spec.Attributes, Sessions: map[v1alpha1.ProjectRole]*v1alpha1.SessionLimits{}}
+	up := chain(h.by, name)
+	for i := len(up) - 1; i >= 0; i-- {
+		out.Path = append(out.Path, alias(h.by[up[i]]))
+	}
+	for r, ps := range t.Spec.ProjectRoles {
+		if ps.Sessions != nil {
+			out.Sessions[r] = ps.Sessions
+		}
+	}
+	for i := range h.tenants {
+		if c := &h.tenants[i]; c.Spec.Parent == name {
+			n := 0
+			for j := range h.tenants {
+				if p := &h.tenants[j]; under(h.by, p.Name, c.Name) && h.shownAsProject(p) {
+					n++
+				}
+			}
+			out.Children = append(out.Children, Child{Name: c.Name, Alias: alias(c), Projects: n})
+		}
+	}
+	sort.Slice(out.Children, func(i, j int) bool { return out.Children[i].Alias < out.Children[j].Alias })
+	for i := range h.projects {
+		if p := &h.projects[i]; p.Spec.Tenant == name {
+			out.Projects = append(out.Projects, p.Name)
+		}
+	}
+	sort.Strings(out.Projects)
+	c, err := s.person(user, groups)
+	if err != nil {
+		return nil, err
+	}
+	own := s.allowed(ctx, c, "update", "tenants", name)
+	out.Can = Can{People: own, Children: own, Projects: own && s.allowed(ctx, c, "create", "projects", "")}
+	if t.Spec.Parent == "" {
+		out.Can.Policies = s.allowed(ctx, c, "update", "tenants", "")
+	} else {
+		out.Can.Policies = s.allowed(ctx, c, "update", "tenants", t.Spec.Parent)
+	}
+	return out, nil
+}
+
+// change applies edit to the Tenant and writes it as the person.
+func (s *Store) change(ctx context.Context, user string, groups []string, name string, edit func(*v1alpha1.Tenant)) error {
+	t := &v1alpha1.Tenant{}
+	if err := s.Client.Get(ctx, client.ObjectKey{Name: name}, t); err != nil {
+		return err
+	}
+	edit(t)
+	c, err := s.person(user, groups)
+	if err != nil {
+		return err
+	}
+	return c.Update(ctx, t)
+}
+
+// SetPeople writes a Tenant's admins and members.
+func (s *Store) SetPeople(ctx context.Context, user string, groups []string, name string, admins []rbacv1.Subject, members []v1alpha1.Member) error {
+	return s.change(ctx, user, groups, name, func(t *v1alpha1.Tenant) {
+		t.Spec.Admins, t.Spec.Members = admins, members
+	})
+}
+
+// SetPolicies writes what a Tenant may reach: session rules per role, targets and attributes. A role's other
+// settings are kept.
+func (s *Store) SetPolicies(ctx context.Context, user string, groups []string, name string, p Policies) error {
+	return s.change(ctx, user, groups, name, func(t *v1alpha1.Tenant) {
+		t.Spec.Targets, t.Spec.Attributes = p.Targets, p.Attributes
+		roles := t.Spec.ProjectRoles
+		if roles == nil {
+			roles = map[v1alpha1.ProjectRole]v1alpha1.ProjectRoleSettings{}
+		}
+		for r, rs := range roles {
+			rs.Sessions = p.Sessions[r]
+			roles[r] = rs
+		}
+		for r, sl := range p.Sessions {
+			if _, ok := roles[r]; !ok {
+				roles[r] = v1alpha1.ProjectRoleSettings{Sessions: sl}
+			}
+		}
+		for r, rs := range roles {
+			if rs.Sessions == nil && len(rs.OperationImpact) == 0 && len(rs.TargetAccess) == 0 {
+				delete(roles, r)
+			}
+		}
+		if len(roles) == 0 {
+			roles = nil
+		}
+		t.Spec.ProjectRoles = roles
+	})
+}
+
+// AddChild creates a Tenant below name, as the person.
+func (s *Store) AddChild(ctx context.Context, user string, groups []string, name, child, childAlias string) error {
+	c, err := s.person(user, groups)
+	if err != nil {
+		return err
+	}
+	t := &v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: child}, Spec: v1alpha1.TenantSpec{Parent: name}}
+	if childAlias != "" {
+		t.Annotations = map[string]string{kvtenancy.AnnotationAlias: childAlias}
+	}
+	return c.Create(ctx, t)
+}
+
+// AddProject creates a Project of name, as the person.
+func (s *Store) AddProject(ctx context.Context, user string, groups []string, name, project string) error {
+	c, err := s.person(user, groups)
+	if err != nil {
+		return err
+	}
+	return c.Create(ctx, &v1alpha1.Project{ObjectMeta: metav1.ObjectMeta{Name: project}, Spec: v1alpha1.ProjectSpec{Tenant: name}})
+}
+
+// Remove deletes a child Tenant or a Project of name, as the person; its namespaces stay, as its deletion policy says.
+func (s *Store) Remove(ctx context.Context, user string, groups []string, name string, obj client.Object) error {
+	if err := s.Client.Get(ctx, client.ObjectKeyFromObject(obj), obj); err != nil {
+		return err
+	}
+	switch o := obj.(type) {
+	case *v1alpha1.Tenant:
+		if o.Spec.Parent != name {
+			return ErrNotReached
+		}
+	case *v1alpha1.Project:
+		if o.Spec.Tenant != name {
+			return ErrNotReached
+		}
+	}
+	c, err := s.person(user, groups)
+	if err != nil {
+		return err
+	}
+	return c.Delete(ctx, obj)
+}

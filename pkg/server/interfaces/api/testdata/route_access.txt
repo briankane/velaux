@@ -34,6 +34,8 @@ hub DELETE /api/v1/sessions/{projectName} signed-in
 hub DELETE /api/v1/shared-workflows/global/{workflowName} sharedWorkflow:delete
 hub DELETE /api/v1/shared-workflows/project/{workflowName} project/workflow:delete
 hub DELETE /api/v1/targets/{targetName} target:delete
+hub DELETE /api/v1/tenant_settings/{tenantName}/children/{childName} signed-in
+hub DELETE /api/v1/tenant_settings/{tenantName}/projects/{projectName} signed-in
 hub DELETE /api/v1/token_integrations/{integrationName} tokenIntegration:delete
 hub DELETE /api/v1/users/{username} user:delete
 hub DELETE /scim/v2/Groups/{id} scim-secret
@@ -169,6 +171,7 @@ hub GET /api/v1/system_info/ signed-in
 hub GET /api/v1/system_info/tenancy systemSetting:update
 hub GET /api/v1/targets/ target:list
 hub GET /api/v1/targets/{targetName} target:detail
+hub GET /api/v1/tenant_settings/{tenantName} signed-in
 hub GET /api/v1/tenants/ signed-in
 hub GET /api/v1/token_integrations/ tokenIntegration:list
 hub GET /api/v1/token_integrations/machine_access tokenIntegration:list
@@ -257,6 +260,9 @@ hub POST /api/v1/sessions/{projectName} signed-in
 hub POST /api/v1/shared-workflows/global sharedWorkflow:create
 hub POST /api/v1/shared-workflows/project project/workflow:create
 hub POST /api/v1/targets/ target:create
+hub POST /api/v1/tenant_settings/ signed-in
+hub POST /api/v1/tenant_settings/{tenantName}/children signed-in
+hub POST /api/v1/tenant_settings/{tenantName}/projects signed-in
 hub POST /api/v1/token_integrations/ tokenIntegration:create
 hub POST /api/v1/token_integrations/test_token tokenIntegration:list
 hub POST /api/v1/users/ user:create
@@ -307,6 +313,8 @@ hub PUT /api/v1/system_info/ systemSetting:update
 hub PUT /api/v1/system_info/experimental_features/{feature} systemSetting:update
 hub PUT /api/v1/system_info/password_sign_in systemSetting:update
 hub PUT /api/v1/targets/{targetName} target:update
+hub PUT /api/v1/tenant_settings/{tenantName}/people signed-in
+hub PUT /api/v1/tenant_settings/{tenantName}/policies signed-in
 hub PUT /api/v1/token_integrations/machine_access tokenIntegration:update
 hub PUT /api/v1/token_integrations/{integrationName} tokenIntegration:update
 hub PUT /api/v1/users/{username} user:update

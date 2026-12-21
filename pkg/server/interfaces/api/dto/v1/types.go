@@ -30,8 +30,10 @@ import (
 	workflowv1alpha1 "github.com/kubevela/workflow/api/v1alpha1"
 	"helm.sh/helm/v3/pkg/repo"
 	corev1 "k8s.io/api/core/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/common"
+	corev1alpha1 "github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/apis/types"
 	"github.com/oam-dev/kubevela/pkg/addon"
@@ -1857,9 +1859,9 @@ type SessionsResponse struct {
 
 // AssumableRole is a role the person may assume, in the namespaces named.
 type AssumableRole struct {
-	Name          string   `json:"name"`
-	Role          string   `json:"role,omitempty"`
-	Namespaces    []string `json:"namespaces"`
+	Name            string   `json:"name"`
+	Role            string   `json:"role,omitempty"`
+	Namespaces      []string `json:"namespaces"`
 	MaxDuration     string   `json:"maxDuration,omitempty"`
 	RequireReason   bool     `json:"requireReason,omitempty"`
 	RequireApproval bool     `json:"requireApproval,omitempty"`
@@ -1912,6 +1914,57 @@ type TenantBase struct {
 	Alias    string   `json:"alias"`
 	Path     []string `json:"path"`
 	Projects []string `json:"projects"`
+}
+
+// TenantSettings are a Tenant as its settings page shows it, with what the person may change.
+type TenantSettings struct {
+	Name       string                                                   `json:"name"`
+	Alias      string                                                   `json:"alias"`
+	Parent     string                                                   `json:"parent,omitempty"`
+	Path       []string                                                 `json:"path"`
+	Admins     []rbacv1.Subject                                         `json:"admins"`
+	Members    []corev1alpha1.Member                                    `json:"members"`
+	Children   []TenantChild                                            `json:"children"`
+	Projects   []string                                                 `json:"projects"`
+	Home       string                                                   `json:"home"`
+	Sessions   map[corev1alpha1.ProjectRole]*corev1alpha1.SessionLimits `json:"sessions"`
+	Targets    []corev1alpha1.TargetSelector                            `json:"targets"`
+	Attributes map[string]string                                        `json:"attributes"`
+	Can        TenantCan                                                `json:"can"`
+}
+
+// TenantChild is a Tenant directly below.
+type TenantChild struct {
+	Name     string `json:"name"`
+	Alias    string `json:"alias"`
+	Projects int    `json:"projects"`
+}
+
+// TenantCan is what the person may change: People and what sits below are the Tenant's admins', Policies the level above's.
+type TenantCan struct {
+	People   bool `json:"people"`
+	Children bool `json:"children"`
+	Projects bool `json:"projects"`
+	Policies bool `json:"policies"`
+}
+
+// TenantPeople are a Tenant's admins and members.
+type TenantPeople struct {
+	Admins  []rbacv1.Subject      `json:"admins"`
+	Members []corev1alpha1.Member `json:"members"`
+}
+
+// TenantPolicies are what a Tenant may reach, set from the level above.
+type TenantPolicies struct {
+	Sessions   map[corev1alpha1.ProjectRole]*corev1alpha1.SessionLimits `json:"sessions"`
+	Targets    []corev1alpha1.TargetSelector                            `json:"targets"`
+	Attributes map[string]string                                        `json:"attributes"`
+}
+
+// NewTenantChild names a Tenant or a Project to create.
+type NewTenantChild struct {
+	Name  string `json:"name"`
+	Alias string `json:"alias,omitempty"`
 }
 
 // DecideRequest answers an assumption: Approve or Deny.
