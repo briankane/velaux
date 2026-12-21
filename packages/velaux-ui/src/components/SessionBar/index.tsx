@@ -77,6 +77,7 @@ export const SessionBar = ({ project, onChange }: Props) => {
           <Translation>This project gives no standing roles. Assume one to work in it:</Translation>
           <Select
             size="small"
+            style={{ width: 200 }}
             value={role}
             placeholder="Role"
             onChange={(v: string) => setRole(v)}
@@ -84,12 +85,13 @@ export const SessionBar = ({ project, onChange }: Props) => {
           />
           <Select
             size="small"
+            style={{ width: 110 }}
             value={duration}
             onChange={(v: string) => setDuration(v)}
             dataSource={durations.map((d) => ({ value: d, label: `for ${d}` }))}
           />
           {picked?.requireReason && (
-            <Input size="small" placeholder="Reason" value={reason} onChange={(v: string) => setReason(v)} />
+            <Input size="small" style={{ width: 220 }} placeholder="Reason" value={reason} onChange={(v: string) => setReason(v)} />
           )}
           <Button
             size="small"
