@@ -162,6 +162,7 @@ class Projects extends Component<Props, State> {
       return null;
     }
     const report = tenancy.report || [];
+    const wildcards = tenancy.wildcards || [];
     return (
       <div className="tenancy-notes">
         <Message type="notice">
@@ -185,6 +186,28 @@ class Projects extends Component<Props, State> {
                 <li key={line}>{line}</li>
               ))}
             </ul>
+          </Message>
+        </If>
+        <If condition={wildcards.length > 0}>
+          <Message
+            type="notice"
+            title={
+              <Translation>
+                These roles hold every definition, package and cluster, and may assume any role, whatever the Tenants
+                grant
+              </Translation>
+            }
+          >
+            <table className="tenancy-wildcards">
+              <tbody>
+                {wildcards.map((w) => (
+                  <tr key={w.role}>
+                    <td className="tenancy-wildcard-role">{w.role}</td>
+                    <td>{w.holders.join(', ')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </Message>
         </If>
       </div>

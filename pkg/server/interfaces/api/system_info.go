@@ -22,6 +22,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/oam-dev/kubevela/apis/types"
+	"github.com/oam-dev/kubevela/pkg/access/roles"
 
 	"github.com/kubevela/velaux/pkg/server/domain/service"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
@@ -178,6 +179,14 @@ func (u systemInfo) getTenancy(req *restful.Request, res *restful.Response) {
 		}
 		if m != nil {
 			out.MigratedAt, out.Tenants, out.Projects, out.Report = &m.Time, m.Tenants, m.Projects, m.Report
+		}
+		ws, err := roles.WildcardHolders(req.Request.Context(), u.ServerClient)
+		if err != nil {
+			bcode.ReturnError(req, res, err)
+			return
+		}
+		for _, w := range ws {
+			out.Wildcards = append(out.Wildcards, apis.TenancyWildcard{Role: w.Role, Holders: w.Holders})
 		}
 	}
 	if err := res.WriteEntity(out); err != nil {

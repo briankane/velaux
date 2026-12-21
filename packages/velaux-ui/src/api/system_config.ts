@@ -33,6 +33,7 @@ export interface Tenancy {
   tenants?: string[];
   projects?: string[];
   report?: string[];
+  wildcards?: Array<{ role: string; holders: string[] }>;
 }
 
 /** loadTenancy reads how projects are kept; only an admin may, and anyone else gets nothing. */

@@ -1842,6 +1842,15 @@ type TenancyResponse struct {
 	Tenants    []string   `json:"tenants,omitempty"`
 	Projects   []string   `json:"projects,omitempty"`
 	Report     []string   `json:"report,omitempty"`
+	// Wildcards are the roles whose wildcards on KubeVela's groups hold every definition, package and cluster and
+	// may assume any role, whatever the Tenants grant, with who holds each.
+	Wildcards []TenancyWildcard `json:"wildcards,omitempty"`
+}
+
+// TenancyWildcard is one wildcard role and its holders.
+type TenancyWildcard struct {
+	Role    string   `json:"role"`
+	Holders []string `json:"holders"`
 }
 
 // SystemInfo system info

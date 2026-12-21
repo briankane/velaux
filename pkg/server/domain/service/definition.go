@@ -40,6 +40,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	k8sschema "k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	k8stypes "k8s.io/apimachinery/pkg/types"
@@ -53,6 +54,7 @@ import (
 	"github.com/oam-dev/kubevela/apis/types"
 
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
@@ -222,7 +224,11 @@ func (d *definitionServiceImpl) listDefinitions(ctx context.Context, list *unstr
 		defs = withProjectDefinitions(project, global, namespace, ops.Namespaces, ops.QueryAll)
 	}
 	if len(ops.Namespaces) > 0 {
-		markUnusableIn(ctx, d.ServerKubeClient, defs, ops.Namespaces)
+		rest := ops.Namespaces
+		if _, ok := d.Store.(*tenancy.Store); ok {
+			rest = markUnusableByView(ctx, d.KubeClient, defs, ops.Namespaces, ops.Type)
+		}
+		markUnusableIn(ctx, d.ServerKubeClient, defs, rest)
 	}
 	orderDefinitions(defs)
 	return defs, nil
@@ -319,6 +325,37 @@ func (d *definitionServiceImpl) listIn(ctx context.Context, cli client.Client, l
 // admits ns, which settles it without the Namespace's labels.
 func matchesNamespaceName(r *common.DefinitionRestrictions, ns string) bool {
 	return len(r.Namespaces) > 0 && nsrestrict.Allows(&common.DefinitionRestrictions{Namespaces: r.Namespaces}, ns, nil)
+}
+
+// definitionView is KEP-2.38's view of what a project may use, served by vela-core's API server.
+var definitionView = k8sschema.GroupVersionKind{Group: "vela.oam.dev", Version: "v1alpha1", Kind: "DefinitionList"}
+
+// markUnusableByView records, on each definition, the namespaces whose project may not use it, from the person's own
+// listing of the definitions view there, and returns the namespaces it could not list (no project, or no view
+// served), for the restrictions to answer.
+func markUnusableByView(ctx context.Context, c client.Client, defs []*apisv1.DefinitionBase, namespaces []string, kind string) []string {
+	var rest []string
+	for _, ns := range namespaces {
+		list := &unstructured.UnstructuredList{}
+		list.SetGroupVersionKind(definitionView)
+		if err := c.List(ctx, list, client.InNamespace(ns), client.MatchingLabels{"vela.oam.dev/kind": kind}); err != nil {
+			klog.V(4).Infof("cannot list the definitions view in %s, matching restrictions instead: %v", ns, err)
+			rest = append(rest, ns)
+			continue
+		}
+		usable := map[string]bool{}
+		for _, it := range list.Items {
+			home, _, _ := unstructured.NestedString(it.Object, "spec", "home")
+			name, _, _ := unstructured.NestedString(it.Object, "spec", "name")
+			usable[home+"/"+name] = true
+		}
+		for _, def := range defs {
+			if !usable[def.Namespace+"/"+def.Name] {
+				def.UnusableIn = append(def.UnusableIn, ns)
+			}
+		}
+	}
+	return rest
 }
 
 // markUnusableIn records, on each definition, which of the namespaces its
