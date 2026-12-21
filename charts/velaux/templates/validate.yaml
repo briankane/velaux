@@ -7,6 +7,12 @@
 {{- if not (has .Values.dbType (list "kubeapi" "mongodb" "mysql" "postgres")) }}
 {{- fail (printf "dbType %q: use kubeapi, mongodb, mysql or postgres" .Values.dbType) }}
 {{- end }}
+{{- if and .Values.dbURL .Values.dbURLSecret.name }}
+{{- fail "dbURL and dbURLSecret both give the datastore URL: set dbURLSecret, which keeps the password off the command line" }}
+{{- end }}
+{{- if and (eq .Values.dbType "kubeapi") .Values.dbURLSecret.name }}
+{{- fail "dbURLSecret is for mongodb, mysql or postgres: kubeapi keeps its records in the cluster" }}
+{{- end }}
 {{- $other := ternary "velaux-server" "velaux-portal-server" (eq .Values.mode "portal") }}
 {{- with lookup "apps/v1" "Deployment" "vela-system" $other }}
 {{- if eq (dig "metadata" "annotations" "meta.helm.sh/release-name" "" .) $.Release.Name }}

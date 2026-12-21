@@ -174,6 +174,17 @@ const JoinTokenEnv = "VELAUX_PORTAL_JOIN_TOKEN"
 // so it can come from a Secret.
 const PortalCABundleEnv = "VELAUX_PORTAL_CA_BUNDLE"
 
+// DatastoreURLEnv holds the datastore URL when --datastore-url is unset, so
+// its password can come from a Secret rather than the command line.
+const DatastoreURLEnv = "VELAUX_DATASTORE_URL"
+
+// ReadEnv fills what the environment may give in place of a flag.
+func (s *Config) ReadEnv(getenv func(string) string) {
+	if s.Datastore.URL == "" {
+		s.Datastore.URL = getenv(DatastoreURLEnv)
+	}
+}
+
 // OptionalBool is a boolean flag that knows whether it was given.
 type OptionalBool struct {
 	Given bool
@@ -345,7 +356,7 @@ func (s *Config) AddFlags(fs *pflag.FlagSet, c *Config) {
 	fs.StringVar(&s.PublicURL, "public-url", c.PublicURL, "The address users reach VelaUX at, such as https://velaux.example.com; needed with --sso.")
 	fs.StringVar(&s.Datastore.Type, "datastore-type", c.Datastore.Type, "Metadata storage driver type, support kubeapi and mongodb")
 	fs.StringVar(&s.Datastore.Database, "datastore-database", c.Datastore.Database, "Metadata storage database name, takes effect when the storage driver is mongodb.")
-	fs.StringVar(&s.Datastore.URL, "datastore-url", c.Datastore.URL, "Metadata storage database url,takes effect when the storage driver is mongodb.")
+	fs.StringVar(&s.Datastore.URL, "datastore-url", c.Datastore.URL, "The datastore's connection URL, for mongodb, mysql and postgres; unset reads $"+DatastoreURLEnv+".")
 	fs.StringVar(&s.LeaderConfig.ID, "id", c.LeaderConfig.ID, "the holder identity name")
 	fs.StringVar(&s.LeaderConfig.LockName, "lock-name", c.LeaderConfig.LockName, "the lease lock resource name")
 	fs.DurationVar(&s.LeaderConfig.Duration, "duration", c.LeaderConfig.Duration, "the lease lock resource name")

@@ -48,6 +48,7 @@ func NewAPIServerCommand() *cobra.Command {
 The API Server services REST operations and provides the frontend to the
 cluster's shared state through which all other components interact.`,
 		RunE: func(cmd *cobra.Command, args []string) error { //nolint:revive,unused
+			s.GenericServerRunOptions.ReadEnv(os.Getenv)
 			if err := s.Validate(); err != nil {
 				return err
 			}

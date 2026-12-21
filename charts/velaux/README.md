@@ -62,6 +62,7 @@ addon to the chart is the same settings. Beyond the addons, the chart has:
 | `mode` | `hub` | `hub` or `portal`. |
 | `image.repository`, `image.tag`, `image.pullPolicy` | `oamdev/velaux`, the appVersion, `IfNotPresent` | `repo` still prefixes a mirror. |
 | `createStoreNamespace` | `true` | Make the kubeapi datastore's namespace; it is kept on uninstall. |
+| `dbURLSecret` | `{}` | A Secret in vela-system holding the datastore URL, as `name` and `key` (`url` unless set), read through `VELAUX_DATASTORE_URL`, so the password stays off the command line and out of the release. Set it or `dbURL`, not both. |
 | `resources`, `nodeSelector`, `tolerations`, `affinity`, `podAnnotations`, `podLabels` | empty | The server's pod. |
 
 With `domain`, the chart makes an Ingress of class `gatewayDriver`, with TLS from `secretName` whatever the class.

@@ -189,3 +189,38 @@ func TestAHubJoiningThePortalHereStartsBeforeThePortalIsInstalled(t *testing.T) 
 	}
 	assert.Subset(t, names, []any{"velaux-local-hub-join", "velaux-portal-server-tls"})
 }
+
+func TestTheDatastoreURLComesFromASecretOffTheCommandLine(t *testing.T) {
+	r := mustRender(t, map[string]any{"dbType": "mongodb", "dbURLSecret": map[string]any{"name": "velaux-db", "key": "url"}})
+	c := container(r, "velaux-server")
+	assert.Contains(t, at(c, "env"), map[string]any{"name": "VELAUX_DATASTORE_URL",
+		"valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": "velaux-db", "key": "url"}}})
+	for _, a := range command(r, "velaux-server") {
+		assert.NotContains(t, a, "--datastore-url", "the password stays out of the pod's args")
+	}
+}
+
+func TestTheDatastoreURLSecretKeyDefaultsToURL(t *testing.T) {
+	r := mustRender(t, map[string]any{"dbType": "postgres", "dbURLSecret": map[string]any{"name": "velaux-db"}})
+	assert.Equal(t, "url", at(container(r, "velaux-server"), "env", 0, "valueFrom", "secretKeyRef", "key"))
+}
+
+func TestTheDatastoreURLSecretSitsBesideTheJoinToken(t *testing.T) {
+	r := mustRender(t, map[string]any{"dbType": "mongodb", "dbURLSecret": map[string]any{"name": "velaux-db"},
+		"portal": map[string]any{"url": "https://portal.example.com", "hubName": "eu-1", "hubURL": "https://eu-1.example.com", "joinTokenSecret": "portal-join"}})
+	var names []any
+	for _, e := range at(container(r, "velaux-server"), "env").([]any) {
+		names = append(names, at(e, "name"))
+	}
+	assert.Equal(t, []any{"VELAUX_PORTAL_JOIN_TOKEN", "VELAUX_DATASTORE_URL"}, names)
+}
+
+func TestTheDatastoreURLIsGivenOneWay(t *testing.T) {
+	_, err := render(map[string]any{"dbType": "mongodb", "dbURL": "mongodb://db", "dbURLSecret": map[string]any{"name": "velaux-db"}}, "vela-system")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "dbURL and dbURLSecret")
+
+	_, err = render(map[string]any{"dbURLSecret": map[string]any{"name": "velaux-db"}}, "vela-system")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "kubeapi keeps its records in the cluster")
+}

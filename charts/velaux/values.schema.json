@@ -33,6 +33,7 @@
     "dbType": {"enum": ["kubeapi", "mongodb", "mysql", "postgres"]},
     "database": {"type": "string"},
     "dbURL": {"type": "string"},
+    "dbURLSecret": {"type": "object", "properties": {"name": {"$ref": "#/definitions/name"}, "key": {"type": "string", "minLength": 1}}, "additionalProperties": false},
     "createStoreNamespace": {"type": "boolean"},
     "serviceType": {"enum": ["ClusterIP", "NodePort", "LoadBalancer"]},
     "nodePort": {

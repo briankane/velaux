@@ -24,6 +24,13 @@ dbType: kubeapi
 # sign-ins as Secrets there.
 database: ""
 dbURL: ""
+# A Secret in vela-system holding the URL for mongodb, mysql or postgres, read
+# from the key given (url unless set), so its password stays out of the pod's
+# command line, the release and anything that records the release. Set this
+# or dbURL, not both.
+dbURLSecret: {}
+#   name: velaux-db
+#   key: url
 # Make the kubeapi datastore's namespace. It is kept when the release is
 # uninstalled, with the records in it.
 createStoreNamespace: true
