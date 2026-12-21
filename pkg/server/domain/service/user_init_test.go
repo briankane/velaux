@@ -52,3 +52,18 @@ func TestTheFirstAdminClaimsOnlyProjectsWithNoOwner(t *testing.T) {
 	require.Equal(t, "ann", shop.Owner, "a project with an owner keeps it")
 	require.Equal(t, "admin", orphan.Owner)
 }
+
+func TestAProjectsBuiltInRolesComeBackBesideACustomOne(t *testing.T) {
+	ctx := context.Background()
+	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, fake.NewClientBuilder().WithScheme(common.Scheme).Build())
+	require.NoError(t, err)
+	p := &rbacServiceImpl{Store: ds}
+	require.NoError(t, p.SyncDefaultRoleAndUsersForProject(ctx, &model.Project{Name: "shop"}))
+	require.NoError(t, ds.Delete(ctx, &model.Role{Name: "project-viewer", Project: "shop"}))
+	require.NoError(t, ds.Add(ctx, &model.Role{Name: "deployer", Project: "shop", Permissions: []string{"app-management"}}))
+
+	require.NoError(t, p.ensureProjectRoles(ctx, "shop"))
+	viewer := &model.Role{Name: "project-viewer", Project: "shop"}
+	require.NoError(t, ds.Get(ctx, viewer), "the built-in role is back though a custom one exists")
+	require.NotEmpty(t, viewer.Permissions)
+}

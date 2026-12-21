@@ -2044,10 +2044,45 @@ func (p *rbacServiceImpl) CreatePermission(ctx context.Context, projectName stri
 // kubectl.
 func (p *rbacServiceImpl) ensureProjectRoles(ctx context.Context, projectName string) error {
 	n, err := p.Store.Count(ctx, &model.Role{Project: projectName}, nil)
-	if err != nil || n > 0 {
+	if err != nil {
 		return err
 	}
-	return p.SyncDefaultRoleAndUsersForProject(ctx, &model.Project{Name: projectName})
+	if n == 0 {
+		return p.SyncDefaultRoleAndUsersForProject(ctx, &model.Project{Name: projectName})
+	}
+	for _, r := range builtInProjectRoles(projectName) {
+		exist, err := p.Store.IsExist(ctx, r)
+		if err != nil {
+			return err
+		}
+		if !exist {
+			if err := p.Store.Add(ctx, r); err != nil && !errors.Is(err, datastore.ErrRecordExist) {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// builtInProjectRoles are the roles every project has.
+func builtInProjectRoles(project string) []*model.Role {
+	return []*model.Role{{
+		Name:        "app-developer",
+		Alias:       "App Developer",
+		Permissions: []string{permProjectView, permAppView, permEnvView, permWorkflowView, permDefinitionView, permConfigView, permPipelineView, permReportView, "app-management", permWorkflowManagement, permDefinitionManagement, "env-management", "config-management", "pipeline-management"},
+		Project:     project,
+	}, {
+		Name:        "project-admin",
+		Alias:       "Project Admin",
+		Permissions: []string{permProjectView, permAppView, permEnvView, permWorkflowView, permDefinitionView, permConfigView, permPipelineView, permReportView, "app-management", permWorkflowManagement, permDefinitionManagement, "env-management", "config-management", "pipeline-management", permRoleManagement},
+		Project:     project,
+	}, {
+		Name:        "project-viewer",
+		Alias:       "Project Viewer",
+		Permissions: []string{permProjectView, permAppView, permEnvView, permWorkflowView, permDefinitionView, permConfigView, permPipelineView, permReportView},
+		Project:     project,
+	},
+	}
 }
 
 func (p *rbacServiceImpl) SyncDefaultRoleAndUsersForProject(ctx context.Context, project *model.Project) error {
@@ -2094,22 +2129,9 @@ func (p *rbacServiceImpl) SyncDefaultRoleAndUsersForProject(ctx context.Context,
 	}
 
 	if len(permissions) == 0 {
-		batchData = append(batchData, &model.Role{
-			Name:        "app-developer",
-			Alias:       "App Developer",
-			Permissions: []string{permProjectView, permAppView, permEnvView, permWorkflowView, permDefinitionView, permConfigView, permPipelineView, permReportView, "app-management", permWorkflowManagement, permDefinitionManagement, "env-management", "config-management", "pipeline-management"},
-			Project:     project.Name,
-		}, &model.Role{
-			Name:        "project-admin",
-			Alias:       "Project Admin",
-			Permissions: []string{permProjectView, permAppView, permEnvView, permWorkflowView, permDefinitionView, permConfigView, permPipelineView, permReportView, "app-management", permWorkflowManagement, permDefinitionManagement, "env-management", "config-management", "pipeline-management", permRoleManagement},
-			Project:     project.Name,
-		}, &model.Role{
-			Name:        "project-viewer",
-			Alias:       "Project Viewer",
-			Permissions: []string{permProjectView, permAppView, permEnvView, permWorkflowView, permDefinitionView, permConfigView, permPipelineView, permReportView},
-			Project:     project.Name,
-		})
+		for _, r := range builtInProjectRoles(project.Name) {
+			batchData = append(batchData, r)
+		}
 		if project.Owner != "" {
 			var projectUser = &model.ProjectUser{
 				ProjectName: project.Name,
