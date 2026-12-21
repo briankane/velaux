@@ -22,6 +22,8 @@ import (
 	restfulspec "github.com/emicklei/go-restful-openapi/v2"
 	"github.com/emicklei/go-restful/v3"
 
+	accessv1alpha1 "github.com/oam-dev/kubevela/apis/access.oam.dev/v1alpha1"
+
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
@@ -68,6 +70,89 @@ func (s *session) GetWebServiceRoute() *restful.WebService {
 	return ws
 }
 
+// approvals answers assumptions waiting for approval. Any signed-in person may ask: the list holds only what the hub
+// lets them approve, and the hub counts an answer only from an approver.
+type approvals struct {
+	Store datastore.DataStore `inject:"datastore"`
+}
+
+func (a *approvals) who(req *restful.Request) (*tenancy.Sessions, *model.User, error) {
+	return (&session{Store: a.Store}).who(req)
+}
+
+// NewApprovals is the approvals API.
+func NewApprovals() Interface {
+	return &approvals{}
+}
+
+func (a *approvals) GetWebServiceRoute() *restful.WebService {
+	ws := new(restful.WebService)
+	ws.Path(versionPrefix + "/approvals").Consumes(restful.MIME_JSON).Produces(restful.MIME_JSON).
+		Doc("assumptions waiting for the person's approval")
+	tags := []string{"session"}
+	ws.Route(ws.GET("").To(a.list).
+		Doc("the assumptions waiting for the person's answer").
+		Metadata(restfulspec.KeyOpenAPITags, tags).
+		Returns(200, "OK", apis.ApprovalsResponse{}).
+		Writes(apis.ApprovalsResponse{}))
+	ws.Route(ws.POST("/{requestID}").To(a.decide).
+		Doc("approve or deny an assumption").
+		Metadata(restfulspec.KeyOpenAPITags, tags).
+		Param(ws.PathParameter("requestID", "the request").DataType("string")).
+		Reads(apis.DecideRequest{}).
+		Returns(200, "OK", apis.ApprovalsResponse{}).
+		Writes(apis.ApprovalsResponse{}))
+	ws.Filter(authCheckFilter)
+	return ws
+}
+
+func (a *approvals) response(req *restful.Request, ss *tenancy.Sessions, u *model.User) (*apis.ApprovalsResponse, error) {
+	requests, err := ss.Requests(req.Request.Context(), u.Name, u.Groups)
+	if err != nil {
+		return nil, err
+	}
+	out := &apis.ApprovalsResponse{Requests: []apis.ApprovalRequest{}}
+	for _, r := range requests {
+		out.Requests = append(out.Requests, apis.ApprovalRequest{ID: r.ID, Project: r.Project, User: r.User, Role: r.Role,
+			Reason: r.Reason, Exemption: r.Exemption, Message: r.Message, Asked: r.Asked})
+	}
+	return out, nil
+}
+
+func (a *approvals) list(req *restful.Request, res *restful.Response) {
+	ss, u, err := a.who(req)
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	out, err := a.response(req, ss, u)
+	write(req, res, out, err)
+}
+
+func (a *approvals) decide(req *restful.Request, res *restful.Response) {
+	ss, u, err := a.who(req)
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	var body apis.DecideRequest
+	if err := req.ReadEntity(&body); err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	d := accessv1alpha1.Decision(body.Decision)
+	if d != accessv1alpha1.DecisionApprove && d != accessv1alpha1.DecisionDeny {
+		bcode.ReturnError(req, res, refusal(400, "decision is Approve or Deny"))
+		return
+	}
+	if err := ss.Decide(req.Request.Context(), u.Name, u.Groups, req.PathParameter("requestID"), d); err != nil {
+		bcode.ReturnError(req, res, refusal(403, err.Error()))
+		return
+	}
+	out, err := a.response(req, ss, u)
+	write(req, res, out, err)
+}
+
 func (s *session) who(req *restful.Request) (*tenancy.Sessions, *model.User, error) {
 	ts, ok := s.Store.(*tenancy.Store)
 	if !ok || ts.Sessions == nil {
@@ -105,10 +190,15 @@ func (s *session) response(req *restful.Request, ss *tenancy.Sessions, u *model.
 	out := &apis.SessionsResponse{StandingGrants: standing}
 	for _, r := range roles {
 		out.Roles = append(out.Roles, apis.AssumableRole{Name: r.Name, Role: r.Role, Namespaces: r.Namespaces,
-			MaxDuration: r.MaxDuration.String(), RequireReason: r.RequireReason})
+			MaxDuration: r.MaxDuration.String(), RequireReason: r.RequireReason, RequireApproval: r.RequireApproval, Limited: r.Limited})
 	}
 	for _, o := range open {
-		out.Open = append(out.Open, apis.OpenSession{Namespace: o.Namespace, Role: o.Role, Name: o.Name, ExpiresAt: o.ExpiresAt})
+		os := apis.OpenSession{Namespace: o.Namespace, Role: o.Role, Name: o.Name, Phase: string(o.Phase), Message: o.Message}
+		if !o.ExpiresAt.IsZero() {
+			exp := o.ExpiresAt
+			os.ExpiresAt = &exp
+		}
+		out.Open = append(out.Open, os)
 	}
 	return out, nil
 }
@@ -137,12 +227,12 @@ func (s *session) assume(req *restful.Request, res *restful.Response) {
 	d := 30 * time.Minute
 	if body.Duration != "" {
 		if d, err = time.ParseDuration(body.Duration); err != nil {
-			bcode.ReturnError(req, res, bcode.NewBcode(400, 400, "duration is not a Go duration, such as 30m"))
+			bcode.ReturnError(req, res, refusal(400, "duration is not a Go duration, such as 30m"))
 			return
 		}
 	}
-	if _, err := ss.Assume(req.Request.Context(), u.Name, u.Groups, req.PathParameter("projectName"), body.Role, d, body.Reason); err != nil {
-		bcode.ReturnError(req, res, bcode.NewBcode(403, 403, err.Error()))
+	if _, err := ss.Assume(req.Request.Context(), u.Name, u.Groups, req.PathParameter("projectName"), body.Role, d, body.Reason, body.Exemption); err != nil {
+		bcode.ReturnError(req, res, refusal(403, err.Error()))
 		return
 	}
 	s.forget(u.Name)
@@ -163,4 +253,9 @@ func (s *session) end(req *restful.Request, res *restful.Response) {
 	s.forget(u.Name)
 	out, err := s.response(req, ss, u)
 	write(req, res, out, err)
+}
+
+// refusal is an error for one request; bcode.NewBcode registers a business code once, for package-level codes.
+func refusal(status int32, message string) *bcode.Bcode {
+	return &bcode.Bcode{HTTPCode: status, BusinessCode: status, Message: message}
 }

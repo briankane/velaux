@@ -30,7 +30,7 @@ import { getData, setData } from '../../utils/cache';
 import { locale } from '../../utils/locale';
 import { getBrowserNameAndVersion } from '../../utils/utils';
 import CloudShell from '../CloudShell';
-import { AssumeRoleItem } from '../../components/AssumeRole';
+import { AssumeRoleItems } from '../../components/AssumeRole';
 
 import { LayoutMode, Workspace } from '@velaux/data';
 import { Dispatch } from 'redux';
@@ -325,7 +325,7 @@ class Header extends Component<Props, State> {
                   </Link>
                 ))}
                 <div className="user-flyout-divider" />
-                <AssumeRoleItem />
+                <AssumeRoleItems />
                 <div className="user-flyout-item user-flyout-logout" onClick={this.onLogout}>
                   <AiOutlineLogout size={16} />
                   <Translation>Logout</Translation>

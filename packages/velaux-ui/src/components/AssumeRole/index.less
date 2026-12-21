@@ -44,3 +44,75 @@
     width: 100%;
   }
 }
+.session-status-approvals {
+  cursor: pointer;
+}
+.assume-role-note {
+  margin-bottom: 16px;
+  padding: 8px 12px;
+  color: #334155;
+  font-size: 13px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  a {
+    cursor: pointer;
+  }
+}
+.assume-role-refusal {
+  color: #9f1239;
+  background: #fff1f2;
+  border-color: #fecdd3;
+}
+.approvals-empty {
+  padding: 24px 0;
+  color: #64748b;
+  text-align: center;
+}
+.approval-request {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid #e2e8f0;
+  &:last-child {
+    border-bottom: none;
+  }
+  .approval-request-main {
+    flex: 1;
+    min-width: 0;
+  }
+  .approval-request-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    color: #475569;
+  }
+  .approval-request-user,
+  .approval-request-role {
+    color: #0f172a;
+    font-weight: 600;
+  }
+  .approval-request-tag {
+    padding: 0 8px;
+    color: #92400e;
+    font-size: 12px;
+    background: #fffbeb;
+    border: 1px solid #fcd34d;
+    border-radius: 10px;
+  }
+  .approval-request-reason {
+    margin-top: 4px;
+    color: #334155;
+  }
+  .approval-request-meta {
+    margin-top: 2px;
+    color: #94a3b8;
+    font-size: 12px;
+  }
+  .approval-request-actions {
+    display: flex;
+    gap: 8px;
+  }
+}

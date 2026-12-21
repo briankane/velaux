@@ -21,12 +21,15 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	accessv1alpha1 "github.com/oam-dev/kubevela/apis/access.oam.dev/v1alpha1"
 )
 
 func TestASessionsTokenIsKeptUntilItEnds(t *testing.T) {
 	s := &Sessions{}
-	s.keep("ann", Session{Namespace: "shop-dev", Role: "developer", Name: "developer-x", ExpiresAt: time.Now().Add(time.Minute), token: "t1"})
-	s.keep("ann", Session{Namespace: "shop-prod", Role: "developer", Name: "developer-y", ExpiresAt: time.Now().Add(-time.Second), token: "t2"})
+	s.keep("ann", Session{Namespace: "shop-dev", Role: "developer", Name: "developer-x", Phase: accessv1alpha1.SessionOpen, ExpiresAt: time.Now().Add(time.Minute), token: "t1"})
+	s.keep("ann", Session{Namespace: "shop-prod", Role: "developer", Name: "developer-y", Phase: accessv1alpha1.SessionOpen, ExpiresAt: time.Now().Add(-time.Second), token: "t2"})
+	s.keep("cat", Session{Namespace: "shop-dev", Role: "developer", Name: "developer-z", Phase: accessv1alpha1.SessionPending})
 
 	tok, ok := s.Token("ann", "shop-dev")
 	require.True(t, ok)
@@ -35,6 +38,10 @@ func TestASessionsTokenIsKeptUntilItEnds(t *testing.T) {
 	require.False(t, ok, "an expired session's token is never used")
 	_, ok = s.Token("bob", "shop-dev")
 	require.False(t, ok, "a session is its own person's")
+	_, ok = s.Token("cat", "shop-dev")
+	require.False(t, ok, "a session waiting for approval has no token yet")
+	_, ok = s.session("cat", "shop-dev")
+	require.True(t, ok, "but is kept until it is answered")
 }
 
 func TestForgetDropsOnlyThatPersonsAnswers(t *testing.T) {

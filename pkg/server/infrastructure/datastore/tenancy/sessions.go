@@ -23,6 +23,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+
 	authenticationv1 "k8s.io/api/authentication/v1"
 	authorizationv1 "k8s.io/api/authorization/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -44,15 +46,40 @@ type AssumableRole struct {
 	Namespaces    []string      `json:"namespaces"`
 	MaxDuration   time.Duration `json:"maxDuration,omitempty"`
 	RequireReason bool          `json:"requireReason,omitempty"`
+	// RequireApproval is set when a session waits for an approver before it opens.
+	RequireApproval bool `json:"requireApproval,omitempty"`
+	// Limited is set when the role caps how many sessions open in a window.
+	Limited bool `json:"limited,omitempty"`
 }
 
-// Session is an open session VelaUX holds for a person, in one namespace.
+// Session is a session VelaUX holds for a person, in one namespace: open, or waiting for approval.
 type Session struct {
-	Namespace string    `json:"namespace"`
-	Role      string    `json:"role"`
-	Name      string    `json:"name"`
-	ExpiresAt time.Time `json:"expiresAt"`
+	Namespace string                      `json:"namespace"`
+	Role      string                      `json:"role"`
+	Name      string                      `json:"name"`
+	Phase     accessv1alpha1.SessionPhase `json:"phase"`
+	Message   string                      `json:"message,omitempty"`
+	ExpiresAt time.Time                   `json:"expiresAt,omitempty"`
 	token     string
+	public    string
+	private   *[32]byte
+}
+
+// LabelRequest ties the sessions VelaUX opens for one assumption, one per namespace, so an approver answers them
+// together.
+const LabelRequest = "velaux.oam.dev/request"
+
+// Request is an assumption waiting for the person to approve it, across the project's namespaces.
+type Request struct {
+	ID        string    `json:"id"`
+	Project   string    `json:"project"`
+	User      string    `json:"user"`
+	Role      string    `json:"role"`
+	Reason    string    `json:"reason,omitempty"`
+	Exemption bool      `json:"exemption,omitempty"`
+	Message   string    `json:"message,omitempty"`
+	Asked     time.Time `json:"asked"`
+	sessions  []client.ObjectKey
 }
 
 // Sessions opens KEP-2.37 sessions for people as they pick a role in VelaUX, and keeps their tokens in memory: a
@@ -134,6 +161,8 @@ func (s *Sessions) Assumable(ctx context.Context, user string, groups []string, 
 			}
 			r.Namespaces = append(r.Namespaces, ns)
 			r.RequireReason = r.RequireReason || ar.Spec.RequireReason
+			r.RequireApproval = r.RequireApproval || ar.Spec.RequireApproval != nil
+			r.Limited = r.Limited || len(ar.Spec.Limits) > 0
 			if d := ar.Spec.MaxDuration.Duration; d > 0 && (r.MaxDuration == 0 || d < r.MaxDuration) {
 				r.MaxDuration = d
 			}
@@ -147,9 +176,10 @@ func (s *Sessions) Assumable(ctx context.Context, user string, groups []string, 
 	return out, nil
 }
 
-// Assume opens a session for the role in each of the project's namespaces the person may assume it in, as them,
-// and keeps the tokens.
-func (s *Sessions) Assume(ctx context.Context, user string, groups []string, project, role string, d time.Duration, reason string) ([]Session, error) {
+// Assume asks for a session of the role in each of the project's namespaces the person may assume it in, as them,
+// and keeps what the hub answers: open ones with their tokens, ones waiting for approval with their keys. exemption
+// asks to pass the role's limits.
+func (s *Sessions) Assume(ctx context.Context, user string, groups []string, project, role string, d time.Duration, reason string, exemption bool) ([]Session, error) {
 	roles, err := s.Assumable(ctx, user, groups, project)
 	if err != nil {
 		return nil, err
@@ -175,40 +205,47 @@ func (s *Sessions) Assume(ctx context.Context, user string, groups []string, pro
 	if wait == 0 {
 		wait = 30 * time.Second
 	}
-	var opened []Session
+	request := uuid.NewString()[:8]
+	var held []Session
 	for _, ns := range target.Namespaces {
 		pub, priv, err := sessions.NewKey()
 		if err != nil {
-			return opened, err
+			return held, err
 		}
 		sess := &accessv1alpha1.AccessSession{ObjectMeta: metav1.ObjectMeta{Namespace: ns, GenerateName: role + "-",
+			Labels:      map[string]string{LabelRequest: request},
 			Annotations: map[string]string{sessions.AnnotationUser: who.Status.UserInfo.Username, sessions.AnnotationGroups: sessions.JoinGroups(who.Status.UserInfo.Groups)}},
-			Spec: accessv1alpha1.AccessSessionSpec{Role: role, Duration: metav1.Duration{Duration: d}, Reason: reason, PublicKey: pub}}
+			Spec: accessv1alpha1.AccessSessionSpec{Role: role, Duration: metav1.Duration{Duration: d}, Reason: reason, Exemption: exemption, PublicKey: pub}}
 		if err := me.Create(ctx, sess); err != nil {
-			return opened, fmt.Errorf("the hub refused the session in %s: %w", ns, err)
+			return held, fmt.Errorf("the hub refused the session in %s: %w", ns, err)
 		}
 		deadline := time.Now().Add(wait)
-		for sess.Status.Phase == "" || sess.Status.Phase == accessv1alpha1.SessionPending {
+		for sess.Status.Phase == "" {
 			if time.Now().After(deadline) {
-				return opened, fmt.Errorf("session %s/%s did not open within %s", ns, sess.Name, wait)
+				return held, fmt.Errorf("session %s/%s was not answered within %s", ns, sess.Name, wait)
 			}
 			time.Sleep(500 * time.Millisecond)
 			if err := s.Client.Get(ctx, client.ObjectKeyFromObject(sess), sess); err != nil {
-				return opened, err
+				return held, err
 			}
 		}
-		if sess.Status.Phase != accessv1alpha1.SessionOpen {
-			return opened, fmt.Errorf("session %s/%s is %s: %s", ns, sess.Name, sess.Status.Phase, sess.Status.Message)
+		o := Session{Namespace: ns, Role: role, Name: sess.Name, Phase: sess.Status.Phase, Message: sess.Status.Message, public: pub, private: priv}
+		switch sess.Status.Phase {
+		case accessv1alpha1.SessionOpen:
+			if o.token, err = sessions.Open(pub, priv, sess.Status.SealedToken); err != nil {
+				return held, err
+			}
+			o.ExpiresAt = sess.Status.ExpiresAt.Time
+		case accessv1alpha1.SessionPending:
+		default:
+			// The others in this assumption are withdrawn with it.
+			_ = s.End(ctx, user, groups, project)
+			return held, fmt.Errorf("%s", sess.Status.Message)
 		}
-		tok, err := sessions.Open(pub, priv, sess.Status.SealedToken)
-		if err != nil {
-			return opened, err
-		}
-		o := Session{Namespace: ns, Role: role, Name: sess.Name, ExpiresAt: sess.Status.ExpiresAt.Time, token: tok}
 		s.keep(user, o)
-		opened = append(opened, o)
+		held = append(held, o)
 	}
-	return opened, nil
+	return held, nil
 }
 
 func (s *Sessions) keep(user string, o Session) {
@@ -223,7 +260,8 @@ func (s *Sessions) keep(user string, o Session) {
 	s.open[user][o.Namespace] = o
 }
 
-// Open are the person's sessions still open in the project's namespaces.
+// Open are the person's sessions in the project's namespaces, open or waiting for approval. One that was waiting is
+// read again: approved, its token is opened; denied or lapsed, it is dropped.
 func (s *Sessions) Open(ctx context.Context, user, project string) ([]Session, error) {
 	nss, err := s.namespaces(ctx, project)
 	if err != nil {
@@ -231,18 +269,45 @@ func (s *Sessions) Open(ctx context.Context, user, project string) ([]Session, e
 	}
 	var out []Session
 	for _, ns := range nss {
-		if o, ok := s.session(user, ns); ok {
-			out = append(out, o)
+		o, ok := s.session(user, ns)
+		if !ok {
+			continue
 		}
+		if o.Phase == accessv1alpha1.SessionPending {
+			var sess accessv1alpha1.AccessSession
+			if err := s.Client.Get(ctx, client.ObjectKey{Namespace: ns, Name: o.Name}, &sess); err != nil {
+				return nil, client.IgnoreNotFound(err)
+			}
+			o.Phase, o.Message = sess.Status.Phase, sess.Status.Message
+			switch sess.Status.Phase {
+			case accessv1alpha1.SessionPending:
+			case accessv1alpha1.SessionOpen:
+				if o.token, err = sessions.Open(o.public, o.private, sess.Status.SealedToken); err != nil {
+					return nil, err
+				}
+				o.ExpiresAt = sess.Status.ExpiresAt.Time
+				s.keep(user, o)
+			default:
+				s.drop(user, ns)
+				continue
+			}
+		}
+		out = append(out, o)
 	}
 	return out, nil
+}
+
+func (s *Sessions) drop(user, ns string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.open[user], ns)
 }
 
 func (s *Sessions) session(user, ns string) (Session, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	o, ok := s.open[user][ns]
-	if ok && time.Now().After(o.ExpiresAt) {
+	if ok && o.Phase == accessv1alpha1.SessionOpen && time.Now().After(o.ExpiresAt) {
 		delete(s.open[user], ns)
 		return Session{}, false
 	}
@@ -252,12 +317,13 @@ func (s *Sessions) session(user, ns string) (Session, bool) {
 // Token is the token of the person's open session in the namespace.
 func (s *Sessions) Token(user, ns string) (string, bool) {
 	o, ok := s.session(user, ns)
-	return o.token, ok
+	return o.token, ok && o.token != ""
 }
 
-// End ends the person's sessions in the project: deleting a session revokes its token within seconds.
+// End ends the person's sessions in the project, or withdraws those waiting: the hub revokes a token within
+// seconds, and keeps the session as the record its limits count.
 func (s *Sessions) End(ctx context.Context, user string, groups []string, project string) error {
-	open, err := s.Open(ctx, user, project)
+	held, err := s.Open(ctx, user, project)
 	if err != nil {
 		return err
 	}
@@ -265,14 +331,122 @@ func (s *Sessions) End(ctx context.Context, user string, groups []string, projec
 	if err != nil {
 		return err
 	}
-	for _, o := range open {
-		sess := &accessv1alpha1.AccessSession{ObjectMeta: metav1.ObjectMeta{Namespace: o.Namespace, Name: o.Name}}
-		if err := me.Delete(ctx, sess); client.IgnoreNotFound(err) != nil {
+	who := &authenticationv1.SelfSubjectReview{}
+	if err := me.Create(ctx, who); err != nil {
+		return fmt.Errorf("asking the API server who you are: %w", err)
+	}
+	for _, o := range held {
+		var sess accessv1alpha1.AccessSession
+		if err := me.Get(ctx, client.ObjectKey{Namespace: o.Namespace, Name: o.Name}, &sess); err == nil {
+			patch := client.MergeFrom(sess.DeepCopy())
+			if sess.Annotations == nil {
+				sess.Annotations = map[string]string{}
+			}
+			sess.Annotations[accessv1alpha1.AnnotationEnd] = who.Status.UserInfo.Username
+			if err := me.Patch(ctx, &sess, patch); err != nil {
+				return err
+			}
+		} else if client.IgnoreNotFound(err) != nil {
 			return err
 		}
-		s.mu.Lock()
-		delete(s.open[user], o.Namespace)
-		s.mu.Unlock()
+		s.drop(user, o.Namespace)
 	}
 	return nil
+}
+
+// Requests are the assumptions waiting for the person's answer: sessions waiting in any project that they may
+// approve (or, for an exemption, exempt), by the same check the minter makes. Their own are never among them.
+func (s *Sessions) Requests(ctx context.Context, user string, groups []string) ([]Request, error) {
+	var list accessv1alpha1.AccessSessionList
+	if err := s.Client.List(ctx, &list); err != nil {
+		return nil, err
+	}
+	var ps v1alpha1.ProjectList
+	if err := s.Client.List(ctx, &ps); err != nil {
+		return nil, err
+	}
+	project := map[string]string{}
+	for _, p := range ps.Items {
+		project[p.Name] = p.Spec.Tenant
+	}
+	me, err := s.as(user, groups)
+	if err != nil {
+		return nil, err
+	}
+	who := &authenticationv1.SelfSubjectReview{}
+	if err := me.Create(ctx, who); err != nil {
+		return nil, fmt.Errorf("asking the API server who you are: %w", err)
+	}
+	byID := map[string]*Request{}
+	var ids []string
+	for _, sess := range list.Items {
+		requester := sess.Annotations[sessions.AnnotationUser]
+		if sess.Status.Phase != accessv1alpha1.SessionPending || requester == who.Status.UserInfo.Username {
+			continue
+		}
+		verb := access.VerbApprove
+		if sess.Spec.Exemption {
+			verb = access.VerbExempt
+		}
+		review := &authorizationv1.SelfSubjectAccessReview{Spec: authorizationv1.SelfSubjectAccessReviewSpec{ResourceAttributes: &authorizationv1.ResourceAttributes{
+			Namespace: sess.Namespace, Verb: verb, Group: "access.oam.dev", Resource: "roles", Name: sess.Spec.Role}}}
+		if err := me.Create(ctx, review); err != nil {
+			return nil, err
+		}
+		if !review.Status.Allowed {
+			continue
+		}
+		id := sess.Labels[LabelRequest]
+		if id == "" {
+			id = sess.Namespace + "." + sess.Name
+		}
+		r := byID[id]
+		if r == nil {
+			r = &Request{ID: id, Project: project[sess.Namespace], User: requester, Role: sess.Spec.Role,
+				Reason: sess.Spec.Reason, Exemption: sess.Spec.Exemption, Message: sess.Status.Message, Asked: sess.CreationTimestamp.Time}
+			if r.Project == "" {
+				r.Project = sess.Namespace
+			}
+			byID[id] = r
+			ids = append(ids, id)
+		}
+		r.sessions = append(r.sessions, client.ObjectKeyFromObject(&sess))
+	}
+	out := make([]Request, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, *byID[id])
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Asked.Before(out[j].Asked) })
+	return out, nil
+}
+
+// Decide answers a request, as the person, for each of its sessions they may answer.
+func (s *Sessions) Decide(ctx context.Context, user string, groups []string, id string, d accessv1alpha1.Decision) error {
+	requests, err := s.Requests(ctx, user, groups)
+	if err != nil {
+		return err
+	}
+	me, err := s.as(user, groups)
+	if err != nil {
+		return err
+	}
+	who := &authenticationv1.SelfSubjectReview{}
+	if err := me.Create(ctx, who); err != nil {
+		return fmt.Errorf("asking the API server who you are: %w", err)
+	}
+	for _, r := range requests {
+		if r.ID != id {
+			continue
+		}
+		for _, key := range r.sessions {
+			a := &accessv1alpha1.AccessApproval{ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, GenerateName: key.Name + "-",
+				Annotations: map[string]string{sessions.AnnotationUser: who.Status.UserInfo.Username, sessions.AnnotationGroups: sessions.JoinGroups(who.Status.UserInfo.Groups)}},
+				Spec: accessv1alpha1.AccessApprovalSpec{Session: key.Name, Decision: d}}
+			if err := me.Create(ctx, a); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return fmt.Errorf("there is no request %s waiting for you", id)
 }

@@ -159,6 +159,8 @@ var signedInRoutes = map[string]string{
 	"GET /api/v1/sessions/{projectName}":                              "what the caller may assume, by the hub's own assume check",
 	"POST /api/v1/sessions/{projectName}":                             "opens a session as the caller; the hub refuses what they may not assume",
 	"DELETE /api/v1/sessions/{projectName}":                           "ends the caller's own sessions",
+	"GET /api/v1/approvals/":                                          "lists only what the hub lets the caller approve",
+	"POST /api/v1/approvals/{requestID}":                              "answers as the caller; the hub counts an answer only from an approver",
 	"GET /api/v1/all/applications":                                    "asks each hub as the caller, so each hub's own permissions apply",
 	"GET /api/v1/all/{resource}":                                      "asks each hub as the caller, so each hub's own permissions apply",
 	"GET /api/v1/all/{resource}/{name}/versions/{id}":                 "asks the hub as the caller, so its own permissions apply",

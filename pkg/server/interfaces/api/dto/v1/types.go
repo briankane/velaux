@@ -1860,23 +1860,50 @@ type AssumableRole struct {
 	Name          string   `json:"name"`
 	Role          string   `json:"role,omitempty"`
 	Namespaces    []string `json:"namespaces"`
-	MaxDuration   string   `json:"maxDuration,omitempty"`
-	RequireReason bool     `json:"requireReason,omitempty"`
+	MaxDuration     string   `json:"maxDuration,omitempty"`
+	RequireReason   bool     `json:"requireReason,omitempty"`
+	RequireApproval bool     `json:"requireApproval,omitempty"`
+	Limited         bool     `json:"limited,omitempty"`
 }
 
-// OpenSession is a session the person holds.
+// OpenSession is a session the person holds, or one waiting for approval (phase Pending).
 type OpenSession struct {
-	Namespace string    `json:"namespace"`
-	Role      string    `json:"role"`
-	Name      string    `json:"name"`
-	ExpiresAt time.Time `json:"expiresAt"`
+	Namespace string     `json:"namespace"`
+	Role      string     `json:"role"`
+	Name      string     `json:"name"`
+	Phase     string     `json:"phase"`
+	Message   string     `json:"message,omitempty"`
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 }
 
-// AssumeRequest asks to assume a role for a while.
+// AssumeRequest asks to assume a role for a while; Exemption asks to pass the role's limits.
 type AssumeRequest struct {
-	Role     string `json:"role"`
-	Duration string `json:"duration,omitempty"`
-	Reason   string `json:"reason,omitempty"`
+	Role      string `json:"role"`
+	Duration  string `json:"duration,omitempty"`
+	Reason    string `json:"reason,omitempty"`
+	Exemption bool   `json:"exemption,omitempty"`
+}
+
+// ApprovalsResponse are the assumptions waiting for the person's answer.
+type ApprovalsResponse struct {
+	Requests []ApprovalRequest `json:"requests"`
+}
+
+// ApprovalRequest is one assumption waiting for an answer.
+type ApprovalRequest struct {
+	ID        string    `json:"id"`
+	Project   string    `json:"project"`
+	User      string    `json:"user"`
+	Role      string    `json:"role"`
+	Reason    string    `json:"reason,omitempty"`
+	Exemption bool      `json:"exemption,omitempty"`
+	Message   string    `json:"message,omitempty"`
+	Asked     time.Time `json:"asked"`
+}
+
+// DecideRequest answers an assumption: Approve or Deny.
+type DecideRequest struct {
+	Decision string `json:"decision"`
 }
 
 // TenancyWildcard is one wildcard role and its holders.
