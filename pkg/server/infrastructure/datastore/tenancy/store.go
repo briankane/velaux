@@ -657,9 +657,17 @@ func (s *Store) removeProject(ctx context.Context, p *model.Project) error {
 	} else if err != nil {
 		return datastore.NewDBError(err)
 	}
-	hp := &v1alpha1.Project{ObjectMeta: metav1.ObjectMeta{Name: home(t)}}
-	if err := s.Client.Delete(ctx, hp); client.IgnoreNotFound(err) != nil {
+	var pl v1alpha1.ProjectList
+	if err := s.Client.List(ctx, &pl, client.InNamespace(kvtenancy.TenantNamespace(t.Name))); err != nil {
 		return datastore.NewDBError(err)
+	}
+	for i := range pl.Items {
+		if kvtenancy.ProjectNamespace(&pl.Items[i]) != home(t) {
+			continue
+		}
+		if err := s.Client.Delete(ctx, &pl.Items[i]); client.IgnoreNotFound(err) != nil {
+			return datastore.NewDBError(err)
+		}
 	}
 	if err := s.Client.Delete(ctx, t); client.IgnoreNotFound(err) != nil {
 		return datastore.NewDBError(err)
