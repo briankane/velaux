@@ -1847,6 +1847,38 @@ type TenancyResponse struct {
 	Wildcards []TenancyWildcard `json:"wildcards,omitempty"`
 }
 
+// SessionsResponse is what a person may assume in a project, and the sessions they hold there.
+type SessionsResponse struct {
+	// StandingGrants is false where the project's Tenant gives members no standing role, so they work in sessions.
+	StandingGrants bool            `json:"standingGrants"`
+	Roles          []AssumableRole `json:"roles,omitempty"`
+	Open           []OpenSession   `json:"open,omitempty"`
+}
+
+// AssumableRole is a role the person may assume, in the namespaces named.
+type AssumableRole struct {
+	Name          string   `json:"name"`
+	Role          string   `json:"role,omitempty"`
+	Namespaces    []string `json:"namespaces"`
+	MaxDuration   string   `json:"maxDuration,omitempty"`
+	RequireReason bool     `json:"requireReason,omitempty"`
+}
+
+// OpenSession is a session the person holds.
+type OpenSession struct {
+	Namespace string    `json:"namespace"`
+	Role      string    `json:"role"`
+	Name      string    `json:"name"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+// AssumeRequest asks to assume a role for a while.
+type AssumeRequest struct {
+	Role     string `json:"role"`
+	Duration string `json:"duration,omitempty"`
+	Reason   string `json:"reason,omitempty"`
+}
+
 // TenancyWildcard is one wildcard role and its holders.
 type TenancyWildcard struct {
 	Role    string   `json:"role"`

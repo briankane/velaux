@@ -14,7 +14,6 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-
 package tenancy
 
 import (
@@ -45,6 +44,8 @@ type Asker struct {
 	Rules func(ctx context.Context, user string, groups []string, namespace string) ([]authorizationv1.ResourceRule, error)
 	// TTL is how long an answer is kept.
 	TTL time.Duration
+	// Token is the person's open session in a namespace, whose role's rules are theirs there.
+	Token func(user, namespace string) (string, bool)
 
 	mu    sync.Mutex
 	cache map[string]answer
@@ -59,8 +60,14 @@ func (a *Asker) rules(ctx context.Context, user string, groups []string, ns stri
 	if a.Rules != nil {
 		return a.Rules(ctx, user, groups, ns)
 	}
-	cfg := rest.CopyConfig(a.Config)
-	cfg.Impersonate = rest.ImpersonationConfig{UserName: user, Groups: append(append([]string{}, groups...), "system:authenticated")}
+	var cfg *rest.Config
+	if tok, ok := a.token(user, ns); ok {
+		cfg = AsToken(a.Config, tok)
+	} else {
+		cfg = rest.CopyConfig(a.Config)
+		cfg.WrapTransport = nil
+		cfg.Impersonate = rest.ImpersonationConfig{UserName: user, Groups: append(append([]string{}, groups...), "system:authenticated")}
+	}
 	cs, err := kubernetes.NewForConfig(cfg)
 	if err != nil {
 		return nil, err
@@ -71,6 +78,30 @@ func (a *Asker) rules(ctx context.Context, user string, groups []string, ns stri
 		return nil, err
 	}
 	return r.Status.ResourceRules, nil
+}
+
+func (a *Asker) token(user, ns string) (string, bool) {
+	if a.Token == nil {
+		return "", false
+	}
+	return a.Token(user, ns)
+}
+
+// Forget drops what is kept for user, as their sessions change.
+func (a *Asker) Forget(user string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for k := range a.cache {
+		if strings.HasPrefix(k, user+"|") {
+			delete(a.cache, k)
+		}
+	}
+}
+
+// AsToken is cfg's server, authenticated by token alone: no client certificate, no impersonation.
+func AsToken(cfg *rest.Config, token string) *rest.Config {
+	return &rest.Config{Host: cfg.Host, APIPath: cfg.APIPath, BearerToken: token, QPS: cfg.QPS, Burst: cfg.Burst,
+		TLSClientConfig: rest.TLSClientConfig{Insecure: cfg.Insecure, ServerName: cfg.ServerName, CAFile: cfg.CAFile, CAData: cfg.CAData}}
 }
 
 // Role is the highest VelaUX role user holds in any of the namespaces, or "".

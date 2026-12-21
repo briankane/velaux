@@ -48,6 +48,8 @@ type Store struct {
 	Client client.Client
 	// Asker answers what a person may do in a project; nil leaves VelaUX's own roles in charge.
 	Asker *Asker
+	// Sessions holds the sessions people open from VelaUX.
+	Sessions *Sessions
 }
 
 var _ datastore.DataStore = &Store{}

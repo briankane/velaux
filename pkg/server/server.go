@@ -802,5 +802,7 @@ func (s *restServer) withTenancy(ds datastore.DataStore, c client.Client, cfg *r
 	}
 	klog.Infof("Projects, envs, targets and members are kept on Tenants and Projects (migrated %s, %d Tenants, %d Projects, %d reported)",
 		m.Time.Format(time.RFC3339), len(m.Tenants), len(m.Projects), len(m.Report))
-	return &tenancy.Store{DataStore: ds, Client: c, Asker: &tenancy.Asker{Config: cfg}}, nil
+	sessions := &tenancy.Sessions{Config: cfg, Client: c}
+	clients.SessionToken = sessions.Token
+	return &tenancy.Store{DataStore: ds, Client: c, Asker: &tenancy.Asker{Config: cfg, Token: sessions.Token}, Sessions: sessions}, nil
 }

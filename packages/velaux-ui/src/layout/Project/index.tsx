@@ -6,6 +6,7 @@ import { PageHeader } from '../../components/PageHeader';
 import { PageTab, PageTabs } from '../../components/PageTabs';
 import type { ProjectDetail, LoginUserInfo } from '@velaux/data';
 import { checkPermission } from '../../utils/permission';
+import { SessionBar } from '../../components/SessionBar';
 
 type Props = {
   activeId: string;
@@ -43,6 +44,11 @@ class ProjectLayout extends Component<Props> {
       type: 'project/getProjectDetails',
       payload: { projectName: projectName },
     });
+  };
+
+  onSessionChange = () => {
+    this.props.dispatch({ type: 'user/getLoginUserInfo' });
+    this.loadProjectDetail(this.props.match.params.projectName);
   };
 
   getNavList = () => {
@@ -117,6 +123,7 @@ class ProjectLayout extends Component<Props> {
             <PageTab key={item.id} label={item.name} to={item.to} active={activeId === item.id} />
           ))}
         </PageTabs>
+        <SessionBar project={this.props.match.params.projectName} onChange={this.onSessionChange} />
         {this.props.children}
       </Fragment>
     );

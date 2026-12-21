@@ -30,6 +30,7 @@ hub DELETE /api/v1/projects/{projectName}/users/{userName} project/projectUser:d
 hub DELETE /api/v1/roles/{roleName} role:delete
 hub DELETE /api/v1/scim_secrets/{scimSecretID} systemSetting:update
 hub DELETE /api/v1/service_keys/{serviceKeyID} serviceKey:delete
+hub DELETE /api/v1/sessions/{projectName} signed-in
 hub DELETE /api/v1/shared-workflows/global/{workflowName} sharedWorkflow:delete
 hub DELETE /api/v1/shared-workflows/project/{workflowName} project/workflow:delete
 hub DELETE /api/v1/targets/{targetName} target:delete
@@ -160,6 +161,7 @@ hub GET /api/v1/scim_settings/ systemSetting:update
 hub GET /api/v1/service_keys/ serviceKey:list
 hub GET /api/v1/service_keys/self signed-in
 hub GET /api/v1/service_keys/self/trust signed-in
+hub GET /api/v1/sessions/{projectName} signed-in
 hub GET /api/v1/shared-workflows/ project/workflow:list
 hub GET /api/v1/shared-workflows/{scope}/{workflowName} project/workflow:detail
 hub GET /api/v1/system_info/ signed-in
@@ -248,6 +250,7 @@ hub POST /api/v1/roles role:create
 hub POST /api/v1/scim_secrets/ systemSetting:update
 hub POST /api/v1/service_keys/ serviceKey:create
 hub POST /api/v1/service_keys/self/rotate signed-in
+hub POST /api/v1/sessions/{projectName} signed-in
 hub POST /api/v1/shared-workflows/global sharedWorkflow:create
 hub POST /api/v1/shared-workflows/project project/workflow:create
 hub POST /api/v1/targets/ target:create
