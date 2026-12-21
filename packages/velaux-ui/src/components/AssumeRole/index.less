@@ -1,13 +1,41 @@
-.assume-role-active {
+// The assumed role matches the search bar and project picker in the top bar.
+.session-status {
   display: inline-flex;
   gap: 8px;
   align-items: center;
-  .assume-role-tag {
-    padding: 2px 10px;
-    color: #0f7b3f;
-    font-size: 13px;
-    background: #e7f6ec;
-    border-radius: 12px;
+  height: 36px;
+  padding: 0 8px 0 12px;
+  color: #64748b;
+  font-size: 14px;
+  white-space: nowrap;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+  &:hover {
+    background: #fff;
+    border-color: #cbd5e1;
+  }
+  > svg {
+    color: #64748b;
+  }
+  .session-status-role {
+    color: #0f172a;
+    font-weight: 600;
+  }
+  .session-status-end {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    color: #94a3b8;
+    border-radius: 4px;
+    cursor: pointer;
+    &:hover {
+      color: #334155;
+      background: #e2e8f0;
+    }
   }
 }
 .assume-role-form {

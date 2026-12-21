@@ -9,6 +9,7 @@ import Header from './Header';
 import { HubPicker } from '../components/HubPicker';
 import { ProjectPicker } from '../components/ProjectPicker';
 import QuickSearch from '../components/QuickSearch';
+import { SessionStatus } from '../components/AssumeRole';
 import './index.less';
 import { LayoutMode, LayoutModes, Workspace } from '@velaux/data';
 import { locationService } from '../services/LocationService';
@@ -90,6 +91,7 @@ export default function MainLayout(props: any) {
                   <div className="layout-topbar">
                     <div className="layout-topbar-start">
                       <HubPicker />
+                      {!portalRoot && <SessionStatus />}
                     </div>
                     {!portalRoot && <QuickSearch userInfo={props.userInfo} />}
                     <div className="layout-topbar-end">

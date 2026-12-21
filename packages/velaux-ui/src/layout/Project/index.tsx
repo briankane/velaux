@@ -6,7 +6,6 @@ import { PageHeader } from '../../components/PageHeader';
 import { PageTab, PageTabs } from '../../components/PageTabs';
 import type { ProjectDetail, LoginUserInfo } from '@velaux/data';
 import { checkPermission } from '../../utils/permission';
-import { AssumeRole } from '../../components/AssumeRole';
 
 type Props = {
   activeId: string;
@@ -19,10 +18,11 @@ type Props = {
   projectDetails?: ProjectDetail;
   location: any;
   userInfo?: LoginUserInfo;
+  sessionsChanged: number;
 };
 
 @connect((store: any) => {
-  return { ...store.project, ...store.user };
+  return { ...store.project, ...store.user, sessionsChanged: store.sessions.changed };
 })
 class ProjectLayout extends Component<Props> {
   componentDidMount() {
@@ -31,7 +31,9 @@ class ProjectLayout extends Component<Props> {
   }
 
   shouldComponentUpdate(nextProps: Props) {
-    const change = nextProps.match.params.projectName !== this.props.match.params.projectName;
+    const change =
+      nextProps.match.params.projectName !== this.props.match.params.projectName ||
+      nextProps.sessionsChanged !== this.props.sessionsChanged;
     if (change) {
       const { params = { projectName: '' } } = nextProps.match;
       this.loadProjectDetail(params.projectName);
@@ -44,11 +46,6 @@ class ProjectLayout extends Component<Props> {
       type: 'project/getProjectDetails',
       payload: { projectName: projectName },
     });
-  };
-
-  onSessionChange = () => {
-    this.props.dispatch({ type: 'user/getLoginUserInfo' });
-    this.loadProjectDetail(this.props.match.params.projectName);
   };
 
   getNavList = () => {
@@ -110,7 +107,6 @@ class ProjectLayout extends Component<Props> {
           breadcrumb={[{ to: '/projects', title: 'Projects' }, { title: title }]}
           title={title}
           description={projectDetails?.description}
-          actions={<AssumeRole project={this.props.match.params.projectName} onChange={this.onSessionChange} />}
         >
           {projectDetails?.alias && <span className="page-head-meta">{projectDetails.name}</span>}
           {owner && (
