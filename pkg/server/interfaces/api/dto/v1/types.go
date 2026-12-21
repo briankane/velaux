@@ -1919,20 +1919,21 @@ type TenantBase struct {
 
 // TenantSettings are a Tenant as its settings page shows it, with what the person may change.
 type TenantSettings struct {
-	Platform   bool                                                     `json:"platform,omitempty"`
-	Name       string                                                   `json:"name"`
-	Alias      string                                                   `json:"alias"`
-	Parent     string                                                   `json:"parent,omitempty"`
-	Path       []string                                                 `json:"path"`
-	Admins     []corev1alpha1.TenantAdmin                               `json:"admins"`
-	Members    []corev1alpha1.Member                                    `json:"members"`
-	Children   []TenantChild                                            `json:"children"`
-	Projects   []string                                                 `json:"projects"`
-	Home       string                                                   `json:"home"`
-	Sessions   map[corev1alpha1.ProjectRole]*corev1alpha1.SessionLimits `json:"sessions"`
-	Targets    []corev1alpha1.TargetSelector                            `json:"targets"`
-	Attributes map[string]string                                        `json:"attributes"`
-	Can        TenantCan                                                `json:"can"`
+	Platform    bool                                                     `json:"platform,omitempty"`
+	Name        string                                                   `json:"name"`
+	Alias       string                                                   `json:"alias"`
+	Parent      string                                                   `json:"parent,omitempty"`
+	Path        []string                                                 `json:"path"`
+	Admins      []corev1alpha1.TenantAdmin                               `json:"admins"`
+	Members     []corev1alpha1.Member                                    `json:"members"`
+	Children    []TenantChild                                            `json:"children"`
+	Projects    []string                                                 `json:"projects"`
+	Home        string                                                   `json:"home"`
+	HomeProject string                                                   `json:"homeProject,omitempty"`
+	Sessions    map[corev1alpha1.ProjectRole]*corev1alpha1.SessionLimits `json:"sessions"`
+	Targets     []corev1alpha1.TargetSelector                            `json:"targets"`
+	Attributes  map[string]string                                        `json:"attributes"`
+	Can         TenantCan                                                `json:"can"`
 }
 
 // TenantChild is a Tenant directly below.

@@ -17,6 +17,7 @@ import type {
   Subject,
   TargetSelector,
   TenantSettings as Settings,
+  TenantAdmin,
 } from '../../api/tenantSettings';
 import { PageHeader } from '../../components/PageHeader';
 import { PlatformMark } from '../../components/PlatformMark';
@@ -53,17 +54,20 @@ const ReadOnly = ({ by }: { by: string }) => (
   </div>
 );
 
-/** SubjectDialog asks for a user or group, and for a member, their role and the roles they may assume. */
+/** SubjectDialog asks for a user or group; for a member, their role and the roles they may assume; for an admin,
+ * whether they hold the role or take it for a session. */
 const SubjectDialog = (props: {
   title: string;
   member?: boolean;
+  admin?: boolean;
   onClose: () => void;
-  onOk: (s: Subject, role?: string, assume?: string[]) => void;
+  onOk: (s: Subject, role?: string, assume?: string[], session?: boolean) => void;
 }) => {
   const [kind, setKind] = useState('User');
   const [name, setName] = useState('');
   const [role, setRole] = useState('developer');
   const [assume, setAssume] = useState<string[]>([]);
+  const [session, setSession] = useState(false);
   return (
     <Dialog
       v2
@@ -74,7 +78,12 @@ const SubjectDialog = (props: {
       onCancel={props.onClose}
       okProps={{ disabled: !name.trim() }}
       onOk={() =>
-        props.onOk(subject(kind, name.trim()), props.member ? role : undefined, props.member ? assume : undefined)
+        props.onOk(
+          subject(kind, name.trim()),
+          props.member ? role : undefined,
+          props.member ? assume : undefined,
+          props.admin ? session : undefined
+        )
       }
     >
       <Form labelAlign="top">
@@ -92,6 +101,16 @@ const SubjectDialog = (props: {
         {props.member && (
           <Form.Item label={<Translation>May assume</Translation>}>
             <Select mode="multiple" value={assume} onChange={(v: string[]) => setAssume(v)} dataSource={roles} />
+          </Form.Item>
+        )}
+        {props.admin && (
+          <Form.Item>
+            <Checkbox checked={session} onChange={(v: boolean) => setSession(v)}>
+              <Translation>Admin only during a session</Translation>
+            </Checkbox>
+            <div className="tenant-hint">
+              <Translation>They start a session to act as admin, under the rules the level above sets.</Translation>
+            </div>
           </Form.Item>
         )}
       </Form>
@@ -303,7 +322,7 @@ const TenantSettings = (props: Props) => {
   const admins = s.admins || [];
   const members = s.members || [];
   const query = new URLSearchParams(props.location.search).get('tenant') ? `?tenant=${name}` : '';
-  const people = (a: Subject[], m: Member[]) => save(setPeople(s.name, { admins: a, members: m }), 'Saved');
+  const people = (a: TenantAdmin[], m: Member[]) => save(setPeople(s.name, { admins: a, members: m }), 'Saved');
   const policies = (
     p: Partial<{
       sessions: Record<string, SessionLimits>;
@@ -349,7 +368,7 @@ const TenantSettings = (props: Props) => {
         <div className="tenant-overview">
           {[
             ['Path', s.path.join(' / ')],
-            ['Admins', admins.map(who).join(', ') || '-'],
+            ['Admins', admins.map((a) => who(a.subject) + (a.assume ? ` (${t('by session')})` : '')).join(', ') || '-'],
             ['Members', String(members.length)],
             ['Projects', String((s.projects || []).length)],
             ['Child Tenants', s.children.map((c) => c.alias).join(', ') || '-'],
@@ -379,8 +398,11 @@ const TenantSettings = (props: Props) => {
                   setDialog(
                     <SubjectDialog
                       title="Add Admin"
+                      admin
                       onClose={() => setDialog(undefined)}
-                      onOk={(x) => people([...admins, x], members)}
+                      onOk={(x, _role, _assume, session) =>
+                        people([...admins, { subject: x, assume: session || undefined }], members)
+                      }
                     />
                   )
                 }
@@ -390,8 +412,12 @@ const TenantSettings = (props: Props) => {
             )}
           </div>
           <Table dataSource={admins} locale={locale().Table}>
-            <Table.Column title={t('Name')} dataIndex="name" />
-            <Table.Column title={t('Kind')} dataIndex="kind" />
+            <Table.Column title={t('Name')} cell={(_: any, __: number, a: TenantAdmin) => a.subject.name} />
+            <Table.Column title={t('Kind')} cell={(_: any, __: number, a: TenantAdmin) => a.subject.kind} />
+            <Table.Column
+              title={t('Admin')}
+              cell={(_: any, __: number, a: TenantAdmin) => (a.assume ? t('During a session') : t('Always'))}
+            />
             {s.can.people && (
               <Table.Column
                 width={120}

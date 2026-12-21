@@ -12,6 +12,12 @@ export interface Member {
   assume?: string[];
 }
 
+/** TenantAdmin holds tenant-admin, or with assume, takes it for a session. */
+export interface TenantAdmin {
+  subject: Subject;
+  assume?: boolean;
+}
+
 export interface SessionLimits {
   maxDuration?: string;
   requireReason?: boolean;
@@ -37,7 +43,7 @@ export interface TenantSettings {
   alias: string;
   parent?: string;
   path: string[];
-  admins?: Subject[];
+  admins?: TenantAdmin[];
   members?: Member[];
   children: Array<{ name: string; alias: string; projects: number }>;
   projects?: string[];
@@ -53,7 +59,7 @@ const base = '/api/v1/tenant_settings';
 export const loadTenantSettings = (name: string): Promise<TenantSettings> =>
   get(`${base}/${name}`, { customError: true });
 
-export const setPeople = (name: string, people: { admins: Subject[]; members: Member[] }): Promise<TenantSettings> =>
+export const setPeople = (name: string, people: { admins: TenantAdmin[]; members: Member[] }): Promise<TenantSettings> =>
   put(`${base}/${name}/people`, people, true);
 
 export const setPolicies = (

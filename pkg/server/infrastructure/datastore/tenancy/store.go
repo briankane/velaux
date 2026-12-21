@@ -338,13 +338,17 @@ func (s *Store) records(ctx context.Context, table string) ([]datastore.Entity, 
 	return out, nil
 }
 
-// home is the namespace of a Tenant's VelaUX project, which holds its Configs.
+// home is the namespace of a Tenant's VelaUX project, which holds its Configs and pipelines: the one holding the
+// Tenant's shared objects, or until the Tenant controller has settled it, the one it asks for.
 func home(t *v1alpha1.Tenant) string {
-	if n := t.Annotations[kvtenancy.AnnotationVelaUXNamespace]; n != "" {
-		return n
+	if t.Status.Namespace == "" && t.Spec.Namespace != "" {
+		return t.Spec.Namespace
 	}
-	return t.Name
+	return kvtenancy.SharedNamespace(t)
 }
+
+// ProjectNamespace is the namespace of a new VelaUX project given none: its Tenant's.
+func (s *Store) ProjectNamespace(project string) string { return kvtenancy.TenantNamespace(project) }
 
 func stamp(b *model.BaseModel, m metav1.ObjectMeta) {
 	b.CreateTime = m.CreationTimestamp.Time
@@ -629,20 +633,24 @@ func (s *Store) remove(ctx context.Context, e datastore.Entity) error {
 	return datastore.ErrEntityInvalid
 }
 
-// writeProject writes a VelaUX project as a Tenant whose home is its namespace, which VelaUX has made already and
-// which becomes the Tenant's first Project.
+// writeProject writes a VelaUX project as a Tenant. A namespace chosen for it holds the Tenant's shared objects and
+// is its one Project's as well, so Applications can live there; otherwise the project uses its Tenant's namespace.
 func (s *Store) writeProject(ctx context.Context, p *model.Project) error {
 	ns := p.Namespace
-	if ns == "" {
-		ns = p.Name
+	if ns == s.ProjectNamespace(p.Name) {
+		ns = ""
 	}
 	t := &v1alpha1.Tenant{}
 	err := s.Client.Get(ctx, client.ObjectKey{Name: p.Name}, t)
 	if apierrors.IsNotFound(err) {
-		t = &v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: p.Name, Annotations: map[string]string{kvtenancy.AnnotationVelaUXNamespace: ns}}}
+		t = &v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: p.Name, Annotations: map[string]string{}},
+			Spec: v1alpha1.TenantSpec{Namespace: ns}}
 		setProjectAnnotations(t, p)
 		if err := s.Client.Create(ctx, t); err != nil {
 			return datastore.NewDBError(err)
+		}
+		if ns == "" {
+			return nil
 		}
 		hp := kvtenancy.AdoptingProject(ns, p.Name)
 		if err := s.Client.Create(ctx, hp); err != nil && !apierrors.IsAlreadyExists(err) {

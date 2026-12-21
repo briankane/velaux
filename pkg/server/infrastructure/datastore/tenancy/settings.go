@@ -46,13 +46,15 @@ type Settings struct {
 	Admins   []v1alpha1.TenantAdmin
 	Members  []v1alpha1.Member
 	Children []Child
-	// Projects are the Projects the Tenant owns itself; Home is the one holding its shared Configs.
-	Projects   []string
-	Home       string
-	Sessions   map[v1alpha1.ProjectRole]*v1alpha1.SessionLimits
-	Targets    []v1alpha1.TargetSelector
-	Attributes map[string]string
-	Can        Can
+	// Projects are the Projects the Tenant owns itself.
+	Projects []string
+	// Home is the namespace holding its shared Configs and definitions, and HomeProject the Project sharing it, if any.
+	Home        string
+	HomeProject string
+	Sessions    map[v1alpha1.ProjectRole]*v1alpha1.SessionLimits
+	Targets     []v1alpha1.TargetSelector
+	Attributes  map[string]string
+	Can         Can
 }
 
 // Child is a Tenant directly below.
@@ -133,6 +135,9 @@ func (s *Store) TenantSettings(ctx context.Context, user string, groups []string
 	for i := range h.projects {
 		if p := &h.projects[i]; kvtenancy.ProjectTenant(p) == name {
 			out.Projects = append(out.Projects, p.Name)
+			if kvtenancy.ProjectNamespace(p) == out.Home {
+				out.HomeProject = p.Name
+			}
 		}
 	}
 	sort.Strings(out.Projects)

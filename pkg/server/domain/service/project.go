@@ -33,10 +33,12 @@ import (
 
 	"github.com/oam-dev/kubevela/apis/types"
 	"github.com/oam-dev/kubevela/pkg/auth"
+	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 	"github.com/oam-dev/kubevela/pkg/utils"
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	apiutils "github.com/kubevela/velaux/pkg/server/utils"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
@@ -336,11 +338,17 @@ func (p *projectServiceImpl) CreateProject(ctx context.Context, req apisv1.Creat
 	}
 
 	namespace := req.Namespace
+	var labels []utils.MutateOption
+	if ts, ok := p.Store.(*tenancy.Store); ok && (namespace == "" || namespace == ts.ProjectNamespace(req.Name)) {
+		// The Tenant controller makes it too; made here first, the project's people can be granted it at once.
+		namespace = ts.ProjectNamespace(req.Name)
+		labels = append(labels, utils.MergeOverrideLabels(map[string]string{kvtenancy.LabelTenantNamespace: req.Name}))
+	}
 	if namespace == "" {
 		namespace = req.Name
 	}
 	createCtx := apiutils.AsVelaUXAdmin(ctx)
-	if err := utils.CreateNamespace(apiutils.AsVelaUXAdmin(createCtx), p.K8sClient, namespace); err != nil && !apierrors.IsAlreadyExists(err) {
+	if err := utils.CreateNamespace(createCtx, p.K8sClient, namespace, labels...); err != nil && !apierrors.IsAlreadyExists(err) {
 		return nil, bcode.ErrProjectNamespaceFail
 	}
 	newProject := &model.Project{

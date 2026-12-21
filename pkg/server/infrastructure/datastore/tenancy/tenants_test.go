@@ -44,7 +44,7 @@ func acme(t *testing.T) (context.Context, *Store) {
 	ctx := context.Background()
 	tenant := func(name, parent, alias string, members ...v1alpha1.Member) *v1alpha1.Tenant {
 		return &v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: name, Annotations: map[string]string{kvtenancy.AnnotationAlias: alias}},
-			Spec: v1alpha1.TenantSpec{Parent: parent, Members: members}}
+			Spec: v1alpha1.TenantSpec{Parent: parent, Members: members, Namespace: name}}
 	}
 	project := func(name, tenant string, members ...v1alpha1.Member) *v1alpha1.Project {
 		p := kvtenancy.AdoptingProject(name, tenant)

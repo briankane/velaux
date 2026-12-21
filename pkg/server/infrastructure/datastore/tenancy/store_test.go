@@ -156,7 +156,10 @@ func TestStoreWritesVelaUXRecordsAsTenants(t *testing.T) {
 	require.True(t, apierrors.IsNotFound(c.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-shop", Name: "qa"}, &v1alpha1.Project{})))
 
 	require.NoError(t, s.Add(ctx, &model.Project{Name: "blog", Owner: "cat", Namespace: "blog"}))
-	require.NoError(t, c.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-blog", Name: "blog"}, &v1alpha1.Project{}), "a new project's namespace is its Tenant's home Project")
+	require.NoError(t, c.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-blog", Name: "blog"}, &v1alpha1.Project{}), "a project given a namespace shares it with its Tenant's one Project")
+	blog := &v1alpha1.Tenant{}
+	require.NoError(t, c.Get(ctx, client.ObjectKey{Name: "blog"}, blog))
+	require.Equal(t, "blog", blog.Spec.Namespace)
 	require.NoError(t, s.Delete(ctx, &model.Project{Name: "blog"}))
 	require.True(t, apierrors.IsNotFound(c.Get(ctx, client.ObjectKey{Name: "blog"}, &v1alpha1.Tenant{})))
 	require.True(t, apierrors.IsNotFound(c.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-blog", Name: "blog"}, &v1alpha1.Project{})))
@@ -294,4 +297,28 @@ func TestEnvNamesStayUniqueAcrossTenants(t *testing.T) {
 	got := &model.Env{Name: "blog-prod"}
 	require.NoError(t, s.Get(ctx, got), "and reads back by it")
 	require.Equal(t, "blog-prod", got.Namespace)
+}
+
+func TestAProjectGivenNoNamespaceUsesItsTenants(t *testing.T) {
+	ctx, c, s := migrated(t)
+	for _, ns := range []string{"", "vela-tenant-news"} {
+		require.NoError(t, s.Add(ctx, &model.Project{Name: "news", Owner: "cat", Namespace: ns}))
+		var pl v1alpha1.ProjectList
+		require.NoError(t, c.List(ctx, &pl, client.InNamespace("vela-tenant-news")))
+		require.Empty(t, pl.Items, "no Project is made for it")
+		p := &model.Project{Name: "news"}
+		require.NoError(t, s.Get(ctx, p))
+		require.Equal(t, "vela-tenant-news", p.Namespace)
+		require.NoError(t, s.Delete(ctx, &model.Project{Name: "news"}))
+	}
+}
+
+func TestAProjectsNamespaceIsTheOneItsTenantClaimed(t *testing.T) {
+	ctx, c, s := migrated(t)
+	tn := &v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "late"}, Spec: v1alpha1.TenantSpec{Namespace: "shop"},
+		Status: v1alpha1.TenantStatus{Namespace: "vela-tenant-late"}}
+	require.NoError(t, c.Create(ctx, tn))
+	p := &model.Project{Name: "late"}
+	require.NoError(t, s.Get(ctx, p))
+	require.Equal(t, "vela-tenant-late", p.Namespace, "shop is another Tenant's")
 }
