@@ -5,6 +5,7 @@ import { createTopTenant } from '../../api/tenantSettings';
 import { loadTenants } from '../../api/tenants';
 import type { Tenant } from '../../api/tenants';
 import { PageHeader } from '../../components/PageHeader';
+import { PlatformMark } from '../../components/PlatformMark';
 import { Translation } from '../../components/Translation';
 import i18n from '../../i18n';
 import { locale } from '../../utils/locale';
@@ -41,7 +42,10 @@ const PlatformTenants = () => {
         <Table.Column
           title={t('Tenant')}
           cell={(_: any, __: number, x: Tenant) => (
-            <a href={`${hubBase()}/tenants/${x.name}/tenant-settings/overview`}>{x.path.join(' / ')}</a>
+            <a className="platform-inline" href={`${hubBase()}/tenants/${x.name}/tenant-settings/overview`}>
+              {x.platform && <PlatformMark size={16} />}
+              {x.path.join(' / ')}
+            </a>
           )}
         />
         <Table.Column title={t('Name')} dataIndex="name" />

@@ -54,6 +54,8 @@ type Tenant struct {
 	Path []string
 	// Projects are the VelaUX projects at any depth under the tenant, its own included.
 	Projects []string
+	// Platform is set for the Tenant holding the system namespace.
+	Platform bool
 }
 
 // chain is the tenant and every tenant above it, nearest first; a loop ends it.
@@ -165,7 +167,7 @@ func (s *Store) Tenants(ctx context.Context, user string, groups []string, platf
 			continue
 		}
 		up := chain(by, name)
-		t := Tenant{Name: name, Alias: alias(by[name]), Projects: []string{}}
+		t := Tenant{Name: name, Alias: alias(by[name]), Projects: []string{}, Platform: name == kvtenancy.PlatformTenant()}
 		for i := len(up) - 1; i >= 0; i-- {
 			t.Path = append(t.Path, alias(by[up[i]]))
 		}

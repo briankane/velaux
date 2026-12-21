@@ -6,6 +6,8 @@ export interface Tenant {
   alias: string;
   path: string[];
   projects: string[];
+  /** platform is set for the Tenant holding KubeVela's own namespace. */
+  platform?: boolean;
 }
 
 export function loadTenants(): Promise<{ tenants: Tenant[] } | undefined> {

@@ -3,6 +3,7 @@ import { connect } from 'dva';
 import React, { useEffect, useState } from 'react';
 import { AiOutlineApartment, AiOutlineCheck, AiOutlineSetting, AiOutlineSwap } from 'react-icons/ai';
 import { Link } from 'dva/router';
+import { PlatformLock, PlatformLogo, PlatformMark } from '../PlatformMark';
 
 import type { Tenant } from '../../api/tenants';
 import { allProjects, projectKey } from '../../utils/currentProject';
@@ -49,6 +50,7 @@ export const TenantLine = connect(fromStore)(({
   }
   return (
     <span className={className || 'tenant-line'} title={label(active)}>
+      {active.platform && <PlatformMark size={12} />}
       {active.alias}
     </span>
   );
@@ -87,15 +89,18 @@ export const TenantDialog = connect(fromStore)(({ tenants, switching, dispatch }
   const q = query.trim().toLowerCase();
   const shown = tenants.filter((t) => !q || label(t).toLowerCase().includes(q) || t.name.includes(q));
   const close = () => dispatch({ type: 'tenants/set', payload: { switching: false } });
-  const row = (name: string, title: React.ReactNode, sub?: React.ReactNode) => (
+  const row = (name: string, title: React.ReactNode, sub?: React.ReactNode, platform?: boolean) => (
     <div
       key={name}
       className={'tenant-row' + (name === current ? ' active' : '')}
       onClick={() => (name === current ? close() : switchTo(name))}
     >
-      <AiOutlineApartment size={18} />
+      {platform ? <PlatformLogo size={18} /> : <AiOutlineApartment size={18} />}
       <div className="tenant-row-main">
-        <div className="tenant-row-title">{title}</div>
+        <div className="tenant-row-title">
+          {title}
+          {platform && <PlatformLock size={12} />}
+        </div>
         {sub && <div className="tenant-row-sub">{sub}</div>}
       </div>
       {name === current && <AiOutlineCheck size={16} />}
@@ -127,7 +132,8 @@ export const TenantDialog = connect(fromStore)(({ tenants, switching, dispatch }
             label(t),
             <span>
               {t.projects.length} <Translation>{t.projects.length === 1 ? 'project' : 'projects'}</Translation>
-            </span>
+            </span>,
+            t.platform
           )
         )}
       </div>

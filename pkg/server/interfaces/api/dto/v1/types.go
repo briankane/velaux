@@ -1914,6 +1914,8 @@ type TenantBase struct {
 	Alias    string   `json:"alias"`
 	Path     []string `json:"path"`
 	Projects []string `json:"projects"`
+	// Platform is set for the Tenant holding the system namespace.
+	Platform bool `json:"platform,omitempty"`
 }
 
 // TenantSettings are a Tenant as its settings page shows it, with what the person may change.

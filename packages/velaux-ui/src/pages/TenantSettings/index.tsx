@@ -19,6 +19,7 @@ import type {
   TenantSettings as Settings,
 } from '../../api/tenantSettings';
 import { PageHeader } from '../../components/PageHeader';
+import { PlatformMark } from '../../components/PlatformMark';
 import { PageTab, PageTabs } from '../../components/PageTabs';
 import { Translation } from '../../components/Translation';
 import i18n from '../../i18n';
@@ -325,7 +326,16 @@ const TenantSettings = (props: Props) => {
   return (
     <div className="tenant-settings">
       <PageHeader
-        title={s.alias}
+        title={
+          s.platform ? (
+            <span className="platform-inline">
+              <PlatformMark size={26} />
+              {s.alias}
+            </span>
+          ) : (
+            s.alias
+          )
+        }
         breadcrumb={[{ title: 'Tenant Settings' }, { title: s.alias }]}
         description={s.path.length > 1 ? s.path.join(' / ') : ''}
       />

@@ -98,6 +98,12 @@ func TestOnlyHubAdminsChooseThePlatformsPeople(t *testing.T) {
 		return (verb == "update" && name == platform.Name) || (verb == "create" && resource == "projects")
 	}
 
+	tenants, err := s.Tenants(ctx, "eve", nil, true)
+	require.NoError(t, err)
+	for _, tn := range tenants {
+		require.Equal(t, tn.Name == platform.Name, tn.Platform, "only the Platform is marked: %s", tn.Name)
+	}
+
 	got, err := s.TenantSettings(ctx, "ann", nil, false, platform.Name)
 	require.NoError(t, err)
 	require.True(t, got.Platform)
