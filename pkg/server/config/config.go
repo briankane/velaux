@@ -81,6 +81,10 @@ type Config struct {
 	// Datastore config
 	Datastore datastore.Config
 
+	// Tenancy keeps projects, envs, targets and members on KubeVela's Tenants and Projects: on, off, or auto, on
+	// wherever the hub serves Tenants.
+	Tenancy string
+
 	// LeaderConfig for leader election
 	LeaderConfig leaderConfig
 
@@ -233,6 +237,7 @@ func NewConfig() *Config {
 		Mode:                   ModeHub,
 		RBACConfigMap:          "velaux-rbac-cm",
 		CustomisationConfigMap: "velaux-configuration",
+		Tenancy:                "auto",
 		Datastore: datastore.Config{
 			Type:     "kubeapi",
 			Database: "kubevela",
@@ -286,6 +291,9 @@ func (s *Config) LoginMode() string {
 func (s *Config) Validate() []error {
 	var errs []error
 
+	if s.Tenancy != "auto" && s.Tenancy != "on" && s.Tenancy != "off" {
+		errs = append(errs, fmt.Errorf("--tenancy is on, off or auto, not %s", s.Tenancy))
+	}
 	if s.Datastore.Type != "mongodb" && s.Datastore.Type != "kubeapi" && s.Datastore.Type != "postgres" {
 		errs = append(errs, fmt.Errorf("not support datastore type %s", s.Datastore.Type))
 	}
@@ -343,6 +351,7 @@ func (s *Config) AddFlags(fs *pflag.FlagSet, c *Config) {
 	fs.Var(&s.DisablePasswordLogin, "disable-password-login", "With --sso, no password sign-in anywhere: Dex holds no passwords and the setup page is never offered.")
 	fs.Lookup("disable-password-login").NoOptDefVal = "true"
 	fs.StringVar(&s.PublicURL, "public-url", c.PublicURL, "The address users reach VelaUX at, such as https://velaux.example.com; needed with --sso.")
+	fs.StringVar(&s.Tenancy, "tenancy", c.Tenancy, "Keep projects, envs, targets and members on KubeVela's Tenants and Projects, migrating the datastore's once: on, off, or auto, on wherever the hub serves Tenants.")
 	fs.StringVar(&s.Datastore.Type, "datastore-type", c.Datastore.Type, "Metadata storage driver type, support kubeapi and mongodb")
 	fs.StringVar(&s.Datastore.Database, "datastore-database", c.Datastore.Database, "Metadata storage database name, takes effect when the storage driver is mongodb.")
 	fs.StringVar(&s.Datastore.URL, "datastore-url", c.Datastore.URL, "Metadata storage database url,takes effect when the storage driver is mongodb.")

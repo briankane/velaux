@@ -1830,6 +1830,18 @@ type SystemInfoResponse struct {
 	StatisticInfo StatisticInfo `json:"statisticInfo,omitempty"`
 	// Capabilities are what the cluster's KubeVela controller can do.
 	Capabilities ControllerCapabilities `json:"capabilities"`
+	// Tenancy is projects, envs, targets and members kept on KubeVela's Tenants and Projects.
+	Tenancy bool `json:"tenancy,omitempty"`
+}
+
+// TenancyResponse is how projects are kept, and what moving them onto Tenants did.
+type TenancyResponse struct {
+	Enabled bool `json:"enabled"`
+	// MigratedAt, Tenants, Projects and Report are the one-time migration's: what it wrote and what it could not map.
+	MigratedAt *time.Time `json:"migratedAt,omitempty"`
+	Tenants    []string   `json:"tenants,omitempty"`
+	Projects   []string   `json:"projects,omitempty"`
+	Report     []string   `json:"report,omitempty"`
 }
 
 // SystemInfo system info

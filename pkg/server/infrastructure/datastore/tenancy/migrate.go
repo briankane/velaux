@@ -1,0 +1,168 @@
+/*
+Copyright 2026 The KubeVela Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package tenancy
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
+
+	"github.com/kubevela/velaux/pkg/server/domain/model"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
+)
+
+// MigrationRecord is the ConfigMap, in VelaUX's namespace, saying the migration ran and what it could not map. While
+// it exists the datastore's project, env, target and member tables are only read by the migration, never again.
+const MigrationRecord = "velaux-tenancy-migration"
+
+// Migration is what the one-time migration did.
+type Migration struct {
+	Time     time.Time `json:"time"`
+	Tenants  []string  `json:"tenants,omitempty"`
+	Projects []string  `json:"projects,omitempty"`
+	Report   []string  `json:"report,omitempty"`
+}
+
+// Migrate writes the datastore's projects, envs, targets and members as Tenants and Projects once, adopting the
+// namespaces in place, and records it in namespace. A Tenant or Project already on the hub is left as it is and
+// reported. Run again, it returns the record.
+func Migrate(ctx context.Context, ds datastore.DataStore, c client.Client, namespace string) (*Migration, error) {
+	if m, err := ReadMigration(ctx, c, namespace); err != nil || m != nil {
+		return m, err
+	}
+	d, err := velauxData(ctx, ds)
+	if err != nil {
+		return nil, err
+	}
+	plan := kvtenancy.FromVelaUX(d)
+	m := &Migration{Time: time.Now().UTC(), Report: plan.Report}
+	for i := range plan.Tenants {
+		t := plan.Tenants[i]
+		if err := c.Create(ctx, &t); apierrors.IsAlreadyExists(err) {
+			m.Report = append(m.Report, fmt.Sprintf("Tenant %s exists already: left as it is", t.Name))
+			continue
+		} else if err != nil {
+			return nil, fmt.Errorf("create Tenant %s: %w", t.Name, err)
+		}
+		m.Tenants = append(m.Tenants, t.Name)
+	}
+	for i := range plan.Projects {
+		p := plan.Projects[i]
+		if err := c.Create(ctx, &p); apierrors.IsAlreadyExists(err) {
+			m.Report = append(m.Report, fmt.Sprintf("Project %s exists already: left as it is", p.Name))
+			continue
+		} else if err != nil {
+			return nil, fmt.Errorf("create Project %s: %w", p.Name, err)
+		}
+		m.Projects = append(m.Projects, p.Name)
+	}
+	b, _ := json.Marshal(m)
+	rec := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: MigrationRecord, Namespace: namespace}, Data: map[string]string{"migration": string(b)}}
+	if err := c.Create(ctx, rec); err != nil {
+		return nil, fmt.Errorf("record the migration: %w", err)
+	}
+	return m, nil
+}
+
+// ReadMigration is the migration's record, or nil before it has run.
+func ReadMigration(ctx context.Context, c client.Client, namespace string) (*Migration, error) {
+	rec := &corev1.ConfigMap{}
+	if err := c.Get(ctx, client.ObjectKey{Namespace: namespace, Name: MigrationRecord}, rec); apierrors.IsNotFound(err) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	m := &Migration{}
+	if err := json.Unmarshal([]byte(rec.Data["migration"]), m); err != nil {
+		return nil, fmt.Errorf("read the migration record: %w", err)
+	}
+	return m, nil
+}
+
+func velauxData(ctx context.Context, ds datastore.DataStore) (kvtenancy.VelaUXData, error) {
+	d := kvtenancy.VelaUXData{PlatformRoles: map[string][]string{}, Roles: map[string]map[string][]string{}}
+	list := func(q datastore.Entity) ([]datastore.Entity, error) {
+		es, err := ds.List(ctx, q, nil)
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", q.TableName(), err)
+		}
+		return es, nil
+	}
+	es, err := list(&model.Project{})
+	if err != nil {
+		return d, err
+	}
+	for _, e := range es {
+		p := e.(*model.Project)
+		d.Projects = append(d.Projects, kvtenancy.VelaUXProject{Name: p.Name, Alias: p.Alias, Description: p.Description, Owner: p.Owner, Namespace: p.Namespace})
+	}
+	if es, err = list(&model.Env{}); err != nil {
+		return d, err
+	}
+	for _, e := range es {
+		v := e.(*model.Env)
+		d.Envs = append(d.Envs, kvtenancy.VelaUXEnv{Name: v.Name, Alias: v.Alias, Description: v.Description, Project: v.Project, Namespace: v.Namespace, Targets: v.Targets})
+	}
+	if es, err = list(&model.Target{}); err != nil {
+		return d, err
+	}
+	for _, e := range es {
+		t := e.(*model.Target)
+		if t.Cluster == nil {
+			continue
+		}
+		d.Targets = append(d.Targets, kvtenancy.VelaUXTarget{Name: t.Name, Alias: t.Alias, Description: t.Description, Project: t.Project,
+			Cluster: t.Cluster.ClusterName, Namespace: t.Cluster.Namespace, Variable: t.Variable})
+	}
+	if es, err = list(&model.ProjectUser{}); err != nil {
+		return d, err
+	}
+	for _, e := range es {
+		u := e.(*model.ProjectUser)
+		d.Members = append(d.Members, kvtenancy.VelaUXMember{Username: u.Username, Project: u.ProjectName, Roles: u.UserRoles})
+	}
+	if es, err = list(&model.User{}); err != nil {
+		return d, err
+	}
+	for _, e := range es {
+		if u := e.(*model.User); len(u.UserRoles) > 0 {
+			d.PlatformRoles[u.Name] = u.UserRoles
+		}
+	}
+	if es, err = list(&model.Role{}); err != nil {
+		return d, err
+	}
+	for _, e := range es {
+		r := e.(*model.Role)
+		if r.Project == "" {
+			continue
+		}
+		if d.Roles[r.Project] == nil {
+			d.Roles[r.Project] = map[string][]string{}
+		}
+		d.Roles[r.Project][r.Name] = r.Permissions
+	}
+	return d, nil
+}

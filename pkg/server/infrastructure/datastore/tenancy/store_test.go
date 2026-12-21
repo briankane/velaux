@@ -1,0 +1,175 @@
+/*
+Copyright 2026 The KubeVela Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package tenancy
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+	rbacv1 "k8s.io/api/rbac/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
+	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
+	"github.com/oam-dev/kubevela/pkg/utils/common"
+
+	"github.com/kubevela/velaux/pkg/server/domain/model"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/kubeapi"
+)
+
+// shop is VelaUX's datastore as an install has it: project shop with envs dev (on the hub) and prod (on eu), a
+// custom role and a platform admin.
+func shop(t *testing.T) (context.Context, client.Client, datastore.DataStore) {
+	t.Helper()
+	ctx := context.Background()
+	c := fake.NewClientBuilder().WithScheme(common.Scheme).Build()
+	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, c)
+	require.NoError(t, err)
+	for _, e := range []datastore.Entity{
+		&model.Project{Name: "shop", Alias: "Shop", Owner: "ann", Namespace: "shop"},
+		&model.Env{Name: "dev", Alias: "Development", Project: "shop", Namespace: "shop-dev", Targets: []string{"hub-dev"}},
+		&model.Env{Name: "prod", Project: "shop", Namespace: "shop-prod", Targets: []string{"eu"}},
+		&model.Target{Name: "hub-dev", Project: "shop", Cluster: &model.ClusterTarget{ClusterName: "local", Namespace: "shop-dev"}},
+		&model.Target{Name: "eu", Project: "shop", Cluster: &model.ClusterTarget{ClusterName: "eu", Namespace: "shop"}},
+		&model.ProjectUser{Username: "ann", ProjectName: "shop", UserRoles: []string{"project-admin"}},
+		&model.ProjectUser{Username: "bob", ProjectName: "shop", UserRoles: []string{"app-developer", "deployer"}},
+		&model.Role{Name: "deployer", Project: "shop", Permissions: []string{"app-management"}},
+		&model.User{Name: "admin", UserRoles: []string{"admin"}},
+	} {
+		require.NoError(t, ds.Add(ctx, e))
+	}
+	return ctx, c, ds
+}
+
+func TestMigrateWritesTenantsOnce(t *testing.T) {
+	ctx, c, ds := shop(t)
+	m, err := Migrate(ctx, ds, c, "vela-system")
+	require.NoError(t, err)
+	require.Equal(t, []string{"shop"}, m.Tenants)
+	require.Equal(t, []string{"shop", "shop-dev", "shop-prod"}, m.Projects)
+	require.Contains(t, m.Report, "user bob holds custom role deployer in VelaUX project shop (permissions app-management): VelaUX keeps it, tenancy does not; give them a project role on Tenant shop")
+	require.Contains(t, m.Report, "user admin holds VelaUX platform roles admin: there is no hub membership to map them to yet; bind them as hub admins are bound today")
+
+	prod := &v1alpha1.Project{}
+	require.NoError(t, c.Get(ctx, client.ObjectKey{Name: "shop-prod"}, prod))
+	require.Equal(t, []v1alpha1.TargetSelector{{Cluster: "eu", Envs: []string{"shop"}}}, prod.Spec.Targets)
+	require.Equal(t, "true", prod.Annotations[kvtenancy.AnnotationAdopt], "the env's namespace is adopted in place")
+
+	require.NoError(t, c.Delete(ctx, prod))
+	again, err := Migrate(ctx, ds, c, "vela-system")
+	require.NoError(t, err)
+	require.Equal(t, m.Projects, again.Projects, "a second start reads the record")
+	require.True(t, apierrors.IsNotFound(c.Get(ctx, client.ObjectKey{Name: "shop-prod"}, &v1alpha1.Project{})), "and writes nothing again")
+}
+
+// migrated is shop after migration, read through the Store.
+func migrated(t *testing.T) (context.Context, client.Client, *Store) {
+	t.Helper()
+	ctx, c, ds := shop(t)
+	_, err := Migrate(ctx, ds, c, "vela-system")
+	require.NoError(t, err)
+	return ctx, c, &Store{DataStore: ds, Client: c}
+}
+
+func TestStoreReadsVelaUXRecordsFromTenants(t *testing.T) {
+	ctx, _, s := migrated(t)
+	p := &model.Project{Name: "shop"}
+	require.NoError(t, s.Get(ctx, p))
+	require.Equal(t, model.Project{BaseModel: p.BaseModel, Name: "shop", Alias: "Shop", Owner: "ann", Namespace: "shop"}, *p)
+
+	envs, err := s.List(ctx, &model.Env{Project: "shop"}, &datastore.ListOptions{SortBy: []datastore.SortOption{{Key: "name", Order: datastore.SortOrderAscending}}})
+	require.NoError(t, err)
+	require.Len(t, envs, 2, "the home namespace holds the project's Configs and is no env")
+	dev := envs[0].(*model.Env)
+	require.Equal(t, []interface{}{"dev", "Development", "shop-dev", []string{"hub-dev"}}, []interface{}{dev.Name, dev.Alias, dev.Namespace, dev.Targets})
+
+	n, err := s.Count(ctx, &model.Target{Project: "shop"}, nil)
+	require.NoError(t, err)
+	require.Equal(t, int64(2), n)
+	eu := &model.Target{Name: "eu"}
+	require.NoError(t, s.Get(ctx, eu))
+	require.Equal(t, &model.ClusterTarget{ClusterName: "eu", Namespace: "shop"}, eu.Cluster)
+
+	bob := &model.ProjectUser{Username: "bob", ProjectName: "shop"}
+	require.NoError(t, s.Get(ctx, bob))
+	require.Equal(t, []string{"app-developer", "deployer"}, bob.UserRoles, "custom roles stay VelaUX's")
+
+	page, err := s.List(ctx, &model.ProjectUser{ProjectName: "shop"}, &datastore.ListOptions{Page: 2, PageSize: 1})
+	require.NoError(t, err)
+	require.Len(t, page, 1)
+	require.Equal(t, "bob", page[0].(*model.ProjectUser).Username)
+
+	require.ErrorIs(t, s.Get(ctx, &model.Env{Name: "gone"}), datastore.ErrRecordNotExist)
+}
+
+func TestStoreWritesVelaUXRecordsAsTenants(t *testing.T) {
+	ctx, c, s := migrated(t)
+	require.ErrorIs(t, s.Add(ctx, &model.Env{Name: "dev", Project: "shop", Namespace: "elsewhere"}), datastore.ErrRecordExist)
+
+	require.NoError(t, s.Add(ctx, &model.Env{Name: "qa", Project: "shop", Namespace: "shop-qa", Targets: []string{"eu"}}))
+	qa := &v1alpha1.Project{}
+	require.NoError(t, c.Get(ctx, client.ObjectKey{Name: "shop-qa"}, qa))
+	require.Equal(t, "shop", qa.Spec.Tenant)
+	require.Equal(t, []v1alpha1.TargetSelector{{Cluster: "eu", Envs: []string{"shop"}}}, qa.Spec.Targets)
+
+	require.NoError(t, s.Put(ctx, &model.Target{Name: "eu", Project: "shop", Cluster: &model.ClusterTarget{ClusterName: "eu-west", Namespace: "shop"}}))
+	require.NoError(t, c.Get(ctx, client.ObjectKey{Name: "shop-qa"}, qa))
+	require.Equal(t, []v1alpha1.TargetSelector{{Cluster: "eu-west", Envs: []string{"shop"}}}, qa.Spec.Targets, "an env follows its target")
+
+	require.NoError(t, s.Put(ctx, &model.ProjectUser{Username: "bob", ProjectName: "shop", UserRoles: []string{"project-viewer"}}))
+	require.NoError(t, s.Add(ctx, &model.ProjectUser{Username: "cat", ProjectName: "shop", UserRoles: []string{"app-developer"}}))
+	tenant := &v1alpha1.Tenant{}
+	require.NoError(t, c.Get(ctx, client.ObjectKey{Name: "shop"}, tenant))
+	require.ElementsMatch(t, []v1alpha1.Member{
+		{Role: v1alpha1.ProjectRoleAdmin, Subject: rbacv1.Subject{APIGroup: rbacv1.GroupName, Kind: rbacv1.UserKind, Name: "ann"}},
+		{Role: v1alpha1.ProjectRoleViewer, Subject: rbacv1.Subject{APIGroup: rbacv1.GroupName, Kind: rbacv1.UserKind, Name: "bob"}},
+		{Role: v1alpha1.ProjectRoleDeveloper, Subject: rbacv1.Subject{APIGroup: rbacv1.GroupName, Kind: rbacv1.UserKind, Name: "cat"}},
+	}, tenant.Spec.Members)
+	_, kept := tenant.Annotations[kvtenancy.AnnotationVelaUXMemberRoles]
+	require.False(t, kept, "bob's custom role went with his change")
+
+	require.NoError(t, s.Add(ctx, &model.ProjectUser{Username: "dan", ProjectName: "shop", GroupRoles: []string{"project-viewer"}}))
+	dan := &model.ProjectUser{Username: "dan", ProjectName: "shop"}
+	require.NoError(t, s.Get(ctx, dan))
+	require.Equal(t, []string{"project-viewer"}, dan.GroupRoles, "roles through groups stay VelaUX's until sign-in sets them again")
+
+	require.NoError(t, s.Delete(ctx, &model.Env{Name: "qa"}))
+	require.True(t, apierrors.IsNotFound(c.Get(ctx, client.ObjectKey{Name: "shop-qa"}, &v1alpha1.Project{})))
+
+	require.NoError(t, s.Add(ctx, &model.Project{Name: "blog", Owner: "cat", Namespace: "blog"}))
+	require.NoError(t, c.Get(ctx, client.ObjectKey{Name: "blog"}, &v1alpha1.Project{}), "a new project's namespace is its Tenant's home Project")
+	require.NoError(t, s.Delete(ctx, &model.Project{Name: "blog"}))
+	require.True(t, apierrors.IsNotFound(c.Get(ctx, client.ObjectKey{Name: "blog"}, &v1alpha1.Tenant{})))
+	require.True(t, apierrors.IsNotFound(c.Get(ctx, client.ObjectKey{Name: "blog"}, &v1alpha1.Project{})))
+}
+
+func TestStoreLeavesOtherTablesToTheDatastore(t *testing.T) {
+	ctx, _, s := migrated(t)
+	require.NoError(t, s.Add(ctx, &model.Application{Name: "web", Project: "shop"}))
+	app := &model.Application{Name: "web"}
+	require.NoError(t, s.DataStore.Get(ctx, app))
+	require.Equal(t, "shop", app.Project)
+
+	require.NoError(t, s.Put(ctx, &model.Project{Name: "shop", Alias: "The Shop", Owner: "ann", Namespace: "shop"}))
+	old := &model.Project{Name: "shop"}
+	require.NoError(t, s.DataStore.Get(ctx, old))
+	require.Equal(t, "Shop", old.Alias, "the datastore's own records stay as they were")
+}
