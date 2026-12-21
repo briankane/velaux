@@ -189,3 +189,18 @@ func TestAHubJoiningThePortalHereStartsBeforeThePortalIsInstalled(t *testing.T) 
 	}
 	assert.Subset(t, names, []any{"velaux-local-hub-join", "velaux-portal-server-tls"})
 }
+
+func TestAHubHasNoLegacyClusterAdminBinding(t *testing.T) {
+	for _, impersonate := range []bool{true, false} {
+		r := mustRender(t, map[string]any{"enableImpersonation": impersonate})
+		assert.Nil(t, r.get("ClusterRoleBinding", "", "clustergateway:kubevela:ux"),
+			"VelaUX acts in kubevela:ux:admin, which the chart binds; kubevela:ux is only the 1.x addon's")
+		assert.NotNil(t, r.get("ClusterRoleBinding", "", "kubevela:ux:admin"))
+	}
+}
+
+func TestAHubShipsNoLongLivedToken(t *testing.T) {
+	r := mustRender(t, nil)
+	assert.Nil(t, r.get("Secret", "vela-system", "kubevela-ux-token"), "the pod signs in with its projected token")
+	assert.Nil(t, at(r.get("ServiceAccount", "vela-system", "kubevela-ux"), "secrets"))
+}

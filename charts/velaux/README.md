@@ -4,6 +4,11 @@ The KubeVela UI, as a **hub** beside the KubeVela on its cluster, or as the **Gl
 over many hubs. The chart installs what the `velaux` and `velaux-portal` addons install, with the same names, so use
 one or the other for each mode on a cluster: Helm refuses to take over objects an addon made.
 
+A hub has no `clustergateway:kubevela:ux` binding of the group `kubevela:ux` to cluster-admin, and no long-lived
+ServiceAccount token (`kubevela-ux-token`), which the 1.x `velaux` addon installs: VelaUX 1.12 acts in
+`kubevela:ux:admin`, which the chart binds, and signs in with its pod's projected token. A VelaUX older than 1.12 needs
+both, so run it from the addon, not the chart.
+
 Install into `vela-system`; the chart refuses any other namespace.
 
 The chart is published with each VelaUX release, its version the release's without the `v` (VelaUX v1.12.0 is chart

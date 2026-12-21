@@ -147,8 +147,16 @@ func TestTheChartInstallsWhatTheAddonsDo(t *testing.T) {
 	}
 }
 
+// addonOnly is what the velaux addon installs for a VelaUX from before
+// kubevela:ux:admin, and the chart, for VelaUX 1.12 and later, does not.
+var addonOnly = map[string]bool{
+	"ClusterRoleBinding//clustergateway:kubevela:ux": true,
+	"Secret/vela-system/kubevela-ux-token":           true,
+}
+
 // addonObjects is what the addon installs, k8s-objects as they are applied,
-// and its webservice in the shape chartServer gives the chart's.
+// and its webservice in the shape chartServer gives the chart's, less addonOnly
+// and the ServiceAccount's link to that token.
 func addonObjects(t *testing.T, addon *cuetest.RenderedAddon, server string) (rendered, map[string]any) {
 	objs := rendered{}
 	var srv map[string]any
@@ -159,7 +167,14 @@ func addonObjects(t *testing.T, addon *cuetest.RenderedAddon, server string) (re
 				obj := comparable(o.(map[string]any))
 				meta := obj["metadata"].(map[string]any)
 				ns, _ := meta["namespace"].(string)
-				objs[fmt.Sprintf("%s/%s/%s", obj["kind"], ns, meta["name"])] = obj
+				key := fmt.Sprintf("%s/%s/%s", obj["kind"], ns, meta["name"])
+				if addonOnly[key] {
+					continue
+				}
+				if obj["kind"] == "ServiceAccount" {
+					delete(obj, "secrets")
+				}
+				objs[key] = obj
 			}
 		case "webservice":
 			require.Equal(t, server, name)
