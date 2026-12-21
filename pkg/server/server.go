@@ -190,7 +190,7 @@ func (s *restServer) buildIoCContainer() error {
 	default:
 		return fmt.Errorf("not support datastore type %s", s.cfg.Datastore.Type)
 	}
-	if ds, err = s.withTenancy(ds, serverClient); err != nil {
+	if ds, err = s.withTenancy(ds, serverClient, kubeConfig); err != nil {
 		return err
 	}
 	s.dataStore = ds
@@ -787,7 +787,7 @@ func (s *restServer) keepLocalHubToken(ctx context.Context) {
 
 // withTenancy puts the datastore's projects, envs, targets and members on the hub's Tenants and Projects, migrating
 // them once, when --tenancy says so.
-func (s *restServer) withTenancy(ds datastore.DataStore, c client.Client) (datastore.DataStore, error) {
+func (s *restServer) withTenancy(ds datastore.DataStore, c client.Client, cfg *rest.Config) (datastore.DataStore, error) {
 	on := s.cfg.Tenancy == "on"
 	if s.cfg.Tenancy == "auto" {
 		_, err := c.RESTMapper().RESTMapping(schema.GroupKind{Group: v1alpha1.Group, Kind: "Tenant"}, v1alpha1.Version)
@@ -802,5 +802,5 @@ func (s *restServer) withTenancy(ds datastore.DataStore, c client.Client) (datas
 	}
 	klog.Infof("Projects, envs, targets and members are kept on Tenants and Projects (migrated %s, %d Tenants, %d Projects, %d reported)",
 		m.Time.Format(time.RFC3339), len(m.Tenants), len(m.Projects), len(m.Report))
-	return &tenancy.Store{DataStore: ds, Client: c}, nil
+	return &tenancy.Store{DataStore: ds, Client: c, Asker: &tenancy.Asker{Config: cfg}}, nil
 }

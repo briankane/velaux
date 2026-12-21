@@ -46,6 +46,8 @@ import (
 type Store struct {
 	datastore.DataStore
 	Client client.Client
+	// Asker answers what a person may do in a project; nil leaves VelaUX's own roles in charge.
+	Asker *Asker
 }
 
 var _ datastore.DataStore = &Store{}

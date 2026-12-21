@@ -28,7 +28,20 @@ const (
 	permissionKey
 	asVelaUXAdminKey
 	asUXDefaultGroupKey
+	ownGroupsKey
 )
+
+// WithOwnGroups marks ctx to act in a project as the user and their own groups, as KubeVela's Tenants grant them,
+// rather than in VelaUX's group for the project.
+func WithOwnGroups(parent context.Context, groups []string) context.Context {
+	return context.WithValue(parent, ownGroupsKey, append([]string{}, groups...))
+}
+
+// OwnGroupsFrom are the user's own groups, if ctx acts as them.
+func OwnGroupsFrom(ctx context.Context) ([]string, bool) {
+	groups, ok := ctx.Value(ownGroupsKey).([]string)
+	return groups, ok
+}
 
 // WithProject carries project in context
 func WithProject(parent context.Context, project string) context.Context {

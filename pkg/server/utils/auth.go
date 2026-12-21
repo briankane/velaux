@@ -86,6 +86,10 @@ func ContextWithUserInfo(ctx context.Context) context.Context {
 	case admin && (project == "" || features.APIServerFeatureGate.Enabled(features.APIServerEnableAdminImpersonation)):
 		userInfo.Groups = []string{UXAdminGroup}
 	case project != "":
+		if own, ok := OwnGroupsFrom(ctx); ok {
+			userInfo.Groups = append(own, user.AllAuthenticated)
+			break
+		}
 		userInfo.Groups = []string{KubeVelaProjectGroupPrefix + project, auth.KubeVelaClientGroup}
 	default:
 		userInfo.Groups = []string{UXReaderGroup}

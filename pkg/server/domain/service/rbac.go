@@ -41,6 +41,7 @@ import (
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/domain/repository"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
 	assembler "github.com/kubevela/velaux/pkg/server/interfaces/api/assembler/v1"
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	apiserverutils "github.com/kubevela/velaux/pkg/server/utils"
@@ -1251,7 +1252,17 @@ func (p *rbacServiceImpl) GetUserPermissions(ctx context.Context, user *model.Us
 			Username:    user.Name,
 		}
 		var roles []string
-		if err := p.Store.Get(ctx, &projectUser); err == nil {
+		if ts, ok := p.Store.(*tenancy.Store); ok && ts.Asker != nil {
+			// KEP-2.37: the project role is what Kubernetes lets the person do in the Tenant's namespaces.
+			asked, err := ts.ProjectRoles(ctx, user.Name, user.Groups, projectName)
+			if err != nil {
+				return nil, err
+			}
+			roles = asked
+			if err := p.ensureProjectRoles(ctx, projectName); err != nil {
+				return nil, err
+			}
+		} else if err := p.Store.Get(ctx, &projectUser); err == nil {
 			roles = append(roles, projectUser.UserRoles...)
 		}
 		if len(roles) > 0 {
@@ -1433,6 +1444,9 @@ func (p *rbacServiceImpl) CheckPerm(resource string, actions ...string) func(req
 			return
 		}
 
+		if _, ok := p.Store.(*tenancy.Store); ok {
+			*req.Request = *req.Request.WithContext(apiserverutils.WithOwnGroups(req.Request.Context(), user.Groups))
+		}
 		apiserverutils.SetUsernameAndProjectInRequestContext(req.Request, userName, projectName, roles)
 		chain.ProcessFilter(req, res)
 	}
@@ -1808,6 +1822,9 @@ func (p *rbacServiceImpl) CheckPluginRequestPerm(httpParams httprouter.Params, r
 			bcode.ReturnHTTPError(req, res, bcode.ErrForbidden)
 			return false
 		}
+		if _, ok := p.Store.(*tenancy.Store); ok {
+			*req = *req.WithContext(apiserverutils.WithOwnGroups(req.Context(), user.Groups))
+		}
 		apiserverutils.SetUsernameAndProjectInRequestContext(req, userName, projectName, roles)
 		return true
 	}
@@ -2021,6 +2038,16 @@ func (p *rbacServiceImpl) CreatePermission(ctx context.Context, projectName stri
 		return nil, err
 	}
 	return assembler.ConvertPermission2DTO(&permission), nil
+}
+
+// ensureProjectRoles writes VelaUX's built-in roles for a project it did not make, such as a Tenant applied with
+// kubectl.
+func (p *rbacServiceImpl) ensureProjectRoles(ctx context.Context, projectName string) error {
+	n, err := p.Store.Count(ctx, &model.Role{Project: projectName}, nil)
+	if err != nil || n > 0 {
+		return err
+	}
+	return p.SyncDefaultRoleAndUsersForProject(ctx, &model.Project{Name: projectName})
 }
 
 func (p *rbacServiceImpl) SyncDefaultRoleAndUsersForProject(ctx context.Context, project *model.Project) error {
