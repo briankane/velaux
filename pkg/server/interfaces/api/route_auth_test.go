@@ -167,6 +167,7 @@ var signedInRoutes = map[string]string{
 	"POST /api/v1/tenant_settings/{tenantName}/projects":                 "written as the caller; the hub's RBAC and admission decide each change",
 	"PUT /api/v1/tenant_settings/{tenantName}/people":                    "written as the caller; the hub's RBAC and admission decide each change",
 	"PUT /api/v1/tenant_settings/{tenantName}/policies":                  "written as the caller; the hub's RBAC and admission decide each change",
+	"PUT /api/v1/tenant_settings/{tenantName}/sharing":                   "written as the caller; the hub's RBAC and admission decide each change",
 	"GET /api/v1/tenants/":                                               "lists only tenants the caller reaches; it narrows the view, the hub decides",
 	"GET /api/v1/approvals/":                                             "lists only what the hub lets the caller approve",
 	"POST /api/v1/approvals/{requestID}":                                 "answers as the caller; the hub counts an answer only from an approver",

@@ -35,6 +35,33 @@ export interface TargetSelector {
   envs: string[];
 }
 
+/** SharingRule shares objects, by name with globs, with other Tenants or their projects. */
+export interface SharingRule {
+  with: { tenants?: string[]; projects?: string[] };
+  configs?: string[];
+  configMaps?: string[];
+  secrets?: string[];
+  objects?: Array<{ kind: string; names: string[]; verbs: string[] }>;
+}
+
+/** Sharing is a rule of a project or, with none named, of the Tenant; closed says what of it reaches nobody. */
+export interface Sharing {
+  project?: string;
+  rule: SharingRule;
+  closed?: string[];
+}
+
+/** Connection is what the Platform lets one Tenant share with another. */
+export interface Connection {
+  name: string;
+  from: string;
+  to: string;
+  configs?: boolean;
+  configMaps?: boolean;
+  secrets?: boolean;
+  rules?: Array<{ kinds: string[]; verbs: string[] }>;
+}
+
 /** TenantSettings are a Tenant and what the person may change of it. */
 export interface TenantSettings {
   /** platform is set for the Tenant holding the system namespace. */
@@ -47,7 +74,11 @@ export interface TenantSettings {
   members?: Member[];
   children: Array<{ name: string; alias: string; projects: number }>;
   projects?: string[];
+  /** home is the namespace of the Tenant's shared Configs and definitions, homeProject the project sharing it. */
   home: string;
+  homeProject?: string;
+  sharing?: Sharing[];
+  connections?: Connection[];
   sessions?: Record<string, SessionLimits>;
   targets?: TargetSelector[];
   attributes?: Record<string, string>;
@@ -59,13 +90,18 @@ const base = '/api/v1/tenant_settings';
 export const loadTenantSettings = (name: string): Promise<TenantSettings> =>
   get(`${base}/${name}`, { customError: true });
 
-export const setPeople = (name: string, people: { admins: TenantAdmin[]; members: Member[] }): Promise<TenantSettings> =>
-  put(`${base}/${name}/people`, people, true);
+export const setPeople = (
+  name: string,
+  people: { admins: TenantAdmin[]; members: Member[] }
+): Promise<TenantSettings> => put(`${base}/${name}/people`, people, true);
 
 export const setPolicies = (
   name: string,
   policies: { sessions: Record<string, SessionLimits>; targets: TargetSelector[]; attributes: Record<string, string> }
 ): Promise<TenantSettings> => put(`${base}/${name}/policies`, policies, true);
+
+export const setSharing = (name: string, project: string, rules: SharingRule[]): Promise<TenantSettings> =>
+  put(`${base}/${name}/sharing`, { project: project || undefined, rules }, true);
 
 export const addChild = (name: string, child: { name: string; alias?: string }): Promise<TenantSettings> =>
   post(`${base}/${name}/children`, child, true);

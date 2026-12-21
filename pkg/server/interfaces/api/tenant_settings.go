@@ -28,6 +28,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
+	"github.com/oam-dev/kubevela/pkg/accessrules"
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/domain/service"
@@ -62,6 +63,8 @@ func (t *tenantSettings) GetWebServiceRoute() *restful.WebService {
 		Param(tenant).Reads(apis.TenantPeople{}).Returns(200, "OK", apis.TenantSettings{}).Writes(apis.TenantSettings{}))
 	ws.Route(ws.PUT("/{tenantName}/policies").To(t.policies).Doc("set what a Tenant may reach").Metadata(restfulspec.KeyOpenAPITags, tags).
 		Param(tenant).Reads(apis.TenantPolicies{}).Returns(200, "OK", apis.TenantSettings{}).Writes(apis.TenantSettings{}))
+	ws.Route(ws.PUT("/{tenantName}/sharing").To(t.sharing).Doc("set what a Tenant or one of its Projects shares with other Tenants").
+		Metadata(restfulspec.KeyOpenAPITags, tags).Param(tenant).Reads(apis.SetTenantSharing{}).Returns(200, "OK", apis.TenantSettings{}).Writes(apis.TenantSettings{}))
 	ws.Route(ws.POST("/{tenantName}/children").To(t.addChild).Doc("create a Tenant below").Metadata(restfulspec.KeyOpenAPITags, tags).
 		Param(tenant).Reads(apis.NewTenantChild{}).Returns(200, "OK", apis.TenantSettings{}).Writes(apis.TenantSettings{}))
 	ws.Route(ws.DELETE("/{tenantName}/children/{childName}").To(t.removeChild).Doc("delete a Tenant below; its namespaces stay").
@@ -110,6 +113,10 @@ func (t *tenantSettings) settings(req *restful.Request, res *restful.Response, t
 	out := apis.TenantSettings{Platform: s.Platform, Name: s.Name, Alias: s.Alias, Parent: s.Parent, Path: s.Path, Admins: s.Admins, Members: s.Members,
 		Projects: s.Projects, Home: s.Home, HomeProject: s.HomeProject, Sessions: s.Sessions, Targets: s.Targets, Attributes: s.Attributes, Children: []apis.TenantChild{},
 		Can: apis.TenantCan{People: s.Can.People, Children: s.Can.Children, Projects: s.Can.Projects, Policies: s.Can.Policies}}
+	out.Sharing, out.Connections = []apis.TenantSharing{}, append([]accessrules.Connection{}, s.Connections...)
+	for _, x := range s.Sharing {
+		out.Sharing = append(out.Sharing, apis.TenantSharing{Project: x.Project, Rule: x.Rule, Closed: x.Closed})
+	}
 	for _, c := range s.Children {
 		out.Children = append(out.Children, apis.TenantChild{Name: c.Name, Alias: c.Alias, Projects: c.Projects})
 	}
@@ -164,6 +171,17 @@ func (t *tenantSettings) policies(req *restful.Request, res *restful.Response) {
 		}
 		return name, ts.SetPolicies(req.Request.Context(), u.Name, u.Groups, name,
 			tenancy.Policies{Sessions: body.Sessions, Targets: body.Targets, Attributes: body.Attributes})
+	})
+}
+
+func (t *tenantSettings) sharing(req *restful.Request, res *restful.Response) {
+	t.handle(req, res, func(ts *tenancy.Store, u *model.User) (string, error) {
+		name := req.PathParameter("tenantName")
+		var body apis.SetTenantSharing
+		if err := req.ReadEntity(&body); err != nil {
+			return name, err
+		}
+		return name, ts.SetSharing(req.Request.Context(), u.Name, u.Groups, name, body.Project, body.Rules)
 	})
 }
 

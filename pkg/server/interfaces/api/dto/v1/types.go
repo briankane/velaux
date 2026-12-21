@@ -35,6 +35,7 @@ import (
 	corev1alpha1 "github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/apis/types"
+	"github.com/oam-dev/kubevela/pkg/accessrules"
 	"github.com/oam-dev/kubevela/pkg/addon"
 	"github.com/oam-dev/kubevela/pkg/config"
 	velacommon "github.com/oam-dev/kubevela/pkg/utils/common"
@@ -1930,10 +1931,26 @@ type TenantSettings struct {
 	Projects    []string                                                 `json:"projects"`
 	Home        string                                                   `json:"home"`
 	HomeProject string                                                   `json:"homeProject,omitempty"`
+	Sharing     []TenantSharing                                          `json:"sharing"`
+	Connections []accessrules.Connection                                 `json:"connections"`
 	Sessions    map[corev1alpha1.ProjectRole]*corev1alpha1.SessionLimits `json:"sessions"`
 	Targets     []corev1alpha1.TargetSelector                            `json:"targets"`
 	Attributes  map[string]string                                        `json:"attributes"`
 	Can         TenantCan                                                `json:"can"`
+}
+
+// TenantSharing is one sharing rule, of a Project or, with none named, of the Tenant's own shared objects.
+type TenantSharing struct {
+	Project string                   `json:"project,omitempty"`
+	Rule    corev1alpha1.SharingRule `json:"rule"`
+	// Closed says what of the rule reaches nobody.
+	Closed []string `json:"closed,omitempty"`
+}
+
+// SetTenantSharing replaces the sharing rules of a Project or, with none named, of the Tenant.
+type SetTenantSharing struct {
+	Project string                     `json:"project,omitempty"`
+	Rules   []corev1alpha1.SharingRule `json:"rules"`
 }
 
 // TenantChild is a Tenant directly below.

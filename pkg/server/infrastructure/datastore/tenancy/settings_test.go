@@ -23,8 +23,10 @@ import (
 	"github.com/stretchr/testify/require"
 	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	configv1alpha1 "github.com/oam-dev/kubevela/apis/config.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 )
@@ -108,4 +110,34 @@ func TestOnlyHubAdminsChooseThePlatformsPeople(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, got.Platform)
 	require.Equal(t, Can{}, got.Can, "the Platform's people are a hub admin's, and nothing goes under it")
+}
+
+func TestTenantSettingsShowSharingAndItsConnections(t *testing.T) {
+	ctx, s := acme(t)
+	s.As = func(string, []string) (client.Client, error) { return s.Client, nil }
+	s.Allowed = func(string, string, string) bool { return true }
+	require.NoError(t, s.Client.Create(ctx, &configv1alpha1.Config{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-system", Name: "connections"},
+		Spec: configv1alpha1.ConfigSpec{TemplateRef: &configv1alpha1.ConfigTemplateReference{Name: "namespace-access"},
+			Properties: &runtime.RawExtension{Raw: []byte(`{"connections":[
+				{"name":"retail-to-studio","from":"retail","to":"studio","configs":true},
+				{"name":"blog-to-studio","from":"blog","to":"studio","secrets":true}]}`)}}}))
+
+	toGames := v1alpha1.SharingRule{With: v1alpha1.SharingTargets{Tenants: []string{"games"}}, Configs: []string{"rates"}, Secrets: []string{"key"}}
+	toBlog := v1alpha1.SharingRule{With: v1alpha1.SharingTargets{Projects: []string{"blog/live"}}, Configs: []string{"*"}}
+	require.NoError(t, s.SetSharing(ctx, "cat", nil, "shop", "", []v1alpha1.SharingRule{toGames}))
+	require.NoError(t, s.SetSharing(ctx, "cat", nil, "shop", "dev", []v1alpha1.SharingRule{toBlog}))
+	require.Error(t, s.SetSharing(ctx, "cat", nil, "shop", "gone", nil))
+
+	got, err := s.TenantSettings(ctx, "cat", nil, false, "shop")
+	require.NoError(t, err)
+	require.Equal(t, []Sharing{
+		{Rule: toGames, Closed: []string{"connection retail-to-studio does not open Secrets"}},
+		{Project: "dev", Rule: toBlog, Closed: []string{"no connection to blog"}},
+	}, got.Sharing)
+	require.Len(t, got.Connections, 1, "blog's connection is none of shop's")
+	require.Equal(t, "retail-to-studio", got.Connections[0].Name)
+
+	got, err = s.TenantSettings(ctx, "cat", nil, true, "games")
+	require.NoError(t, err)
+	require.Len(t, got.Connections, 2, "both reach games through studio")
 }

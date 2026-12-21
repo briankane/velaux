@@ -10,6 +10,7 @@ import {
   removeProject,
   setPeople,
   setPolicies,
+  setSharing,
 } from '../../api/tenantSettings';
 import type {
   Member,
@@ -20,6 +21,7 @@ import type {
   TenantAdmin,
 } from '../../api/tenantSettings';
 import { PageHeader } from '../../components/PageHeader';
+import { SharingTab } from './Sharing';
 import { PlatformMark } from '../../components/PlatformMark';
 import { PageTab, PageTabs } from '../../components/PageTabs';
 import { Translation } from '../../components/Translation';
@@ -35,6 +37,7 @@ const tabs = [
   { id: 'members', label: 'Members' },
   { id: 'projects', label: 'Projects' },
   { id: 'children', label: 'Child Tenants' },
+  { id: 'sharing', label: 'Sharing' },
   { id: 'policies', label: 'Policies' },
 ];
 
@@ -372,7 +375,7 @@ const TenantSettings = (props: Props) => {
             ['Members', String(members.length)],
             ['Projects', String((s.projects || []).length)],
             ['Child Tenants', s.children.map((c) => c.alias).join(', ') || '-'],
-            ['Shared Configs', s.home],
+            ['Namespace', s.home],
           ].map(([k, v]) => (
             <div className="tenant-overview-row" key={k}>
               <span className="tenant-overview-key">
@@ -382,6 +385,23 @@ const TenantSettings = (props: Props) => {
             </div>
           ))}
         </div>
+      )}
+
+      {tab === 'overview' && s.homeProject && !s.platform && (
+        <Message type="notice" className="tenant-note">
+          {t(
+            'This Tenant and its project share a namespace. Developers in the project can change the Configs and definitions every project of the Tenant uses.'
+          )}
+        </Message>
+      )}
+
+      {tab === 'sharing' && (
+        <SharingTab
+          settings={s}
+          readOnly={!s.can.people && <ReadOnly by={own} />}
+          open={setDialog}
+          onSave={(project, rules) => save(setSharing(s.name, project, rules), 'Saved')}
+        />
       )}
 
       {tab === 'members' && (
@@ -522,14 +542,14 @@ const TenantSettings = (props: Props) => {
             <Table.Column
               title={t('Holds')}
               cell={(_: any, __: number, p: { name: string }) =>
-                p.name === s.home ? t('Shared Configs') : t('Applications')
+                p.name === s.homeProject ? t('Applications and shared Configs') : t('Applications')
               }
             />
             {s.can.projects && (
               <Table.Column
                 width={120}
                 cell={(_: any, __: number, p: { name: string }) =>
-                  p.name !== s.home && (
+                  p.name !== s.homeProject && (
                     <Button
                       text
                       warning

@@ -26,6 +26,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
+	"github.com/oam-dev/kubevela/pkg/accessrules"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 )
 
@@ -51,10 +52,22 @@ type Settings struct {
 	// Home is the namespace holding its shared Configs and definitions, and HomeProject the Project sharing it, if any.
 	Home        string
 	HomeProject string
+	// Sharing is what the Tenant and its Projects share with other Tenants; Connections are the Platform's that
+	// touch the Tenant, which bound it.
+	Sharing     []Sharing
+	Connections []accessrules.Connection
 	Sessions    map[v1alpha1.ProjectRole]*v1alpha1.SessionLimits
 	Targets     []v1alpha1.TargetSelector
 	Attributes  map[string]string
 	Can         Can
+}
+
+// Sharing is one sharing rule: a Project's, or with Project empty, the Tenant's own shared objects'. Closed says
+// what of it reaches nobody.
+type Sharing struct {
+	Project string
+	Rule    v1alpha1.SharingRule
+	Closed  []string
 }
 
 // Child is a Tenant directly below.
@@ -141,6 +154,9 @@ func (s *Store) TenantSettings(ctx context.Context, user string, groups []string
 		}
 	}
 	sort.Strings(out.Projects)
+	if err := s.sharing(ctx, h, t, out); err != nil {
+		return nil, err
+	}
 	c, err := s.person(user, groups)
 	if err != nil {
 		return nil, err
@@ -180,6 +196,48 @@ func (s *Store) SetPeople(ctx context.Context, user string, groups []string, nam
 	return s.change(ctx, user, groups, name, func(t *v1alpha1.Tenant) {
 		t.Spec.Admins, t.Spec.Members = admins, members
 	})
+}
+
+// sharing fills in what t and its Projects share, and the connections from or to t or a Tenant above it.
+func (s *Store) sharing(ctx context.Context, h *hub, t *v1alpha1.Tenant, out *Settings) error {
+	conns, _, err := kvtenancy.PlatformConfigs(ctx, s.Client)
+	if err != nil {
+		return err
+	}
+	for _, c := range conns {
+		if under(h.by, t.Name, c.From) || under(h.by, t.Name, c.To) {
+			out.Connections = append(out.Connections, c)
+		}
+	}
+	add := func(project string, rules []v1alpha1.SharingRule) {
+		for _, r := range rules {
+			out.Sharing = append(out.Sharing, Sharing{Project: project, Rule: r, Closed: kvtenancy.Closed(h.by, conns, t.Name, r)})
+		}
+	}
+	add("", t.Spec.SharingRules)
+	for i := range h.projects {
+		if p := &h.projects[i]; kvtenancy.ProjectTenant(p) == t.Name {
+			add(p.Name, p.Spec.SharingRules)
+		}
+	}
+	return nil
+}
+
+// SetSharing writes the sharing rules of a Project of the Tenant, or with project empty, of the Tenant itself.
+func (s *Store) SetSharing(ctx context.Context, user string, groups []string, name, project string, rules []v1alpha1.SharingRule) error {
+	if project == "" {
+		return s.change(ctx, user, groups, name, func(t *v1alpha1.Tenant) { t.Spec.SharingRules = rules })
+	}
+	p := &v1alpha1.Project{}
+	if err := s.Client.Get(ctx, client.ObjectKey{Namespace: kvtenancy.TenantNamespace(name), Name: project}, p); err != nil {
+		return err
+	}
+	p.Spec.SharingRules = rules
+	c, err := s.person(user, groups)
+	if err != nil {
+		return err
+	}
+	return c.Update(ctx, p)
 }
 
 // SetPolicies writes what a Tenant may reach: session rules per role, targets and attributes. A role's other

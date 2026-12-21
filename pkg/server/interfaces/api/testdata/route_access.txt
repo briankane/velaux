@@ -315,6 +315,7 @@ hub PUT /api/v1/system_info/password_sign_in systemSetting:update
 hub PUT /api/v1/targets/{targetName} target:update
 hub PUT /api/v1/tenant_settings/{tenantName}/people signed-in
 hub PUT /api/v1/tenant_settings/{tenantName}/policies signed-in
+hub PUT /api/v1/tenant_settings/{tenantName}/sharing signed-in
 hub PUT /api/v1/token_integrations/machine_access tokenIntegration:update
 hub PUT /api/v1/token_integrations/{integrationName} tokenIntegration:update
 hub PUT /api/v1/users/{username} user:update
