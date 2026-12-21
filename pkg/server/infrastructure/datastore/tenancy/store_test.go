@@ -266,3 +266,32 @@ func TestTenancyWaitsForAMigration(t *testing.T) {
 	on, _, _ = Ready(ctx, c, "vela-system", false)
 	require.True(t, on, "Tenants written by vela access migrate")
 }
+
+func TestEnvNamesStayUniqueAcrossTenants(t *testing.T) {
+	ctx, c, s := migrated(t)
+	for _, o := range []client.Object{
+		&v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "blog"}},
+		&v1alpha1.Project{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-tenant-blog", Name: "prod"}},
+		&v1alpha1.Project{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-tenant-blog", Name: "edge"}},
+		&v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "news"}},
+		&v1alpha1.Project{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-tenant-news", Name: "edge"}},
+	} {
+		require.NoError(t, c.Create(ctx, o))
+	}
+	envs, err := s.List(ctx, &model.Env{}, nil)
+	require.NoError(t, err)
+	byName := map[string]string{}
+	for _, e := range envs {
+		v := e.(*model.Env)
+		require.NotContains(t, byName, v.Name, "env names are VelaUX's keys")
+		byName[v.Name] = v.Project + " " + v.Namespace
+	}
+	require.Equal(t, "shop shop-prod", byName["prod"], "the env VelaUX made keeps its name")
+	require.Equal(t, "blog blog-prod", byName["blog-prod"], "a name another env holds becomes the namespace")
+	require.Equal(t, "blog blog-edge", byName["blog-edge"], "and so does one two Projects share")
+	require.Equal(t, "news news-edge", byName["news-edge"])
+
+	got := &model.Env{Name: "blog-prod"}
+	require.NoError(t, s.Get(ctx, got), "and reads back by it")
+	require.Equal(t, "blog-prod", got.Namespace)
+}

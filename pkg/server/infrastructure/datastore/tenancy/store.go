@@ -252,6 +252,8 @@ type hub struct {
 	projects []v1alpha1.Project
 	by       map[string]*v1alpha1.Tenant
 	parentOf map[string]bool
+	// bare counts the envs claiming each name, for envName.
+	bare map[string]int
 }
 
 func (s *Store) read(ctx context.Context) (*hub, error) {
@@ -311,7 +313,7 @@ func (s *Store) records(ctx context.Context, table string) ([]datastore.Entity, 
 	case (&model.Env{}).TableName():
 		for _, p := range h.envs() {
 			if h.inScope(ctx, kvtenancy.ProjectTenant(p)) {
-				out = append(out, envOf(p))
+				out = append(out, envOf(p, h.envName(p)))
 			}
 		}
 	case (&model.Target{}).TableName():
@@ -356,15 +358,30 @@ func projectOf(t *v1alpha1.Tenant) *model.Project {
 	return p
 }
 
-func envName(p *v1alpha1.Project) string {
+// envName is p's env name, unique across the hub as VelaUX keys envs: the name VelaUX gave it, else the Project's
+// name, else, where another env holds that name or Projects of several Tenants share it, its hub namespace.
+func (h *hub) envName(p *v1alpha1.Project) string {
 	if n := p.Annotations[kvtenancy.AnnotationVelaUXEnv]; n != "" {
 		return n
+	}
+	if h.bare == nil {
+		h.bare = map[string]int{}
+		for _, e := range h.envs() {
+			if n := e.Annotations[kvtenancy.AnnotationVelaUXEnv]; n != "" {
+				h.bare[n] += 2
+			} else {
+				h.bare[e.Name]++
+			}
+		}
+	}
+	if h.bare[p.Name] > 1 {
+		return kvtenancy.ProjectNamespace(p)
 	}
 	return p.Name
 }
 
-func envOf(p *v1alpha1.Project) *model.Env {
-	e := &model.Env{Name: envName(p), Alias: p.Annotations[kvtenancy.AnnotationAlias], Description: p.Annotations[kvtenancy.AnnotationDescription],
+func envOf(p *v1alpha1.Project, name string) *model.Env {
+	e := &model.Env{Name: name, Alias: p.Annotations[kvtenancy.AnnotationAlias], Description: p.Annotations[kvtenancy.AnnotationDescription],
 		Project: kvtenancy.ProjectTenant(p), Namespace: kvtenancy.ProjectNamespace(p)}
 	_ = json.Unmarshal([]byte(p.Annotations[kvtenancy.AnnotationVelaUXEnvTargets]), &e.Targets)
 	stamp(&e.BaseModel, p.ObjectMeta)
@@ -682,7 +699,7 @@ func (s *Store) envProject(ctx context.Context, name string) (*v1alpha1.Project,
 		return nil, false, err
 	}
 	for _, p := range h.envs() {
-		if envName(p) == name {
+		if h.envName(p) == name {
 			for i := range h.tenants {
 				if h.tenants[i].Name == kvtenancy.ProjectTenant(p) {
 					return p, home(&h.tenants[i]) == kvtenancy.ProjectNamespace(p), nil
