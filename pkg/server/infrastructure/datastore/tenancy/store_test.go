@@ -223,3 +223,19 @@ func TestAMemberWhoMayOnlyAssumeIsAMemberAndKeepsIt(t *testing.T) {
 		{Subject: eve, Role: v1alpha1.ProjectRoleViewer},
 	}, hers, "a VelaUX role change leaves what she may assume")
 }
+
+func TestMigrateTakesOnlyWhatVelaUXMade(t *testing.T) {
+	ctx, c, ds := shop(t)
+	for _, e := range []datastore.Entity{
+		&model.Env{Name: model.AutoGenEnvNamePrefix + "orders", Project: "shop", Namespace: "orders", Description: model.AutoGenDesc,
+			Targets: []string{model.AutoGenTargetNamePrefix + "eu-orders"}},
+		&model.Target{Name: model.AutoGenTargetNamePrefix + "eu-orders", Project: "shop", Cluster: &model.ClusterTarget{ClusterName: "eu", Namespace: "orders"}},
+	} {
+		require.NoError(t, ds.Add(ctx, e))
+	}
+	m, err := Migrate(ctx, ds, c, "vela-system")
+	require.NoError(t, err)
+	require.Equal(t, []string{"shop", "dev", "prod"}, m.Projects, "the env synced from namespace orders is left out")
+	require.Contains(t, m.Report, "env "+model.AutoGenEnvNamePrefix+"orders (namespace orders) was synced from its Applications, not made in VelaUX: run vela access migrate for it")
+	require.Contains(t, m.Report, "target "+model.AutoGenTargetNamePrefix+"eu-orders was synced from Applications, not made in VelaUX: run vela access migrate for it")
+}

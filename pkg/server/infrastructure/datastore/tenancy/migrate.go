@@ -20,6 +20,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -46,18 +47,19 @@ type Migration struct {
 }
 
 // Migrate writes the datastore's projects, envs, targets and members as Tenants and Projects once, adopting the
-// namespaces in place, and records it in namespace. A Tenant or Project already on the hub is left as it is and
+// namespaces in place, and records it in namespace. Envs and targets VelaUX's sync made from Applications it found
+// are left to vela access migrate, which reads those namespaces themselves, and reported. A Tenant or Project already on the hub is left as it is and
 // reported. Run again, it returns the record.
 func Migrate(ctx context.Context, ds datastore.DataStore, c client.Client, namespace string) (*Migration, error) {
 	if m, err := ReadMigration(ctx, c, namespace); err != nil || m != nil {
 		return m, err
 	}
-	d, err := velauxData(ctx, ds)
+	d, synced, err := velauxData(ctx, ds)
 	if err != nil {
 		return nil, err
 	}
 	plan := kvtenancy.FromVelaUX(d)
-	m := &Migration{Time: time.Now().UTC(), Report: plan.Report}
+	m := &Migration{Time: time.Now().UTC(), Report: append(synced, plan.Report...)}
 	for i := range plan.Tenants {
 		t := plan.Tenants[i]
 		if err := c.Create(ctx, &t); apierrors.IsAlreadyExists(err) {
@@ -101,8 +103,10 @@ func ReadMigration(ctx context.Context, c client.Client, namespace string) (*Mig
 	return m, nil
 }
 
-func velauxData(ctx context.Context, ds datastore.DataStore) (kvtenancy.VelaUXData, error) {
+// velauxData reads what VelaUX made, with a report line for each record its sync made instead.
+func velauxData(ctx context.Context, ds datastore.DataStore) (kvtenancy.VelaUXData, []string, error) {
 	d := kvtenancy.VelaUXData{PlatformRoles: map[string][]string{}, Roles: map[string]map[string][]string{}}
+	var synced []string
 	list := func(q datastore.Entity) ([]datastore.Entity, error) {
 		es, err := ds.List(ctx, q, nil)
 		if err != nil {
@@ -112,39 +116,47 @@ func velauxData(ctx context.Context, ds datastore.DataStore) (kvtenancy.VelaUXDa
 	}
 	es, err := list(&model.Project{})
 	if err != nil {
-		return d, err
+		return d, synced, err
 	}
 	for _, e := range es {
 		p := e.(*model.Project)
 		d.Projects = append(d.Projects, kvtenancy.VelaUXProject{Name: p.Name, Alias: p.Alias, Description: p.Description, Owner: p.Owner, Namespace: p.Namespace})
 	}
 	if es, err = list(&model.Env{}); err != nil {
-		return d, err
+		return d, synced, err
 	}
 	for _, e := range es {
 		v := e.(*model.Env)
+		if v.Description == model.AutoGenDesc {
+			synced = append(synced, fmt.Sprintf("env %s (namespace %s) was synced from its Applications, not made in VelaUX: run vela access migrate for it", v.Name, v.Namespace))
+			continue
+		}
 		d.Envs = append(d.Envs, kvtenancy.VelaUXEnv{Name: v.Name, Alias: v.Alias, Description: v.Description, Project: v.Project, Namespace: v.Namespace, Targets: v.Targets})
 	}
 	if es, err = list(&model.Target{}); err != nil {
-		return d, err
+		return d, synced, err
 	}
 	for _, e := range es {
 		t := e.(*model.Target)
 		if t.Cluster == nil {
 			continue
 		}
+		if strings.HasPrefix(t.Name, model.AutoGenTargetNamePrefix) {
+			synced = append(synced, fmt.Sprintf("target %s was synced from Applications, not made in VelaUX: run vela access migrate for it", t.Name))
+			continue
+		}
 		d.Targets = append(d.Targets, kvtenancy.VelaUXTarget{Name: t.Name, Alias: t.Alias, Description: t.Description, Project: t.Project,
 			Cluster: t.Cluster.ClusterName, Namespace: t.Cluster.Namespace, Variable: t.Variable})
 	}
 	if es, err = list(&model.ProjectUser{}); err != nil {
-		return d, err
+		return d, synced, err
 	}
 	for _, e := range es {
 		u := e.(*model.ProjectUser)
 		d.Members = append(d.Members, kvtenancy.VelaUXMember{Username: u.Username, Project: u.ProjectName, Roles: u.UserRoles})
 	}
 	if es, err = list(&model.User{}); err != nil {
-		return d, err
+		return d, synced, err
 	}
 	for _, e := range es {
 		if u := e.(*model.User); len(u.UserRoles) > 0 {
@@ -152,7 +164,7 @@ func velauxData(ctx context.Context, ds datastore.DataStore) (kvtenancy.VelaUXDa
 		}
 	}
 	if es, err = list(&model.Role{}); err != nil {
-		return d, err
+		return d, synced, err
 	}
 	for _, e := range es {
 		r := e.(*model.Role)
@@ -164,5 +176,5 @@ func velauxData(ctx context.Context, ds datastore.DataStore) (kvtenancy.VelaUXDa
 		}
 		d.Roles[r.Project][r.Name] = r.Permissions
 	}
-	return d, nil
+	return d, synced, nil
 }
