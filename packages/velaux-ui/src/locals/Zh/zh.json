@@ -71,6 +71,7 @@
   "Add Placement": "新增部署位置",
   "Add Target": "新增交付目标",
   "Allowed Placements": "允许的部署位置",
+  "No clusters to choose from": "没有可选的集群",
   "Define the targets that applications would deliver to": "定义应用的交付目标，其包括了交付的目标集群或目标云服务提供商信息",
   "Region": "区域",
   "Cloud Service Provider Information": "云服务商信息",

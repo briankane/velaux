@@ -82,6 +82,8 @@ export interface TenantSettings {
   sessions?: Record<string, SessionLimits>;
   allowedPlacements?: PlacementSelector[];
   attributes?: Record<string, string>;
+  /** clusters are those the person may give the Tenant, local being the hub. */
+  clusters?: Array<{ name: string; alias?: string }>;
   can: { people: boolean; children: boolean; projects: boolean; policies: boolean };
 }
 

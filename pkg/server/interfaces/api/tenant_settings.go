@@ -117,6 +117,10 @@ func (t *tenantSettings) settings(req *restful.Request, res *restful.Response, t
 	for _, x := range s.Sharing {
 		out.Sharing = append(out.Sharing, apis.TenantSharing{Project: x.Project, Rule: x.Rule, Closed: x.Closed})
 	}
+	out.Clusters = []apis.TenantCluster{}
+	for _, c := range s.Clusters {
+		out.Clusters = append(out.Clusters, apis.TenantCluster{Name: c.Name, Alias: c.Alias})
+	}
 	for _, c := range s.Children {
 		out.Children = append(out.Children, apis.TenantChild{Name: c.Name, Alias: c.Alias, Projects: c.Projects})
 	}

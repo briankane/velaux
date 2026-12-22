@@ -682,6 +682,7 @@ const TenantSettings = (props: Props) => {
                 onClick={() =>
                   setDialog(
                     <PlacementDialog
+                      clusters={s.clusters || []}
                       onClose={() => setDialog(undefined)}
                       onOk={(x) => policies({ allowedPlacements: [...(s.allowedPlacements || []), x] })}
                     />
@@ -770,9 +771,13 @@ const TenantSettings = (props: Props) => {
   );
 };
 
-/** PlacementDialog asks for a cluster and the namespaces there. */
-const PlacementDialog = (props: { onClose: () => void; onOk: (t: PlacementSelector) => void }) => {
-  const [cluster, setCluster] = useState('local');
+/** PlacementDialog asks for one of the clusters the person may give and the namespaces there. */
+const PlacementDialog = (props: {
+  clusters: Array<{ name: string; alias?: string }>;
+  onClose: () => void;
+  onOk: (t: PlacementSelector) => void;
+}) => {
+  const [cluster, setCluster] = useState(props.clusters.length === 1 ? props.clusters[0].name : undefined);
   const [envs, setEnvs] = useState('');
   const list = envs
     .split(',')
@@ -791,7 +796,19 @@ const PlacementDialog = (props: { onClose: () => void; onOk: (t: PlacementSelect
     >
       <Form labelAlign="top">
         <Form.Item label={<Translation>Cluster</Translation>} required>
-          <Input value={cluster} onChange={(v: string) => setCluster(v)} />
+          <Select
+            showSearch
+            style={{ width: '100%' }}
+            placeholder={t('Please select')}
+            notFoundContent={t('No clusters to choose from')}
+            locale={locale().Select}
+            value={cluster}
+            onChange={(v: string) => setCluster(v)}
+            dataSource={props.clusters.map((c) => ({
+              value: c.name,
+              label: c.alias && c.alias !== c.name ? `${c.alias} (${c.name})` : c.name,
+            }))}
+          />
         </Form.Item>
         <Form.Item
           label={<Translation>Namespaces</Translation>}

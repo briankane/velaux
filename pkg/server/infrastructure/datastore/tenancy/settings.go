@@ -22,11 +22,16 @@ import (
 	"sort"
 
 	authorizationv1 "k8s.io/api/authorization/v1"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	clusterv1alpha1 "github.com/oam-dev/cluster-gateway/pkg/apis/cluster/v1alpha1"
+	clustercommon "github.com/oam-dev/cluster-gateway/pkg/common"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
+	"github.com/oam-dev/kubevela/pkg/access/roles"
 	"github.com/oam-dev/kubevela/pkg/accessrules"
+	"github.com/oam-dev/kubevela/pkg/multicluster"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 )
 
@@ -59,7 +64,14 @@ type Settings struct {
 	Sessions          map[v1alpha1.ProjectRole]*v1alpha1.SessionLimits
 	AllowedPlacements []v1alpha1.PlacementSelector
 	Attributes        map[string]string
-	Can               Can
+	// Clusters are those the person may give the Tenant; none when its placements are not theirs to set.
+	Clusters []Cluster
+	Can      Can
+}
+
+// Cluster is a joined cluster, local being the hub.
+type Cluster struct {
+	Name, Alias string
 }
 
 // Sharing is one sharing rule: a Project's, or with Project empty, the Tenant's own shared objects'. Closed says
@@ -173,6 +185,35 @@ func (s *Store) TenantSettings(ctx context.Context, user string, groups []string
 		out.Can.Policies = s.allowed(ctx, c, "update", "tenants", "")
 	} else {
 		out.Can.Policies = s.allowed(ctx, c, "update", "tenants", t.Spec.Parent)
+	}
+	if out.Can.Policies {
+		if out.Clusters, err = s.clusters(ctx, h, t); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// clusters are the joined clusters the Tenants above t allow, the hub first.
+func (s *Store) clusters(ctx context.Context, h *hub, t *v1alpha1.Tenant) ([]Cluster, error) {
+	var above []*v1alpha1.Tenant
+	for _, n := range chain(h.by, t.Spec.Parent) {
+		above = append(above, h.by[n])
+	}
+	var joined corev1.SecretList
+	if err := s.Client.List(ctx, &joined, client.InNamespace(multicluster.ClusterGatewaySecretNamespace),
+		client.HasLabels{clustercommon.LabelKeyClusterCredentialType}); err != nil {
+		return nil, err
+	}
+	sort.Slice(joined.Items, func(i, j int) bool { return joined.Items[i].Name < joined.Items[j].Name })
+	var out []Cluster
+	if roles.WithinPlacementCeiling(above, roles.Cluster{Name: multicluster.ClusterLocalName}) {
+		out = append(out, Cluster{Name: multicluster.ClusterLocalName})
+	}
+	for _, c := range joined.Items {
+		if roles.WithinPlacementCeiling(above, roles.Cluster{Name: c.Name, Labels: c.Labels}) {
+			out = append(out, Cluster{Name: c.Name, Alias: c.Annotations[clusterv1alpha1.AnnotationClusterAlias]})
+		}
 	}
 	return out, nil
 }

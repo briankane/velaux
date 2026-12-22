@@ -1936,7 +1936,15 @@ type TenantSettings struct {
 	Sessions          map[corev1alpha1.ProjectRole]*corev1alpha1.SessionLimits `json:"sessions"`
 	AllowedPlacements []corev1alpha1.PlacementSelector                         `json:"allowedPlacements"`
 	Attributes        map[string]string                                        `json:"attributes"`
-	Can               TenantCan                                                `json:"can"`
+	// Clusters are those the person may give the Tenant.
+	Clusters []TenantCluster `json:"clusters"`
+	Can      TenantCan       `json:"can"`
+}
+
+// TenantCluster is a cluster a Tenant may be given, local being the hub.
+type TenantCluster struct {
+	Name  string `json:"name"`
+	Alias string `json:"alias,omitempty"`
 }
 
 // TenantSharing is one sharing rule, of a Project or, with none named, of the Tenant's own shared objects.

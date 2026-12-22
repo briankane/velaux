@@ -21,13 +21,17 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	clusterv1alpha1 "github.com/oam-dev/cluster-gateway/pkg/apis/cluster/v1alpha1"
+	clustercommon "github.com/oam-dev/cluster-gateway/pkg/common"
 	configv1alpha1 "github.com/oam-dev/kubevela/apis/config.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
+	"github.com/oam-dev/kubevela/pkg/multicluster"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 )
 
@@ -51,6 +55,32 @@ func TestTenantSettingsShowOnlyWhatThePersonReachesAndMayChange(t *testing.T) {
 	require.ErrorIs(t, err, ErrNotReached, "cat is in no part of blog")
 	_, err = s.TenantSettings(ctx, "eve", nil, true, "blog")
 	require.NoError(t, err, "a platform admin reaches every Tenant")
+}
+
+func TestPlacementsOfferOnlyTheClustersTheLevelAboveAllows(t *testing.T) {
+	ctx, s := acme(t)
+	s.As = func(string, []string) (client.Client, error) { return s.Client, nil }
+	for name, team := range map[string]string{"prod-eu": "retail", "prod-us": "retail", "lab": "games"} {
+		require.NoError(t, s.Client.Create(ctx, &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: multicluster.ClusterGatewaySecretNamespace,
+			Labels:      map[string]string{clustercommon.LabelKeyClusterCredentialType: "X509Certificate", "team": team},
+			Annotations: map[string]string{clusterv1alpha1.AnnotationClusterAlias: map[string]string{"prod-eu": "Europe"}[name]}}}))
+	}
+	clusters := func(tenant string, may bool) []Cluster {
+		s.Allowed = func(string, string, string) bool { return may }
+		got, err := s.TenantSettings(ctx, "eve", nil, true, tenant)
+		require.NoError(t, err)
+		return got.Clusters
+	}
+	all := []Cluster{{Name: "local"}, {Name: "lab"}, {Name: "prod-eu", Alias: "Europe"}, {Name: "prod-us"}}
+	require.Equal(t, all, clusters("retail", true), "nothing above limits it")
+
+	retail := &v1alpha1.Tenant{}
+	require.NoError(t, s.Client.Get(ctx, client.ObjectKey{Name: "retail"}, retail))
+	retail.Spec.AllowedPlacements = []v1alpha1.PlacementSelector{{ClusterSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"team": "retail"}}, Envs: []string{"*"}}}
+	require.NoError(t, s.Client.Update(ctx, retail))
+	require.Equal(t, []Cluster{{Name: "prod-eu", Alias: "Europe"}, {Name: "prod-us"}}, clusters("shop", true), "retail's limit holds the Tenant below it")
+	require.Equal(t, all, clusters("retail", true), "its own does not hold what the level above may choose")
+	require.Empty(t, clusters("shop", false), "someone who may not choose is not shown them")
 }
 
 func TestTenantWritesKeepWhatTheyDoNotChange(t *testing.T) {
