@@ -127,6 +127,13 @@ rules:
     resourceNames: [{{ include "velaux.tlsSecret" . | quote }}]
     verbs: ["get", "update"]
   {{- end }}
+  {{- with .Values.initAdminSecret }}
+  # The Secret the first admin is made from, read at start-up.
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: [{{ . | quote }}]
+    verbs: ["get"]
+  {{- end }}
   {{- if .Values.joinLocalPortal }}
   # The Global Portal on this cluster writes the join token, and its serving
   # Secret holds the CA its certificate is checked against. Read through the

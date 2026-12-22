@@ -189,3 +189,27 @@ func TestAHubJoiningThePortalHereStartsBeforeThePortalIsInstalled(t *testing.T) 
 	}
 	assert.Subset(t, names, []any{"velaux-local-hub-join", "velaux-portal-server-tls"})
 }
+
+func TestAHubMayReadTheFirstAdminSecretItIsGiven(t *testing.T) {
+	r := mustRender(t, map[string]any{"initAdminSecret": "velaux-admin"})
+	var names []any
+	for _, rule := range at(r.get("Role", "vela-system", "kubevela:ux:server"), "rules").([]any) {
+		m := rule.(map[string]any)
+		if slices.Contains(m["resources"].([]any), any("secrets")) && slices.Contains(m["verbs"].([]any), any("get")) {
+			n, ok := m["resourceNames"].([]any)
+			require.True(t, ok, "a get on Secrets is limited by name")
+			names = append(names, n...)
+		}
+	}
+	assert.Contains(t, names, any("velaux-admin"))
+}
+
+func TestAHubReadsNoAdminSecretUnlessGivenOne(t *testing.T) {
+	r := mustRender(t, nil)
+	for _, rule := range at(r.get("Role", "vela-system", "kubevela:ux:server"), "rules").([]any) {
+		m := rule.(map[string]any)
+		if n, ok := m["resourceNames"].([]any); ok {
+			assert.NotContains(t, n, any(""))
+		}
+	}
+}
