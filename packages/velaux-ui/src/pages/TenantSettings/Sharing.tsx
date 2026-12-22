@@ -72,6 +72,7 @@ const ShareDialog = (props: {
       <Form labelAlign="top">
         <Form.Item label={<Translation>Share from</Translation>}>
           <Select
+            locale={locale().Select}
             value={from}
             onChange={(v: string) => setFrom(v)}
             style={{ width: '100%' }}
@@ -87,16 +88,19 @@ const ShareDialog = (props: {
           help={t('A Tenant, which includes the Tenants below it, or one project as tenant/project')}
         >
           <Select
+            locale={locale().Select}
             mode="tag"
             value={to}
             onChange={(v: string[]) => setTo(v)}
             style={{ width: '100%' }}
+            placeholder={t('Choose or type a Tenant')}
             dataSource={Array.from(new Set(out))}
           />
         </Form.Item>
         {kinds.map((k) => (
           <Form.Item key={k.key} label={<Translation>{k.label}</Translation>}>
             <Select
+              locale={locale().Select}
               mode="tag"
               value={names[k.key] || []}
               onChange={(v: string[]) => setNames({ ...names, [k.key]: v })}
