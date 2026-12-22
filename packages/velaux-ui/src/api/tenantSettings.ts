@@ -142,13 +142,15 @@ export const createTopTenant = (child: { name: string; alias?: string }): Promis
 /** AccessState is what a Tenant's projects, or one of them, may do with a thing. */
 export type AccessState = 'notAllowed' | 'canBeGiven' | 'given';
 
-/** AccessThing is one definition, or one effect of a package's functions, by the role that grants it. */
+/** AccessThing is one definition or package function, by the role that grants it. */
 export interface AccessThing {
   role: string;
   kind: string;
   name: string;
   group?: string;
   privileged?: boolean;
+  /** effect is what a function does: read, list or write. */
+  effect?: string;
   state: AccessState;
   why: string;
   /** allowedAbove is false where a Tenant above does not allow it; givenAbove is set where a level above gives it. */

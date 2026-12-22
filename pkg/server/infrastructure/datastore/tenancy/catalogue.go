@@ -41,7 +41,7 @@ const (
 	AccessGiven      = "given"
 )
 
-// Thing is one definition, or what one effect of a package's functions does, by the role that grants it.
+// Thing is one definition or package function, by the role that grants it.
 type Thing struct {
 	Role  string
 	Kind  string
@@ -49,7 +49,9 @@ type Thing struct {
 	Group string
 	// Privileged is a definition outside the standard set.
 	Privileged bool
-	State      string
+	// Effect is what a function does: read, list or write.
+	Effect string
+	State  string
 	// Why says where the state comes from.
 	Why string
 	// AllowedAbove is false where a Tenant above does not allow it; GivenAbove is set where the hub or a level above gives
@@ -76,6 +78,8 @@ const (
 
 type catalogue struct {
 	roles map[string]rbacv1.ClusterRole
+	// functions are single functions' rules, whether or not their roles are written yet.
+	functions map[string][]rbacv1.PolicyRule
 	// things are the single ones; levels cover several of them.
 	things []Thing
 	levels []string
@@ -87,7 +91,7 @@ func (s *Store) catalogue(ctx context.Context) (*catalogue, error) {
 	if err := s.Client.List(ctx, &list, client.MatchingLabels{roles.LabelManaged: "true"}); err != nil {
 		return nil, err
 	}
-	c := &catalogue{roles: map[string]rbacv1.ClusterRole{}}
+	c := &catalogue{roles: map[string]rbacv1.ClusterRole{}, functions: map[string][]rbacv1.PolicyRule{}}
 	for _, r := range list.Items {
 		c.roles[r.Name] = r
 		name := r.Annotations[roles.AnnotationName]
@@ -98,12 +102,25 @@ func (s *Store) catalogue(ctx context.Context) (*catalogue, error) {
 				t.Group = r.Labels[roles.LabelModule]
 			}
 			c.things = append(c.things, t)
-		case isPackage && strings.HasSuffix(rest, ":none"):
-			// Functions that reach nothing are never checked.
-		case isPackage && name != "" && !strings.HasSuffix(rest, ":all"):
-			c.things = append(c.things, Thing{Role: r.Name, Kind: kindPackages, Name: rest[strings.LastIndex(rest, ":")+1:], Group: name})
+		case isPackage && name != "":
+			_, set, _ := strings.Cut(rest, ":")
+			switch {
+			case set == "none", strings.HasPrefix(set, "functions:"):
+				// Functions that reach nothing are never checked; one function's own role is written once it is named.
+				continue
+			case set != "all" && !strings.HasPrefix(set, "group:"):
+				for _, rule := range r.Rules {
+					for _, fn := range rule.ResourceNames {
+						t := Thing{Kind: kindPackages, Name: strings.TrimPrefix(fn, name+"."), Group: name, Effect: set}
+						t.Role = roles.FunctionRole(name, t.Name)
+						c.things = append(c.things, t)
+						c.functions[t.Role] = []rbacv1.PolicyRule{{Verbs: rule.Verbs, APIGroups: rule.APIGroups, Resources: rule.Resources, ResourceNames: []string{fn}}}
+					}
+				}
+			}
+			c.levels = append(c.levels, r.Name)
 		case r.Name == roles.RoleDefinitionsAll, r.Name == roles.RoleDefinitionsStandard, r.Name == roles.RolePackagesAll,
-			strings.HasPrefix(r.Name, definitionsPrefix+"category:"), strings.HasPrefix(r.Name, definitionsPrefix+"module:"), isPackage && name != "":
+			strings.HasPrefix(r.Name, definitionsPrefix+"category:"), strings.HasPrefix(r.Name, definitionsPrefix+"module:"):
 			c.levels = append(c.levels, r.Name)
 		}
 	}
@@ -116,9 +133,12 @@ func (s *Store) catalogue(ctx context.Context) (*catalogue, error) {
 	return c, nil
 }
 
-func (c *catalogue) lookup(name string) (rbacv1.ClusterRole, bool) {
-	r, ok := c.roles[name]
-	return r, ok
+// rules are what the role named allows.
+func (c *catalogue) rules(name string) []rbacv1.PolicyRule {
+	if r, ok := c.functions[name]; ok {
+		return r
+	}
+	return c.roles[name].Rules
 }
 
 // holds reports whether the roles named cover thing.
@@ -128,9 +148,9 @@ func (c *catalogue) holds(names []string, thing string) bool {
 		if n == thing {
 			return true
 		}
-		rules = append(rules, c.roles[n].Rules...)
+		rules = append(rules, c.rules(n)...)
 	}
-	want := c.roles[thing].Rules
+	want := c.rules(thing)
 	return len(want) > 0 && !slices.ContainsFunc(want, func(r rbacv1.PolicyRule) bool { return !kvtenancy.Covers(rules, r) })
 }
 

@@ -1337,5 +1337,10 @@
   "Other components": "其他组件",
   "Other traits": "其他运维特征",
   "Other policies": "其他策略",
-  "Other workflow steps": "其他工作流步骤"
+  "Other workflow steps": "其他工作流步骤",
+  "function": "个函数",
+  "functions": "个函数",
+  "Reads": "读取",
+  "Lists": "列出",
+  "Search functions": "搜索函数"
 }

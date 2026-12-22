@@ -27,10 +27,9 @@ const kindGroups: Record<string, string> = {
 };
 
 const effectLabels: Record<string, string> = {
-  read: 'Reads one thing',
-  list: 'Lists things',
+  read: 'Reads',
+  list: 'Lists',
   write: 'Writes',
-  sensitive: 'Reads secrets',
 };
 
 const hubGives = (role?: string) => {
@@ -53,7 +52,9 @@ const title = (s: string) => (s === 'ci-integration' ? 'CI integration' : senten
 
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/-/g, ' ');
 
-const thingName = (x: AccessThing) => (x.kind === 'package' ? t(effectLabels[x.name] || title(x.name)) : x.name);
+const effect = (x: AccessThing) => t(effectLabels[x.effect || ''] || title(x.effect || ''));
+
+const effects = ['read', 'list', 'write'];
 
 interface Group {
   name: string;
@@ -75,6 +76,9 @@ const grouped = (things: AccessThing[], packages: boolean): Group[] => {
     by.set(name, [...(by.get(name) || []), x]);
   });
   const last = Object.values(kindGroups).map(t);
+  if (packages) {
+    by.forEach((list) => list.sort((a, b) => effects.indexOf(a.effect || '') - effects.indexOf(b.effect || '')));
+  }
   const rank = (n: string) => (n === t('Privileged') ? 0 : last.includes(n) ? 2 : 1);
   return Array.from(by, ([name, list]) => ({ name, things: list })).sort(
     (a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name)
@@ -166,7 +170,7 @@ export const AccessTab = ({ tenant, setBy }: { tenant: string; setBy: string }) 
       things.filter(
         (x) =>
           (x.kind === 'package') === packages &&
-          (!q || `${x.name} ${x.group || ''} ${kindLabels[x.kind] || ''}`.toLowerCase().includes(q))
+          (!q || `${x.name} ${x.group || ''} ${kindLabels[x.kind] || effectLabels[x.effect || ''] || ''}`.toLowerCase().includes(q))
       ),
       packages
     );
@@ -215,7 +219,7 @@ export const AccessTab = ({ tenant, setBy }: { tenant: string; setBy: string }) 
         <div className="access-sections">
           {[
             ['definitions', 'Definitions', count(false)],
-            ['packages', 'Packages', count(true)],
+            ['packages', 'Functions', count(true)],
           ].map(([id, name, n]) => (
             <button
               key={id}
@@ -237,7 +241,7 @@ export const AccessTab = ({ tenant, setBy }: { tenant: string; setBy: string }) 
               <Input
                 hasClear
                 value={query}
-                placeholder={packages ? t('Search packages') : t('Search definitions')}
+                placeholder={packages ? t('Search functions') : t('Search definitions')}
                 onChange={(v: string) => setQuery(v)}
                 style={{ width: '100%' }}
               />
@@ -253,9 +257,9 @@ export const AccessTab = ({ tenant, setBy }: { tenant: string; setBy: string }) 
                         <span className="access-name">
                           {g.name}
                           <small>
-                            {packages
-                              ? g.things.map(thingName).join(', ')
-                              : `${g.things.length} ${t(g.things.length === 1 ? 'definition' : 'definitions')}`}
+                            {`${g.things.length} ${t(
+                              (packages ? 'function' : 'definition') + (g.things.length === 1 ? '' : 's')
+                            )}`}
                           </small>
                         </span>
                       </Button>
@@ -270,9 +274,9 @@ export const AccessTab = ({ tenant, setBy }: { tenant: string; setBy: string }) 
                       g.things.map((x) => (
                         <div className="access-row child" key={x.role}>
                           <span className="access-name">
-                            {thingName(x)}
+                            {x.name}
                             <small>
-                              {packages ? '' : `${t(kindLabels[x.kind] || x.kind)} · `}
+                              {packages ? effect(x) : t(kindLabels[x.kind] || x.kind)} · 
                               {x.why}
                             </small>
                           </span>

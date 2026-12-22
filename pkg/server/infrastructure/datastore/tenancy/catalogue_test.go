@@ -32,7 +32,8 @@ import (
 const (
 	web, rds, pg, objects = "vela:definitions:components:vela-system.webservice", "vela:definitions:components:vela-system.aws-rds",
 		"vela:definitions:components:vela-system.postgres", "vela:definitions:components:vela-system.k8s-objects"
-	databases, kubeRead, kubeWrite, kubeAll = "vela:definitions:category:databases", "vela:packages:kube-1:read", "vela:packages:kube-1:write", "vela:packages:kube-1:all"
+	databases, kubeRead, kubeWrite, kubeAll = "vela:definitions:category:databases", "vela:packages:kube-5a8b8be1:read", "vela:packages:kube-5a8b8be1:write", "vela:packages:kube-5a8b8be1:all"
+	get, apply, del                         = "vela:packages:kube-5a8b8be1:functions:Get", "vela:packages:kube-5a8b8be1:functions:Apply", "vela:packages:kube-5a8b8be1:functions:Delete"
 )
 
 // catalogued is acme's hub with a few definitions and a package, whose default gives every project what def names.
@@ -68,8 +69,8 @@ func catalogued(t *testing.T, def string) (context.Context, *Store) {
 	role(roles.RoleDefinitionsAll, nil, "", core, comps, "use")
 	role("vela:packages:base64-1:none", nil, "vela/base64", cue, fns, "use", "vela/base64.#Encode")
 	role(kubeRead, nil, "vela/kube", cue, fns, "use", "vela/kube.#Get")
-	role(kubeWrite, nil, "vela/kube", cue, fns, "use", "vela/kube.#Apply")
-	role(kubeAll, nil, "vela/kube", cue, fns, "use", "vela/kube.#Get", "vela/kube.#Apply")
+	role(kubeWrite, nil, "vela/kube", cue, fns, "use", "vela/kube.#Apply", "vela/kube.#Delete")
+	role(kubeAll, nil, "vela/kube", cue, fns, "use", "vela/kube.#Get", "vela/kube.#Apply", "vela/kube.#Delete")
 	role(roles.RolePackagesAll, nil, "", cue, fns, "use")
 	role(roles.RoleClustersAll, nil, "", roles.GroupCluster, "virtualclusters", "use")
 	role(roles.RoleOperationsAll, nil, "", core, "operationtemplates", "invoke")
@@ -104,7 +105,7 @@ func TestAccessOnAHubThatGivesEverything(t *testing.T) {
 		return s.SetAccess(ctx, "eve", nil, "retail", "", things, state)
 	}
 	all := accessOf(t, ctx, s, "retail", "")
-	require.Len(t, all, 6, "each thing once, and no level or cluster among them")
+	require.Len(t, all, 7, "each thing once, and no level or cluster among them")
 	require.Equal(t, Thing{Role: objects, Kind: "componentdefinition", Name: "k8s-objects", Privileged: true, State: AccessGiven, Why: "The hub gives it to every project", AllowedAbove: true, GivenAbove: true}, all[objects])
 	require.ErrorContains(t, set(AccessCanBeGiven, objects), "k8s-objects cannot be held back", "nobody can hold back what the hub gives all")
 
@@ -112,15 +113,19 @@ func TestAccessOnAHubThatGivesEverything(t *testing.T) {
 	require.Equal(t, []string{roles.RoleClustersAll, roles.RoleOperationsAll, roles.RoleDefinitionsStandard, roles.RolePackagesAll}, tenantOf(t, ctx, s, "retail").Spec.Ceiling,
 		"the widest roles that leave it out, and nothing else limited")
 	after := accessOf(t, ctx, s, "retail", "")
-	require.Equal(t, []string{AccessNotAllowed, AccessGiven, AccessGiven}, []string{after[objects].State, after[web].State, after[kubeWrite].State})
+	require.Equal(t, []string{AccessNotAllowed, AccessGiven, AccessGiven}, []string{after[objects].State, after[web].State, after[apply].State})
+	require.Equal(t, []string{"#Apply", "vela/kube", "write"}, []string{after[apply].Name, after[apply].Group, after[apply].Effect})
 	below := accessOf(t, ctx, s, "shop", "")[objects]
 	require.Equal(t, []interface{}{AccessNotAllowed, false, "Not allowed for Retail"}, []interface{}{below.State, below.AllowedAbove, below.Why}, "it holds below, where it cannot be undone")
 	require.ErrorIs(t, s.SetAccess(ctx, "eve", nil, "shop", "", []string{objects}, AccessGiven), ErrNotAllowed)
 	require.Empty(t, tenantOf(t, ctx, s, "acme").Spec.Ceiling)
 
-	require.NoError(t, set(AccessNotAllowed, rds, kubeWrite))
-	require.Equal(t, []string{roles.RoleClustersAll, roles.RoleOperationsAll, pg, web, kubeRead}, tenantOf(t, ctx, s, "retail").Spec.Ceiling)
-	require.NoError(t, set(AccessGiven, objects, rds, kubeWrite))
+	require.NoError(t, set(AccessNotAllowed, del))
+	require.Equal(t, []string{roles.RoleClustersAll, roles.RoleOperationsAll, roles.RoleDefinitionsStandard, kubeRead, apply}, tenantOf(t, ctx, s, "retail").Spec.Ceiling,
+		"one function left out names the others of its effect")
+	require.NoError(t, set(AccessNotAllowed, rds, apply))
+	require.ElementsMatch(t, []string{roles.RoleClustersAll, roles.RoleOperationsAll, pg, web, kubeRead}, tenantOf(t, ctx, s, "retail").Spec.Ceiling)
+	require.NoError(t, set(AccessGiven, objects, rds, apply, del))
 	require.Nil(t, tenantOf(t, ctx, s, "retail").Spec.Ceiling, "with nothing left out there is no limit")
 	require.Empty(t, tenantOf(t, ctx, s, "retail").Spec.Grants, "what the hub gives is not given again")
 }
@@ -135,17 +140,17 @@ func TestAccessOnAHubThatGivesTheStandardSet(t *testing.T) {
 	require.Equal(t, AccessCanBeGiven, accessOf(t, ctx, s, "retail", "")[objects].State, "one project has it, not all")
 	has := accessOf(t, ctx, s, "retail", "store")
 	require.Equal(t, []string{AccessGiven, "Given to this project"}, []string{has[objects].State, has[objects].Why})
-	require.Equal(t, AccessCanBeGiven, has[kubeWrite].State)
+	require.Equal(t, AccessCanBeGiven, has[apply].State)
 
-	require.NoError(t, s.SetAccess(ctx, "cat", nil, "retail", "", []string{kubeRead, kubeWrite}, AccessGiven))
+	require.NoError(t, s.SetAccess(ctx, "cat", nil, "retail", "", []string{get, apply, del}, AccessGiven))
 	require.Equal(t, []string{roles.RolePackagesAll}, tenantOf(t, ctx, s, "retail").Spec.Grants)
-	given := accessOf(t, ctx, s, "retail", "store")[kubeWrite]
+	given := accessOf(t, ctx, s, "retail", "store")[apply]
 	require.Equal(t, []interface{}{AccessGiven, true, "Retail gives it to all its projects"}, []interface{}{given.State, given.GivenAbove, given.Why})
-	require.ErrorIs(t, s.SetAccess(ctx, "cat", nil, "retail", "store", []string{kubeWrite}, AccessCanBeGiven), ErrNotAllowed)
-	require.Equal(t, AccessGiven, accessOf(t, ctx, s, "shop", "")[kubeWrite].State, "a Tenant's grant reaches those below it")
+	require.ErrorIs(t, s.SetAccess(ctx, "cat", nil, "retail", "store", []string{apply}, AccessCanBeGiven), ErrNotAllowed)
+	require.Equal(t, AccessGiven, accessOf(t, ctx, s, "shop", "")[apply].State, "a Tenant's grant reaches those below it")
 
-	require.NoError(t, s.SetAccess(ctx, "cat", nil, "retail", "", []string{kubeWrite}, AccessNotAllowed))
-	require.Equal(t, []string{kubeRead}, tenantOf(t, ctx, s, "retail").Spec.Grants, "what is not allowed is no longer given")
+	require.NoError(t, s.SetAccess(ctx, "cat", nil, "retail", "", []string{apply}, AccessNotAllowed))
+	require.Equal(t, []string{kubeRead, del}, tenantOf(t, ctx, s, "retail").Spec.Grants, "what is not allowed is no longer given")
 	require.NoError(t, s.SetAccess(ctx, "cat", nil, "retail", "store", []string{objects}, AccessCanBeGiven))
 	require.NoError(t, s.Client.Get(ctx, client.ObjectKeyFromObject(p), p))
 	require.Empty(t, p.Spec.Grants)

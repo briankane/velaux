@@ -1975,13 +1975,14 @@ type TenantCluster struct {
 	Labels map[string]string `json:"labels,omitempty"`
 }
 
-// AccessThing is one definition, or one effect of a package, and what a Tenant's projects may do with it.
+// AccessThing is one definition or package function, and what a Tenant's projects may do with it.
 type AccessThing struct {
 	Role         string `json:"role"`
 	Kind         string `json:"kind"`
 	Name         string `json:"name"`
 	Group        string `json:"group,omitempty"`
 	Privileged   bool   `json:"privileged,omitempty"`
+	Effect       string `json:"effect,omitempty"`
 	State        string `json:"state"`
 	Why          string `json:"why"`
 	AllowedAbove bool   `json:"allowedAbove"`
