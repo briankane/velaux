@@ -46,7 +46,7 @@ func TestTenantSettingsShowOnlyWhatThePersonReachesAndMayChange(t *testing.T) {
 	got, err := s.TenantSettings(ctx, "cat", nil, false, "retail")
 	require.NoError(t, err)
 	require.Equal(t, []string{"Acme", "Retail"}, got.Path)
-	require.Equal(t, []Child{{Name: "shop", Alias: "Shop", Projects: 1}}, got.Children)
+	require.Equal(t, []Child{{Name: "shop", Alias: "Shop", Projects: 1, HubOnly: true}}, got.Children)
 	require.Equal(t, []string{"retail"}, got.Projects)
 	require.Equal(t, Can{People: true, Children: true, Projects: true, Policies: false}, got.Can,
 		"a Tenant's admins run its people and what is below it; what it may reach is acme's")
@@ -73,14 +73,19 @@ func TestDestinationsOfferOnlyTheClustersTheLevelAboveAllows(t *testing.T) {
 	}
 	all := []Cluster{{Name: "local"}, {Name: "lab", Labels: map[string]string{"team": "games"}},
 		{Name: "prod-eu", Alias: "Europe", Labels: map[string]string{"team": "retail"}}, {Name: "prod-us", Labels: map[string]string{"team": "retail"}}}
-	require.Equal(t, all, clusters("retail", true), "nothing above limits it")
+	require.Equal(t, all, clusters("acme", true), "nothing is above it but the Platform")
+	require.Equal(t, all[:1], clusters("retail", true), "acme was allowed nothing to pass on")
 
 	retail := &v1alpha1.Tenant{}
 	require.NoError(t, s.Client.Get(ctx, client.ObjectKey{Name: "retail"}, retail))
 	retail.Spec.AllowedDestinations = []v1alpha1.DestinationSelector{{ClusterSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"team": "retail"}}, Envs: []string{"*"}}}
 	require.NoError(t, s.Client.Update(ctx, retail))
 	require.Equal(t, all[2:], clusters("shop", true), "retail's limit holds the Tenant below it")
-	require.Equal(t, all, clusters("retail", true), "its own does not hold what the level above may choose")
+	got, err := s.TenantSettings(ctx, "eve", nil, true, "retail")
+	require.NoError(t, err)
+	require.False(t, got.HubOnly)
+	require.False(t, got.Children[0].HubOnly, "shop has what retail was allowed")
+	require.Equal(t, all[:1], clusters("retail", true), "its own does not hold what the level above may choose")
 	require.Empty(t, clusters("shop", false), "someone who may not choose is not shown them")
 }
 

@@ -17,11 +17,12 @@ import type {
   SessionLimits,
   Subject,
   DestinationSelector,
-  TenantCluster,
+  TenantChild,
   TenantSettings as Settings,
   TenantAdmin,
 } from '../../api/tenantSettings';
 import { PageHeader } from '../../components/PageHeader';
+import { DestinationsCell, DestinationsDialog, DestinationsTable } from '../../components/TenantDestinations';
 import { SharingTab } from './Sharing';
 import { PlatformMark } from '../../components/PlatformMark';
 import { PageTab, PageTabs } from '../../components/PageTabs';
@@ -607,6 +608,31 @@ const TenantSettings = (props: Props) => {
               )}
             />
             <Table.Column title={t('Projects')} dataIndex="projects" />
+            <Table.Column
+              title={t('Allowed Destinations')}
+              cell={(_: any, __: number, c: TenantChild) => (
+                <DestinationsCell
+                  hubOnly={c.hubOnly}
+                  parent={s.name}
+                  destinations={c.allowedDestinations}
+                  onEdit={
+                    s.can.children
+                      ? () =>
+                          setDialog(
+                            <DestinationsDialog
+                              tenant={c.name}
+                              title={c.alias}
+                              onClose={() => {
+                                setDialog(undefined);
+                                load();
+                              }}
+                            />
+                          )
+                      : undefined
+                  }
+                />
+              )}
+            />
             {s.can.children && (
               <Table.Column
                 width={120}
@@ -678,50 +704,9 @@ const TenantSettings = (props: Props) => {
             <h3>
               <Translation>Allowed Destinations</Translation>
             </h3>
-            {s.can.policies && (
-              <Button
-                onClick={() =>
-                  setDialog(
-                    <DestinationDialog
-                      clusters={s.clusters || []}
-                      onClose={() => setDialog(undefined)}
-                      onOk={(x) => policies({ allowedDestinations: [...(s.allowedDestinations || []), x] })}
-                    />
-                  )
-                }
-              >
-                <Translation>Add Destination</Translation>
-              </Button>
-            )}
           </div>
-          <Table dataSource={s.allowedDestinations || []} locale={locale().Table}>
-            <Table.Column
-              title={t('Clusters')}
-              cell={(_: any, __: number, x: DestinationSelector) =>
-                [...(x.clusters || []), Object.entries(x.clusterSelector?.matchLabels || {}).map(pair).join(' + ')]
-                  .filter(Boolean)
-                  .join(', ') || t('Every cluster')
-              }
-            />
-            <Table.Column
-              title={t('Namespaces')}
-              cell={(_: any, __: number, x: DestinationSelector) => (x.envs || []).join(', ')}
-            />
-            {s.can.policies && (
-              <Table.Column
-                width={120}
-                cell={(_: any, i: number) => (
-                  <Button
-                    text
-                    warning
-                    onClick={() => policies({ allowedDestinations: (s.allowedDestinations || []).filter((__, j) => j !== i) })}
-                  >
-                    <Translation>Remove</Translation>
-                  </Button>
-                )}
-              />
-            )}
-          </Table>
+          {s.can.policies && <ReadOnly by={s.parent ? t('Set on the Child Tenants tab of the Tenant above') : t('Set under Admin > Tenants')} />}
+          <DestinationsTable platform={s.platform} hubOnly={s.hubOnly} parent={s.parent} destinations={s.allowedDestinations} />
 
           <div className="tenant-section-head">
             <h3>
@@ -770,93 +755,6 @@ const TenantSettings = (props: Props) => {
     </div>
   );
 };
-
-/** DestinationDialog asks for clusters, by name, by label or both, and the namespaces there. */
-const DestinationDialog = (props: {
-  clusters: TenantCluster[];
-  onClose: () => void;
-  onOk: (d: DestinationSelector) => void;
-}) => {
-  const [names, setNames] = useState<string[]>(props.clusters.length === 1 ? [props.clusters[0].name] : []);
-  const [labels, setLabels] = useState<string[]>([]);
-  const [envs, setEnvs] = useState('');
-  const list = envs
-    .split(',')
-    .map((x) => x.trim())
-    .filter(Boolean);
-  const known = Array.from(new Set(props.clusters.flatMap((c) => Object.entries(c.labels || {}).map(pair)))).sort();
-  const matched = props.clusters.filter(
-    (c) => labels.length > 0 && labels.every((l) => Object.entries(c.labels || {}).map(pair).includes(l))
-  );
-  return (
-    <Dialog
-      v2
-      visible
-      title={<Translation>Add Destination</Translation>}
-      locale={locale().Dialog}
-      onClose={props.onClose}
-      onCancel={props.onClose}
-      okProps={{ disabled: (names.length === 0 && labels.length === 0) || list.length === 0 }}
-      onOk={() =>
-        props.onOk({
-          clusters: names.length > 0 ? names : undefined,
-          clusterSelector:
-            labels.length > 0
-              ? { matchLabels: Object.fromEntries(labels.map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)])) }
-              : undefined,
-          envs: list,
-        })
-      }
-    >
-      <Form labelAlign="top">
-        <Form.Item label={<Translation>Clusters</Translation>}>
-          <Select
-            mode="multiple"
-            showSearch
-            style={{ width: '100%' }}
-            placeholder={t('Please select')}
-            notFoundContent={t('No clusters to choose from')}
-            locale={locale().Select}
-            value={names}
-            onChange={(v: string[]) => setNames(v)}
-            dataSource={props.clusters.map((c) => ({ value: c.name, label: clusterName(c) }))}
-          />
-        </Form.Item>
-        <Form.Item
-          label={<Translation>Clusters with labels</Translation>}
-          help={
-            labels.length > 0
-              ? `${t('Matches now')}: ${matched.map(clusterName).join(', ') || t('none')}`
-              : t('Includes clusters that join later')
-          }
-        >
-          <Select
-            mode="multiple"
-            showSearch
-            style={{ width: '100%' }}
-            placeholder={t('Please select')}
-            notFoundContent={t('No labels to choose from')}
-            locale={locale().Select}
-            value={labels}
-            onChange={(v: string[]) => setLabels(v)}
-            dataSource={known.map((l) => ({ value: l, label: l }))}
-          />
-        </Form.Item>
-        <Form.Item
-          label={<Translation>Namespaces</Translation>}
-          required
-          help={t('Comma separated; a trailing * matches a prefix')}
-        >
-          <Input value={envs} onChange={(v: string) => setEnvs(v)} placeholder="shop-*" />
-        </Form.Item>
-      </Form>
-    </Dialog>
-  );
-};
-
-const pair = ([k, v]: [string, string]) => `${k}=${v}`;
-
-const clusterName = (c: TenantCluster) => (c.alias && c.alias !== c.name ? `${c.alias} (${c.name})` : c.name);
 
 /** AttributeDialog asks for a key and its value. */
 const AttributeDialog = (props: { onClose: () => void; onOk: (k: string, v: string) => void }) => {

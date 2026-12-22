@@ -111,7 +111,7 @@ func (t *tenantSettings) settings(req *restful.Request, res *restful.Response, t
 		return
 	}
 	out := apis.TenantSettings{Platform: s.Platform, Name: s.Name, Alias: s.Alias, Parent: s.Parent, Path: s.Path, Admins: s.Admins, Members: s.Members,
-		Projects: s.Projects, Home: s.Home, HomeProject: s.HomeProject, Sessions: s.Sessions, AllowedDestinations: s.AllowedDestinations, Attributes: s.Attributes, Children: []apis.TenantChild{},
+		Projects: s.Projects, Home: s.Home, HomeProject: s.HomeProject, Sessions: s.Sessions, AllowedDestinations: s.AllowedDestinations, HubOnly: s.HubOnly, Attributes: s.Attributes, Children: []apis.TenantChild{},
 		Can: apis.TenantCan{People: s.Can.People, Children: s.Can.Children, Projects: s.Can.Projects, Policies: s.Can.Policies}}
 	out.Sharing, out.Connections = []apis.TenantSharing{}, append([]accessrules.Connection{}, s.Connections...)
 	for _, x := range s.Sharing {
@@ -122,7 +122,7 @@ func (t *tenantSettings) settings(req *restful.Request, res *restful.Response, t
 		out.Clusters = append(out.Clusters, apis.TenantCluster{Name: c.Name, Alias: c.Alias, Labels: c.Labels})
 	}
 	for _, c := range s.Children {
-		out.Children = append(out.Children, apis.TenantChild{Name: c.Name, Alias: c.Alias, Projects: c.Projects})
+		out.Children = append(out.Children, apis.TenantChild{Name: c.Name, Alias: c.Alias, Projects: c.Projects, AllowedDestinations: c.AllowedDestinations, HubOnly: c.HubOnly})
 	}
 	write(req, res, out, nil)
 }

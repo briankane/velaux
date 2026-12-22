@@ -66,6 +66,8 @@ type Settings struct {
 	Sessions            map[v1alpha1.ProjectRole]*v1alpha1.SessionLimits
 	AllowedDestinations []v1alpha1.DestinationSelector
 	Attributes          map[string]string
+	// HubOnly is set when neither it nor a Tenant above was allowed any destination.
+	HubOnly bool
 	// Clusters are those the person may give the Tenant; none when its destinations are not theirs to set.
 	Clusters []Cluster
 	Can      Can
@@ -88,9 +90,11 @@ type Sharing struct {
 
 // Child is a Tenant directly below.
 type Child struct {
-	Name     string
-	Alias    string
-	Projects int
+	Name                string
+	Alias               string
+	Projects            int
+	AllowedDestinations []v1alpha1.DestinationSelector
+	HubOnly             bool
 }
 
 // Can is what the person may change: People are the Tenant's admins and members, Children and Projects what sits
@@ -139,7 +143,7 @@ func (s *Store) TenantSettings(ctx context.Context, user string, groups []string
 		return nil, ErrNotReached
 	}
 	out := &Settings{Name: t.Name, Alias: alias(t), Parent: t.Spec.Parent, Admins: t.Spec.Admins, Members: t.Spec.Members,
-		Home: home(t), AllowedDestinations: t.Spec.AllowedDestinations, Attributes: t.Spec.Attributes, Sessions: map[v1alpha1.ProjectRole]*v1alpha1.SessionLimits{}}
+		Home: home(t), AllowedDestinations: t.Spec.AllowedDestinations, Attributes: t.Spec.Attributes, HubOnly: h.hubOnly(name), Sessions: map[v1alpha1.ProjectRole]*v1alpha1.SessionLimits{}}
 	up := chain(h.by, name)
 	for i := len(up) - 1; i >= 0; i-- {
 		out.Path = append(out.Path, alias(h.by[up[i]]))
@@ -157,7 +161,7 @@ func (s *Store) TenantSettings(ctx context.Context, user string, groups []string
 					n++
 				}
 			}
-			out.Children = append(out.Children, Child{Name: c.Name, Alias: alias(c), Projects: n})
+			out.Children = append(out.Children, Child{Name: c.Name, Alias: alias(c), Projects: n, AllowedDestinations: c.Spec.AllowedDestinations, HubOnly: h.hubOnly(c.Name)})
 		}
 	}
 	sort.Slice(out.Children, func(i, j int) bool { return out.Children[i].Alias < out.Children[j].Alias })
@@ -200,10 +204,7 @@ func (s *Store) TenantSettings(ctx context.Context, user string, groups []string
 
 // clusters are the joined clusters the Tenants above t allow, the hub first.
 func (s *Store) clusters(ctx context.Context, h *hub, t *v1alpha1.Tenant) ([]Cluster, error) {
-	var above []*v1alpha1.Tenant
-	for _, n := range chain(h.by, t.Spec.Parent) {
-		above = append(above, h.by[n])
-	}
+	above := h.level(t.Spec.Parent)
 	var joined corev1.SecretList
 	if err := s.Client.List(ctx, &joined, client.InNamespace(multicluster.ClusterGatewaySecretNamespace),
 		client.HasLabels{clustercommon.LabelKeyClusterCredentialType}); err != nil {

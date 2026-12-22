@@ -1916,6 +1916,9 @@ type TenantBase struct {
 	Projects []string `json:"projects"`
 	// Platform is set for the Tenant holding the system namespace.
 	Platform bool `json:"platform,omitempty"`
+	// HubOnly is set when neither it nor a Tenant above was allowed any destination.
+	AllowedDestinations []corev1alpha1.DestinationSelector `json:"allowedDestinations,omitempty"`
+	HubOnly             bool                               `json:"hubOnly,omitempty"`
 }
 
 // TenantSettings are a Tenant as its settings page shows it, with what the person may change.
@@ -1936,6 +1939,7 @@ type TenantSettings struct {
 	Sessions            map[corev1alpha1.ProjectRole]*corev1alpha1.SessionLimits `json:"sessions"`
 	AllowedDestinations []corev1alpha1.DestinationSelector                       `json:"allowedDestinations"`
 	Attributes          map[string]string                                        `json:"attributes"`
+	HubOnly             bool                                                     `json:"hubOnly,omitempty"`
 	// Clusters are those the person may give the Tenant.
 	Clusters []TenantCluster `json:"clusters"`
 	Can      TenantCan       `json:"can"`
@@ -1964,9 +1968,11 @@ type SetTenantSharing struct {
 
 // TenantChild is a Tenant directly below.
 type TenantChild struct {
-	Name     string `json:"name"`
-	Alias    string `json:"alias"`
-	Projects int    `json:"projects"`
+	Name                string                             `json:"name"`
+	Alias               string                             `json:"alias"`
+	Projects            int                                `json:"projects"`
+	AllowedDestinations []corev1alpha1.DestinationSelector `json:"allowedDestinations,omitempty"`
+	HubOnly             bool                               `json:"hubOnly,omitempty"`
 }
 
 // TenantCan is what the person may change: People and what sits below are the Tenant's admins', Policies the level above's.

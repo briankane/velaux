@@ -295,7 +295,8 @@ func (t *tenants) list(req *restful.Request, res *restful.Response) {
 	}
 	found, err := ts.Tenants(req.Request.Context(), u.Name, u.Groups, slices.Contains(u.UserRoles, service.AdminRole))
 	for _, f := range found {
-		out.Tenants = append(out.Tenants, apis.TenantBase{Name: f.Name, Alias: f.Alias, Path: f.Path, Projects: f.Projects, Platform: f.Platform})
+		out.Tenants = append(out.Tenants, apis.TenantBase{Name: f.Name, Alias: f.Alias, Path: f.Path, Projects: f.Projects, Platform: f.Platform,
+			AllowedDestinations: f.AllowedDestinations, HubOnly: f.HubOnly})
 	}
 	write(req, res, out, err)
 }

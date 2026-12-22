@@ -5,6 +5,7 @@ import { createTopTenant } from '../../api/tenantSettings';
 import { loadTenants } from '../../api/tenants';
 import type { Tenant } from '../../api/tenants';
 import { PageHeader } from '../../components/PageHeader';
+import { DestinationsCell, DestinationsDialog } from '../../components/TenantDestinations';
 import { PlatformMark } from '../../components/PlatformMark';
 import { Translation } from '../../components/Translation';
 import i18n from '../../i18n';
@@ -17,6 +18,7 @@ const t = (s: string) => i18n.t(s).toString();
 const PlatformTenants = () => {
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<Tenant>();
   const [name, setName] = useState('');
   const [alias, setAlias] = useState('');
   const load = () =>
@@ -50,7 +52,29 @@ const PlatformTenants = () => {
         />
         <Table.Column title={t('Name')} dataIndex="name" />
         <Table.Column title={t('Projects')} cell={(_: any, __: number, x: Tenant) => x.projects.length} />
+        <Table.Column
+          title={t('Allowed Destinations')}
+          cell={(_: any, __: number, x: Tenant) => (
+            <DestinationsCell
+              platform={x.platform}
+              hubOnly={x.hubOnly}
+              parent={x.path.length > 1 ? x.path[x.path.length - 2] : undefined}
+              destinations={x.allowedDestinations}
+              onEdit={x.platform ? undefined : () => setEditing(x)}
+            />
+          )}
+        />
       </Table>
+      {editing && (
+        <DestinationsDialog
+          tenant={editing.name}
+          title={editing.alias}
+          onClose={() => {
+            setEditing(undefined);
+            load();
+          }}
+        />
+      )}
       {adding && (
         <Dialog
           v2

@@ -24,6 +24,7 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
+	"github.com/oam-dev/kubevela/pkg/access/roles"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 )
 
@@ -56,6 +57,9 @@ type Tenant struct {
 	Projects []string
 	// Platform is set for the Tenant holding the system namespace.
 	Platform bool
+	// AllowedDestinations are what the level above lets it reach. HubOnly is set when nobody above or it was allowed any.
+	AllowedDestinations []v1alpha1.DestinationSelector
+	HubOnly             bool
 }
 
 // chain is the tenant and every tenant above it, nearest first; a loop ends it.
@@ -65,6 +69,20 @@ func chain(by map[string]*v1alpha1.Tenant, name string) []string {
 	for t, ok := by[name]; ok && !seen[t.Name]; t, ok = by[t.Spec.Parent] {
 		seen[t.Name] = true
 		out = append(out, t.Name)
+	}
+	return out
+}
+
+// hubOnly reports whether tenant name and those above it have been allowed no destinations.
+func (h *hub) hubOnly(name string) bool {
+	return roles.NothingAllowed(h.level(name))
+}
+
+// level are tenant name and those above it.
+func (h *hub) level(name string) []*v1alpha1.Tenant {
+	var out []*v1alpha1.Tenant
+	for _, n := range chain(h.by, name) {
+		out = append(out, h.by[n])
 	}
 	return out
 }
@@ -175,7 +193,8 @@ func (s *Store) Tenants(ctx context.Context, user string, groups []string, platf
 			continue
 		}
 		up := chain(by, name)
-		t := Tenant{Name: name, Alias: alias(by[name]), Projects: []string{}, Platform: name == kvtenancy.PlatformTenant()}
+		t := Tenant{Name: name, Alias: alias(by[name]), Projects: []string{}, Platform: name == kvtenancy.PlatformTenant(),
+			AllowedDestinations: by[name].Spec.AllowedDestinations, HubOnly: h.hubOnly(name)}
 		for i := len(up) - 1; i >= 0; i-- {
 			t.Path = append(t.Path, alias(by[up[i]]))
 		}

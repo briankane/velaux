@@ -70,6 +70,15 @@ export interface Connection {
   rules?: Array<{ kinds: string[]; verbs: string[] }>;
 }
 
+/** TenantChild is a Tenant directly below. */
+export interface TenantChild {
+  name: string;
+  alias: string;
+  projects: number;
+  allowedDestinations?: DestinationSelector[];
+  hubOnly?: boolean;
+}
+
 /** TenantSettings are a Tenant and what the person may change of it. */
 export interface TenantSettings {
   /** platform is set for the Tenant holding the system namespace. */
@@ -80,7 +89,7 @@ export interface TenantSettings {
   path: string[];
   admins?: TenantAdmin[];
   members?: Member[];
-  children: Array<{ name: string; alias: string; projects: number }>;
+  children: TenantChild[];
   projects?: string[];
   /** home is the namespace of the Tenant's shared Configs and definitions, homeProject the project sharing it. */
   home: string;
@@ -89,6 +98,8 @@ export interface TenantSettings {
   connections?: Connection[];
   sessions?: Record<string, SessionLimits>;
   allowedDestinations?: DestinationSelector[];
+  /** hubOnly is set when neither it nor a Tenant above was allowed any destination. */
+  hubOnly?: boolean;
   attributes?: Record<string, string>;
   /** clusters are those the person may give the Tenant, local being the hub. */
   clusters?: TenantCluster[];
