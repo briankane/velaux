@@ -57,9 +57,11 @@ func (c *CR2UX) getApp(ctx context.Context, name, namespace string) (*model.Appl
 
 // CR2UX provides the Add/Update/Delete method
 type CR2UX struct {
-	ds                 datastore.DataStore
-	cli                client.Client
-	cache              sync.Map
+	ds    datastore.DataStore
+	cli   client.Client
+	cache sync.Map
+	// waiting are the Applications in no project, by name and namespace.
+	waiting            sync.Map
 	userService        service.UserService
 	projectService     service.ProjectService
 	applicationService service.ApplicationService
@@ -98,6 +100,10 @@ func (c *CR2UX) syncAppCreatedByUX(ctx context.Context, targetApp *v1beta1.Appli
 }
 
 func (c *CR2UX) syncAppCreatedByCLI(ctx context.Context, targetApp *v1beta1.Application) error {
+	targetApp, err := c.placed(ctx, targetApp)
+	if err != nil || targetApp == nil {
+		return err
+	}
 	if c.shouldSyncMetaFromCLI(ctx, targetApp, false) {
 		ds := c.ds
 		dsApp, err := c.ConvertApp2DatastoreApp(ctx, targetApp)
@@ -156,7 +162,7 @@ func (c *CR2UX) syncAppCreatedByCLI(ctx context.Context, targetApp *v1beta1.Appl
 		// update cache
 		key := formatAppComposedName(targetApp.Name, targetApp.Namespace)
 		syncedVersion := getSyncedRevision(dsApp.Revision)
-		c.syncCache(key, syncedVersion, int64(len(dsApp.Targets)), addonOf(targetApp))
+		c.syncCache(key, syncedVersion, int64(len(dsApp.Targets)), addonOf(targetApp), dsApp.AppMeta.Project)
 		klog.Infof("application %s/%s revision %s synced successful", targetApp.Name, targetApp.Namespace, syncedVersion)
 	}
 
@@ -185,6 +191,7 @@ func (c *CR2UX) AddOrUpdate(ctx context.Context, targetApp *v1beta1.Application)
 
 // DeleteApp will delete the application as the CR was deleted
 func (c *CR2UX) DeleteApp(ctx context.Context, targetApp *v1beta1.Application) error {
+	c.waiting.Delete(formatAppComposedName(targetApp.Name, targetApp.Namespace))
 	if !c.appFromCLI(targetApp) && !c.shouldSyncMetaFromCLI(ctx, targetApp, true) {
 		return nil
 	}

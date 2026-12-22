@@ -1303,5 +1303,7 @@
   "None": "无",
   "Tenant": "租户",
   "Set by hub admins": "由中心集群管理员设置",
-  "Lower case letters, numbers and hyphens": "小写字母、数字和连字符"
+  "Lower case letters, numbers and hyphens": "小写字母、数字和连字符",
+  "Applications in no project": "不属于任何项目的应用",
+  "Only this page shows them. Run vela access migrate to put their namespaces in projects.": "仅在此页面显示。运行 vela access migrate 将其命名空间放入项目。"
 }

@@ -1868,6 +1868,8 @@ type TenancyResponse struct {
 	// Wildcards are the roles whose wildcards on KubeVela's groups hold every definition, package and cluster and
 	// may assume any role, whatever the Tenants grant, with who holds each.
 	Wildcards []TenancyWildcard `json:"wildcards,omitempty"`
+	// InNoProject are the Applications whose namespaces no project holds, by namespace.
+	InNoProject map[string][]string `json:"inNoProject,omitempty"`
 }
 
 // SessionsResponse is what a person may assume in a project, and the sessions they hold there.

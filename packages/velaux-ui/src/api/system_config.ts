@@ -34,6 +34,8 @@ export interface Tenancy {
   projects?: string[];
   report?: string[];
   wildcards?: Array<{ role: string; holders: string[] }>;
+  /** inNoProject are the Applications in no project, by namespace. */
+  inNoProject?: Record<string, string[]>;
 }
 
 /** loadTenancy reads how projects are kept; only an admin may, and anyone else gets nothing. */

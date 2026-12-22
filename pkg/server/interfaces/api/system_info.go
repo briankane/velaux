@@ -170,7 +170,7 @@ func (u systemInfo) updateSystemInfo(req *restful.Request, res *restful.Response
 
 func (u systemInfo) getTenancy(req *restful.Request, res *restful.Response) {
 	out := apis.TenancyResponse{}
-	if _, on := u.Store.(*tenancy.Store); on {
+	if ts, on := u.Store.(*tenancy.Store); on {
 		out.Enabled = true
 		m, err := tenancy.ReadMigration(req.Request.Context(), u.ServerClient, types.DefaultKubeVelaNS)
 		if err != nil {
@@ -179,6 +179,10 @@ func (u systemInfo) getTenancy(req *restful.Request, res *restful.Response) {
 		}
 		if m != nil {
 			out.MigratedAt, out.Tenants, out.Projects, out.Report = &m.Time, m.Tenants, m.Projects, m.Report
+		}
+		if out.InNoProject, err = ts.InNoProject(req.Request.Context()); err != nil {
+			bcode.ReturnError(req, res, err)
+			return
 		}
 		ws, err := roles.WildcardHolders(req.Request.Context(), u.ServerClient)
 		if err != nil {

@@ -30,6 +30,7 @@ const ProjectAccess = () => {
       .then(setTenancy)
       .catch(() => {});
   }, []);
+  const loose = Object.entries(tenancy?.inNoProject || {}).map(([namespace, apps]) => ({ namespace, apps }));
   const wildcards = tenancy?.wildcards || [];
 
   const remove = (access: StaleProjectAccess) => {
@@ -74,6 +75,22 @@ const ProjectAccess = () => {
           )}
         />
       </Table>
+      <If condition={loose.length > 0}>
+        <div className="margin-top-20">
+          <Title
+            title="Applications in no project"
+            subTitle="Only this page shows them. Run vela access migrate to put their namespaces in projects."
+          />
+          <Table locale={locale().Table} dataSource={loose} primaryKey="namespace">
+            <Column title={<Translation>Namespace</Translation>} dataIndex="namespace" />
+            <Column
+              title={<Translation>Applications</Translation>}
+              dataIndex="apps"
+              cell={(apps: string[]) => apps.join(', ')}
+            />
+          </Table>
+        </div>
+      </If>
       <If condition={!!tenancy?.enabled}>
         <div className="margin-top-20">
           <Title

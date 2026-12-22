@@ -32,6 +32,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/pkg/access"
 	"github.com/oam-dev/kubevela/pkg/multicluster"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
@@ -512,4 +513,29 @@ func (s *Store) ProjectIn(ctx context.Context, ns string) (*model.Project, error
 		}
 	}
 	return nil, nil
+}
+
+// InNoProject are the Applications whose namespaces no project holds, by namespace.
+func (s *Store) InNoProject(ctx context.Context) (map[string][]string, error) {
+	h, err := s.read(ctx)
+	if err != nil {
+		return nil, err
+	}
+	held := map[string]bool{}
+	for i := range h.projects {
+		for _, ns := range namespaces(&h.projects[i]) {
+			held[ns] = true
+		}
+	}
+	var apps v1beta1.ApplicationList
+	if err := s.Client.List(ctx, &apps); err != nil {
+		return nil, err
+	}
+	out := map[string][]string{}
+	for _, a := range apps.Items {
+		if !held[a.Namespace] {
+			out[a.Namespace] = append(out[a.Namespace], a.Name)
+		}
+	}
+	return out, nil
 }
