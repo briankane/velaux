@@ -31,10 +31,12 @@ import (
 	apitypes "github.com/oam-dev/kubevela/apis/types"
 	"github.com/oam-dev/kubevela/pkg/oam"
 	"github.com/oam-dev/kubevela/pkg/sources"
+	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 	"github.com/oam-dev/kubevela/pkg/workflow/step"
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/event/sync/convert"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
 	v1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 )
 
@@ -172,6 +174,10 @@ func (c *CR2UX) ConvertApp2DatastoreApp(ctx context.Context, targetApp *v1beta1.
 // In order to maintain compatibility with old data,
 // if there is a project named addons, continue to use it, but change the alias to System.
 func (c *CR2UX) generateSystemProject(ctx context.Context, ns string) v1.CreateProjectRequest {
+	// The Platform Tenant holds the system namespace, and is there whenever Tenants are.
+	if _, ok := c.ds.(*tenancy.Store); ok && ns == kvtenancy.PlatformTenant() {
+		return v1.CreateProjectRequest{Name: ns, Alias: model.DefaultSystemProjectAlias, Namespace: ns}
+	}
 	var pro = model.Project{Name: "addons"}
 	if err := c.ds.Get(ctx, &pro); err == nil {
 		if pro.Alias == "Addons" {

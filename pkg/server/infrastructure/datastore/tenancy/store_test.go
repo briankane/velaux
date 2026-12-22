@@ -104,7 +104,7 @@ func TestStoreReadsVelaUXRecordsFromTenants(t *testing.T) {
 
 	envs, err := s.List(ctx, &model.Env{Project: "shop"}, &datastore.ListOptions{SortBy: []datastore.SortOption{{Key: "name", Order: datastore.SortOrderAscending}}})
 	require.NoError(t, err)
-	require.Len(t, envs, 2, "the home namespace holds the project's Configs and is no env")
+	require.Len(t, envs, 3, "every Project is an env, the one sharing its Tenant's namespace too")
 	dev := envs[0].(*model.Env)
 	require.Equal(t, []interface{}{"dev", "Development", "shop-dev", []string{"hub-dev"}}, []interface{}{dev.Name, dev.Alias, dev.Namespace, dev.Targets})
 
@@ -201,7 +201,7 @@ func TestStoreReadsAnEnvInItsProjectsOwnNamespace(t *testing.T) {
 	require.Equal(t, "default", envs[0].(*model.Env).Namespace)
 
 	require.NoError(t, s.Delete(ctx, &model.Env{Name: "default"}))
-	require.NoError(t, c.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-default", Name: "default"}, &v1alpha1.Project{}), "the project keeps its home")
+	require.NoError(t, c.Get(ctx, client.ObjectKey{Name: "default"}, &v1alpha1.Tenant{}), "the Tenant keeps its namespace")
 	envs, err = s.List(ctx, &model.Env{Project: "default"}, nil)
 	require.NoError(t, err)
 	require.Empty(t, envs)
@@ -327,4 +327,57 @@ func TestAProjectsNamespaceIsTheOneItsTenantClaimed(t *testing.T) {
 	p := &model.Project{Name: "late"}
 	require.NoError(t, s.Get(ctx, p))
 	require.Equal(t, "vela-tenant-late", p.Namespace, "shop is another Tenant's")
+}
+
+func TestASyncedEnvIsVelaUXsAloneUntilItsNamespaceIsMigrated(t *testing.T) {
+	ctx, c, s := migrated(t)
+	synced := func() *model.Env {
+		return &model.Env{Name: "syc-orders", Project: "shop", Namespace: "orders", Description: model.AutoGenDesc, Targets: []string{"syc-eu-orders"}}
+	}
+	count := func() int {
+		var pl v1alpha1.ProjectList
+		require.NoError(t, c.List(ctx, &pl))
+		return len(pl.Items)
+	}
+	before := count()
+	require.NoError(t, s.Add(ctx, &model.Target{Name: "syc-eu-orders", Project: "shop", Cluster: &model.ClusterTarget{ClusterName: "eu", Namespace: "orders"}}))
+	require.NoError(t, s.Add(ctx, synced()))
+	require.Equal(t, before, count(), "the sync adopts nothing")
+	tn := &v1alpha1.Tenant{}
+	require.NoError(t, c.Get(ctx, client.ObjectKey{Name: "shop"}, tn))
+	require.NotContains(t, tn.Annotations[kvtenancy.AnnotationVelaUXTargets], "syc-")
+
+	got := &model.Env{Name: "syc-orders"}
+	require.NoError(t, s.Get(ctx, got), "VelaUX still shows it")
+	require.Equal(t, "orders", got.Namespace)
+	require.NoError(t, s.Get(ctx, &model.Target{Name: "syc-eu-orders"}))
+	again := synced()
+	again.Alias = "Orders"
+	require.NoError(t, s.Put(ctx, again))
+	require.NoError(t, s.Get(ctx, got))
+	require.Equal(t, "Orders", got.Alias)
+
+	require.NoError(t, s.Add(ctx, &model.Env{Name: "eu", Project: "shop", Namespace: "shop-eu", Targets: []string{"syc-eu-orders"}}))
+	eu := &v1alpha1.Project{}
+	require.NoError(t, c.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-shop", Name: "eu"}, eu))
+	require.Equal(t, []v1alpha1.TargetSelector{{Cluster: "eu", Envs: []string{"orders"}}}, eu.Spec.Targets, "an env may use a synced target")
+
+	require.NoError(t, c.Create(ctx, kvtenancy.AdoptingProject("orders", "risk")))
+	require.NoError(t, c.Create(ctx, &v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "risk"}}))
+	envs, err := s.List(ctx, &model.Env{Namespace: "orders"}, nil)
+	require.NoError(t, err)
+	require.Len(t, envs, 1)
+	require.Equal(t, "risk", envs[0].(*model.Env).Project, "once a Project holds the namespace, it is the env")
+	require.ErrorIs(t, s.Add(ctx, &model.Env{Name: "mine", Project: "shop", Namespace: "orders"}), datastore.ErrRecordExist)
+}
+
+func TestAProjectThatHoldsNoNamespaceIsNoEnv(t *testing.T) {
+	ctx, c, s := migrated(t)
+	p := kvtenancy.AdoptingProject("shop-dev", "risk")
+	p.Status.Phase = v1alpha1.NamespaceConflict
+	require.NoError(t, c.Create(ctx, &v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "risk"}}))
+	require.NoError(t, c.Create(ctx, p))
+	envs, err := s.List(ctx, &model.Env{Namespace: "shop-dev"}, nil)
+	require.NoError(t, err)
+	require.Len(t, envs, 1)
 }

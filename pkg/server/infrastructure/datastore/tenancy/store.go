@@ -275,26 +275,81 @@ func (s *Store) read(ctx context.Context) (*hub, error) {
 	return h, nil
 }
 
-// envs are the Projects that are VelaUX envs: every Project of a Tenant but its home, which holds the Tenant's
-// Configs and is an env only where VelaUX made one there.
+// envs are the Projects that are VelaUX envs: every Project of a Tenant that is not refused its namespace.
 func (h *hub) envs() []*v1alpha1.Project {
-	homes := map[string]string{}
-	for i := range h.tenants {
-		homes[h.tenants[i].Name] = home(&h.tenants[i])
-	}
 	var out []*v1alpha1.Project
 	for i := range h.projects {
 		p := &h.projects[i]
-		hn, ok := homes[kvtenancy.ProjectTenant(p)]
-		if !ok {
-			continue
+		if h.by[kvtenancy.ProjectTenant(p)] != nil && p.Status.Phase != v1alpha1.NamespaceConflict {
+			out = append(out, p)
 		}
-		if _, env := p.Annotations[kvtenancy.AnnotationVelaUXEnv]; hn == kvtenancy.ProjectNamespace(p) && !env {
-			continue
-		}
-		out = append(out, p)
 	}
 	return out
+}
+
+// synced are the envs and targets VelaUX's sync made from Applications it found, kept in its own datastore so that
+// showing an Application adopts nothing. An env gives way to the Project that comes to hold its namespace.
+func (s *Store) synced(ctx context.Context, h *hub, table string) ([]datastore.Entity, error) {
+	var q datastore.Entity = &model.Env{}
+	if table == (&model.Target{}).TableName() {
+		q = &model.Target{}
+	}
+	all, err := s.DataStore.List(ctx, q, nil)
+	if err != nil {
+		return nil, err
+	}
+	held, names := map[string]bool{}, map[string]bool{}
+	for _, p := range h.envs() {
+		held[kvtenancy.ProjectNamespace(p)] = true
+		names[h.envName(p)] = true
+	}
+	var out []datastore.Entity
+	for _, x := range all {
+		project := ""
+		switch r := x.(type) {
+		case *model.Env:
+			if held[r.Namespace] || names[r.Name] {
+				continue
+			}
+			project = r.Project
+		case *model.Target:
+			project = r.Project
+		}
+		t := h.by[project]
+		if !isSynced(x) || t == nil {
+			continue
+		}
+		if tg, ok := x.(*model.Target); ok {
+			if _, own := namedTargets(t)[tg.Name]; own {
+				continue
+			}
+		}
+		out = append(out, x)
+	}
+	return out, nil
+}
+
+// isSynced reports whether e is an env or target VelaUX's sync made.
+func isSynced(e datastore.Entity) bool {
+	switch r := e.(type) {
+	case *model.Env:
+		return r.Description == model.AutoGenDesc
+	case *model.Target:
+		return strings.HasPrefix(r.Name, model.AutoGenTargetNamePrefix)
+	}
+	return false
+}
+
+// keepSynced writes a synced record to VelaUX's own datastore.
+func (s *Store) keepSynced(ctx context.Context, e datastore.Entity) error {
+	exists, err := s.DataStore.IsExist(ctx, e)
+	if err != nil {
+		return err
+	}
+	if exists {
+		return s.DataStore.Put(ctx, e)
+	}
+	return s.DataStore.Add(ctx, e)
 }
 
 func (s *Store) records(ctx context.Context, table string) ([]datastore.Entity, error) {
@@ -316,6 +371,15 @@ func (s *Store) records(ctx context.Context, table string) ([]datastore.Entity, 
 				out = append(out, envOf(p, h.envName(p)))
 			}
 		}
+		more, err := s.synced(ctx, h, table)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range more {
+			if h.inScope(ctx, e.(*model.Env).Project) {
+				out = append(out, e)
+			}
+		}
 	case (&model.Target{}).TableName():
 		for i := range h.tenants {
 			if !h.inScope(ctx, h.tenants[i].Name) {
@@ -323,6 +387,15 @@ func (s *Store) records(ctx context.Context, table string) ([]datastore.Entity, 
 			}
 			for _, t := range targetsOf(&h.tenants[i]) {
 				out = append(out, t)
+			}
+		}
+		more, err := s.synced(ctx, h, table)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range more {
+			if h.inScope(ctx, e.(*model.Target).Project) {
+				out = append(out, e)
 			}
 		}
 	case (&model.ProjectUser{}).TableName():
@@ -704,21 +777,17 @@ func (s *Store) removeProject(ctx context.Context, p *model.Project) error {
 }
 
 // envProject is the Project an env is, by env name.
-func (s *Store) envProject(ctx context.Context, name string) (*v1alpha1.Project, bool, error) {
+func (s *Store) envProject(ctx context.Context, name string) (*v1alpha1.Project, error) {
 	h, err := s.read(ctx)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	for _, p := range h.envs() {
 		if h.envName(p) == name {
-			for i := range h.tenants {
-				if h.tenants[i].Name == kvtenancy.ProjectTenant(p) {
-					return p, home(&h.tenants[i]) == kvtenancy.ProjectNamespace(p), nil
-				}
-			}
+			return p, nil
 		}
 	}
-	return nil, false, datastore.ErrRecordNotExist
+	return nil, datastore.ErrRecordNotExist
 }
 
 // pins are the Project's targets for an env's named targets, from its Tenant.
@@ -732,7 +801,11 @@ func (s *Store) pins(ctx context.Context, e *model.Env) ([]v1alpha1.TargetSelect
 	for _, n := range e.Targets {
 		info, ok := named[n]
 		if !ok {
-			continue
+			tg := &model.Target{Name: n}
+			if s.DataStore.Get(ctx, tg) != nil || !isSynced(tg) || tg.Project != e.Project || tg.Cluster == nil {
+				continue
+			}
+			info = kvtenancy.VelaUXTargetInfo{Cluster: tg.Cluster.ClusterName, Namespace: tg.Cluster.Namespace}
 		}
 		if pin, ok := kvtenancy.VelaUXPin(info, e.Namespace); ok {
 			out = append(out, pin)
@@ -755,19 +828,24 @@ func (s *Store) writeEnv(ctx context.Context, e *model.Env) error {
 		setJSON(a, kvtenancy.AnnotationVelaUXEnvTargets, e.Targets, len(e.Targets) == 0)
 		p.Spec.Targets = pins
 	}
-	existing, _, err := s.envProject(ctx, e.Name)
+	existing, err := s.envProject(ctx, e.Name)
 	if errors.Is(err, datastore.ErrRecordNotExist) {
-		// An env made in its project's own namespace is that Tenant's home.
+		if isSynced(e) {
+			return s.keepSynced(ctx, e)
+		}
 		h, err := s.read(ctx)
 		if err != nil {
 			return err
 		}
-		for i := range h.projects {
-			if hp := &h.projects[i]; kvtenancy.ProjectNamespace(hp) == e.Namespace && kvtenancy.ProjectTenant(hp) == e.Project {
-				return s.edit(ctx, &v1alpha1.Project{}, client.ObjectKeyFromObject(hp), func() error {
-					return nil
-				}, set)
+		for _, hp := range h.envs() {
+			if kvtenancy.ProjectNamespace(hp) != e.Namespace {
+				continue
 			}
+			if kvtenancy.ProjectTenant(hp) != e.Project {
+				return datastore.ErrRecordExist
+			}
+			// An env made in its project's own namespace is the Project already there.
+			return s.edit(ctx, &v1alpha1.Project{}, client.ObjectKeyFromObject(hp), func() error { return nil }, set)
 		}
 		p := kvtenancy.AdoptingProject(e.Namespace, e.Project)
 		set(p)
@@ -782,21 +860,14 @@ func (s *Store) writeEnv(ctx context.Context, e *model.Env) error {
 	return s.edit(ctx, &v1alpha1.Project{}, client.ObjectKeyFromObject(existing), func() error { return nil }, set)
 }
 
-// removeEnv deletes the env's Project, whose namespace stays. An env in its Tenant's home leaves the home in place.
+// removeEnv deletes the env's Project, whose namespace stays, or what the sync kept of it.
 func (s *Store) removeEnv(ctx context.Context, e *model.Env) error {
-	p, isHome, err := s.envProject(ctx, e.Name)
+	p, err := s.envProject(ctx, e.Name)
+	if errors.Is(err, datastore.ErrRecordNotExist) {
+		return s.DataStore.Delete(ctx, e)
+	}
 	if err != nil {
 		return err
-	}
-	if isHome {
-		hp := &v1alpha1.Project{}
-		return s.edit(ctx, hp, client.ObjectKeyFromObject(p), func() error {
-			for _, k := range []string{kvtenancy.AnnotationVelaUXEnv, kvtenancy.AnnotationAlias, kvtenancy.AnnotationDescription, kvtenancy.AnnotationVelaUXEnvTargets} {
-				delete(hp.Annotations, k)
-			}
-			hp.Spec.Targets = nil
-			return nil
-		})
 	}
 	if err := s.Client.Delete(ctx, p); client.IgnoreNotFound(err) != nil {
 		return datastore.NewDBError(err)
@@ -807,6 +878,14 @@ func (s *Store) removeEnv(ctx context.Context, e *model.Env) error {
 // writeTarget keeps a named target on its project's Tenant, and pins every env naming it again.
 func (s *Store) writeTarget(ctx context.Context, tg *model.Target) error {
 	t := &v1alpha1.Tenant{}
+	if isSynced(tg) {
+		if err := s.Client.Get(ctx, client.ObjectKey{Name: tg.Project}, t); err != nil {
+			return datastore.NewDBError(err)
+		}
+		if _, own := namedTargets(t)[tg.Name]; !own {
+			return s.keepSynced(ctx, tg)
+		}
+	}
 	if err := s.edit(ctx, t, client.ObjectKey{Name: tg.Project}, func() error {
 		named := namedTargets(t)
 		info := kvtenancy.VelaUXTargetInfo{Alias: tg.Alias, Description: tg.Description, Variable: tg.Variable}
@@ -829,6 +908,12 @@ func (s *Store) removeTarget(ctx context.Context, tg *model.Target) error {
 	}
 	project := found.(*model.Target).Project
 	t := &v1alpha1.Tenant{}
+	if err := s.Client.Get(ctx, client.ObjectKey{Name: project}, t); err != nil {
+		return datastore.NewDBError(err)
+	}
+	if _, own := namedTargets(t)[tg.Name]; !own {
+		return s.DataStore.Delete(ctx, tg)
+	}
 	if err := s.edit(ctx, t, client.ObjectKey{Name: project}, func() error {
 		named := namedTargets(t)
 		delete(named, tg.Name)
