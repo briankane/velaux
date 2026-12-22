@@ -399,7 +399,7 @@ const TenantSettings = (props: Props) => {
         </Message>
       )}
 
-      {tab === 'access' && <AccessTab tenant={s.name} setBy={above} />}
+      {tab === 'access' && <AccessTab tenant={s.name} alias={s.alias} />}
 
       {tab === 'sharing' && (
         <SharingTab

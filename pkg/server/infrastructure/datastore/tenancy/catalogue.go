@@ -18,6 +18,7 @@ package tenancy
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sort"
 	"strings"
@@ -30,60 +31,94 @@ import (
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 )
 
-// The Access page shows each definition and package once and what a Tenant's projects may do with it. The hub keeps that
-// as role names, a Tenant's ceiling and the grants on it and its Projects, so this reads those down to the single things
-// and writes a change back as the widest roles that say it.
+// The Access page is a tree of what can be granted: every definition and package function, and the levels they are in.
+// Each is one generated role, and ticking it grants that role, so a level's later members follow. What a level above
+// does not allow is never sent, nor that anything was left out.
 
-// The states a thing may be in for a Tenant's projects, or for one of them.
+// The two trees.
 const (
-	AccessNotAllowed = "notAllowed"
-	AccessCanBeGiven = "canBeGiven"
-	AccessGiven      = "given"
+	TreeDefinitions = "definition"
+	TreePackages    = "package"
 )
 
-// Thing is one definition or package function, by the role that grants it.
-type Thing struct {
-	Role  string
-	Kind  string
-	Name  string
-	Group string
-	// Privileged is a definition outside the standard set.
-	Privileged bool
-	// Effect is what a function does: read, list or write.
-	Effect string
-	State  string
-	// Why says where the state comes from.
-	Why string
-	// AllowedAbove is false where a Tenant above does not allow it; GivenAbove is set where the hub or a level above gives
-	// it already. Neither is changed here.
-	AllowedAbove, GivenAbove bool
+// setCatalog marks the packages in the levels that span packages.
+const setCatalog = "catalog"
+
+// Level is what a role selects: everything matching each field set. A single definition or function names itself.
+type Level struct {
+	Tree string
+	// Module is a definition's module, or a package.
+	Module string
+	// Type is a definition's type, or what a function does: read, list or write.
+	Type string
+	// Groups are a definition's category, or what a function works with.
+	Groups []string
+	// Set is standard or privileged for definitions, and catalog for packages.
+	Set  string
+	Name string
 }
 
-// Access is what a Tenant's projects, or one of them, may use.
+// covers reports whether everything in b is in a, now and later, and a is not b.
+func (a Level) covers(b Level) bool {
+	if a.Tree != b.Tree || a.Name != "" {
+		return false
+	}
+	for _, f := range [][2]string{{a.Module, b.Module}, {a.Type, b.Type}, {a.Set, b.Set}} {
+		if f[0] != "" && f[0] != f[1] {
+			return false
+		}
+	}
+	if slices.ContainsFunc(a.Groups, func(g string) bool { return !slices.Contains(b.Groups, g) }) {
+		return false
+	}
+	return b.Name != "" || a.Module != b.Module || a.Type != b.Type || a.Set != b.Set || len(a.Groups) != len(b.Groups)
+}
+
+// Node is a level or a single thing, with the role that grants it.
+type Node struct {
+	Level
+	Role string
+	// Deprecated is "true", or what to use instead.
+	Deprecated string
+}
+
+// Source is what a level above gives already, and who gives it.
+type Source struct {
+	Level
+	From string
+}
+
+// Scopes the page is used at. A project is named by itself.
+const (
+	// ScopeLimit is what the Tenant may use, chosen by the level above it.
+	ScopeLimit = "limit"
+	// ScopeTenant is what all the Tenant's projects get.
+	ScopeTenant = "tenant"
+	// ScopeProject is what one project gets on top.
+	ScopeProject = "project"
+)
+
+// Access is the tree at one scope: what there is to tick, what is ticked, and what a level above ticked already.
 type Access struct {
-	Tenant, Project string
-	Projects        []string
-	// HubDefault is the role every project no Tenant limits holds, or empty.
-	HubDefault string
-	Things     []Thing
-	// CanLimit and CanGive are what the person may change.
-	CanLimit, CanGive bool
+	Scope, Project string
+	Projects       []string
+	Nodes          []Node
+	Ticked         []string
+	Above          []Source
+	// Limited is set, at ScopeLimit, where the Tenant is limited at all.
+	Limited bool
+	// Can is whether the person may tick at this scope, and CanLimit whether ScopeLimit is theirs.
+	Can, CanLimit bool
 }
 
-const (
-	kindPackages = "package"
-	// catalogue sections, by role name.
-	definitionsPrefix, packagesPrefix = "vela:definitions:", "vela:packages:"
-)
+// ErrAccessChanged is a change made from what someone else has since changed.
+var ErrAccessChanged = errors.New("someone else changed this meanwhile: look again before saving")
 
 type catalogue struct {
-	roles map[string]rbacv1.ClusterRole
-	// functions are single functions' rules, whether or not their roles are written yet.
-	functions map[string][]rbacv1.PolicyRule
-	// things are the single ones; levels cover several of them.
-	things []Thing
-	levels []string
-	def    string
+	rules map[string][]rbacv1.PolicyRule
+	nodes []Node
+	byID  map[string]Node
+	def   string
 }
 
 func (s *Store) catalogue(ctx context.Context) (*catalogue, error) {
@@ -91,40 +126,109 @@ func (s *Store) catalogue(ctx context.Context) (*catalogue, error) {
 	if err := s.Client.List(ctx, &list, client.MatchingLabels{roles.LabelManaged: "true"}); err != nil {
 		return nil, err
 	}
-	c := &catalogue{roles: map[string]rbacv1.ClusterRole{}, functions: map[string][]rbacv1.PolicyRule{}}
+	c := &catalogue{rules: map[string][]rbacv1.PolicyRule{}, byID: map[string]Node{}}
+	segments := map[string]string{}
+	for _, k := range roles.DefinitionKinds {
+		segments[k.Label] = k.Segment
+	}
 	for _, r := range list.Items {
-		c.roles[r.Name] = r
-		name := r.Annotations[roles.AnnotationName]
-		switch rest, isPackage := strings.CutPrefix(r.Name, packagesPrefix); {
-		case r.Labels[roles.LabelKind] != "":
-			t := Thing{Role: r.Name, Kind: r.Labels[roles.LabelKind], Name: strings.TrimPrefix(name, "vela-system/"), Group: r.Labels[roles.LabelCategory], Privileged: r.Labels[roles.LabelPrivileged] == "true"}
-			if t.Group == "" {
-				t.Group = r.Labels[roles.LabelModule]
+		c.rules[r.Name] = r.Rules
+	}
+	// Functions first learn their groups and whether they are the hub's, from the roles that list them.
+	groups, catalog := map[string][]string{}, map[string]bool{}
+	names := func(r rbacv1.ClusterRole) (out []string) {
+		for _, rule := range r.Rules {
+			if slices.Contains(rule.Resources, roles.ResourceFunctions) {
+				out = append(out, rule.ResourceNames...)
 			}
-			c.things = append(c.things, t)
-		case isPackage && name != "":
-			_, set, _ := strings.Cut(rest, ":")
-			switch {
-			case set == "none", strings.HasPrefix(set, "functions:"):
-				// Functions that reach nothing are never checked; one function's own role is written once it is named.
-				continue
-			case set != "all" && !strings.HasPrefix(set, "group:"):
-				for _, rule := range r.Rules {
-					for _, fn := range rule.ResourceNames {
-						t := Thing{Kind: kindPackages, Name: strings.TrimPrefix(fn, name+"."), Group: name, Effect: set}
-						t.Role = roles.FunctionRole(name, t.Name)
-						c.things = append(c.things, t)
-						c.functions[t.Role] = []rbacv1.PolicyRule{{Verbs: rule.Verbs, APIGroups: rule.APIGroups, Resources: rule.Resources, ResourceNames: []string{fn}}}
-					}
-				}
+		}
+		return out
+	}
+	for _, r := range list.Items {
+		parts := strings.Split(strings.TrimPrefix(r.Name, "vela:packages:"), ":")
+		switch {
+		case !strings.HasPrefix(r.Name, "vela:packages:"):
+		case len(parts) == 3 && parts[1] == "group":
+			for _, fn := range names(r) {
+				groups[fn] = append(groups[fn], parts[2])
 			}
-			c.levels = append(c.levels, r.Name)
-		case r.Name == roles.RoleDefinitionsAll, r.Name == roles.RoleDefinitionsStandard, r.Name == roles.RolePackagesAll,
-			strings.HasPrefix(r.Name, definitionsPrefix+"category:"), strings.HasPrefix(r.Name, definitionsPrefix+"module:"):
-			c.levels = append(c.levels, r.Name)
+		case len(parts) == 1 && parts[0] != "all":
+			for _, fn := range names(r) {
+				catalog[fn] = true
+			}
 		}
 	}
-	sort.Slice(c.things, func(i, j int) bool { return c.things[i].Role < c.things[j].Role })
+	for _, r := range list.Items {
+		shown, deprecated := r.Annotations[roles.AnnotationName], r.Annotations[roles.AnnotationDeprecated]
+		if kind := segments[r.Labels[roles.LabelKind]]; kind != "" {
+			l := Level{Tree: TreeDefinitions, Module: r.Labels[roles.LabelModule], Type: kind, Set: "standard", Name: strings.TrimPrefix(shown, kvtenancy.PlatformTenant()+"/")}
+			if written := r.Annotations[roles.AnnotationType]; written != "" {
+				l.Name = written
+			}
+			if g := r.Labels[roles.LabelCategory]; g != "" {
+				l.Groups = []string{g}
+			}
+			if r.Labels[roles.LabelPrivileged] == "true" {
+				l.Set = "privileged"
+			}
+			c.add(Node{Level: l, Role: r.Name, Deprecated: deprecated})
+			continue
+		}
+		if rest, ok := strings.CutPrefix(r.Name, "vela:definitions:"); ok {
+			if l, ok := definitionLevel(strings.Split(rest, ":")); ok {
+				c.add(Node{Level: l, Role: r.Name})
+			}
+			continue
+		}
+		rest, ok := strings.CutPrefix(r.Name, "vela:packages:")
+		if !ok {
+			continue
+		}
+		parts, fns := strings.Split(rest, ":"), names(r)
+		if len(parts) == 1 || parts[0] == "groups" {
+			l := Level{Tree: TreePackages}
+			switch {
+			case parts[0] == "groups":
+				l.Groups, l.Set = parts[1:], setCatalog
+			case parts[0] != "all":
+				l.Type, l.Set = parts[0], setCatalog
+			}
+			c.add(Node{Level: l, Role: r.Name})
+			continue
+		}
+		l := Level{Tree: TreePackages, Module: shown}
+		if len(fns) > 0 && catalog[fns[0]] || slices.ContainsFunc(fns, func(fn string) bool { return catalog[fn] }) {
+			l.Set = setCatalog
+		}
+		switch parts[1] {
+		case "none", "functions":
+			// What reaches nothing is never checked; a function's own role is written once it is named.
+			continue
+		case "all":
+			if !slices.ContainsFunc(list.Items, func(o rbacv1.ClusterRole) bool {
+				e, ok := strings.CutPrefix(o.Name, "vela:packages:"+parts[0]+":")
+				return ok && (e == "read" || e == "list" || e == "write")
+			}) {
+				continue
+			}
+		case "group":
+			l.Groups = parts[2:3]
+			if len(parts) > 3 {
+				l.Type = parts[3]
+			}
+		default:
+			l.Type = parts[1]
+			for _, fn := range fns {
+				one := l
+				one.Name, one.Groups = strings.TrimPrefix(fn, shown+"."), groups[fn]
+				role := roles.FunctionRole(shown, one.Name)
+				c.rules[role] = []rbacv1.PolicyRule{{Verbs: []string{"use"}, APIGroups: []string{roles.GroupCue}, Resources: []string{roles.ResourceFunctions}, ResourceNames: []string{fn}}}
+				c.add(Node{Level: one, Role: role, Deprecated: deprecated})
+			}
+		}
+		c.add(Node{Level: l, Role: r.Name, Deprecated: deprecated})
+	}
+	sort.Slice(c.nodes, func(i, j int) bool { return c.nodes[i].Role < c.nodes[j].Role })
 	b := &rbacv1.ClusterRoleBinding{}
 	if err := s.Client.Get(ctx, client.ObjectKey{Name: roles.DefaultGrantBinding}, b); client.IgnoreNotFound(err) != nil {
 		return nil, err
@@ -133,110 +237,204 @@ func (s *Store) catalogue(ctx context.Context) (*catalogue, error) {
 	return c, nil
 }
 
-// rules are what the role named allows.
-func (c *catalogue) rules(name string) []rbacv1.PolicyRule {
-	if r, ok := c.functions[name]; ok {
-		return r
+func (c *catalogue) add(n Node) {
+	if _, ok := c.byID[n.Role]; !ok {
+		c.byID[n.Role] = n
+		c.nodes = append(c.nodes, n)
 	}
-	return c.roles[name].Rules
 }
 
-// holds reports whether the roles named cover thing.
-func (c *catalogue) holds(names []string, thing string) bool {
+// definitionLevel reads a level's role name after its prefix: a type, then a module, a category or a set.
+func definitionLevel(parts []string) (Level, bool) {
+	l := Level{Tree: TreeDefinitions}
+	if slices.ContainsFunc(roles.DefinitionKinds, func(k roles.DefinitionKind) bool { return k.Segment == parts[0] }) {
+		l.Type, parts = parts[0], parts[1:]
+	}
+	for len(parts) > 0 {
+		switch {
+		case parts[0] == "all" && len(parts) == 1:
+			return l, true
+		case (parts[0] == "standard" || parts[0] == "privileged") && len(parts) == 1:
+			l.Set = parts[0]
+			return l, true
+		case parts[0] == "module" && len(parts) > 1:
+			l.Module, parts = parts[1], parts[2:]
+		case parts[0] == "category" && len(parts) > 1:
+			l.Groups, parts = []string{parts[1]}, parts[2:]
+		default:
+			// A project's or Tenant's own definition, which is not granted here.
+			return l, false
+		}
+	}
+	return l, true
+}
+
+// holds reports whether the roles named allow all that role does.
+func (c *catalogue) holds(names []string, role string) bool {
 	var rules []rbacv1.PolicyRule
 	for _, n := range names {
-		if n == thing {
+		if n == role {
 			return true
 		}
-		rules = append(rules, c.rules(n)...)
+		rules = append(rules, c.rules[n]...)
 	}
-	want := c.rules(thing)
+	want := c.rules[role]
 	return len(want) > 0 && !slices.ContainsFunc(want, func(r rbacv1.PolicyRule) bool { return !kvtenancy.Covers(rules, r) })
 }
 
-// names are the fewest roles covering wanted and nothing else in the catalogue, the widest first.
-func (c *catalogue) names(wanted map[string]bool) []string {
-	covered := map[string][]string{}
-	for _, l := range c.levels {
-		for _, t := range c.things {
-			if c.holds([]string{l}, t.Role) {
-				covered[l] = append(covered[l], t.Role)
-			}
+// visible are the single things every limit allows, and the levels with one of them in.
+func (c *catalogue) visible(limits [][]string) []Node {
+	var things []Node
+	for _, n := range c.nodes {
+		if n.Name != "" && !slices.ContainsFunc(limits, func(l []string) bool { return !c.holds(l, n.Role) }) {
+			things = append(things, n)
 		}
 	}
-	levels := slices.DeleteFunc(slices.Clone(c.levels), func(l string) bool {
-		return len(covered[l]) == 0 || slices.ContainsFunc(covered[l], func(t string) bool { return !wanted[t] })
-	})
-	sort.SliceStable(levels, func(i, j int) bool {
-		if a, b := len(covered[levels[i]]), len(covered[levels[j]]); a != b {
-			return a > b
-		}
-		return levels[i] < levels[j]
-	})
-	left := map[string]bool{}
-	for t, ok := range wanted {
-		if ok {
-			left[t] = true
-		}
-	}
-	var out []string
-	for _, l := range levels {
-		if slices.ContainsFunc(covered[l], func(t string) bool { return left[t] }) {
-			out = append(out, l)
-			for _, t := range covered[l] {
-				delete(left, t)
-			}
-		}
-	}
-	for _, t := range c.things {
-		if left[t.Role] {
-			out = append(out, t.Role)
-		}
-	}
-	return out
-}
-
-// others are the roles of names that cover nothing in the catalogue: clusters, operations and blueprints.
-func (c *catalogue) others(names []string) []string {
-	return slices.DeleteFunc(slices.Clone(names), func(n string) bool {
-		return strings.HasPrefix(n, definitionsPrefix) || strings.HasPrefix(n, packagesPrefix) || n == roles.RoleAll
-	})
-}
-
-// unlimited are what a first ceiling leaves as it was, this page limiting definitions and packages alone.
-func (c *catalogue) unlimited() []string {
-	var out []string
-	for _, n := range []string{roles.RoleClustersAll, roles.ClusterOperateRole(roles.RoleClustersAll), roles.RoleBlueprintsAll, roles.RoleOperationsAll} {
-		if _, ok := c.roles[n]; ok {
+	out := slices.Clone(things)
+	for _, n := range c.nodes {
+		if n.Name == "" && slices.ContainsFunc(things, func(t Node) bool { return n.covers(t.Level) }) {
 			out = append(out, n)
 		}
 	}
 	return out
 }
 
-// Access is what the Tenant's projects, or with project set that one, may use, as far as the person reaches it.
-func (s *Store) Access(ctx context.Context, user string, groups []string, platformAdmin bool, tenant, project string) (*Access, error) {
+// levelsOf are what a role gives, as levels of the trees.
+func (c *catalogue) levelsOf(role string) []Level {
+	if role == roles.RoleAll {
+		return []Level{{Tree: TreeDefinitions}, {Tree: TreePackages}}
+	}
+	if n, ok := c.byID[role]; ok {
+		return []Level{n.Level}
+	}
+	return nil
+}
+
+// untouched are what a first limit leaves as it was: what this page does not show.
+func (c *catalogue) untouched() []string {
+	var out []string
+	for _, n := range []string{roles.RoleClustersAll, roles.ClusterOperateRole(roles.RoleClustersAll), roles.RoleBlueprintsAll, roles.RoleOperationsAll} {
+		if _, ok := c.rules[n]; ok {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// limitsOn are the ceilings what is ticked at scope sits under.
+func limitsOn(level []*v1alpha1.Tenant, scope string) [][]string {
+	if scope == ScopeLimit {
+		level = level[1:]
+	}
+	var out [][]string
+	for _, t := range level {
+		if len(t.Spec.Ceiling) > 0 {
+			out = append(out, t.Spec.Ceiling)
+		}
+	}
+	return out
+}
+
+// Access is the tree at scope for a Tenant the person reaches.
+func (s *Store) Access(ctx context.Context, user string, groups []string, platformAdmin bool, tenant, scope, project string) (*Access, error) {
 	set, err := s.TenantSettings(ctx, user, groups, platformAdmin, tenant)
 	if err != nil {
 		return nil, err
 	}
-	h, err := s.read(ctx)
+	out := &Access{Scope: scope, Project: project, Projects: set.Projects, CanLimit: set.Can.Policies && !set.Platform, Can: set.Can.People && !set.Platform}
+	if scope == ScopeLimit {
+		// Whether a Tenant is limited is told only to whoever limits it.
+		if !out.CanLimit {
+			return nil, ErrNotReached
+		}
+		out.Can = true
+	}
+	h, c, p, err := s.accessAt(ctx, tenant, scope, project)
 	if err != nil {
 		return nil, err
+	}
+	level := h.level(tenant)
+	out.Nodes = c.visible(limitsOn(level, scope))
+	out.Limited = len(level[0].Spec.Ceiling) > 0
+	out.Ticked = ticked(out.Nodes, namedAt(level[0], p, scope))
+	if scope == ScopeLimit {
+		if !out.Limited {
+			out.Ticked = widest(out.Nodes)
+		}
+		return out, nil
+	}
+	out.Limited = false
+	above := func(role, from string) {
+		for _, l := range c.levelsOf(role) {
+			if slices.ContainsFunc(out.Nodes, func(n Node) bool { return n.Role == role || l.covers(n.Level) }) {
+				out.Above = append(out.Above, Source{Level: l, From: from})
+			}
+		}
+	}
+	if c.def != "" {
+		above(c.def, "the hub")
+	}
+	for i := len(level) - 1; i >= 0; i-- {
+		if i > 0 || p != nil {
+			for _, g := range level[i].Spec.Grants {
+				above(g, alias(level[i]))
+			}
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) accessAt(ctx context.Context, tenant, scope, project string) (*hub, *catalogue, *v1alpha1.Project, error) {
+	h, err := s.read(ctx)
+	if err != nil {
+		return nil, nil, nil, err
 	}
 	c, err := s.catalogue(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
-	out := &Access{Tenant: tenant, Project: project, Projects: set.Projects, HubDefault: c.def, CanLimit: set.Can.Policies && !set.Platform && project == "", CanGive: set.Can.People && !set.Platform}
 	var p *v1alpha1.Project
-	if project != "" {
-		if p = h.inTenant(tenant, project); p == nil {
-			return nil, ErrNotReached
+	if scope == ScopeProject {
+		p = h.inTenant(tenant, project)
+	}
+	if h.by[tenant] == nil || (scope == ScopeProject) != (p != nil) {
+		return nil, nil, nil, ErrNotReached
+	}
+	return h, c, p, nil
+}
+
+// namedAt are the roles written at scope.
+func namedAt(t *v1alpha1.Tenant, p *v1alpha1.Project, scope string) []string {
+	switch scope {
+	case ScopeLimit:
+		return t.Spec.Ceiling
+	case ScopeProject:
+		return p.Spec.Grants
+	}
+	return t.Spec.Grants
+}
+
+// ticked are the nodes names tick, vela:all being both trees.
+func ticked(nodes []Node, names []string) []string {
+	out := []string{}
+	all := slices.Contains(names, roles.RoleAll)
+	for _, n := range nodes {
+		if slices.Contains(names, n.Role) || all && n.Name == "" && !slices.ContainsFunc(nodes, func(o Node) bool { return o.covers(n.Level) }) {
+			out = append(out, n.Role)
 		}
 	}
-	out.Things = c.states(h, tenant, p)
-	return out, nil
+	return out
+}
+
+// widest are the fewest nodes covering every one.
+func widest(nodes []Node) []string {
+	out := []string{}
+	for _, n := range nodes {
+		if !slices.ContainsFunc(nodes, func(o Node) bool { return o.covers(n.Level) }) {
+			out = append(out, n.Role)
+		}
+	}
+	return out
 }
 
 // inTenant is the Tenant's own Project by its name there.
@@ -249,90 +447,47 @@ func (h *hub) inTenant(tenant, name string) *v1alpha1.Project {
 	return nil
 }
 
-func (c *catalogue) states(h *hub, tenant string, p *v1alpha1.Project) []Thing {
-	level := h.level(tenant)
-	out := slices.Clone(c.things)
-	for i := range out {
-		t := &out[i]
-		t.AllowedAbove = true
-		// Where it is given above, whether or not it is allowed here.
-		given := ""
-		for j := len(level) - 1; j >= 0; j-- {
-			if at := level[j]; (j > 0 || p != nil) && c.holds(at.Spec.Grants, t.Role) {
-				given = alias(at) + " gives it to all its projects"
-			}
-		}
-		if c.def != "" && c.holds([]string{c.def}, t.Role) {
-			given = "The hub gives it to every project"
-		}
-		t.GivenAbove = given != ""
-		for j, at := range level {
-			if len(at.Spec.Ceiling) == 0 || c.holds(at.Spec.Ceiling, t.Role) {
-				continue
-			}
-			t.State, t.Why = AccessNotAllowed, "Not allowed for "+alias(at)
-			t.AllowedAbove = t.AllowedAbove && j == 0 && p == nil
-		}
-		switch {
-		case t.State != "":
-		case given != "":
-			t.State, t.Why = AccessGiven, given
-		case p == nil && c.holds(level[0].Spec.Grants, t.Role):
-			t.State, t.Why = AccessGiven, alias(level[0])+" gives it to all its projects"
-		case p != nil && c.holds(p.Spec.Grants, t.Role):
-			t.State, t.Why = AccessGiven, "Given to this project"
-		case p != nil:
-			t.State, t.Why = AccessCanBeGiven, "Not given to this project"
-		default:
-			t.State, t.Why = AccessCanBeGiven, "No project has it until it is given"
-		}
-	}
-	return out
+// AccessChange is what is ticked at a scope from now on, and what was when the person looked.
+type AccessChange struct {
+	Scope, Project string
+	Was, Ticked    []string
+	// Limited turns a limit off when false, at ScopeLimit.
+	Limited bool
 }
 
-// SetAccess puts things, by their roles, in state for the Tenant's projects or for one of them, as the person.
-func (s *Store) SetAccess(ctx context.Context, user string, groups []string, tenant, project string, things []string, state string) error {
-	h, err := s.read(ctx)
+// SetAccess writes what is ticked, as the person. Roles this page does not show stay.
+func (s *Store) SetAccess(ctx context.Context, user string, groups []string, tenant string, ch AccessChange) error {
+	h, c, p, err := s.accessAt(ctx, tenant, ch.Scope, ch.Project)
 	if err != nil {
 		return err
 	}
-	c, err := s.catalogue(ctx)
-	if err != nil {
-		return err
+	level := h.level(tenant)
+	nodes := c.visible(limitsOn(level, ch.Scope))
+	by := map[string]Node{}
+	for _, n := range nodes {
+		by[n.Role] = n
 	}
-	var p *v1alpha1.Project
-	if project != "" {
-		if p = h.inTenant(tenant, project); p == nil || state == AccessNotAllowed {
-			return ErrNotReached
+	for _, r := range ch.Ticked {
+		if _, ok := by[r]; !ok {
+			// The same answer for what is not allowed as for what does not exist.
+			return notAllowed("%s is not one there is to tick", r)
 		}
 	}
-	if h.by[tenant] == nil {
-		return ErrNotReached
-	}
-	now := map[string]Thing{}
-	for _, t := range c.states(h, tenant, p) {
-		now[t.Role] = t
-	}
-	for _, role := range things {
-		switch t, ok := now[role]; {
-		case !ok:
-			return ErrNotReached
-		case !t.AllowedAbove:
-			return notAllowed("%s: %s", t.Name, strings.ToLower(t.Why[:1])+t.Why[1:])
-		case t.GivenAbove && state == AccessCanBeGiven:
-			return notAllowed("%s cannot be held back: a level above gives it to every project here", t.Name)
+	next := func(now []string) ([]string, error) {
+		shown := ticked(nodes, now)
+		if ch.Scope == ScopeLimit && len(now) == 0 {
+			shown = widest(nodes)
 		}
-	}
-	// pick is what names cover, with things added or taken away.
-	pick := func(names []string, with bool) map[string]bool {
-		out := map[string]bool{}
-		for _, t := range c.things {
-			out[t.Role] = c.holds(names, t.Role)
+		if !sameSet(shown, ch.Was) {
+			return nil, ErrAccessChanged
 		}
-		for _, t := range things {
-			out[t] = with
+		out := slices.DeleteFunc(slices.Clone(now), func(r string) bool { return r == roles.RoleAll || by[r].Role != "" })
+		for _, r := range ch.Ticked {
+			if !slices.ContainsFunc(ch.Ticked, func(o string) bool { return by[o].covers(by[r].Level) }) && !slices.Contains(out, r) {
+				out = append(out, r)
+			}
 		}
-		return out
+		return out, nil
 	}
 	if p != nil {
 		w, err := s.person(user, groups)
@@ -343,28 +498,34 @@ func (s *Store) SetAccess(ctx context.Context, user string, groups []string, ten
 		if err := s.Client.Get(ctx, client.ObjectKeyFromObject(p), at); err != nil {
 			return err
 		}
-		at.Spec.Grants = append(c.others(at.Spec.Grants), c.names(pick(at.Spec.Grants, state == AccessGiven))...)
+		if at.Spec.Grants, err = next(at.Spec.Grants); err != nil {
+			return err
+		}
 		return w.Update(ctx, at)
 	}
-	return s.change(ctx, user, groups, tenant, func(t *v1alpha1.Tenant) {
+	return s.changeIf(ctx, user, groups, tenant, func(t *v1alpha1.Tenant) error {
+		if ch.Scope == ScopeTenant {
+			grants, err := next(t.Spec.Grants)
+			t.Spec.Grants = grants
+			return err
+		}
+		first := len(t.Spec.Ceiling) == 0
+		ceiling, err := next(t.Spec.Ceiling)
+		if err != nil {
+			return err
+		}
+		if first {
+			ceiling = append(c.untouched(), ceiling...)
+		}
 		switch {
-		case len(t.Spec.Ceiling) == 0 && state == AccessNotAllowed:
-			all := map[string]bool{}
-			for _, x := range c.things {
-				all[x.Role] = !slices.Contains(things, x.Role)
-			}
-			t.Spec.Ceiling = append(c.unlimited(), c.names(all)...)
-		case len(t.Spec.Ceiling) > 0:
-			allowed := pick(t.Spec.Ceiling, state != AccessNotAllowed)
-			t.Spec.Ceiling = append(c.others(t.Spec.Ceiling), c.names(allowed)...)
-			// With nothing left out, there is no limit to write.
-			if sameSet(c.others(t.Spec.Ceiling), c.unlimited()) && !slices.ContainsFunc(c.things, func(x Thing) bool { return !allowed[x.Role] }) {
-				t.Spec.Ceiling = nil
-			}
+		case !ch.Limited:
+			t.Spec.Ceiling = nil
+		case len(ceiling) == 0:
+			// An empty ceiling is no limit at all.
+			return notAllowed("Tick at least one, as a limit with nothing in it would be no limit")
+		default:
+			t.Spec.Ceiling = ceiling
 		}
-		given := state == AccessGiven
-		if slices.ContainsFunc(things, func(x string) bool { return c.holds(t.Spec.Grants, x) != given && !(given && now[x].GivenAbove) }) {
-			t.Spec.Grants = append(c.others(t.Spec.Grants), c.names(pick(t.Spec.Grants, given))...)
-		}
+		return nil
 	})
 }

@@ -1351,5 +1351,20 @@
   "Private": "私有",
   "Shared with all": "共享给所有项目",
   "Nothing is read from elsewhere": "没有从其他位置读取的内容",
-  "Search": "搜索"
+  "Search": "搜索",
+  "Standard": "标准",
+  "All definitions": "所有定义",
+  "All sources": "所有数据源",
+  "All components": "所有组件",
+  "All traits": "所有运维特征",
+  "All workflow steps": "所有工作流步骤",
+  "All policies": "所有策略",
+  "Sets": "集合",
+  "Does": "作用",
+  "Built in": "内置",
+  "What this Tenant may use": "该租户可使用的内容",
+  "What all its projects get": "其所有项目获得的内容",
+  "Limit this Tenant to what is ticked": "将该租户限制为已勾选的内容",
+  "Ticking a level includes what is added to it later": "勾选某一级别会包含之后添加到其中的内容",
+  "Discard": "放弃"
 }

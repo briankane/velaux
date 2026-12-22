@@ -1975,29 +1975,43 @@ type TenantCluster struct {
 	Labels map[string]string `json:"labels,omitempty"`
 }
 
-// AccessThing is one definition or package function, and what a Tenant's projects may do with it.
-type AccessThing struct {
-	Role         string `json:"role"`
-	Kind         string `json:"kind"`
-	Name         string `json:"name"`
-	Group        string `json:"group,omitempty"`
-	Privileged   bool   `json:"privileged,omitempty"`
-	Effect       string `json:"effect,omitempty"`
-	State        string `json:"state"`
-	Why          string `json:"why"`
-	AllowedAbove bool   `json:"allowedAbove"`
-	GivenAbove   bool   `json:"givenAbove"`
+// AccessLevel is what a role selects: everything matching each field set. A single definition or function has a name.
+type AccessLevel struct {
+	// Tree is definition or package
+	Tree   string   `json:"tree"`
+	Module string   `json:"module,omitempty"`
+	Type   string   `json:"type,omitempty"`
+	Groups []string `json:"groups,omitempty"`
+	Set    string   `json:"set,omitempty"`
+	Name   string   `json:"name,omitempty"`
 }
 
-// TenantAccess is what a Tenant's projects, or one of them, may use.
+// AccessNode is a level or a single thing there is to tick, with the role that grants it.
+type AccessNode struct {
+	AccessLevel
+	Role string `json:"role"`
+	// Deprecated is "true", or what to use instead
+	Deprecated string `json:"deprecated,omitempty"`
+}
+
+// AccessSource is what a level above gives already, and who.
+type AccessSource struct {
+	AccessLevel
+	From string `json:"from"`
+}
+
+// TenantAccess is what there is to tick at a scope: limit (what the Tenant may use), tenant (what all its projects
+// get) or project (what one gets on top). What a level above does not allow is left out.
 type TenantAccess struct {
-	Tenant     string        `json:"tenant"`
-	Project    string        `json:"project,omitempty"`
-	Projects   []string      `json:"projects"`
-	HubDefault string        `json:"hubDefault,omitempty"`
-	Things     []AccessThing `json:"things"`
-	CanLimit   bool          `json:"canLimit"`
-	CanGive    bool          `json:"canGive"`
+	Scope    string         `json:"scope"`
+	Project  string         `json:"project,omitempty"`
+	Projects []string       `json:"projects"`
+	Nodes    []AccessNode   `json:"nodes"`
+	Ticked   []string       `json:"ticked"`
+	Above    []AccessSource `json:"above"`
+	Limited  bool           `json:"limited,omitempty"`
+	Can      bool           `json:"can"`
+	CanLimit bool           `json:"canLimit,omitempty"`
 }
 
 // Readable is something a Tenant's projects, or one of them, may read from outside their own namespaces.
@@ -2026,11 +2040,14 @@ type SetTenantPrivate struct {
 	Private bool   `json:"private"`
 }
 
-// SetTenantAccess puts things, by role, in a state: notAllowed, canBeGiven or given.
+// SetTenantAccess is what is ticked at a scope from now on, and what was when the person looked.
 type SetTenantAccess struct {
+	Scope   string   `json:"scope" validate:"oneof=limit tenant project"`
 	Project string   `json:"project,omitempty" optional:"true"`
-	Roles   []string `json:"roles"`
-	State   string   `json:"state" validate:"oneof=notAllowed canBeGiven given"`
+	Was     []string `json:"was"`
+	Ticked  []string `json:"ticked"`
+	// Limited is false to take a limit off, at scope limit
+	Limited bool `json:"limited,omitempty" optional:"true"`
 }
 
 // ProjectClusters are the clusters a project's envs may use.

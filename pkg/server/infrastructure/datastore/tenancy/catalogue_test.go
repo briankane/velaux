@@ -23,6 +23,7 @@ import (
 	"github.com/stretchr/testify/require"
 	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	configv1alpha1 "github.com/oam-dev/kubevela/apis/config.oam.dev/v1alpha1"
@@ -33,67 +34,73 @@ import (
 )
 
 const (
-	web, rds, pg, objects = "vela:definitions:components:vela-system.webservice", "vela:definitions:components:vela-system.aws-rds",
-		"vela:definitions:components:vela-system.postgres", "vela:definitions:components:vela-system.k8s-objects"
-	databases, kubeRead, kubeWrite, kubeAll = "vela:definitions:category:databases", "vela:packages:kube-5a8b8be1:read", "vela:packages:kube-5a8b8be1:write", "vela:packages:kube-5a8b8be1:all"
-	get, apply, del                         = "vela:packages:kube-5a8b8be1:functions:Get", "vela:packages:kube-5a8b8be1:functions:Apply", "vela:packages:kube-5a8b8be1:functions:Delete"
+	web, rds, iam, objects = "vela:definitions:components:vela-system.webservice", "vela:definitions:components:vela-system.aws-rds",
+		"vela:definitions:traits:vela-system.aws-iam", "vela:definitions:components:vela-system.k8s-objects"
+	aws, databases = "vela:definitions:module:aws", "vela:definitions:category:database"
+	kube           = "vela:packages:kube-5a8b8be1:"
+	apply, del     = kube + "functions:Apply", kube + "functions:Delete"
 )
 
-// catalogued is acme's hub with a few definitions and a package, whose default gives every project what def names.
-func catalogued(t *testing.T, def string) (context.Context, *Store) {
+// generated is acme's hub with the roles KubeVela writes for a few definitions and packages, as config shapes them.
+func generated(t *testing.T, config roles.Config) (context.Context, *Store) {
 	ctx, s := acme(t)
 	s.As = func(string, []string) (client.Client, error) { return s.Client, nil }
 	s.Allowed = func(string, string, string) bool { return true }
-	role := func(name string, labels map[string]string, shown, group, resource string, verb string, things ...string) {
-		if labels == nil {
-			labels = map[string]string{}
-		}
-		labels[roles.LabelManaged] = "true"
-		r := &rbacv1.ClusterRole{ObjectMeta: metav1.ObjectMeta{Name: name, Labels: labels}, Rules: []rbacv1.PolicyRule{{Verbs: []string{verb}, APIGroups: []string{group}, Resources: []string{resource}, ResourceNames: things}}}
-		if shown != "" {
-			r.Annotations = map[string]string{roles.AnnotationName: shown}
+	comp, trait := roles.DefinitionKinds[0], roles.DefinitionKinds[1]
+	def := func(k roles.DefinitionKind, ns, name, module, category string) roles.Definition {
+		return roles.Definition{Kind: k, Namespace: ns, Name: name, Module: module, Category: category}
+	}
+	written := func(d roles.Definition, as string) roles.Definition {
+		d.Type = as
+		return d
+	}
+	old := def(comp, "vela-system", "raw", "", "")
+	old.Deprecated = true
+	fn := func(name, effect string, groups ...string) roles.Function {
+		return roles.Function{Name: name, Effect: effect, Groups: groups}
+	}
+	out := roles.Desired(roles.Inputs{SystemNamespace: "vela-system", Config: config,
+		Definitions: []roles.Definition{def(comp, "vela-system", "webservice", "", ""), written(def(comp, "vela-system", "aws-rds", "aws", "Database"), "aws/v1/rds"), def(trait, "vela-system", "aws-iam", "aws", "Security"),
+			def(comp, "vela-system", "k8s-objects", "", ""), old, def(comp, "shop-web", "mine", "", "")},
+		Packages: []roles.Package{
+			{Path: "vela/kube", Catalog: true, Functions: []roles.Function{fn("#Get", "read", "objects"), fn("#Apply", "write", "objects"), fn("#Delete", "write", "objects")}},
+			{Path: "vela/op", Catalog: true, Deprecated: "Use vela/kube", Functions: []roles.Function{fn("#Read", "read", "objects"), fn("#Log", "none")}},
+			{Path: "vela/util", Catalog: true, Functions: []roles.Function{fn("#Log", "none")}},
+			{Path: "ext/pager", Functions: []roles.Function{fn("#Page", "read", "objects")}}}})
+	for i := range out.Roles {
+		r := out.Roles[i].DeepCopy()
+		if r.AggregationRule != nil {
+			for _, sel := range r.AggregationRule.ClusterRoleSelectors {
+				m, err := metav1.LabelSelectorAsSelector(&sel)
+				require.NoError(t, err)
+				for _, o := range out.Roles {
+					if m.Matches(labels.Set(o.Labels)) {
+						r.Rules = append(r.Rules, o.Rules...)
+					}
+				}
+			}
 		}
 		require.NoError(t, s.Client.Create(ctx, r))
 	}
-	core, cue, comps, fns := roles.GroupCore, roles.GroupCue, "componentdefinitions", roles.ResourceFunctions
-	def1 := func(name, n string, more map[string]string) {
-		l := map[string]string{roles.LabelKind: "componentdefinition"}
-		for k, v := range more {
-			l[k] = v
-		}
-		role(name, l, "vela-system/"+n, core, comps, "use", "vela-system."+n)
-	}
-	def1(web, "webservice", nil)
-	def1(rds, "aws-rds", map[string]string{roles.LabelCategory: "databases"})
-	def1(pg, "postgres", map[string]string{roles.LabelCategory: "databases"})
-	def1(objects, "k8s-objects", map[string]string{roles.LabelPrivileged: "true"})
-	role(databases, nil, "", core, comps, "use", "vela-system.aws-rds", "vela-system.postgres")
-	role(roles.RoleDefinitionsStandard, nil, "", core, comps, "use", "vela-system.webservice", "vela-system.aws-rds", "vela-system.postgres")
-	role(roles.RoleDefinitionsAll, nil, "", core, comps, "use")
-	role("vela:packages:base64-1:none", nil, "vela/base64", cue, fns, "use", "vela/base64.#Encode")
-	role(kubeRead, nil, "vela/kube", cue, fns, "use", "vela/kube.#Get")
-	role(kubeWrite, nil, "vela/kube", cue, fns, "use", "vela/kube.#Apply", "vela/kube.#Delete")
-	role(kubeAll, nil, "vela/kube", cue, fns, "use", "vela/kube.#Get", "vela/kube.#Apply", "vela/kube.#Delete")
-	role(roles.RolePackagesAll, nil, "", cue, fns, "use")
-	role(roles.RoleClustersAll, nil, "", roles.GroupCluster, "virtualclusters", "use")
-	role(roles.RoleOperationsAll, nil, "", core, "operationtemplates", "invoke")
-	require.NoError(t, s.Client.Create(ctx, &rbacv1.ClusterRole{ObjectMeta: metav1.ObjectMeta{Name: roles.RoleAll, Labels: map[string]string{roles.LabelManaged: "true"}},
-		Rules: []rbacv1.PolicyRule{{Verbs: []string{"use", "invoke"}, APIGroups: []string{core, cue, roles.GroupCluster}, Resources: []string{"*"}}}}))
-	if def != "" {
-		require.NoError(t, s.Client.Create(ctx, &rbacv1.ClusterRoleBinding{ObjectMeta: metav1.ObjectMeta{Name: roles.DefaultGrantBinding}, RoleRef: rbacv1.RoleRef{Kind: "ClusterRole", Name: def}}))
+	for i := range out.Bindings {
+		require.NoError(t, s.Client.Create(ctx, out.Bindings[i].DeepCopy()))
 	}
 	return ctx, s
 }
 
-func accessOf(t *testing.T, ctx context.Context, s *Store, tenant, project string) map[string]Thing {
+func accessAt(t *testing.T, ctx context.Context, s *Store, tenant, scope, project string) (*Access, map[string]Node) {
 	t.Helper()
-	a, err := s.Access(ctx, "eve", nil, true, tenant, project)
+	a, err := s.Access(ctx, "eve", nil, true, tenant, scope, project)
 	require.NoError(t, err)
-	out := map[string]Thing{}
-	for _, x := range a.Things {
-		out[x.Role] = x
+	by := map[string]Node{}
+	for _, n := range a.Nodes {
+		by[n.Role] = n
 	}
-	return out
+	return a, by
+}
+
+func tick(ctx context.Context, s *Store, tenant, scope, project string, was []string, now ...string) error {
+	return s.SetAccess(ctx, "eve", nil, tenant, AccessChange{Scope: scope, Project: project, Was: was, Ticked: now, Limited: true})
 }
 
 func tenantOf(t *testing.T, ctx context.Context, s *Store, name string) *v1alpha1.Tenant {
@@ -102,66 +109,97 @@ func tenantOf(t *testing.T, ctx context.Context, s *Store, name string) *v1alpha
 	return tn
 }
 
-func TestAccessOnAHubThatGivesEverything(t *testing.T) {
-	ctx, s := catalogued(t, roles.RoleAll)
-	set := func(state string, things ...string) error {
-		return s.SetAccess(ctx, "eve", nil, "retail", "", things, state)
+func TestTheAccessTree(t *testing.T) {
+	ctx, s := generated(t, roles.FreshInstall())
+	a, by := accessAt(t, ctx, s, "retail", ScopeTenant, "")
+	require.Equal(t, Node{Level: Level{Tree: TreeDefinitions, Module: "aws", Type: "components", Groups: []string{"database"}, Set: "standard", Name: "aws/v1/rds"}, Role: rds}, by[rds])
+	require.Equal(t, Level{Tree: TreeDefinitions, Module: "aws"}, by[aws].Level)
+	require.Equal(t, Level{Tree: TreeDefinitions, Type: "components", Module: "aws", Groups: []string{"database"}}, by["vela:definitions:components:module:aws:category:database"].Level)
+	require.Equal(t, Node{Level: Level{Tree: TreePackages, Module: "vela/kube", Type: "write", Groups: []string{"objects"}, Set: setCatalog, Name: "#Apply"}, Role: apply}, by[apply])
+	require.Equal(t, Level{Tree: TreePackages, Type: "read", Set: setCatalog}, by["vela:packages:read"].Level)
+	require.Equal(t, "Use vela/kube", by["vela:packages:op-4975a450:all"].Deprecated)
+	require.Equal(t, "true", by["vela:definitions:components:vela-system.raw"].Deprecated)
+	for role := range by {
+		require.NotContains(t, role, "util", "a package that reaches nothing is never checked")
+		require.NotContains(t, role, "mine", "another project's own definition is not to be told of")
+		require.NotContains(t, role, "vela:clusters")
 	}
-	all := accessOf(t, ctx, s, "retail", "")
-	require.Len(t, all, 7, "each thing once, and no level or cluster among them")
-	require.Equal(t, Thing{Role: objects, Kind: "componentdefinition", Name: "k8s-objects", Privileged: true, State: AccessGiven, Why: "The hub gives it to every project", AllowedAbove: true, GivenAbove: true}, all[objects])
-	require.ErrorContains(t, set(AccessCanBeGiven, objects), "k8s-objects cannot be held back", "nobody can hold back what the hub gives all")
+	require.Equal(t, []Source{{Level: Level{Tree: TreeDefinitions, Set: "standard"}, From: "the hub"}}, a.Above)
 
-	require.NoError(t, set(AccessNotAllowed, objects))
-	require.Equal(t, []string{roles.RoleClustersAll, roles.RoleOperationsAll, roles.RoleDefinitionsStandard, roles.RolePackagesAll}, tenantOf(t, ctx, s, "retail").Spec.Ceiling,
-		"the widest roles that leave it out, and nothing else limited")
-	after := accessOf(t, ctx, s, "retail", "")
-	require.Equal(t, []string{AccessNotAllowed, AccessGiven, AccessGiven}, []string{after[objects].State, after[web].State, after[apply].State})
-	require.Equal(t, []string{"#Apply", "vela/kube", "write"}, []string{after[apply].Name, after[apply].Group, after[apply].Effect})
-	below := accessOf(t, ctx, s, "shop", "")[objects]
-	require.Equal(t, []interface{}{AccessNotAllowed, false, "Not allowed for Retail"}, []interface{}{below.State, below.AllowedAbove, below.Why}, "it holds below, where it cannot be undone")
-	require.ErrorIs(t, s.SetAccess(ctx, "eve", nil, "shop", "", []string{objects}, AccessGiven), ErrNotAllowed)
-	require.Empty(t, tenantOf(t, ctx, s, "acme").Spec.Ceiling)
-
-	require.NoError(t, set(AccessNotAllowed, del))
-	require.Equal(t, []string{roles.RoleClustersAll, roles.RoleOperationsAll, roles.RoleDefinitionsStandard, kubeRead, apply}, tenantOf(t, ctx, s, "retail").Spec.Ceiling,
-		"one function left out names the others of its effect")
-	require.NoError(t, set(AccessNotAllowed, rds, apply))
-	require.ElementsMatch(t, []string{roles.RoleClustersAll, roles.RoleOperationsAll, pg, web, kubeRead}, tenantOf(t, ctx, s, "retail").Spec.Ceiling)
-	require.NoError(t, set(AccessGiven, objects, rds, apply, del))
-	require.Nil(t, tenantOf(t, ctx, s, "retail").Spec.Ceiling, "with nothing left out there is no limit")
-	require.Empty(t, tenantOf(t, ctx, s, "retail").Spec.Grants, "what the hub gives is not given again")
+	covers := func(a, b string) bool { return by[a].covers(by[b].Level) }
+	require.True(t, covers(aws, rds))
+	require.True(t, covers(aws, "vela:definitions:components:module:aws"))
+	require.True(t, covers(databases, rds))
+	require.False(t, covers(databases, aws))
+	require.False(t, covers(rds, aws))
+	require.False(t, covers(aws, aws))
+	require.True(t, covers("vela:packages:read", kube+"read"))
+	pager := "vela:packages:" + roles.PackageRoleSegment("ext/pager") + ":"
+	require.False(t, covers("vela:packages:read", pager+"read"), "a level across packages is the hub's catalogue alone")
+	for a, x := range by {
+		for b, y := range by {
+			if x.covers(y.Level) {
+				c, err := s.catalogue(ctx)
+				require.NoError(t, err)
+				require.True(t, c.holds([]string{a}, b), "%s is drawn over %s, so its role must hold it", a, b)
+			}
+		}
+	}
 }
 
-func TestAccessOnAHubThatGivesTheStandardSet(t *testing.T) {
-	ctx, s := catalogued(t, roles.RoleDefinitionsStandard)
-	require.Equal(t, AccessCanBeGiven, accessOf(t, ctx, s, "retail", "")[objects].State)
-	require.NoError(t, s.SetAccess(ctx, "cat", nil, "retail", "store", []string{objects}, AccessGiven))
+func TestTicksAreWrittenAsTheyAre(t *testing.T) {
+	ctx, s := generated(t, roles.FreshInstall())
+	require.NoError(t, tick(ctx, s, "retail", ScopeTenant, "", nil, aws, rds, kube+"write"))
+	require.Equal(t, []string{aws, kube + "write"}, tenantOf(t, ctx, s, "retail").Spec.Grants, "the levels chosen, and not what follows from them")
+	require.ErrorIs(t, tick(ctx, s, "retail", ScopeTenant, "", nil, databases), ErrAccessChanged, "from what was there before")
+
+	a, _ := accessAt(t, ctx, s, "retail", ScopeProject, "store")
+	require.Contains(t, a.Above, Source{Level: Level{Tree: TreeDefinitions, Module: "aws"}, From: "Retail"})
+	require.NoError(t, tick(ctx, s, "retail", ScopeProject, "store", nil, objects, del))
 	p := &v1alpha1.Project{}
 	require.NoError(t, s.Client.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-retail", Name: "store"}, p))
-	require.Equal(t, []string{objects}, p.Spec.Grants)
-	require.Equal(t, AccessCanBeGiven, accessOf(t, ctx, s, "retail", "")[objects].State, "one project has it, not all")
-	has := accessOf(t, ctx, s, "retail", "store")
-	require.Equal(t, []string{AccessGiven, "Given to this project"}, []string{has[objects].State, has[objects].Why})
-	require.Equal(t, AccessCanBeGiven, has[apply].State)
+	require.ElementsMatch(t, []string{objects, del}, p.Spec.Grants)
 
-	require.NoError(t, s.SetAccess(ctx, "cat", nil, "retail", "", []string{get, apply, del}, AccessGiven))
-	require.Equal(t, []string{roles.RolePackagesAll}, tenantOf(t, ctx, s, "retail").Spec.Grants)
-	given := accessOf(t, ctx, s, "retail", "store")[apply]
-	require.Equal(t, []interface{}{AccessGiven, true, "Retail gives it to all its projects"}, []interface{}{given.State, given.GivenAbove, given.Why})
-	require.ErrorIs(t, s.SetAccess(ctx, "cat", nil, "retail", "store", []string{apply}, AccessCanBeGiven), ErrNotAllowed)
-	require.Equal(t, AccessGiven, accessOf(t, ctx, s, "shop", "")[apply].State, "a Tenant's grant reaches those below it")
+	tn := tenantOf(t, ctx, s, "retail")
+	tn.Spec.Grants = append(tn.Spec.Grants, "vela:clusters:prod")
+	require.NoError(t, s.Client.Update(ctx, tn))
+	require.NoError(t, tick(ctx, s, "retail", ScopeTenant, "", []string{aws, kube + "write"}))
+	require.Equal(t, []string{"vela:clusters:prod"}, tenantOf(t, ctx, s, "retail").Spec.Grants, "what the page does not show stays")
+	require.ErrorIs(t, tick(ctx, s, "retail", ScopeTenant, "", nil, "vela:clusters:all"), ErrNotAllowed)
+}
 
-	require.NoError(t, s.SetAccess(ctx, "cat", nil, "retail", "", []string{apply}, AccessNotAllowed))
-	require.Equal(t, []string{kubeRead, del}, tenantOf(t, ctx, s, "retail").Spec.Grants, "what is not allowed is no longer given")
-	require.NoError(t, s.SetAccess(ctx, "cat", nil, "retail", "store", []string{objects}, AccessCanBeGiven))
-	require.NoError(t, s.Client.Get(ctx, client.ObjectKeyFromObject(p), p))
-	require.Empty(t, p.Spec.Grants)
+func TestWhatIsNotAllowedIsNotTold(t *testing.T) {
+	ctx, s := generated(t, roles.Parity())
+	a, _ := accessAt(t, ctx, s, "retail", ScopeLimit, "")
+	require.False(t, a.Limited)
+	require.ElementsMatch(t, []string{roles.RoleDefinitionsAll, roles.RolePackagesAll}, a.Ticked, "no limit is everything")
+	require.NoError(t, tick(ctx, s, "retail", ScopeLimit, "", a.Ticked, "vela:definitions:components:module:aws", web, kube+"all"))
+	require.Equal(t, []string{roles.RoleClustersAll, "vela:clusters:all:operate", roles.RoleBlueprintsAll, roles.RoleOperationsAll, "vela:definitions:components:module:aws", web, kube + "all"}, tenantOf(t, ctx, s, "retail").Spec.Ceiling)
 
-	_, err := s.Access(ctx, "cat", nil, false, "blog", "")
-	require.ErrorIs(t, err, ErrNotReached)
-	_, err = s.Access(ctx, "cat", nil, false, "retail", "arena")
-	require.ErrorIs(t, err, ErrNotReached, "another Tenant's project")
+	for _, at := range []struct{ tenant, scope, project string }{{"retail", ScopeTenant, ""}, {"retail", ScopeProject, "store"}, {"shop", ScopeTenant, ""}, {"shop", ScopeLimit, ""}} {
+		a, by := accessAt(t, ctx, s, at.tenant, at.scope, at.project)
+		require.Contains(t, by, rds)
+		require.Contains(t, by, apply)
+		require.Contains(t, by, aws, "a level is there for what of it is allowed")
+		for _, hidden := range []string{objects, iam, "vela:definitions:category:security", "vela:definitions:traits:all", "vela:definitions:privileged", "vela:packages:op-4975a450:all"} {
+			require.NotContains(t, by, hidden, "%v", at)
+			err := tick(ctx, s, at.tenant, at.scope, at.project, a.Ticked, hidden)
+			require.ErrorContains(t, err, "is not one there is to tick", "%v", at)
+			require.NotContains(t, err.Error(), "allow", "it is refused as something that does not exist is")
+		}
+		if at.scope != ScopeLimit {
+			require.False(t, a.Limited, "nor that there is a limit")
+		}
+	}
+	s.Allowed = func(verb, resource, name string) bool { return name == "retail" }
+	_, err := s.Access(ctx, "cat", nil, false, "retail", ScopeLimit, "")
+	require.ErrorIs(t, err, ErrNotReached, "a Tenant's own admins are not shown its limit")
+
+	s.Allowed = func(string, string, string) bool { return true }
+	a, _ = accessAt(t, ctx, s, "retail", ScopeLimit, "")
+	require.True(t, a.Limited)
+	require.NoError(t, s.SetAccess(ctx, "eve", nil, "retail", AccessChange{Scope: ScopeLimit, Was: a.Ticked}))
+	require.Nil(t, tenantOf(t, ctx, s, "retail").Spec.Ceiling)
 }
 
 func TestWhatATenantsProjectsRead(t *testing.T) {

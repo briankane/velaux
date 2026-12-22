@@ -1,202 +1,262 @@
-import { Button, Input, Loading, Message, Select } from '@alifd/next';
+import { Button, Checkbox, Input, Loading, Message, Select, Switch } from '@alifd/next';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AiOutlineDown, AiOutlineLock, AiOutlineRight } from 'react-icons/ai';
+import { AiOutlineDown, AiOutlineRight } from 'react-icons/ai';
 
 import { loadAccess, loadReadables, setAccess } from '../../api/tenantSettings';
-import type { AccessState, AccessThing, TenantAccess, TenantReadables } from '../../api/tenantSettings';
+import type { AccessLevel, AccessNode, AccessScope, TenantAccess, TenantReadables } from '../../api/tenantSettings';
 import { Translation } from '../../components/Translation';
 import i18n from '../../i18n';
 import { locale } from '../../utils/locale';
+import { covers, isLevel, uniq } from './accessTree';
 import { Readables } from './Readables';
 
 const t = (s: string) => i18n.t(s).toString();
 
-const kindLabels: Record<string, string> = {
-  componentdefinition: 'Component',
-  traitdefinition: 'Trait',
-  policydefinition: 'Policy',
-  workflowstepdefinition: 'Workflow step',
-  sourcedefinition: 'Source',
-};
+/** definitionTypes are the types in the order they are listed, by the name their roles have. */
+const definitionTypes: Array<[string, string]> = [
+  ['sources', 'Sources'],
+  ['components', 'Components'],
+  ['traits', 'Traits'],
+  ['workflowsteps', 'Workflow steps'],
+  ['policies', 'Policies'],
+];
 
-const kindGroups: Record<string, string> = {
-  componentdefinition: 'Other components',
-  traitdefinition: 'Other traits',
-  policydefinition: 'Other policies',
-  workflowstepdefinition: 'Other workflow steps',
-  sourcedefinition: 'Sources',
-};
-
-const effectLabels: Record<string, string> = {
+const labels: Record<string, string> = {
+  ...Object.fromEntries(definitionTypes),
   read: 'Reads',
   list: 'Lists',
   write: 'Writes',
+  standard: 'Standard',
+  privileged: 'Privileged',
 };
-
-const hubGives = (role?: string) => {
-  switch (role) {
-    case 'vela:all':
-      return 'everything';
-    case 'vela:definitions:standard':
-      return 'the standard definitions';
-    case 'vela:definitions:all':
-      return 'every definition';
-    case undefined:
-    case '':
-      return 'nothing until it is given';
-    default:
-      return role;
-  }
-};
-
-const title = (s: string) => (s === 'ci-integration' ? 'CI integration' : sentence(s));
-
-const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/-/g, ' ');
-
-const effect = (x: AccessThing) => t(effectLabels[x.effect || ''] || title(x.effect || ''));
 
 const effects = ['read', 'list', 'write'];
 
-interface Group {
-  name: string;
-  things: AccessThing[];
-}
+const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/-/g, ' ');
 
-/** grouped puts each thing in one group: privileged definitions first, then by category, then the rest. */
-const grouped = (things: AccessThing[], packages: boolean): Group[] => {
-  const by = new Map<string, AccessThing[]>();
-  things.forEach((x) => {
-    let name = t(kindGroups[x.kind] || 'Other');
-    if (packages) {
-      name = x.group || '';
-    } else if (x.privileged) {
-      name = t('Privileged');
-    } else if (x.group) {
-      name = title(x.group);
-    }
-    by.set(name, [...(by.get(name) || []), x]);
-  });
-  const last = Object.values(kindGroups).map(t);
-  if (packages) {
-    by.forEach((list) => list.sort((a, b) => effects.indexOf(a.effect || '') - effects.indexOf(b.effect || '')));
-  }
-  const rank = (n: string) => (n === t('Privileged') ? 0 : last.includes(n) ? 2 : 1);
-  return Array.from(by, ([name, list]) => ({ name, things: list })).sort(
-    (a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name)
-  );
-};
+const say = (s: string) => t(labels[s] || sentence(s).replace(/^Ci\b/, 'CI'));
 
-/** Choice is the three states, of which only those the person may choose can be. */
-const Choice = (props: {
-  things: AccessThing[];
-  access: TenantAccess;
-  saving: boolean;
-  onSet: (state: AccessState) => void;
-}) => {
-  const { things, access } = props;
-  const states = new Set(things.map((x) => x.state));
-  const current = states.size === 1 ? things[0].state : undefined;
-  const above = things.every((x) => x.allowedAbove);
-  const held = things.some((x) => x.givenAbove);
-  // Taking it away from everyone, or letting it back, is the level above's; giving it, the Tenant's own.
-  const limited = things.some((x) => x.state === 'notAllowed');
-  const may = (state: AccessState) => {
-    if (!above) {
-      return false;
-    }
-    switch (state) {
-      case 'notAllowed':
-        return access.canLimit;
-      case 'canBeGiven':
-        return !held && (limited ? access.canLimit : access.canGive);
-      default:
-        return limited ? access.canLimit : access.canGive;
-    }
-  };
-  const label: Record<AccessState, string> = {
-    notAllowed: 'Not allowed',
-    canBeGiven: access.project ? 'Not given' : 'Can be given',
-    given: access.project ? 'Given' : 'Given to all',
-  };
-  const options: AccessState[] = access.project && !limited ? ['canBeGiven', 'given'] : ['notAllowed', 'canBeGiven', 'given'];
-  if (!options.some((o) => o !== current && may(o))) {
-    return (
-      <span className={`access-fixed ${current || ''}`}>
-        <AiOutlineLock size={13} />
-        {current ? t(label[current]) : t('Mixed')}
-      </span>
-    );
-  }
-  return (
-    <span className="access-choice">
-      {options.map((o) => (
-        <button
-          key={o}
-          type="button"
-          className={o === current ? `on ${o}` : ''}
-          disabled={props.saving || (o !== current && !may(o))}
-          title={o === 'canBeGiven' && held ? t('A level above already gives it to every project') : undefined}
-          onClick={() => o !== current && props.onSet(o)}
-        >
-          {t(label[o])}
-        </button>
-      ))}
-    </span>
-  );
-};
+/** describe names a level as people read it, such as "aws Traits". */
+const describe = (l: AccessLevel) =>
+  l.name ||
+  [l.module, l.tree === 'definition' && l.set ? say(l.set) : '', ...(l.groups || []).map(say), l.type ? say(l.type) : '']
+    .filter(Boolean)
+    .join(' ') ||
+  t(l.tree === 'package' ? 'All packages' : 'All definitions');
 
-/** AccessTab is what the Tenant's projects, or one of them, may use, and where it is allowed and given. */
-export const AccessTab = ({ tenant, setBy }: { tenant: string; setBy: string }) => {
-  const [project, setProject] = useState('');
+/** builtIn is where definitions of no module are listed. It is no level, so there is nothing to tick. */
+const builtIn = '';
+
+/** AccessTab ticks what a Tenant may use, what all its projects get, or what one gets on top. */
+export const AccessTab = ({ tenant, alias }: { tenant: string; alias: string }) => {
+  const [at, setAt] = useState<{ scope: AccessScope; project?: string }>({ scope: 'tenant' });
   const [access, setData] = useState<TenantAccess>();
+  const [readables, setReadables] = useState<TenantReadables>();
+  const [ticked, setTicked] = useState<string[]>([]);
+  const [limited, setLimited] = useState(false);
   const [error, setError] = useState('');
-  const [section, setSection] = useState('definitions');
+  const [section, setSection] = useState('all');
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
-  const [readables, setReadables] = useState<TenantReadables>();
 
+  const show = (a: TenantAccess) => {
+    setData(a);
+    setTicked(a.ticked);
+    setLimited(!!a.limited);
+  };
   const load = useCallback(() => {
-    loadAccess(tenant, project || undefined)
-      .then(setData)
-      .catch((e: any) => setError(e?.Message || t('This could not be read')));
+    setData(undefined);
     setReadables(undefined);
-    loadReadables(tenant, project || undefined)
+    loadAccess(tenant, at.scope, at.project)
+      .then(show)
+      .catch((e: any) => setError(e?.Message || t('This could not be read')));
+    loadReadables(tenant, at.project)
       .then(setReadables)
       .catch(() => setReadables({ items: [], canShare: false }));
-  }, [tenant, project]);
+  }, [tenant, at]);
   useEffect(load, [load]);
 
-  const packages = section === 'packages';
-  const reads = section === 'readables';
-  const things = useMemo(() => access?.things || [], [access]);
-  const count = (p: boolean) => things.filter((x) => (x.kind === 'package') === p).length;
-  const groups = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return grouped(
-      things.filter(
-        (x) =>
-          (x.kind === 'package') === packages &&
-          (!q || `${x.name} ${x.group || ''} ${kindLabels[x.kind] || effectLabels[x.effect || ''] || ''}`.toLowerCase().includes(q))
-      ),
-      packages
-    );
-  }, [things, packages, query]);
+  const tree = useMemo(() => {
+    const nodes = access?.nodes || [];
+    const on = new Set(ticked);
+    return {
+      nodes,
+      things: nodes.filter((n) => n.name),
+      on,
+      sources: [
+        ...(access?.above || []).map((l) => ({ level: l as AccessLevel, from: l.from, role: '' })),
+        ...nodes.filter((n) => on.has(n.role)).map((n) => ({ level: n as AccessLevel, from: describe(n), role: n.role })),
+      ],
+    };
+  }, [access, ticked]);
 
-  const set = (roles: string[], state: AccessState) => {
-    setSaving(true);
-    setAccess(tenant, { project: project || undefined, roles, state })
-      .then((r) => {
-        setData(r);
-        Message.success(t('Saved'));
-      })
-      .catch((e: any) => Message.error(e?.Message || t('The hub refused the change')))
-      .finally(() => setSaving(false));
+  /** from is what ticks n already, if something does. */
+  const from = (n: AccessNode) =>
+    tree.sources.find((s) => (s.role ? covers(s.level, n) : covers(s.level, n) || isLevel(n, s.level)))?.from;
+
+  const limit = at.scope === 'limit';
+  const frozen = !access?.can || saving || (limit && !limited);
+
+  const box = (n: AccessNode, text: React.ReactNode) => {
+    const by = from(n);
+    const checked = !!by || tree.on.has(n.role);
+    const some = !checked && !n.name && tree.things.some((x) => covers(n, x) && (tree.on.has(x.role) || !!from(x)));
+    return (
+      <Checkbox
+        key={n.role}
+        checked={checked}
+        indeterminate={some}
+        disabled={!!by || frozen}
+        onChange={(v: boolean) => setTicked(v ? [...ticked, n.role] : ticked.filter((r) => r !== n.role))}
+      >
+        <span title={by ? `${t('From')} ${by}` : undefined}>{text}</span>
+      </Checkbox>
+    );
+  };
+
+  const deprecated = (n?: AccessNode) =>
+    n?.deprecated ? (
+      <span className="access-tag" title={n.deprecated === 'true' ? undefined : n.deprecated}>
+        <Translation>Deprecated</Translation>
+      </span>
+    ) : null;
+
+  const find = (want: AccessLevel) => tree.nodes.find((n) => isLevel(n, want));
+
+  /** facet is a row of the types or groups under a level. */
+  const facet = (name: string, wants: AccessLevel[], text: (l: AccessLevel) => string, nested?: boolean) => {
+    const nodes = wants.map((w) => ({ w, n: find(w) })).filter((x): x is { w: AccessLevel; n: AccessNode } => !!x.n);
+    return nodes.length ? (
+      <div className={`access-facet${nested ? ' nested' : ''}`} key={name}>
+        <span className="access-facet-name">{t(name)}</span>
+        <span className="access-facet-boxes">{nodes.map(({ w, n }) => box(n, text(w)))}</span>
+      </div>
+    ) : null;
+  };
+
+  const branch = (base: AccessLevel, title: string) => {
+    const packages = base.tree === 'package';
+    const q = query.trim().toLowerCase();
+    const things = tree.things.filter((x) => x.tree === base.tree && (!base.type || x.type === base.type));
+    const matches = (x: AccessNode) =>
+      !q || `${x.name} ${x.module || ''} ${(x.groups || []).join(' ')} ${say(x.type || '')}`.toLowerCase().includes(q);
+    const typed = !base.type;
+    const types = packages ? effects : definitionTypes.map(([id]) => id);
+    const root = find(base);
+    const groupsOf = (list: AccessNode[]) => uniq(list.flatMap((x) => x.groups || []));
+    const facets = (list: AccessNode[], under: AccessLevel, nested?: boolean) => {
+      const has = types.filter((ty) => list.some((x) => x.type === ty));
+      const groups = groupsOf(list);
+      // One set alone would tell of the other.
+      const sets = uniq(list.map((x) => x.set)).reverse();
+      return (
+        <>
+          {typed &&
+            (!nested || has.length > 1) &&
+            facet(packages ? 'Does' : 'Types', has.map((type) => ({ ...under, type })), (l) => say(l.type || ''), nested)}
+          {!packages &&
+            !nested &&
+sets.length > 1 &&
+            facet('Sets', sets.map((set) => ({ ...under, set })), (l) => say(l.set || ''))}
+          {(!nested || groups.length > 1) &&
+            facet('Groups', groups.map((g) => ({ ...under, groups: [g] })), (l) => say((l.groups || [])[0]), nested)}
+        </>
+      );
+    };
+    const old = (m: string) => (find({ ...base, module: m })?.deprecated ? 1 : 0);
+    const modules = uniq(things.map((x) => x.module)).sort((a, b) => old(a) - old(b) || a.localeCompare(b));
+    if (things.some((x) => !x.module)) {
+      modules.push(builtIn);
+    }
+    const rows = modules
+      .map((m) => ({ m, list: things.filter((x) => (x.module || '') === m) }))
+      .filter(({ list }) => list.some(matches));
+    return (
+      <>
+        <div className="access-row top">{root ? box(root, t(title)) : <span>{t(title)}</span>}</div>
+        {!q && facets(things, base)}
+        {rows.map(({ m, list }) => {
+          const id = `${base.tree}/${base.type || ''}/${m}`;
+          const shown = !!q || !!open[id];
+          const n = m ? find({ ...base, module: m }) : undefined;
+          const name = m || t('Built in');
+          return (
+            <React.Fragment key={id}>
+              <div className="access-row module">
+                <Button text className="access-twist" onClick={() => setOpen({ ...open, [id]: !shown })}>
+                  {shown ? <AiOutlineDown size={12} /> : <AiOutlineRight size={12} />}
+                </Button>
+                {n ? box(n, name) : <span className="access-plain">{name}</span>}
+                <span className="access-count">{list.length}</span>
+                {deprecated(n)}
+                {n && from(n) && <span className="access-from">{`${t('From')} ${from(n)}`}</span>}
+              </div>
+              {shown && m && !q && facets(list, { ...base, module: m }, true)}
+              {shown &&
+                list
+                  .filter(matches)
+                  .sort(
+                    (a, b) =>
+                      (packages ? effects.indexOf(a.type || '') - effects.indexOf(b.type || '') : 0) ||
+                      (a.deprecated ? 1 : 0) - (b.deprecated ? 1 : 0) ||
+                      (a.name || '').localeCompare(b.name || '')
+                  )
+                  .map((x) => (
+                    <div className="access-row thing" key={x.role}>
+                      {box(x, x.name)}
+                      {(packages || typed) && <span className="access-count">{say(x.type || '')}</span>}
+                      {x.set === 'privileged' && (
+                        <span className="access-tag privileged">
+                          <Translation>Privileged</Translation>
+                        </span>
+                      )}
+                      {!packages && deprecated(x)}
+                      {from(x) && <span className="access-from">{`${t('From')} ${from(x)}`}</span>}
+                    </div>
+                  ))}
+            </React.Fragment>
+          );
+        })}
+        {rows.length === 0 && (
+          <div className="access-row">
+            <Translation>Nothing matches</Translation>
+          </div>
+        )}
+      </>
+    );
   };
 
   if (error) {
     return <div className="tenant-settings-empty">{error}</div>;
   }
+  const same =
+    limited === !!access?.limited && [...ticked].sort().join() === [...(access?.ticked || [])].sort().join();
+  const save = () => {
+    setSaving(true);
+    setAccess(tenant, { ...at, was: access?.ticked || [], ticked, limited })
+      .then((a) => {
+        show(a);
+        Message.success(t('Saved'));
+      })
+      .catch((e: any) => Message.error(e?.Message || t('The hub refused the change')))
+      .finally(() => setSaving(false));
+  };
+  const has = (type: string) => tree.things.some((x) => x.type === type);
+  const item = (id: string, name: string, nested?: boolean) => (
+    <button
+      key={id}
+      type="button"
+      className={`${id === section ? 'on' : ''}${nested ? ' nested' : ''}`}
+      onClick={() => {
+        setSection(id);
+        setQuery('');
+      }}
+    >
+      {t(name)}
+    </button>
+  );
+  const type = definitionTypes.find(([id]) => id === section);
   return (
     <div className="tenant-section">
       <div className="tenant-section-head">
@@ -204,111 +264,74 @@ export const AccessTab = ({ tenant, setBy }: { tenant: string; setBy: string }) 
           <Translation>Access</Translation>
         </h3>
         <Select
-          value={project}
-          style={{ width: 260, flex: 'none' }}
+          value={at.scope === 'project' ? `project/${at.project}` : at.scope}
+          style={{ width: 280, flex: 'none' }}
           dataSource={[
-            { value: '', label: t('All its projects') },
-            ...(access?.projects || []).map((p) => ({ value: p, label: p })),
+            ...(access?.canLimit || limit ? [{ value: 'limit', label: `${t('What this Tenant may use')}: ${alias}` }] : []),
+            { value: 'tenant', label: t('What all its projects get') },
+            ...(access?.projects || []).map((p) => ({ value: `project/${p}`, label: `${t('Project')}: ${p}` })),
           ]}
           locale={locale().Select}
-          onChange={(v: string) => setProject(v)}
+          onChange={(v: string) => {
+            const [scope, project] = v.split('/');
+            if (section === 'readables' && scope === 'limit') {
+              setSection('all');
+            }
+            setAt({ scope: scope as AccessScope, project });
+          }}
         />
       </div>
-      <p className="access-default">
-        {t('The hub gives every project')} <b>{t(hubGives(access?.hubDefault) || '')}</b>.{' '}
-        {!project && access && !access.canLimit && (
+      {limit && access && (
+        <div className="access-limit">
+          <Switch size="small" checked={limited} disabled={saving} onChange={(v: boolean) => setLimited(v)} />
           <span>
-            {t('What is not allowed here is')} {setBy.charAt(0).toLowerCase() + setBy.slice(1)}.
+            <Translation>Limit this Tenant to what is ticked</Translation>
           </span>
-        )}
-      </p>
+        </div>
+      )}
       <div className="access-layout">
         <div className="access-sections">
-          {[
-            ['definitions', 'Definitions', count(false)],
-            ['packages', 'Functions', count(true)],
-            ['readables', 'Configs and Secrets', readables ? readables.items.length : ''],
-          ].map(([id, name, n]) => (
-            <button
-              key={id}
-              type="button"
-              className={id === section ? 'on' : ''}
-              onClick={() => {
-                setSection(String(id));
-                setQuery('');
-              }}
-            >
-              <span>{t(String(name))}</span>
-              <span>{n}</span>
-            </button>
-          ))}
+          <span className="access-heading">
+            <Translation>Definitions</Translation>
+          </span>
+          {item('all', 'All', true)}
+          {definitionTypes.filter(([id]) => has(id)).map(([id, name]) => item(id, name, true))}
+          {item('packages', 'Packages')}
+          {!limit && item('readables', 'Configs and Secrets')}
         </div>
-        <Loading visible={!access} style={{ width: '100%' }}>
-          <div className="access-list">
-            <div className="access-search">
-              <Input
-                hasClear
-                value={query}
-                placeholder={reads ? t('Search') : packages ? t('Search functions') : t('Search definitions')}
-                onChange={(v: string) => setQuery(v)}
-                style={{ width: '100%' }}
-              />
-            </div>
-            {reads && <Readables tenant={tenant} data={readables} query={query} onChange={setReadables} />}
-            {!reads &&
-              access &&
-              groups.map((g) => {
-                const shown = open[g.name] || !!query.trim();
-                return (
-                  <React.Fragment key={g.name}>
-                    <div className="access-row">
-                      <Button text className="access-twist" onClick={() => setOpen({ ...open, [g.name]: !shown })}>
-                        {shown ? <AiOutlineDown size={13} /> : <AiOutlineRight size={13} />}
-                        <span className="access-name">
-                          {g.name}
-                          <small>
-                            {`${g.things.length} ${t(
-                              (packages ? 'function' : 'definition') + (g.things.length === 1 ? '' : 's')
-                            )}`}
-                          </small>
-                        </span>
-                      </Button>
-                      <Choice
-                        things={g.things}
-                        access={access}
-                        saving={saving}
-                        onSet={(s) => set(g.things.map((x) => x.role), s)}
-                      />
-                    </div>
-                    {shown &&
-                      g.things.map((x) => (
-                        <div className="access-row child" key={x.role}>
-                          <span className="access-name">
-                            {x.name}
-                            <small>
-                              {`${packages ? effect(x) : t(kindLabels[x.kind] || x.kind)} · `}
-                              {x.why}
-                            </small>
-                          </span>
-                          <Choice things={[x]} access={access} saving={saving} onSet={(s) => set([x.role], s)} />
-                        </div>
-                      ))}
-                  </React.Fragment>
-                );
-              })}
-            {!reads && access && groups.length === 0 && (
-              <div className="access-row">
-                <Translation>Nothing matches</Translation>
+        <div>
+          <Loading visible={!access} style={{ width: '100%' }}>
+            <div className="access-list">
+              <div className="access-search">
+                <Input
+                  hasClear
+                  value={query}
+                  placeholder={t('Search')}
+                  onChange={(v: string) => setQuery(v)}
+                  style={{ width: '100%' }}
+                />
               </div>
-            )}
-          </div>
-        </Loading>
+              {section === 'readables' && (
+                <Readables tenant={tenant} data={readables} query={query} onChange={setReadables} />
+              )}
+              {access && section === 'all' && branch({ tree: 'definition' }, 'All definitions')}
+              {access && type && branch({ tree: 'definition', type: type[0] }, `All ${type[1].toLowerCase()}`)}
+              {access && section === 'packages' && branch({ tree: 'package' }, 'All packages')}
+            </div>
+          </Loading>
+          {access?.can && section !== 'readables' && (
+            <div className="access-save">
+              <span>{t('Ticking a level includes what is added to it later')}</span>
+              <Button disabled={same || saving} onClick={() => show(access)}>
+                <Translation>Discard</Translation>
+              </Button>
+              <Button type="primary" disabled={same} loading={saving} onClick={save}>
+                <Translation>Save</Translation>
+              </Button>
+            </div>
+          )}
+        </div>
       </div>
-      {!project && !reads && (
-        <p className="tenant-hint">
-          {t('Can be given')}: {t('choose a project above to give it to that one alone.')}
-        </p>
-      )}
     </div>
   );
 };

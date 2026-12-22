@@ -74,9 +74,9 @@ func (t *tenantSettings) GetWebServiceRoute() *restful.WebService {
 	ws.Route(ws.DELETE("/{tenantName}/projects/{projectName}").To(t.removeProject).Doc("delete a Project of the Tenant; its namespace stays").
 		Metadata(restfulspec.KeyOpenAPITags, tags).Param(tenant).Param(ws.PathParameter("projectName", "the Project").DataType("string")).
 		Returns(200, "OK", apis.TenantSettings{}).Writes(apis.TenantSettings{}))
-	ws.Route(ws.GET("/{tenantName}/access").To(t.access).Doc("what a Tenant's projects, or one of them, may use").Metadata(restfulspec.KeyOpenAPITags, tags).
-		Param(tenant).Param(ws.QueryParameter("project", "one of the Tenant's projects").DataType("string")).Returns(200, "OK", apis.TenantAccess{}).Writes(apis.TenantAccess{}))
-	ws.Route(ws.PUT("/{tenantName}/access").To(t.setAccess).Doc("allow, give or stop allowing definitions and packages").Metadata(restfulspec.KeyOpenAPITags, tags).
+	ws.Route(ws.GET("/{tenantName}/access").To(t.access).Doc("what there is to tick for a Tenant, all its projects or one of them").Metadata(restfulspec.KeyOpenAPITags, tags).
+		Param(tenant).Param(ws.QueryParameter("scope", "limit, tenant or project").DataType("string")).Param(ws.QueryParameter("project", "one of the Tenant's projects").DataType("string")).Returns(200, "OK", apis.TenantAccess{}).Writes(apis.TenantAccess{}))
+	ws.Route(ws.PUT("/{tenantName}/access").To(t.setAccess).Doc("tick what a Tenant may use, or what its projects get").Metadata(restfulspec.KeyOpenAPITags, tags).
 		Param(tenant).Reads(apis.SetTenantAccess{}).Returns(200, "OK", apis.TenantAccess{}).Writes(apis.TenantAccess{}))
 	ws.Route(ws.GET("/{tenantName}/readables").To(t.readables).Doc("what a Tenant's projects, or one of them, may read from outside their own namespaces").Metadata(restfulspec.KeyOpenAPITags, tags).
 		Param(tenant).Param(ws.QueryParameter("project", "one of the Tenant's projects").DataType("string")).Returns(200, "OK", apis.TenantReadables{}).Writes(apis.TenantReadables{}))
@@ -154,7 +154,11 @@ func (t *tenantSettings) access(req *restful.Request, res *restful.Response) {
 		bcode.ReturnError(req, res, err)
 		return
 	}
-	t.writeAccess(req, res, ts, u, req.QueryParameter("project"), nil)
+	scope := req.QueryParameter("scope")
+	if scope == "" {
+		scope = tenancy.ScopeTenant
+	}
+	t.writeAccess(req, res, ts, u, scope, req.QueryParameter("project"), nil)
 }
 
 func (t *tenantSettings) setAccess(req *restful.Request, res *restful.Response) {
@@ -175,7 +179,8 @@ func (t *tenantSettings) setAccess(req *restful.Request, res *restful.Response) 
 		t.settings(req, res, ts, u, req.PathParameter("tenantName"), err)
 		return
 	}
-	t.writeAccess(req, res, ts, u, body.Project, ts.SetAccess(req.Request.Context(), u.Name, u.Groups, req.PathParameter("tenantName"), body.Project, body.Roles, body.State))
+	t.writeAccess(req, res, ts, u, body.Scope, body.Project, ts.SetAccess(req.Request.Context(), u.Name, u.Groups, req.PathParameter("tenantName"),
+		tenancy.AccessChange{Scope: body.Scope, Project: body.Project, Was: body.Was, Ticked: body.Ticked, Limited: body.Limited}))
 }
 
 func (t *tenantSettings) readables(req *restful.Request, res *restful.Response) {
@@ -219,19 +224,28 @@ func (t *tenantSettings) writeReadables(req *restful.Request, res *restful.Respo
 	t.settings(req, res, ts, u, name, err)
 }
 
-func (t *tenantSettings) writeAccess(req *restful.Request, res *restful.Response, ts *tenancy.Store, u *model.User, project string, err error) {
+func (t *tenantSettings) writeAccess(req *restful.Request, res *restful.Response, ts *tenancy.Store, u *model.User, scope, project string, err error) {
 	name := req.PathParameter("tenantName")
 	var a *tenancy.Access
 	if err == nil {
-		a, err = ts.Access(req.Request.Context(), u.Name, u.Groups, slices.Contains(u.UserRoles, service.AdminRole), name, project)
+		a, err = ts.Access(req.Request.Context(), u.Name, u.Groups, slices.Contains(u.UserRoles, service.AdminRole), name, scope, project)
+	}
+	if errors.Is(err, tenancy.ErrAccessChanged) {
+		bcode.ReturnError(req, res, refusal(409, err.Error()))
+		return
 	}
 	if err != nil {
 		t.settings(req, res, ts, u, name, err)
 		return
 	}
-	out := apis.TenantAccess{Tenant: a.Tenant, Project: a.Project, Projects: append([]string{}, a.Projects...), HubDefault: a.HubDefault, Things: []apis.AccessThing{}, CanLimit: a.CanLimit, CanGive: a.CanGive}
-	for _, x := range a.Things {
-		out.Things = append(out.Things, apis.AccessThing(x))
+	level := func(l tenancy.Level) apis.AccessLevel { return apis.AccessLevel(l) }
+	out := apis.TenantAccess{Scope: a.Scope, Project: a.Project, Projects: append([]string{}, a.Projects...), Nodes: []apis.AccessNode{}, Ticked: a.Ticked,
+		Above: []apis.AccessSource{}, Limited: a.Limited, Can: a.Can, CanLimit: a.CanLimit}
+	for _, n := range a.Nodes {
+		out.Nodes = append(out.Nodes, apis.AccessNode{AccessLevel: level(n.Level), Role: n.Role, Deprecated: n.Deprecated})
+	}
+	for _, x := range a.Above {
+		out.Above = append(out.Above, apis.AccessSource{AccessLevel: level(x.Level), From: x.From})
 	}
 	write(req, res, out, nil)
 }

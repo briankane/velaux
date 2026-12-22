@@ -139,42 +139,47 @@ export const removeProject = (name: string, project: string): Promise<TenantSett
 export const createTopTenant = (child: { name: string; alias?: string }): Promise<TenantSettings> =>
   post(base, child, true);
 
-/** AccessState is what a Tenant's projects, or one of them, may do with a thing. */
-export type AccessState = 'notAllowed' | 'canBeGiven' | 'given';
-
-/** AccessThing is one definition or package function, by the role that grants it. */
-export interface AccessThing {
-  role: string;
-  kind: string;
-  name: string;
-  group?: string;
-  privileged?: boolean;
-  /** effect is what a function does: read, list or write. */
-  effect?: string;
-  state: AccessState;
-  why: string;
-  /** allowedAbove is false where a Tenant above does not allow it; givenAbove is set where a level above gives it. */
-  allowedAbove: boolean;
-  givenAbove: boolean;
+/** AccessLevel is what a role selects: everything matching each field set. A single definition or function has a name. */
+export interface AccessLevel {
+  tree: 'definition' | 'package';
+  /** module is a definition's module, or a package. */
+  module?: string;
+  /** type is a definition's type, or what a function does. */
+  type?: string;
+  groups?: string[];
+  set?: string;
+  name?: string;
 }
+
+/** AccessNode is a level or a single thing there is to tick, with the role that grants it. */
+export interface AccessNode extends AccessLevel {
+  role: string;
+  /** deprecated is "true", or what to use instead. */
+  deprecated?: string;
+}
+
+/** AccessScope is what the Tenant may use, what all its projects get, or what one gets on top. */
+export type AccessScope = 'limit' | 'tenant' | 'project';
 
 export interface TenantAccess {
-  tenant: string;
+  scope: AccessScope;
   project?: string;
   projects: string[];
-  /** hubDefault is the role every project no Tenant limits holds. */
-  hubDefault?: string;
-  things: AccessThing[];
-  canLimit: boolean;
-  canGive: boolean;
+  nodes: AccessNode[];
+  ticked: string[];
+  /** above is what a level above gives already, and who. */
+  above: Array<AccessLevel & { from: string }>;
+  limited?: boolean;
+  can: boolean;
+  canLimit?: boolean;
 }
 
-export const loadAccess = (name: string, project?: string): Promise<TenantAccess> =>
-  get(`${base}/${name}/access`, { params: { project }, customError: true });
+export const loadAccess = (name: string, scope: AccessScope, project?: string): Promise<TenantAccess> =>
+  get(`${base}/${name}/access`, { params: { scope, project }, customError: true });
 
 export const setAccess = (
   name: string,
-  change: { project?: string; roles: string[]; state: AccessState }
+  change: { scope: AccessScope; project?: string; was: string[]; ticked: string[]; limited?: boolean }
 ): Promise<TenantAccess> => put(`${base}/${name}/access`, change, true);
 
 /** Readable is something a Tenant's projects, or one of them, may read from outside their own namespaces. */

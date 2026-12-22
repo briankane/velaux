@@ -245,11 +245,21 @@ func (s *Store) clusters(ctx context.Context, level []*v1alpha1.Tenant) ([]Clust
 
 // change applies edit to the Tenant and writes it as the person.
 func (s *Store) change(ctx context.Context, user string, groups []string, name string, edit func(*v1alpha1.Tenant)) error {
+	return s.changeIf(ctx, user, groups, name, func(t *v1alpha1.Tenant) error {
+		edit(t)
+		return nil
+	})
+}
+
+// changeIf is change where edit may refuse.
+func (s *Store) changeIf(ctx context.Context, user string, groups []string, name string, edit func(*v1alpha1.Tenant) error) error {
 	t := &v1alpha1.Tenant{}
 	if err := s.Client.Get(ctx, client.ObjectKey{Name: name}, t); err != nil {
 		return err
 	}
-	edit(t)
+	if err := edit(t); err != nil {
+		return err
+	}
 	c, err := s.person(user, groups)
 	if err != nil {
 		return err
