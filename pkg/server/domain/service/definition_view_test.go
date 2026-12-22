@@ -22,12 +22,20 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
+
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
+	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
 
 func TestDefinitionsAreUnusableWhereTheProjectsViewLeavesThemOut(t *testing.T) {
@@ -60,4 +68,98 @@ func TestDefinitionsAreUnusableWhereTheProjectsViewLeavesThemOut(t *testing.T) {
 	lo := &client.ListOptions{}
 	lo.ApplyOptions(asked)
 	require.Equal(t, "vela.oam.dev/kind=component", lo.LabelSelector.String(), "the view is listed by kind")
+}
+
+// limitedShop is projectDefinitionFixture on Tenants, where the hub says the shop project may use webservice alone.
+func limitedShop(t *testing.T, refuse error) *definitionServiceImpl {
+	t.Helper()
+	d, cli := projectDefinitionFixture(t)
+	require.NoError(t, cli.Create(context.Background(), &v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "retail"}}))
+	require.NoError(t, cli.Create(context.Background(), &v1alpha1.Project{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-tenant-retail", Name: "shop"},
+		Status: v1alpha1.ProjectStatus{Phase: v1alpha1.NamespaceReady, Namespace: "shop"}}))
+	viewed := interceptor.NewClient(cli.(client.WithWatch), interceptor.Funcs{List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+		l, ok := list.(*unstructured.UnstructuredList)
+		if !ok || l.GroupVersionKind().Group != "vela.oam.dev" {
+			return c.List(ctx, list, opts...)
+		}
+		if refuse != nil {
+			return refuse
+		}
+		l.Items = []unstructured.Unstructured{{Object: map[string]interface{}{"spec": map[string]interface{}{"home": "vela-system", "name": "webservice", "kind": "component"}}}}
+		return nil
+	}})
+	d.Store, d.KubeClient, d.ServerKubeClient = &tenancy.Store{DataStore: d.Store, Client: cli}, viewed, viewed
+	return d
+}
+
+func TestAProjectIsNotToldOfDefinitionsItMayNotUse(t *testing.T) {
+	d := limitedShop(t, nil)
+	ctx := context.Background()
+	for _, all := range []bool{true, false} {
+		defs, err := d.ListDefinitions(ctx, DefinitionQueryOption{Type: "component", QueryAll: all, Project: "shop"})
+		require.NoError(t, err)
+		require.NotContains(t, keys(byPlace(defs)), "vela-system/worker")
+		require.Contains(t, keys(byPlace(defs)), "shop/webservice", "its own is always its to see")
+	}
+	defs, err := d.ListDefinitions(ctx, DefinitionQueryOption{Type: "component", QueryAll: true})
+	require.NoError(t, err)
+	require.Contains(t, keys(byPlace(defs)), "vela-system/worker", "the hub's own list is whole")
+
+	for _, scope := range []string{"", "global"} {
+		in := WithDefinitionScope(ctx, DefinitionScope{Project: "shop", Scope: scope})
+		_, unknown := d.DetailDefinition(in, "no-such", "component")
+		_, hidden := d.DetailDefinition(in, "worker", "component")
+		require.ErrorIs(t, hidden, bcode.ErrDefinitionNotFound)
+		require.Equal(t, unknown, hidden, "the same answer as a name no definition has")
+		_, err = d.DefinitionCUE(in, "worker", "component")
+		require.ErrorIs(t, err, bcode.ErrDefinitionNotFound)
+		_, err = d.DefinitionDoc(in, "worker", "component", "en")
+		require.ErrorIs(t, err, bcode.ErrDefinitionNotFound)
+		_, err = d.ListDefinitionRevisions(in, "worker", "component")
+		require.ErrorIs(t, err, bcode.ErrDefinitionNotFound)
+		_, err = d.DefinitionUsage(in, "worker", "component")
+		require.ErrorIs(t, err, bcode.ErrDefinitionNotFound)
+		_, err = d.DetailDefinition(in, "webservice", "component")
+		require.NoError(t, err)
+	}
+}
+
+func TestAProjectWithNoNamespaceYetIsToldOfNoDefinition(t *testing.T) {
+	d := limitedShop(t, nil)
+	ctx := context.Background()
+	p := &v1alpha1.Project{}
+	c := d.Store.(*tenancy.Store).Client
+	require.NoError(t, c.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-retail", Name: "shop"}, p))
+	p.Status.Phase, p.Status.Namespace = v1alpha1.NamespacePending, ""
+	require.NoError(t, c.Update(ctx, p))
+	defs, err := d.ListDefinitions(ctx, DefinitionQueryOption{Type: "component", QueryAll: true, Project: "shop"})
+	require.NoError(t, err)
+	require.Empty(t, defs)
+	_, err = d.DetailDefinition(WithDefinitionScope(ctx, DefinitionScope{Project: "shop"}), "webservice", "component")
+	require.ErrorIs(t, err, bcode.ErrDefinitionNotFound)
+}
+
+func TestAHubThatCannotSayWhatAProjectMayUseListsNothing(t *testing.T) {
+	d := limitedShop(t, errors.New("the server is currently unable to handle the request"))
+	_, err := d.ListDefinitions(context.Background(), DefinitionQueryOption{Type: "component", QueryAll: true, Project: "shop"})
+	require.Error(t, err)
+
+	d = limitedShop(t, apierrors.NewNotFound(schema.GroupResource{Resource: "namespaces"}, "shop"))
+	defs, err := d.ListDefinitions(context.Background(), DefinitionQueryOption{Type: "component", QueryAll: true, Project: "shop"})
+	require.NoError(t, err, "a namespace the hub has not seen yet may use none")
+	require.NotContains(t, keys(byPlace(defs)), "vela-system/webservice")
+
+	d = limitedShop(t, &meta.NoKindMatchError{GroupKind: definitionView.GroupKind()})
+	defs, err = d.ListDefinitions(context.Background(), DefinitionQueryOption{Type: "component", QueryAll: true, Project: "shop"})
+	require.NoError(t, err, "a hub that serves no views holds nobody by them")
+	require.Contains(t, keys(byPlace(defs)), "vela-system/worker")
+}
+
+func TestAReportIsNotToldOfDefinitionsItsProjectMayNotUse(t *testing.T) {
+	d := limitedShop(t, nil)
+	s := &projectSource{r: &reportServiceImpl{Store: d.Store, ServerKubeClient: d.ServerKubeClient}, project: "shop"}
+	defs, err := s.Definitions(context.Background())
+	require.NoError(t, err)
+	require.Len(t, defs, 1)
+	require.Equal(t, "webservice", defs[0].Name)
 }

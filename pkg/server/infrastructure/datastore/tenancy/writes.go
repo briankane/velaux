@@ -126,6 +126,18 @@ func projectTenant(ctx context.Context) string {
 	return kvtenancy.MigratedTenant
 }
 
+// ClaimedNamespace is the hub namespace project holds, or "" while it holds none: it is new, or waits for someone.
+func (s *Store) ClaimedNamespace(ctx context.Context, project string) (string, error) {
+	h, err := s.read(ctx)
+	if err != nil {
+		return "", err
+	}
+	if p := h.project(project); p != nil && p.Status.Phase == v1alpha1.NamespaceReady {
+		return p.Status.Namespace, nil
+	}
+	return "", nil
+}
+
 // ProjectNamespace is the namespace the Tenant controller makes for a new VelaUX project given none.
 func (s *Store) ProjectNamespace(ctx context.Context, project string) string {
 	return projectTenant(ctx) + "-" + kvtenancy.DNSLabel(project)
