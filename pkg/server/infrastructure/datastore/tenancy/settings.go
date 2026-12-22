@@ -59,12 +59,12 @@ type Settings struct {
 	HomeProject string
 	// Sharing is what the Tenant and its Projects share with other Tenants; Connections are the Platform's that
 	// touch the Tenant, which bound it.
-	Sharing           []Sharing
-	Connections       []accessrules.Connection
-	Sessions          map[v1alpha1.ProjectRole]*v1alpha1.SessionLimits
-	AllowedPlacements []v1alpha1.PlacementSelector
-	Attributes        map[string]string
-	// Clusters are those the person may give the Tenant; none when its placements are not theirs to set.
+	Sharing             []Sharing
+	Connections         []accessrules.Connection
+	Sessions            map[v1alpha1.ProjectRole]*v1alpha1.SessionLimits
+	AllowedDestinations []v1alpha1.DestinationSelector
+	Attributes          map[string]string
+	// Clusters are those the person may give the Tenant; none when its destinations are not theirs to set.
 	Clusters []Cluster
 	Can      Can
 }
@@ -100,9 +100,9 @@ type Can struct {
 
 // Policies are the fields the level above sets.
 type Policies struct {
-	Sessions          map[v1alpha1.ProjectRole]*v1alpha1.SessionLimits
-	AllowedPlacements []v1alpha1.PlacementSelector
-	Attributes        map[string]string
+	Sessions            map[v1alpha1.ProjectRole]*v1alpha1.SessionLimits
+	AllowedDestinations []v1alpha1.DestinationSelector
+	Attributes          map[string]string
 }
 
 func (s *Store) person(user string, groups []string) (client.Client, error) {
@@ -135,7 +135,7 @@ func (s *Store) TenantSettings(ctx context.Context, user string, groups []string
 		return nil, ErrNotReached
 	}
 	out := &Settings{Name: t.Name, Alias: alias(t), Parent: t.Spec.Parent, Admins: t.Spec.Admins, Members: t.Spec.Members,
-		Home: home(t), AllowedPlacements: t.Spec.AllowedPlacements, Attributes: t.Spec.Attributes, Sessions: map[v1alpha1.ProjectRole]*v1alpha1.SessionLimits{}}
+		Home: home(t), AllowedDestinations: t.Spec.AllowedDestinations, Attributes: t.Spec.Attributes, Sessions: map[v1alpha1.ProjectRole]*v1alpha1.SessionLimits{}}
 	up := chain(h.by, name)
 	for i := len(up) - 1; i >= 0; i-- {
 		out.Path = append(out.Path, alias(h.by[up[i]]))
@@ -207,11 +207,11 @@ func (s *Store) clusters(ctx context.Context, h *hub, t *v1alpha1.Tenant) ([]Clu
 	}
 	sort.Slice(joined.Items, func(i, j int) bool { return joined.Items[i].Name < joined.Items[j].Name })
 	var out []Cluster
-	if roles.WithinPlacementCeiling(above, roles.Cluster{Name: multicluster.ClusterLocalName}) {
+	if roles.WithinDestinationCeiling(above, roles.Cluster{Name: multicluster.ClusterLocalName}) {
 		out = append(out, Cluster{Name: multicluster.ClusterLocalName})
 	}
 	for _, c := range joined.Items {
-		if roles.WithinPlacementCeiling(above, roles.Cluster{Name: c.Name, Labels: c.Labels}) {
+		if roles.WithinDestinationCeiling(above, roles.Cluster{Name: c.Name, Labels: c.Labels}) {
 			out = append(out, Cluster{Name: c.Name, Alias: c.Annotations[clusterv1alpha1.AnnotationClusterAlias]})
 		}
 	}
@@ -285,7 +285,7 @@ func (s *Store) SetSharing(ctx context.Context, user string, groups []string, na
 // settings are kept.
 func (s *Store) SetPolicies(ctx context.Context, user string, groups []string, name string, p Policies) error {
 	return s.change(ctx, user, groups, name, func(t *v1alpha1.Tenant) {
-		t.Spec.AllowedPlacements, t.Spec.Attributes = p.AllowedPlacements, p.Attributes
+		t.Spec.AllowedDestinations, t.Spec.Attributes = p.AllowedDestinations, p.Attributes
 		roles := t.Spec.ProjectRoles
 		if roles == nil {
 			roles = map[v1alpha1.ProjectRole]v1alpha1.ProjectRoleSettings{}
@@ -300,7 +300,7 @@ func (s *Store) SetPolicies(ctx context.Context, user string, groups []string, n
 			}
 		}
 		for r, rs := range roles {
-			if rs.Sessions == nil && len(rs.OperationImpact) == 0 && len(rs.PlacementAccess) == 0 {
+			if rs.Sessions == nil && len(rs.OperationImpact) == 0 && len(rs.DestinationAccess) == 0 {
 				delete(roles, r)
 			}
 		}

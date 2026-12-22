@@ -77,7 +77,7 @@ func TestMigrateWritesTenantsOnce(t *testing.T) {
 
 	prod := &v1alpha1.Project{}
 	require.NoError(t, c.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-shop", Name: "prod"}, prod))
-	require.Equal(t, []v1alpha1.PlacementSelector{{Cluster: "eu", Envs: []string{"shop"}}}, prod.Spec.AllowedPlacements)
+	require.Equal(t, []v1alpha1.DestinationSelector{{Cluster: "eu", Envs: []string{"shop"}}}, prod.Spec.AllowedDestinations)
 	require.Equal(t, "shop-prod", prod.Spec.Namespace, "the env's namespace is adopted in place")
 
 	require.NoError(t, c.Delete(ctx, prod))
@@ -135,11 +135,11 @@ func TestStoreWritesVelaUXRecordsAsTenants(t *testing.T) {
 	qa := &v1alpha1.Project{}
 	require.NoError(t, c.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-shop", Name: "qa"}, qa))
 	require.Equal(t, "shop-qa", qa.Spec.Namespace)
-	require.Equal(t, []v1alpha1.PlacementSelector{{Cluster: "eu", Envs: []string{"shop"}}}, qa.Spec.AllowedPlacements)
+	require.Equal(t, []v1alpha1.DestinationSelector{{Cluster: "eu", Envs: []string{"shop"}}}, qa.Spec.AllowedDestinations)
 
 	require.NoError(t, s.Put(ctx, &model.Target{Name: "eu", Project: "shop", Cluster: &model.ClusterTarget{ClusterName: "eu-west", Namespace: "shop"}}))
 	require.NoError(t, c.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-shop", Name: "qa"}, qa))
-	require.Equal(t, []v1alpha1.PlacementSelector{{Cluster: "eu-west", Envs: []string{"shop"}}}, qa.Spec.AllowedPlacements, "an env follows its target")
+	require.Equal(t, []v1alpha1.DestinationSelector{{Cluster: "eu-west", Envs: []string{"shop"}}}, qa.Spec.AllowedDestinations, "an env follows its target")
 
 	require.NoError(t, s.Put(ctx, &model.ProjectUser{Username: "bob", ProjectName: "shop", UserRoles: []string{"project-viewer"}}))
 	require.NoError(t, s.Add(ctx, &model.ProjectUser{Username: "cat", ProjectName: "shop", UserRoles: []string{"app-developer"}}))
@@ -360,7 +360,7 @@ func TestASyncedEnvIsVelaUXsAloneUntilItsNamespaceIsMigrated(t *testing.T) {
 	require.NoError(t, s.Add(ctx, &model.Env{Name: "eu", Project: "shop", Namespace: "shop-eu", Targets: []string{"syc-eu-orders"}}))
 	eu := &v1alpha1.Project{}
 	require.NoError(t, c.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-shop", Name: "eu"}, eu))
-	require.Equal(t, []v1alpha1.PlacementSelector{{Cluster: "eu", Envs: []string{"orders"}}}, eu.Spec.AllowedPlacements, "an env may use a synced target")
+	require.Equal(t, []v1alpha1.DestinationSelector{{Cluster: "eu", Envs: []string{"orders"}}}, eu.Spec.AllowedDestinations, "an env may use a synced target")
 
 	require.NoError(t, c.Create(ctx, kvtenancy.AdoptingProject("orders", "risk")))
 	require.NoError(t, c.Create(ctx, &v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "risk"}}))

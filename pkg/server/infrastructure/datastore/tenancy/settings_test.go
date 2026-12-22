@@ -57,7 +57,7 @@ func TestTenantSettingsShowOnlyWhatThePersonReachesAndMayChange(t *testing.T) {
 	require.NoError(t, err, "a platform admin reaches every Tenant")
 }
 
-func TestPlacementsOfferOnlyTheClustersTheLevelAboveAllows(t *testing.T) {
+func TestDestinationsOfferOnlyTheClustersTheLevelAboveAllows(t *testing.T) {
 	ctx, s := acme(t)
 	s.As = func(string, []string) (client.Client, error) { return s.Client, nil }
 	for name, team := range map[string]string{"prod-eu": "retail", "prod-us": "retail", "lab": "games"} {
@@ -76,7 +76,7 @@ func TestPlacementsOfferOnlyTheClustersTheLevelAboveAllows(t *testing.T) {
 
 	retail := &v1alpha1.Tenant{}
 	require.NoError(t, s.Client.Get(ctx, client.ObjectKey{Name: "retail"}, retail))
-	retail.Spec.AllowedPlacements = []v1alpha1.PlacementSelector{{ClusterSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"team": "retail"}}, Envs: []string{"*"}}}
+	retail.Spec.AllowedDestinations = []v1alpha1.DestinationSelector{{ClusterSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"team": "retail"}}, Envs: []string{"*"}}}
 	require.NoError(t, s.Client.Update(ctx, retail))
 	require.Equal(t, []Cluster{{Name: "prod-eu", Alias: "Europe"}, {Name: "prod-us"}}, clusters("shop", true), "retail's limit holds the Tenant below it")
 	require.Equal(t, all, clusters("retail", true), "its own does not hold what the level above may choose")

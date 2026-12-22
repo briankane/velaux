@@ -29,7 +29,7 @@ export interface SessionLimits {
   };
 }
 
-export interface PlacementSelector {
+export interface DestinationSelector {
   cluster?: string;
   clusterSelector?: { matchLabels?: Record<string, string> };
   envs: string[];
@@ -80,7 +80,7 @@ export interface TenantSettings {
   sharing?: Sharing[];
   connections?: Connection[];
   sessions?: Record<string, SessionLimits>;
-  allowedPlacements?: PlacementSelector[];
+  allowedDestinations?: DestinationSelector[];
   attributes?: Record<string, string>;
   /** clusters are those the person may give the Tenant, local being the hub. */
   clusters?: Array<{ name: string; alias?: string }>;
@@ -99,7 +99,7 @@ export const setPeople = (
 
 export const setPolicies = (
   name: string,
-  policies: { sessions: Record<string, SessionLimits>; allowedPlacements: PlacementSelector[]; attributes: Record<string, string> }
+  policies: { sessions: Record<string, SessionLimits>; allowedDestinations: DestinationSelector[]; attributes: Record<string, string> }
 ): Promise<TenantSettings> => put(`${base}/${name}/policies`, policies, true);
 
 export const setSharing = (name: string, project: string, rules: SharingRule[]): Promise<TenantSettings> =>

@@ -1920,22 +1920,22 @@ type TenantBase struct {
 
 // TenantSettings are a Tenant as its settings page shows it, with what the person may change.
 type TenantSettings struct {
-	Platform          bool                                                     `json:"platform,omitempty"`
-	Name              string                                                   `json:"name"`
-	Alias             string                                                   `json:"alias"`
-	Parent            string                                                   `json:"parent,omitempty"`
-	Path              []string                                                 `json:"path"`
-	Admins            []corev1alpha1.TenantAdmin                               `json:"admins"`
-	Members           []corev1alpha1.Member                                    `json:"members"`
-	Children          []TenantChild                                            `json:"children"`
-	Projects          []string                                                 `json:"projects"`
-	Home              string                                                   `json:"home"`
-	HomeProject       string                                                   `json:"homeProject,omitempty"`
-	Sharing           []TenantSharing                                          `json:"sharing"`
-	Connections       []accessrules.Connection                                 `json:"connections"`
-	Sessions          map[corev1alpha1.ProjectRole]*corev1alpha1.SessionLimits `json:"sessions"`
-	AllowedPlacements []corev1alpha1.PlacementSelector                         `json:"allowedPlacements"`
-	Attributes        map[string]string                                        `json:"attributes"`
+	Platform            bool                                                     `json:"platform,omitempty"`
+	Name                string                                                   `json:"name"`
+	Alias               string                                                   `json:"alias"`
+	Parent              string                                                   `json:"parent,omitempty"`
+	Path                []string                                                 `json:"path"`
+	Admins              []corev1alpha1.TenantAdmin                               `json:"admins"`
+	Members             []corev1alpha1.Member                                    `json:"members"`
+	Children            []TenantChild                                            `json:"children"`
+	Projects            []string                                                 `json:"projects"`
+	Home                string                                                   `json:"home"`
+	HomeProject         string                                                   `json:"homeProject,omitempty"`
+	Sharing             []TenantSharing                                          `json:"sharing"`
+	Connections         []accessrules.Connection                                 `json:"connections"`
+	Sessions            map[corev1alpha1.ProjectRole]*corev1alpha1.SessionLimits `json:"sessions"`
+	AllowedDestinations []corev1alpha1.DestinationSelector                       `json:"allowedDestinations"`
+	Attributes          map[string]string                                        `json:"attributes"`
 	// Clusters are those the person may give the Tenant.
 	Clusters []TenantCluster `json:"clusters"`
 	Can      TenantCan       `json:"can"`
@@ -1984,9 +1984,9 @@ type TenantPeople struct {
 
 // TenantPolicies are what a Tenant may reach, set from the level above.
 type TenantPolicies struct {
-	Sessions          map[corev1alpha1.ProjectRole]*corev1alpha1.SessionLimits `json:"sessions"`
-	AllowedPlacements []corev1alpha1.PlacementSelector                         `json:"allowedPlacements"`
-	Attributes        map[string]string                                        `json:"attributes"`
+	Sessions            map[corev1alpha1.ProjectRole]*corev1alpha1.SessionLimits `json:"sessions"`
+	AllowedDestinations []corev1alpha1.DestinationSelector                       `json:"allowedDestinations"`
+	Attributes          map[string]string                                        `json:"attributes"`
 }
 
 // NewTenantChild names a Tenant or a Project to create.

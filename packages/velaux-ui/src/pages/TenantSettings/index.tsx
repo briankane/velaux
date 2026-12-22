@@ -16,7 +16,7 @@ import type {
   Member,
   SessionLimits,
   Subject,
-  PlacementSelector,
+  DestinationSelector,
   TenantSettings as Settings,
   TenantAdmin,
 } from '../../api/tenantSettings';
@@ -329,14 +329,14 @@ const TenantSettings = (props: Props) => {
   const policies = (
     p: Partial<{
       sessions: Record<string, SessionLimits>;
-      allowedPlacements: PlacementSelector[];
+      allowedDestinations: DestinationSelector[];
       attributes: Record<string, string>;
     }>
   ) =>
     save(
       setPolicies(s.name, {
         sessions: s.sessions || {},
-        allowedPlacements: s.allowedPlacements || [],
+        allowedDestinations: s.allowedDestinations || [],
         attributes: s.attributes || {},
         ...p,
       }),
@@ -675,28 +675,28 @@ const TenantSettings = (props: Props) => {
 
           <div className="tenant-section-head">
             <h3>
-              <Translation>Allowed Placements</Translation>
+              <Translation>Allowed Destinations</Translation>
             </h3>
             {s.can.policies && (
               <Button
                 onClick={() =>
                   setDialog(
-                    <PlacementDialog
+                    <DestinationDialog
                       clusters={s.clusters || []}
                       onClose={() => setDialog(undefined)}
-                      onOk={(x) => policies({ allowedPlacements: [...(s.allowedPlacements || []), x] })}
+                      onOk={(x) => policies({ allowedDestinations: [...(s.allowedDestinations || []), x] })}
                     />
                   )
                 }
               >
-                <Translation>Add Placement</Translation>
+                <Translation>Add Destination</Translation>
               </Button>
             )}
           </div>
-          <Table dataSource={s.allowedPlacements || []} locale={locale().Table}>
+          <Table dataSource={s.allowedDestinations || []} locale={locale().Table}>
             <Table.Column
               title={t('Cluster')}
-              cell={(_: any, __: number, x: PlacementSelector) =>
+              cell={(_: any, __: number, x: DestinationSelector) =>
                 x.cluster ||
                 Object.entries(x.clusterSelector?.matchLabels || {})
                   .map(([k, v]) => `${k}=${v}`)
@@ -705,7 +705,7 @@ const TenantSettings = (props: Props) => {
             />
             <Table.Column
               title={t('Namespaces')}
-              cell={(_: any, __: number, x: PlacementSelector) => (x.envs || []).join(', ')}
+              cell={(_: any, __: number, x: DestinationSelector) => (x.envs || []).join(', ')}
             />
             {s.can.policies && (
               <Table.Column
@@ -714,7 +714,7 @@ const TenantSettings = (props: Props) => {
                   <Button
                     text
                     warning
-                    onClick={() => policies({ allowedPlacements: (s.allowedPlacements || []).filter((__, j) => j !== i) })}
+                    onClick={() => policies({ allowedDestinations: (s.allowedDestinations || []).filter((__, j) => j !== i) })}
                   >
                     <Translation>Remove</Translation>
                   </Button>
@@ -771,11 +771,11 @@ const TenantSettings = (props: Props) => {
   );
 };
 
-/** PlacementDialog asks for one of the clusters the person may give and the namespaces there. */
-const PlacementDialog = (props: {
+/** DestinationDialog asks for one of the clusters the person may give and the namespaces there. */
+const DestinationDialog = (props: {
   clusters: Array<{ name: string; alias?: string }>;
   onClose: () => void;
-  onOk: (t: PlacementSelector) => void;
+  onOk: (t: DestinationSelector) => void;
 }) => {
   const [cluster, setCluster] = useState(props.clusters.length === 1 ? props.clusters[0].name : undefined);
   const [envs, setEnvs] = useState('');
@@ -787,7 +787,7 @@ const PlacementDialog = (props: {
     <Dialog
       v2
       visible
-      title={<Translation>Add Placement</Translation>}
+      title={<Translation>Add Destination</Translation>}
       locale={locale().Dialog}
       onClose={props.onClose}
       onCancel={props.onClose}
