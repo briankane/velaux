@@ -28,7 +28,6 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 
-	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 )
 
@@ -146,31 +145,20 @@ func (a *Asker) Role(ctx context.Context, user string, groups []string, namespac
 	return role, nil
 }
 
-// ProjectRoles are user's VelaUX roles in the project: the built-in role Kubernetes gives them in the Tenant's
-// namespaces, and the custom roles VelaUX alone keeps for them.
+// ProjectRoles are user's VelaUX roles in the project: the built-in role Kubernetes gives them in its namespaces, and
+// the custom roles VelaUX alone keeps for them.
 func (s *Store) ProjectRoles(ctx context.Context, user string, groups []string, project string) ([]string, error) {
 	h, err := s.read(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var tenant *v1alpha1.Tenant
-	for i := range h.tenants {
-		if h.tenants[i].Name == project {
-			tenant = &h.tenants[i]
-		}
-	}
-	if tenant == nil {
+	p := h.project(project)
+	if p == nil {
 		return nil, nil
 	}
-	var namespaces []string
-	for i := range h.projects {
-		if kvtenancy.ProjectTenant(&h.projects[i]) == project {
-			namespaces = append(namespaces, kvtenancy.ProjectNamespace(&h.projects[i]))
-		}
-	}
 	var roles []string
-	if s.Asker != nil && len(namespaces) > 0 {
-		role, err := s.Asker.Role(ctx, user, groups, namespaces)
+	if s.Asker != nil {
+		role, err := s.Asker.Role(ctx, user, groups, namespaces(p))
 		if err != nil {
 			return nil, err
 		}
@@ -178,5 +166,5 @@ func (s *Store) ProjectRoles(ctx context.Context, user string, groups []string, 
 			roles = append(roles, role)
 		}
 	}
-	return append(roles, rolesByUser(tenant, kvtenancy.AnnotationVelaUXMemberRoles)[user]...), nil
+	return append(roles, rolesByUser(p, kvtenancy.AnnotationVelaUXMemberRoles)[user]...), nil
 }

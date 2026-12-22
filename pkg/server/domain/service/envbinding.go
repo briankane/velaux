@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/kubevela/pkg/util/slices"
 
@@ -111,6 +112,9 @@ func (e *envBindingServiceImpl) CreateEnvBinding(ctx context.Context, app *model
 		return nil, err
 	}
 	envBindingModel := assembler.CreateEnvBindingModel(app, envReq)
+	if envBindingModel.AppDeployName, err = e.deployName(ctx, app, env); err != nil {
+		return nil, err
+	}
 	if err := e.reuseOrCreateEnvWorkflow(ctx, app, env); err != nil {
 		return nil, err
 	}
@@ -129,6 +133,9 @@ func (e *envBindingServiceImpl) BatchCreateEnvBinding(ctx context.Context, app *
 			klog.Errorf("get env failure %s", err.Error())
 			continue
 		}
+		if envBindingModel.AppDeployName, err = e.deployName(ctx, app, env); err != nil {
+			return err
+		}
 		if err := e.Store.Add(ctx, envBindingModel); err != nil {
 			klog.Errorf("add envbinding %s failure %s", pkgUtils.Sanitize(envBindingModel.Name), err.Error())
 			continue
@@ -140,6 +147,37 @@ func (e *envBindingServiceImpl) BatchCreateEnvBinding(ctx context.Context, app *
 		}
 	}
 	return nil
+}
+
+// deployName is what app's Application is called in env: the app's name, with the env's after it where the project's
+// other envs share the namespace, and a number after that where another app's has it already.
+func (e *envBindingServiceImpl) deployName(ctx context.Context, app *model.Application, env *model.Env) (string, error) {
+	if !onTenants(e.Store) {
+		return app.Name, nil
+	}
+	name := app.Name
+	if env.InProject {
+		name += "-" + strings.TrimPrefix(env.Name, env.Project+"-")
+	}
+	envs, err := e.Store.List(ctx, &model.Env{Namespace: env.Namespace}, nil)
+	if err != nil {
+		return "", err
+	}
+	used := map[string]bool{}
+	for _, x := range envs {
+		bindings, err := e.Store.List(ctx, &model.EnvBinding{Name: x.PrimaryKey()}, nil)
+		if err != nil {
+			return "", err
+		}
+		for _, b := range bindings {
+			used[b.(*model.EnvBinding).AppDeployName] = true
+		}
+	}
+	free := name
+	for i := 2; used[free]; i++ {
+		free = fmt.Sprintf("%s-%d", name, i)
+	}
+	return free, nil
 }
 
 func (e *envBindingServiceImpl) getBindingByEnv(ctx context.Context, app *model.Application, envName string) (*model.EnvBinding, error) {
@@ -191,7 +229,7 @@ func (e *envBindingServiceImpl) DeleteEnvBinding(ctx context.Context, appModel *
 	}
 	if env != nil {
 		var app v1beta1.Application
-		err = e.KubeClient.Get(ctx, types.NamespacedName{Namespace: env.Namespace, Name: appModel.Name}, &app)
+		err = e.KubeClient.Get(ctx, types.NamespacedName{Namespace: env.Namespace, Name: envBinding.AppDeployName}, &app)
 		if err == nil || !apierrors.IsNotFound(err) {
 			return bcode.ErrApplicationEnvRefusedDelete
 		}

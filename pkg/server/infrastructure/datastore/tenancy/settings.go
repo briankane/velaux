@@ -155,13 +155,7 @@ func (s *Store) TenantSettings(ctx context.Context, user string, groups []string
 	}
 	for i := range h.tenants {
 		if c := &h.tenants[i]; c.Spec.Parent == name {
-			n := 0
-			for j := range h.tenants {
-				if p := &h.tenants[j]; under(h.by, p.Name, c.Name) && h.shownAsProject(p) {
-					n++
-				}
-			}
-			out.Children = append(out.Children, Child{Name: c.Name, Alias: alias(c), Projects: n, AllowedDestinations: c.Spec.AllowedDestinations, HubOnly: h.hubOnly(c.Name)})
+			out.Children = append(out.Children, Child{Name: c.Name, Alias: alias(c), Projects: len(h.projectsUnder(c.Name)), AllowedDestinations: c.Spec.AllowedDestinations, HubOnly: h.hubOnly(c.Name)})
 		}
 	}
 	sort.Slice(out.Children, func(i, j int) bool { return out.Children[i].Alias < out.Children[j].Alias })

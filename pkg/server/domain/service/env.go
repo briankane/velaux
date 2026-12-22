@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
@@ -27,7 +28,6 @@ import (
 	"k8s.io/klog/v2"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/kubevela/pkg/util/slices"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/apis/types"
 	"github.com/oam-dev/kubevela/pkg/auth"
@@ -80,6 +80,14 @@ func (p *envServiceImpl) DeleteEnv(ctx context.Context, envName string) error {
 			return nil
 		}
 		return err
+	}
+	if onTenants(p.Store) {
+		if count, err := p.GetAppCountInEnv(ctx, env); err != nil {
+			return err
+		} else if count > 0 {
+			return bcode.ErrDeleteEnvButAppExist
+		}
+		return p.Store.Delete(ctx, env)
 	}
 	// reset the labels
 	err := util.UpdateNamespace(utils.AsVelaUXAdmin(ctx), p.KubeClient, env.Namespace, util.MergeOverrideLabels(map[string]string{
@@ -222,6 +230,9 @@ func (p *envServiceImpl) UpdateEnv(ctx context.Context, name string, req apisv1.
 		}
 		env.Targets = req.Targets
 	}
+	if onTenants(p.Store) {
+		return p.updateTenantEnv(ctx, env, req.Clusters)
+	}
 
 	// create namespace at first
 	if err := p.Store.Put(ctx, env); err != nil {
@@ -238,12 +249,51 @@ func (p *envServiceImpl) UpdateEnv(ctx context.Context, name string, req apisv1.
 	return resp, nil
 }
 
+// updateTenantEnv writes an env held on a Project. clusters, when given, are where it deploys from now on.
+func (p *envServiceImpl) updateTenantEnv(ctx context.Context, env *model.Env, clusters []string) (*apisv1.Env, error) {
+	if len(clusters) > 0 {
+		if slices.ContainsFunc(env.Clusters, func(c string) bool { return !slices.Contains(clusters, c) }) {
+			if count, err := p.GetAppCountInEnv(ctx, env); err != nil {
+				return nil, err
+			} else if count > 0 {
+				return nil, bcode.ErrEnvTargetNotAllowDelete
+			}
+		}
+		env.Clusters = clusters
+	}
+	if err := p.Store.Put(ctx, env); err != nil {
+		return nil, err
+	}
+	if err := p.Store.Get(ctx, env); err != nil {
+		return nil, err
+	}
+	targets, err := repository.ListTarget(ctx, p.Store, env.Project, nil)
+	if err != nil {
+		return nil, err
+	}
+	return convertEnvModel2Base(env, targets), nil
+}
+
 func (p *envServiceImpl) GetAppCountInEnv(ctx context.Context, env *model.Env) (int, error) {
 	var appList v1beta1.ApplicationList
 	if err := p.KubeClient.List(ctx, &appList, client.InNamespace(env.Namespace), client.MatchingLabels{types.LabelSourceOfTruth: types.FromUX}); err != nil {
 		return 0, err
 	}
-	return len(appList.Items), nil
+	if !env.InProject {
+		return len(appList.Items), nil
+	}
+	// The namespace is the project's other envs' too.
+	bindings, err := p.Store.List(ctx, &model.EnvBinding{Name: env.Name}, nil)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, b := range bindings {
+		if slices.ContainsFunc(appList.Items, func(a v1beta1.Application) bool { return a.Name == b.(*model.EnvBinding).AppDeployName }) {
+			n++
+		}
+	}
+	return n, nil
 }
 
 // CreateEnv create an env for request
@@ -252,7 +302,7 @@ func (p *envServiceImpl) CreateEnv(ctx context.Context, req apisv1.CreateEnvRequ
 		return nil, err
 	}
 	namespace := req.Namespace
-	if namespace == "" {
+	if namespace == "" && !onTenants(p.Store) {
 		var err error
 		if namespace, err = p.defaultEnvNamespace(ctx, req.Project, req.Name); err != nil {
 			return nil, err
@@ -292,6 +342,19 @@ func (p *envServiceImpl) CreateEnv(ctx context.Context, req apisv1.CreateEnvRequ
 		if err := targetsInProject(req.Project, []*model.Target{t}); err != nil {
 			return nil, err
 		}
+	}
+
+	if onTenants(p.Store) {
+		newEnv.Clusters = req.Clusters
+		if err := p.Store.Add(ctx, newEnv); errors.Is(err, datastore.ErrRecordExist) {
+			return nil, bcode.ErrEnvAlreadyExists
+		} else if err != nil {
+			return nil, err
+		}
+		if targets, err = repository.ListTarget(ctx, p.Store, req.Project, nil); err != nil {
+			return nil, err
+		}
+		return convertEnvModel2Base(newEnv, targets), nil
 	}
 
 	// Creating the namespace can't use the login user permissions.
@@ -387,6 +450,7 @@ func convertEnvModel2Base(env *model.Env, targets []*model.Target) *apisv1.Env {
 		Description: env.Description,
 		Project:     apisv1.NameAlias{Name: env.Project},
 		Namespace:   env.Namespace,
+		Clusters:    env.Clusters,
 		CreateTime:  env.CreateTime,
 		UpdateTime:  env.UpdateTime,
 	}

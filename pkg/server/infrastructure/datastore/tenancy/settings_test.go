@@ -46,8 +46,8 @@ func TestTenantSettingsShowOnlyWhatThePersonReachesAndMayChange(t *testing.T) {
 	got, err := s.TenantSettings(ctx, "cat", nil, false, "retail")
 	require.NoError(t, err)
 	require.Equal(t, []string{"Acme", "Retail"}, got.Path)
-	require.Equal(t, []Child{{Name: "shop", Alias: "Shop", Projects: 1, HubOnly: true}}, got.Children)
-	require.Equal(t, []string{"retail"}, got.Projects)
+	require.Equal(t, []Child{{Name: "shop", Alias: "Shop", Projects: 2, HubOnly: true}}, got.Children)
+	require.Equal(t, []string{"store"}, got.Projects)
 	require.Equal(t, Can{People: true, Children: true, Projects: true, Policies: false}, got.Can,
 		"a Tenant's admins run its people and what is below it; what it may reach is acme's")
 

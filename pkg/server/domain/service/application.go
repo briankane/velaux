@@ -208,7 +208,7 @@ func listApp(ctx context.Context, ds datastore.DataStore, listOptions apisv1.Lis
 		if len(envBinding) > 0 && listOptions.Env != "" {
 			check := func() bool {
 				for _, eb := range envBinding {
-					if eb.Name == listOptions.Env && appModel.PrimaryKey() == eb.AppDeployName {
+					if eb.Name == listOptions.Env && appModel.PrimaryKey() == eb.AppPrimaryKey {
 						return true
 					}
 				}

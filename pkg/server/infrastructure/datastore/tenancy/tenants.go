@@ -28,9 +28,7 @@ import (
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 )
 
-// A tenant, in VelaUX, is a Tenant other Tenants name as parent, or a Tenant with neither parent nor children, which is
-// its own only project; any other leaf Tenant is a VelaUX project. A hub with no nested Tenants has no tenants. The tenant a
-// request is scoped to narrows what lists return; it is never a boundary, which the hub's RBAC is.
+// The Tenant a request is scoped to narrows what lists return; it is never a boundary, which the hub's RBAC is.
 
 type tenantKey struct{}
 
@@ -53,7 +51,7 @@ type Tenant struct {
 	Alias string
 	// Path is the aliases from the outermost tenant down to this one.
 	Path []string
-	// Projects are the VelaUX projects at any depth under the tenant, its own included.
+	// Projects are the projects at any depth under the Tenant, its own included.
 	Projects []string
 	// Platform is set for the Tenant holding the system namespace.
 	Platform bool
@@ -97,27 +95,31 @@ func under(by map[string]*v1alpha1.Tenant, name, top string) bool {
 	return false
 }
 
-// shownAsProject is a leaf Tenant, or a parent that owns a Project other than its home or an env VelaUX made there.
-func (h *hub) shownAsProject(t *v1alpha1.Tenant) bool {
-	if !h.parentOf[t.Name] {
-		return true
-	}
-	for i := range h.projects {
-		p := &h.projects[i]
-		if kvtenancy.ProjectTenant(p) != t.Name {
-			continue
-		}
-		if _, env := p.Annotations[kvtenancy.AnnotationVelaUXEnv]; kvtenancy.ProjectNamespace(p) != home(t) || env {
-			return true
-		}
-	}
-	return false
+// inScope reports whether p sits in the Tenant ctx is scoped to.
+func (h *hub) inScope(ctx context.Context, p *v1alpha1.Project) bool {
+	top := tenantFrom(ctx)
+	return top == "" || p != nil && under(h.by, kvtenancy.ProjectTenant(p), top)
 }
 
-// inScope reports whether the VelaUX project named sits in the tenant ctx is scoped to.
-func (h *hub) inScope(ctx context.Context, project string) bool {
-	top := tenantFrom(ctx)
-	return top == "" || under(h.by, project, top)
+// home is the namespace holding a Tenant's shared objects, or until the Tenant controller has settled it, the one it
+// asks for.
+func home(t *v1alpha1.Tenant) string {
+	if t.Status.Namespace == "" && t.Spec.Namespace != "" {
+		return t.Spec.Namespace
+	}
+	return kvtenancy.SharedNamespace(t)
+}
+
+// projectsUnder are the names of the projects at any depth under a Tenant, its own included.
+func (h *hub) projectsUnder(tenant string) []string {
+	out := []string{}
+	for i := range h.projects {
+		if p := &h.projects[i]; under(h.by, kvtenancy.ProjectTenant(p), tenant) {
+			out = append(out, h.projectName(p))
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 func alias(t *v1alpha1.Tenant) string {
@@ -182,28 +184,17 @@ func (s *Store) Tenants(ctx context.Context, user string, groups []string, platf
 	if err != nil {
 		return nil, err
 	}
-	by, parents := h.by, h.parentOf
-	if len(parents) == 0 {
-		return nil, nil
-	}
+	by := h.by
 	reached := h.reached(user, groups, platformAdmin)
 	var out []Tenant
 	for name := range reached {
-		if !parents[name] && by[name].Spec.Parent != "" {
-			continue
-		}
 		up := chain(by, name)
-		t := Tenant{Name: name, Alias: alias(by[name]), Projects: []string{}, Platform: name == kvtenancy.PlatformTenant(),
+		t := Tenant{Name: name, Alias: alias(by[name]), Platform: name == kvtenancy.PlatformTenant(),
 			AllowedDestinations: by[name].Spec.AllowedDestinations, HubOnly: h.hubOnly(name)}
 		for i := len(up) - 1; i >= 0; i-- {
 			t.Path = append(t.Path, alias(by[up[i]]))
 		}
-		for i := range h.tenants {
-			if p := &h.tenants[i]; under(by, p.Name, name) && h.shownAsProject(p) {
-				t.Projects = append(t.Projects, p.Name)
-			}
-		}
-		sort.Strings(t.Projects)
+		t.Projects = h.projectsUnder(name)
 		out = append(out, t)
 	}
 	sort.Slice(out, func(i, j int) bool { return strings.Join(out[i].Path, "/") < strings.Join(out[j].Path, "/") })

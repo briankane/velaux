@@ -197,7 +197,9 @@ func (u *userServiceImpl) makeFirstAdmin(ctx context.Context, req apisv1.InitAdm
 // env, or the existing projects that have no owner. A portal has none: projects
 // live on its hubs.
 func (u *userServiceImpl) InitDefaultProjectEnvTarget(ctx context.Context, defaultNamespace string, adminUser string) error {
-	if u.Portal {
+	// With Tenants on, a project's people are its Tenant's to choose: being VelaUX's first admin makes no one any
+	// project's owner.
+	if u.Portal || onTenants(u.Store) {
 		return nil
 	}
 	var project = model.Project{}

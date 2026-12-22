@@ -20,6 +20,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -58,12 +59,18 @@ func Migrate(ctx context.Context, ds datastore.DataStore, c client.Client, names
 	if err != nil {
 		return nil, err
 	}
+	if d.Labels, err = namespaceLabels(ctx, c); err != nil {
+		return nil, err
+	}
 	plan := kvtenancy.FromVelaUX(d)
+	if err := namesFree(ctx, c, plan.Projects); err != nil {
+		return nil, err
+	}
 	m := &Migration{Time: time.Now().UTC(), Report: append(plan.Synced, plan.Report...)}
 	for i := range plan.Tenants {
 		t := plan.Tenants[i]
 		if err := c.Create(ctx, &t); apierrors.IsAlreadyExists(err) {
-			m.Report = append(m.Report, fmt.Sprintf("Tenant %s exists already: left as it is", t.Name))
+			m.Report = append(m.Report, fmt.Sprintf("Tenant %s exists already and is left as it is. Its projects deploy to %s: a hub admin allows it what it is missing", t.Name, places(t.Spec.AllowedDestinations)))
 			continue
 		} else if err != nil {
 			return nil, fmt.Errorf("create Tenant %s: %w", t.Name, err)
@@ -89,6 +96,34 @@ func Migrate(ctx context.Context, ds datastore.DataStore, c client.Client, names
 		return nil, fmt.Errorf("record the migration: %w", err)
 	}
 	return m, nil
+}
+
+// namesFree refuses to migrate over a Project another Tenant has under a name VelaUX uses: VelaUX's Applications know
+// their project by that name, and would become the other's.
+func namesFree(ctx context.Context, c client.Client, plan []v1alpha1.Project) error {
+	h, err := (&Store{Client: c}).read(ctx)
+	if err != nil {
+		return err
+	}
+	for i := range plan {
+		if at := h.project(plan[i].Name); at != nil && at.Namespace != plan[i].Namespace {
+			return fmt.Errorf("Tenant %s has a project %s already, and so does VelaUX: rename one, or label VelaUX's namespace %s: %s if they are the same project",
+				kvtenancy.ProjectTenant(at), at.Name, kvtenancy.LabelMigrateTenant, kvtenancy.ProjectTenant(at))
+		}
+	}
+	return nil
+}
+
+// places are destinations as a person reads them.
+func places(ds []v1alpha1.DestinationSelector) string {
+	var out []string
+	for _, d := range ds {
+		out = append(out, strings.Join(d.Envs, ", ")+" on "+strings.Join(d.Clusters, ", "))
+	}
+	if len(out) == 0 {
+		return "the hub alone"
+	}
+	return strings.Join(out, "; ")
 }
 
 // ensureTenantNamespace makes tenant's own namespace, where its Projects are written, if its controller has not yet.
@@ -181,6 +216,19 @@ func velauxData(ctx context.Context, ds datastore.DataStore) (kvtenancy.VelaUXDa
 		d.Roles[r.Project][r.Name] = r.Permissions
 	}
 	return d, nil
+}
+
+// namespaceLabels are the hub namespaces' labels, which steer a project to its Tenant.
+func namespaceLabels(ctx context.Context, c client.Client) (map[string]map[string]string, error) {
+	var nl corev1.NamespaceList
+	if err := c.List(ctx, &nl); err != nil {
+		return nil, fmt.Errorf("read the namespaces: %w", err)
+	}
+	out := map[string]map[string]string{}
+	for _, n := range nl.Items {
+		out[n.Name] = n.Labels
+	}
+	return out, nil
 }
 
 // Ready reports whether VelaUX, on a hub that serves Tenants, keeps its records on them: once its datastore has

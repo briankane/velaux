@@ -105,30 +105,37 @@ func (s *Sessions) as(user string, groups []string) (client.Client, error) {
 	return client.New(cfg, client.Options{Scheme: common.Scheme})
 }
 
-// namespaces are the project's: every Project of its Tenant.
-func (s *Sessions) namespaces(ctx context.Context, project string) ([]string, error) {
-	var ps v1alpha1.ProjectList
-	if err := s.Client.List(ctx, &ps); err != nil {
-		return nil, err
+// project is the Project VelaUX knows by name, or nil.
+func (s *Sessions) project(ctx context.Context, name string) (*hub, *v1alpha1.Project, error) {
+	h, err := (&Store{Client: s.Client}).read(ctx)
+	if err != nil {
+		return nil, nil, err
 	}
-	var out []string
-	for i := range ps.Items {
-		if kvtenancy.ProjectTenant(&ps.Items[i]) == project {
-			out = append(out, kvtenancy.ProjectNamespace(&ps.Items[i]))
-		}
-	}
-	sort.Strings(out)
-	return out, nil
+	return h, h.project(name), nil
 }
 
-// StandingGrants reports whether the project's Tenant gives its members standing roles; false means they work
-// through sessions.
-func (s *Sessions) StandingGrants(ctx context.Context, project string) (bool, error) {
-	t := &v1alpha1.Tenant{}
-	if err := s.Client.Get(ctx, client.ObjectKey{Name: project}, t); err != nil {
-		return true, client.IgnoreNotFound(err)
+// namespaces are where the project's sessions are opened: its own namespace, whose roles reach its others.
+func (s *Sessions) namespaces(ctx context.Context, project string) ([]string, error) {
+	_, p, err := s.project(ctx, project)
+	if err != nil || p == nil {
+		return nil, err
 	}
-	return t.Spec.StandingGrants == nil || *t.Spec.StandingGrants, nil
+	return []string{kvtenancy.ProjectNamespace(p)}, nil
+}
+
+// StandingGrants reports whether the project's Tenant, and those above it, give members standing roles; false means
+// they work through sessions.
+func (s *Sessions) StandingGrants(ctx context.Context, project string) (bool, error) {
+	h, p, err := s.project(ctx, project)
+	if err != nil || p == nil {
+		return true, err
+	}
+	for _, t := range h.level(kvtenancy.ProjectTenant(p)) {
+		if !t.StandingGrantsEnabled() {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // Assumable are the roles the person may assume in the project, by the same check the minter makes.
@@ -363,13 +370,13 @@ func (s *Sessions) Requests(ctx context.Context, user string, groups []string) (
 	if err := s.Client.List(ctx, &list); err != nil {
 		return nil, err
 	}
-	var ps v1alpha1.ProjectList
-	if err := s.Client.List(ctx, &ps); err != nil {
+	h, _, err := s.project(ctx, "")
+	if err != nil {
 		return nil, err
 	}
 	project := map[string]string{}
-	for i := range ps.Items {
-		project[kvtenancy.ProjectNamespace(&ps.Items[i])] = kvtenancy.ProjectTenant(&ps.Items[i])
+	for i := range h.projects {
+		project[kvtenancy.ProjectNamespace(&h.projects[i])] = h.projectName(&h.projects[i])
 	}
 	me, err := s.as(user, groups)
 	if err != nil {

@@ -22,10 +22,18 @@ import (
 
 	"github.com/stretchr/testify/require"
 	authorizationv1 "k8s.io/api/authorization/v1"
+
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
 )
 
 func TestProjectRolesAreAskedOfKubernetes(t *testing.T) {
-	ctx, _, s := migrated(t)
+	ctx, c, s := migrated(t)
+	held := theProject(t, c, "shop")
+	held.Status = v1alpha1.ProjectStatus{Namespace: "migrated-shop", Phase: v1alpha1.NamespaceReady}
+	for _, e := range []string{"dev", "prod"} {
+		held.Status.Environments = append(held.Status.Environments, v1alpha1.EnvironmentStatus{Name: e, Namespace: "shop-" + e, Phase: v1alpha1.NamespaceReady})
+	}
+	require.NoError(t, c.Update(ctx, held))
 	write := []authorizationv1.ResourceRule{{Verbs: []string{"create", "list"}, APIGroups: []string{"core.oam.dev"}, Resources: []string{"applications"}}}
 	read := []authorizationv1.ResourceRule{{Verbs: []string{"list"}, APIGroups: []string{"core.oam.dev"}, Resources: []string{"applications"}}}
 	asked := 0
@@ -56,7 +64,7 @@ func TestProjectRolesAreAskedOfKubernetes(t *testing.T) {
 
 	roles, err = s.ProjectRoles(ctx, "ann", nil, "shop")
 	require.NoError(t, err)
-	require.Empty(t, roles, "a member Kubernetes allows nothing has no role, whatever the Tenant lists")
+	require.Empty(t, roles, "a member Kubernetes allows nothing has no role, whatever the project lists")
 
 	roles, err = s.ProjectRoles(ctx, "bob", nil, "nowhere")
 	require.NoError(t, err)

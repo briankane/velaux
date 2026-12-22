@@ -1,0 +1,61 @@
+/*
+Copyright 2026 The KubeVela Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package sync
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
+	"github.com/oam-dev/kubevela/pkg/utils/common"
+
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/kubeapi"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
+	v1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
+)
+
+func TestAnApplicationIsInTheProjectHoldingItsNamespace(t *testing.T) {
+	ctx := context.Background()
+	c := fake.NewClientBuilder().WithScheme(common.Scheme).WithObjects(
+		&v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "retail"}},
+		&v1alpha1.Project{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-tenant-retail", Name: "web"},
+			Spec: v1alpha1.ProjectSpec{Environments: []v1alpha1.ProjectEnvironment{{Name: "aaa", Clusters: []string{"local"}}, {Name: "live", Namespace: "web-live"}}},
+			Status: v1alpha1.ProjectStatus{Namespace: "retail-web", Phase: v1alpha1.NamespaceReady,
+				Environments: []v1alpha1.EnvironmentStatus{{Name: "live", Namespace: "web-live", Phase: v1alpha1.NamespaceReady}}}},
+	).Build()
+	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, c)
+	require.NoError(t, err)
+	ts := &tenancy.Store{DataStore: ds, Client: c}
+	ux := &CR2UX{ds: ts, cli: c}
+	for ns, want := range map[string][]string{"retail-web": {"web", "web-default"}, "web-live": {"web", "live"}, "loose": {"default", "syc-loose"}} {
+		app := &v1beta1.Application{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "cart"}}
+		got, err := ux.ConvertApp2DatastoreApp(ctx, app)
+		require.NoError(t, err)
+		require.Equal(t, want, []string{got.AppMeta.Project, got.Env.Name}, ns)
+	}
+	require.ErrorContains(t, StoreProject(ctx, v1.CreateProjectRequest{Name: "default", Namespace: "loose"}, ts, nil, nil), "vela access migrate",
+		"the sync makes no project")
+	var ps v1alpha1.ProjectList
+	require.NoError(t, c.List(ctx, &ps))
+	require.Len(t, ps.Items, 1)
+}

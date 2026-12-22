@@ -131,7 +131,7 @@ func (dt *targetServiceImpl) DeleteTarget(ctx context.Context, targetName string
 			return bcode.ErrTargetInUseByEnv
 		}
 	}
-	if ddt.Cluster != nil {
+	if ddt.Cluster != nil && !onTenants(dt.Store) {
 		if err := dt.releaseTargetNamespace(ctx, ddt); err != nil {
 			return err
 		}
@@ -185,6 +185,14 @@ func (dt *targetServiceImpl) CreateTarget(ctx context.Context, req apisv1.Create
 		req.Cluster = &apisv1.ClusterTarget{ClusterName: multicluster.ClusterLocalName, Namespace: req.Name}
 	}
 	target := convertCreateReqToTargetModel(req)
+	if onTenants(dt.Store) {
+		if err := repository.CreateTarget(ctx, dt.Store, &target); errors.Is(err, datastore.ErrRecordExist) {
+			return nil, bcode.ErrTargetExist
+		} else if err != nil {
+			return nil, err
+		}
+		return dt.DetailTarget(ctx, &target)
+	}
 	createTargetCtx := utils.AsVelaUXAdmin(ctx)
 	if err := repository.CreateTargetNamespace(createTargetCtx, dt.K8sClient, req.Cluster.ClusterName, req.Cluster.Namespace, req.Name); err != nil {
 		return nil, err
@@ -203,6 +211,9 @@ func (dt *targetServiceImpl) UpdateTarget(ctx context.Context, target *model.Tar
 	targetModel := convertUpdateReqToTargetModel(target, req)
 	if err := dt.Store.Put(ctx, targetModel); err != nil {
 		return nil, err
+	}
+	if onTenants(dt.Store) {
+		return dt.DetailTarget(ctx, targetModel)
 	}
 	// Compatible with historical data, if the existing Target has not been authorized, perform an update action.
 	updateCtx := utils.AsVelaUXAdmin(ctx)

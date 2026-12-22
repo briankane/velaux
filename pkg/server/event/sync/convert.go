@@ -31,7 +31,6 @@ import (
 	apitypes "github.com/oam-dev/kubevela/apis/types"
 	"github.com/oam-dev/kubevela/pkg/oam"
 	"github.com/oam-dev/kubevela/pkg/sources"
-	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 	"github.com/oam-dev/kubevela/pkg/workflow/step"
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
@@ -53,6 +52,16 @@ func (c *CR2UX) ConvertApp2DatastoreApp(ctx context.Context, targetApp *v1beta1.
 		project = c.generateSystemProject(ctx, targetApp.Namespace)
 		sourceOfTruth = apitypes.FromInner
 		addon = name
+	}
+
+	if ts, ok := c.ds.(*tenancy.Store); ok {
+		held, err := ts.ProjectIn(ctx, targetApp.Namespace)
+		if err != nil {
+			return nil, err
+		}
+		if held != nil {
+			project = v1.CreateProjectRequest{Name: held.Name, Alias: held.Alias, Namespace: held.Namespace}
+		}
 	}
 
 	appMeta := &model.Application{
@@ -174,10 +183,6 @@ func (c *CR2UX) ConvertApp2DatastoreApp(ctx context.Context, targetApp *v1beta1.
 // In order to maintain compatibility with old data,
 // if there is a project named addons, continue to use it, but change the alias to System.
 func (c *CR2UX) generateSystemProject(ctx context.Context, ns string) v1.CreateProjectRequest {
-	// The Platform Tenant holds the system namespace, and is there whenever Tenants are.
-	if _, ok := c.ds.(*tenancy.Store); ok && ns == kvtenancy.PlatformTenant() {
-		return v1.CreateProjectRequest{Name: ns, Alias: model.DefaultSystemProjectAlias, Namespace: ns}
-	}
 	var pro = model.Project{Name: "addons"}
 	if err := c.ds.Get(ctx, &pro); err == nil {
 		if pro.Alias == "Addons" {
@@ -205,6 +210,13 @@ func (c *CR2UX) generateEnv(ctx context.Context, defaultProject string, envNames
 	// The sync never changes an env that already exists: its targets decide where the env's own apps deploy.
 	if len(existEnvs) > 0 {
 		env := existEnvs[0].(*model.Env)
+		// A project's envs may share its namespace: what is written there is its default one's.
+		for _, e := range existEnvs {
+			if !e.(*model.Env).InProject {
+				env = e.(*model.Env)
+				break
+			}
+		}
 		return env, env.Project, nil
 	}
 

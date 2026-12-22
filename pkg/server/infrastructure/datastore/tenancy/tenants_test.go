@@ -39,27 +39,24 @@ func user(name string) v1alpha1.Member {
 	return v1alpha1.Member{Subject: rbacv1.Subject{Kind: rbacv1.UserKind, APIGroup: rbacv1.GroupName, Name: name}, Role: "developer"}
 }
 
-// acme is a hub with tenants acme > retail > shop, acme > blog and studio > games: acme owns a project of its own
-// besides its home, retail and studio own only their homes.
+// acme is a hub with Tenants acme > retail > shop, acme > blog, studio > games and solo; studio has no project itself.
 func acme(t *testing.T) (context.Context, *Store) {
 	ctx := context.Background()
 	tenant := func(name, parent, alias string, members ...v1alpha1.Member) *v1alpha1.Tenant {
 		return &v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: name, Annotations: map[string]string{kvtenancy.AnnotationAlias: alias}},
 			Spec: v1alpha1.TenantSpec{Parent: parent, Members: members, Namespace: name}}
 	}
-	project := func(name, tenant string, members ...v1alpha1.Member) *v1alpha1.Project {
-		p := kvtenancy.AdoptingProject(name, tenant)
-		p.Spec.Members = members
-		return p
+	project := func(tenant, name string, members ...v1alpha1.Member) *v1alpha1.Project {
+		return &v1alpha1.Project{ObjectMeta: metav1.ObjectMeta{Namespace: kvtenancy.TenantNamespace(tenant), Name: name}, Spec: v1alpha1.ProjectSpec{Members: members}}
 	}
 	c := fake.NewClientBuilder().WithScheme(common.Scheme).WithObjects(
-		tenant("acme", "", "Acme"), project("acme", "acme"), project("acme-tools", "acme"),
-		tenant("retail", "acme", "Retail"), project("retail", "retail"),
-		tenant("shop", "retail", "Shop", user("cat")), project("shop", "shop"), project("shop-dev", "shop"),
-		tenant("blog", "acme", "Blog"), project("blog", "blog"), project("blog-live", "blog", user("dan")),
-		tenant("studio", "", "Studio"), project("studio", "studio"),
-		tenant("solo", "", "Solo", user("cat")), project("solo", "solo"),
-		tenant("games", "studio", "Games", user("cat")), project("games", "games"),
+		tenant("acme", "", "Acme"), project("acme", "tools"),
+		tenant("retail", "acme", "Retail"), project("retail", "store"),
+		tenant("shop", "retail", "Shop", user("cat")), project("shop", "web"), project("shop", "dev"),
+		tenant("blog", "acme", "Blog"), project("blog", "live", user("dan")),
+		tenant("studio", "", "Studio"),
+		tenant("solo", "", "Solo", user("cat")), project("solo", "one"),
+		tenant("games", "studio", "Games", user("cat")), project("games", "arena"),
 	).Build()
 	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, c)
 	require.NoError(t, err)
@@ -76,20 +73,19 @@ func names(t *testing.T, s *Store, ctx context.Context) []string {
 	return out
 }
 
-func TestATenantIsATenantWithChildrenAndALeafIsAProject(t *testing.T) {
+func TestEveryProjectIsAProjectAndNoTenantIs(t *testing.T) {
 	ctx, s := acme(t)
-	require.ElementsMatch(t, []string{"acme", "shop", "blog", "games", "solo"}, names(t, s, ctx),
-		"retail and studio own only their homes, so they are tenants alone; acme owns acme-tools, so it is a project too")
+	require.ElementsMatch(t, []string{"tools", "store", "web", "dev", "live", "one", "arena"}, names(t, s, ctx))
 }
 
 func TestATenantNarrowsTheProjectsListed(t *testing.T) {
 	ctx, s := acme(t)
-	require.ElementsMatch(t, []string{"acme", "shop", "blog"}, names(t, s, WithTenant(ctx, "acme")))
-	require.ElementsMatch(t, []string{"shop"}, names(t, s, WithTenant(ctx, "retail")))
-	require.ElementsMatch(t, []string{"games"}, names(t, s, WithTenant(ctx, "studio")))
+	require.ElementsMatch(t, []string{"tools", "store", "web", "dev", "live"}, names(t, s, WithTenant(ctx, "acme")))
+	require.ElementsMatch(t, []string{"store", "web", "dev"}, names(t, s, WithTenant(ctx, "retail")))
+	require.ElementsMatch(t, []string{"arena"}, names(t, s, WithTenant(ctx, "studio")))
 	require.Empty(t, names(t, s, WithTenant(ctx, "nobody")))
 
-	p := &model.Project{Name: "games"}
+	p := &model.Project{Name: "arena"}
 	require.NoError(t, s.Get(WithTenant(ctx, "acme"), p), "the scope narrows lists, never a lookup")
 }
 
@@ -104,16 +100,16 @@ func TestAPersonIsOfferedEveryTenantTheyReachInside(t *testing.T) {
 		}
 		return out
 	}
-	require.Equal(t, []string{"acme", "retail", "solo", "studio"}, offered("cat", false),
-		"a member of shop reaches retail and acme above it; solo, with no parent and no children, is its own tenant")
-	require.Equal(t, []string{"acme"}, offered("dan", false), "a member of a Project reaches its tenant's parents")
+	require.Equal(t, []string{"acme", "retail", "shop", "solo", "studio", "games"}, offered("cat", false),
+		"a member of shop reaches it, and retail and acme above it")
+	require.Equal(t, []string{"acme", "blog"}, offered("dan", false), "a member of a Project reaches its Tenant and those above")
 	require.Empty(t, offered("eve", false))
-	require.Equal(t, []string{"acme", "retail", "solo", "studio"}, offered("eve", true), "a platform admin is offered every tenant")
+	require.Equal(t, []string{"acme", "blog", "retail", "shop", "solo", "studio", "games"}, offered("eve", true), "a platform admin is offered every tenant")
 
 	ts, err := s.Tenants(ctx, "cat", nil, false)
 	require.NoError(t, err)
 	require.Equal(t, []string{"Acme", "Retail"}, ts[1].Path)
-	require.ElementsMatch(t, []string{"shop"}, ts[1].Projects)
+	require.Equal(t, []string{"dev", "store", "web"}, ts[1].Projects)
 }
 
 func TestATenantNarrowsAPersonsProjects(t *testing.T) {
@@ -127,22 +123,23 @@ func TestATenantNarrowsAPersonsProjects(t *testing.T) {
 		}
 		return out
 	}
-	require.ElementsMatch(t, []string{"shop", "games", "solo"}, member(ctx))
-	require.ElementsMatch(t, []string{"shop"}, member(WithTenant(ctx, "acme")))
-	require.ElementsMatch(t, []string{"games"}, member(WithTenant(ctx, "studio")))
+	require.ElementsMatch(t, []string{"web", "dev", "arena", "one"}, member(ctx), "a Tenant's members are in each of its projects")
+	require.ElementsMatch(t, []string{"web", "dev"}, member(WithTenant(ctx, "acme")))
+	require.ElementsMatch(t, []string{"arena"}, member(WithTenant(ctx, "studio")))
 }
 
-func TestAHubWithNoNestedTenantsOffersNone(t *testing.T) {
+func TestTenantsWithNoneBelowThemAreOffered(t *testing.T) {
 	ctx := context.Background()
 	c := fake.NewClientBuilder().WithScheme(common.Scheme).WithObjects(
 		&v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "shop"}, Spec: v1alpha1.TenantSpec{Members: []v1alpha1.Member{user("cat")}}},
-		&v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "blog"}, Spec: v1alpha1.TenantSpec{Members: []v1alpha1.Member{user("cat")}}},
+		&v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "blog"}},
 	).Build()
 	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, c)
 	require.NoError(t, err)
-	ts, err := (&Store{DataStore: ds, Client: c}).Tenants(ctx, "cat", nil, true)
+	ts, err := (&Store{DataStore: ds, Client: c}).Tenants(ctx, "cat", nil, false)
 	require.NoError(t, err)
-	require.Empty(t, ts, "projects alone need no switcher")
+	require.Len(t, ts, 1)
+	require.Equal(t, "shop", ts[0].Name)
 }
 
 func TestATenantsAdminsAreAdminsOfItsProjects(t *testing.T) {
@@ -159,7 +156,7 @@ func TestATenantsAdminsAreAdminsOfItsProjects(t *testing.T) {
 		tn.Spec.Admins = admins
 		require.NoError(t, s.Client.Update(ctx, tn))
 	}
-	us, err := s.List(ctx, &model.ProjectUser{ProjectName: "shop"}, nil)
+	us, err := s.List(ctx, &model.ProjectUser{ProjectName: "web"}, nil)
 	require.NoError(t, err)
 	got := map[string][]string{}
 	for _, u := range us {
@@ -172,10 +169,18 @@ func TestATenantsAdminsAreAdminsOfItsProjects(t *testing.T) {
 		"cat": {"app-developer", "project-admin"}, // a member too
 	}, got)
 
-	require.NoError(t, s.Put(ctx, &model.ProjectUser{ProjectName: "shop", Username: "sue", UserRoles: []string{"project-admin"}, GroupRoles: []string{"project-viewer"}}))
-	shop := &v1alpha1.Tenant{}
-	require.NoError(t, s.Client.Get(ctx, client.ObjectKey{Name: "shop"}, shop))
-	require.Len(t, shop.Spec.Members, 1, "signing in makes an admin no member")
-	require.ErrorContains(t, s.Delete(ctx, &model.ProjectUser{ProjectName: "shop", Username: "tim"}), "Tenant settings")
-	require.NoError(t, s.Delete(ctx, &model.ProjectUser{ProjectName: "shop", Username: "cat"}), "their membership goes")
+	members := func() []v1alpha1.Member {
+		p := &v1alpha1.Project{}
+		require.NoError(t, s.Client.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-shop", Name: "web"}, p))
+		return p.Spec.Members
+	}
+	require.NoError(t, s.Put(ctx, &model.ProjectUser{ProjectName: "web", Username: "sue", UserRoles: []string{"project-admin"}, GroupRoles: []string{"project-viewer"}}))
+	require.Empty(t, members(), "signing in makes an admin no member")
+	for _, name := range []string{"tim", "cat"} {
+		require.ErrorContains(t, s.Delete(ctx, &model.ProjectUser{ProjectName: "web", Username: name}), "Tenant settings")
+	}
+	require.NoError(t, s.Put(ctx, &model.ProjectUser{ProjectName: "web", Username: "cat", UserRoles: []string{"app-developer", "project-admin", "project-viewer"}}))
+	require.Len(t, members(), 1, "a role given in the project is the project's; those from the Tenant stay the Tenant's")
+	require.NoError(t, s.Delete(ctx, &model.ProjectUser{ProjectName: "web", Username: "cat"}))
+	require.Empty(t, members())
 }

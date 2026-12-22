@@ -977,6 +977,7 @@ type EnvBindingBase struct {
 	UpdateTime         time.Time          `json:"updateTime"`
 	AppDeployName      string             `json:"appDeployName"`
 	AppDeployNamespace string             `json:"appDeployNamespace"`
+	AppPrimaryKey      string             `json:"-"`
 	Workflow           NameAlias          `json:"workflow"`
 }
 
@@ -1152,6 +1153,9 @@ type Env struct {
 	// In one project, a delivery target can only belong to one env.
 	Targets []NameAlias `json:"targets,omitempty"  optional:"true"`
 
+	// Clusters are where the env deploys, with Tenants on
+	Clusters []string `json:"clusters,omitempty"  optional:"true"`
+
 	CreateTime time.Time `json:"createTime"`
 	UpdateTime time.Time `json:"updateTime"`
 }
@@ -1182,6 +1186,9 @@ type CreateEnvRequest struct {
 	// In one project, a delivery target can only belong to one env.
 	Targets []string `json:"targets,omitempty"  optional:"true"`
 
+	// Clusters are where the env deploys, with Tenants on. It then needs no targets.
+	Clusters []string `json:"clusters,omitempty"  optional:"true"`
+
 	// AllowTargetConflict means allow binding the targets that belong to other envs
 	AllowTargetConflict bool `json:"allowTargetConflict,omitempty"  optional:"true"`
 }
@@ -1193,6 +1200,8 @@ type UpdateEnvRequest struct {
 	// Targets defines the name of delivery target that belongs to this env
 	// In one project, a delivery target can only belong to one env.
 	Targets []string `json:"targets,omitempty"  optional:"true"`
+	// Clusters are where the env deploys from now on, with Tenants on
+	Clusters []string `json:"clusters,omitempty"  optional:"true"`
 }
 
 // ListDefinitionResponse list definition response model

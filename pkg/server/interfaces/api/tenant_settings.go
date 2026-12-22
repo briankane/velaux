@@ -19,7 +19,6 @@ package api
 import (
 	"errors"
 	"slices"
-	"strings"
 
 	restfulspec "github.com/emicklei/go-restful-openapi/v2"
 	"github.com/emicklei/go-restful/v3"
@@ -99,7 +98,7 @@ func (t *tenantSettings) settings(req *restful.Request, res *restful.Response, t
 		case errors.Is(err, tenancy.ErrNotReached), apierrors.IsNotFound(err):
 			bcode.ReturnError(req, res, refusal(404, "Tenant "+name+" not found"))
 		case apierrors.IsForbidden(err), apierrors.IsInvalid(err), apierrors.IsAlreadyExists(err):
-			bcode.ReturnError(req, res, refusal(403, hubReason(err)))
+			bcode.ReturnError(req, res, refusal(403, tenancy.HubReason(err)))
 		default:
 			bcode.ReturnError(req, res, err)
 		}
@@ -125,20 +124,6 @@ func (t *tenantSettings) settings(req *restful.Request, res *restful.Response, t
 		out.Children = append(out.Children, apis.TenantChild{Name: c.Name, Alias: c.Alias, Projects: c.Projects, AllowedDestinations: c.AllowedDestinations, HubOnly: c.HubOnly})
 	}
 	write(req, res, out, nil)
-}
-
-// hubReason is what the hub said, without the API server's preamble.
-func hubReason(err error) string {
-	var status apierrors.APIStatus
-	if errors.As(err, &status) {
-		if m := status.Status().Message; m != "" {
-			if i := strings.LastIndex(m, "denied request: "); i >= 0 {
-				return m[i+len("denied request: "):]
-			}
-			return m
-		}
-	}
-	return err.Error()
 }
 
 func (t *tenantSettings) handle(req *restful.Request, res *restful.Response, act func(ts *tenancy.Store, u *model.User) (string, error)) {
