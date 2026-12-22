@@ -71,14 +71,15 @@ func TestDestinationsOfferOnlyTheClustersTheLevelAboveAllows(t *testing.T) {
 		require.NoError(t, err)
 		return got.Clusters
 	}
-	all := []Cluster{{Name: "local"}, {Name: "lab"}, {Name: "prod-eu", Alias: "Europe"}, {Name: "prod-us"}}
+	all := []Cluster{{Name: "local"}, {Name: "lab", Labels: map[string]string{"team": "games"}},
+		{Name: "prod-eu", Alias: "Europe", Labels: map[string]string{"team": "retail"}}, {Name: "prod-us", Labels: map[string]string{"team": "retail"}}}
 	require.Equal(t, all, clusters("retail", true), "nothing above limits it")
 
 	retail := &v1alpha1.Tenant{}
 	require.NoError(t, s.Client.Get(ctx, client.ObjectKey{Name: "retail"}, retail))
 	retail.Spec.AllowedDestinations = []v1alpha1.DestinationSelector{{ClusterSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"team": "retail"}}, Envs: []string{"*"}}}
 	require.NoError(t, s.Client.Update(ctx, retail))
-	require.Equal(t, []Cluster{{Name: "prod-eu", Alias: "Europe"}, {Name: "prod-us"}}, clusters("shop", true), "retail's limit holds the Tenant below it")
+	require.Equal(t, all[2:], clusters("shop", true), "retail's limit holds the Tenant below it")
 	require.Equal(t, all, clusters("retail", true), "its own does not hold what the level above may choose")
 	require.Empty(t, clusters("shop", false), "someone who may not choose is not shown them")
 }

@@ -29,10 +29,18 @@ export interface SessionLimits {
   };
 }
 
+/** DestinationSelector takes in the clusters named and those with every label. */
 export interface DestinationSelector {
-  cluster?: string;
+  clusters?: string[];
   clusterSelector?: { matchLabels?: Record<string, string> };
   envs: string[];
+}
+
+/** TenantCluster is a cluster a Tenant may be given. */
+export interface TenantCluster {
+  name: string;
+  alias?: string;
+  labels?: Record<string, string>;
 }
 
 /** SharingRule shares objects, by name with globs, with other Tenants or their projects. */
@@ -83,7 +91,7 @@ export interface TenantSettings {
   allowedDestinations?: DestinationSelector[];
   attributes?: Record<string, string>;
   /** clusters are those the person may give the Tenant, local being the hub. */
-  clusters?: Array<{ name: string; alias?: string }>;
+  clusters?: TenantCluster[];
   can: { people: boolean; children: boolean; projects: boolean; policies: boolean };
 }
 

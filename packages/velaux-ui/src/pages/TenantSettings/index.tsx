@@ -17,6 +17,7 @@ import type {
   SessionLimits,
   Subject,
   DestinationSelector,
+  TenantCluster,
   TenantSettings as Settings,
   TenantAdmin,
 } from '../../api/tenantSettings';
@@ -695,12 +696,11 @@ const TenantSettings = (props: Props) => {
           </div>
           <Table dataSource={s.allowedDestinations || []} locale={locale().Table}>
             <Table.Column
-              title={t('Cluster')}
+              title={t('Clusters')}
               cell={(_: any, __: number, x: DestinationSelector) =>
-                x.cluster ||
-                Object.entries(x.clusterSelector?.matchLabels || {})
-                  .map(([k, v]) => `${k}=${v}`)
-                  .join(', ')
+                [...(x.clusters || []), Object.entries(x.clusterSelector?.matchLabels || {}).map(pair).join(' + ')]
+                  .filter(Boolean)
+                  .join(', ') || t('Every cluster')
               }
             />
             <Table.Column
@@ -771,18 +771,23 @@ const TenantSettings = (props: Props) => {
   );
 };
 
-/** DestinationDialog asks for one of the clusters the person may give and the namespaces there. */
+/** DestinationDialog asks for clusters, by name, by label or both, and the namespaces there. */
 const DestinationDialog = (props: {
-  clusters: Array<{ name: string; alias?: string }>;
+  clusters: TenantCluster[];
   onClose: () => void;
-  onOk: (t: DestinationSelector) => void;
+  onOk: (d: DestinationSelector) => void;
 }) => {
-  const [cluster, setCluster] = useState(props.clusters.length === 1 ? props.clusters[0].name : undefined);
+  const [names, setNames] = useState<string[]>(props.clusters.length === 1 ? [props.clusters[0].name] : []);
+  const [labels, setLabels] = useState<string[]>([]);
   const [envs, setEnvs] = useState('');
   const list = envs
     .split(',')
     .map((x) => x.trim())
     .filter(Boolean);
+  const known = Array.from(new Set(props.clusters.flatMap((c) => Object.entries(c.labels || {}).map(pair)))).sort();
+  const matched = props.clusters.filter(
+    (c) => labels.length > 0 && labels.every((l) => Object.entries(c.labels || {}).map(pair).includes(l))
+  );
   return (
     <Dialog
       v2
@@ -791,23 +796,50 @@ const DestinationDialog = (props: {
       locale={locale().Dialog}
       onClose={props.onClose}
       onCancel={props.onClose}
-      okProps={{ disabled: !cluster || list.length === 0 }}
-      onOk={() => props.onOk({ cluster, envs: list })}
+      okProps={{ disabled: (names.length === 0 && labels.length === 0) || list.length === 0 }}
+      onOk={() =>
+        props.onOk({
+          clusters: names.length > 0 ? names : undefined,
+          clusterSelector:
+            labels.length > 0
+              ? { matchLabels: Object.fromEntries(labels.map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)])) }
+              : undefined,
+          envs: list,
+        })
+      }
     >
       <Form labelAlign="top">
-        <Form.Item label={<Translation>Cluster</Translation>} required>
+        <Form.Item label={<Translation>Clusters</Translation>}>
           <Select
+            mode="multiple"
             showSearch
             style={{ width: '100%' }}
             placeholder={t('Please select')}
             notFoundContent={t('No clusters to choose from')}
             locale={locale().Select}
-            value={cluster}
-            onChange={(v: string) => setCluster(v)}
-            dataSource={props.clusters.map((c) => ({
-              value: c.name,
-              label: c.alias && c.alias !== c.name ? `${c.alias} (${c.name})` : c.name,
-            }))}
+            value={names}
+            onChange={(v: string[]) => setNames(v)}
+            dataSource={props.clusters.map((c) => ({ value: c.name, label: clusterName(c) }))}
+          />
+        </Form.Item>
+        <Form.Item
+          label={<Translation>Clusters with labels</Translation>}
+          help={
+            labels.length > 0
+              ? `${t('Matches now')}: ${matched.map(clusterName).join(', ') || t('none')}`
+              : t('Includes clusters that join later')
+          }
+        >
+          <Select
+            mode="multiple"
+            showSearch
+            style={{ width: '100%' }}
+            placeholder={t('Please select')}
+            notFoundContent={t('No labels to choose from')}
+            locale={locale().Select}
+            value={labels}
+            onChange={(v: string[]) => setLabels(v)}
+            dataSource={known.map((l) => ({ value: l, label: l }))}
           />
         </Form.Item>
         <Form.Item
@@ -821,6 +853,10 @@ const DestinationDialog = (props: {
     </Dialog>
   );
 };
+
+const pair = ([k, v]: [string, string]) => `${k}=${v}`;
+
+const clusterName = (c: TenantCluster) => (c.alias && c.alias !== c.name ? `${c.alias} (${c.name})` : c.name);
 
 /** AttributeDialog asks for a key and its value. */
 const AttributeDialog = (props: { onClose: () => void; onOk: (k: string, v: string) => void }) => {

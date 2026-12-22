@@ -1943,8 +1943,9 @@ type TenantSettings struct {
 
 // TenantCluster is a cluster a Tenant may be given, local being the hub.
 type TenantCluster struct {
-	Name  string `json:"name"`
-	Alias string `json:"alias,omitempty"`
+	Name   string            `json:"name"`
+	Alias  string            `json:"alias,omitempty"`
+	Labels map[string]string `json:"labels,omitempty"`
 }
 
 // TenantSharing is one sharing rule, of a Project or, with none named, of the Tenant's own shared objects.

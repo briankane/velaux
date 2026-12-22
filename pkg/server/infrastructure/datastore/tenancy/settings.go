@@ -19,7 +19,9 @@ package tenancy
 import (
 	"context"
 	"errors"
+	"maps"
 	"sort"
+	"strings"
 
 	authorizationv1 "k8s.io/api/authorization/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -72,6 +74,8 @@ type Settings struct {
 // Cluster is a joined cluster, local being the hub.
 type Cluster struct {
 	Name, Alias string
+	// Labels are those its admins gave it, KubeVela's own left out.
+	Labels map[string]string
 }
 
 // Sharing is one sharing rule: a Project's, or with Project empty, the Tenant's own shared objects'. Closed says
@@ -212,7 +216,9 @@ func (s *Store) clusters(ctx context.Context, h *hub, t *v1alpha1.Tenant) ([]Clu
 	}
 	for _, c := range joined.Items {
 		if roles.WithinDestinationCeiling(above, roles.Cluster{Name: c.Name, Labels: c.Labels}) {
-			out = append(out, Cluster{Name: c.Name, Alias: c.Annotations[clusterv1alpha1.AnnotationClusterAlias]})
+			labels := maps.Clone(c.Labels)
+			maps.DeleteFunc(labels, func(k, _ string) bool { return strings.HasPrefix(k, "cluster.core.oam.dev/") })
+			out = append(out, Cluster{Name: c.Name, Alias: c.Annotations[clusterv1alpha1.AnnotationClusterAlias], Labels: labels})
 		}
 	}
 	return out, nil
