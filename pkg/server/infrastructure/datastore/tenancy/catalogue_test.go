@@ -25,8 +25,11 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	configv1alpha1 "github.com/oam-dev/kubevela/apis/config.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
+	"github.com/oam-dev/kubevela/pkg/access"
 	"github.com/oam-dev/kubevela/pkg/access/roles"
+	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 )
 
 const (
@@ -159,4 +162,55 @@ func TestAccessOnAHubThatGivesTheStandardSet(t *testing.T) {
 	require.ErrorIs(t, err, ErrNotReached)
 	_, err = s.Access(ctx, "cat", nil, false, "retail", "arena")
 	require.ErrorIs(t, err, ErrNotReached, "another Tenant's project")
+}
+
+func TestWhatATenantsProjectsRead(t *testing.T) {
+	ctx, s := acme(t)
+	s.As = func(string, []string) (client.Client, error) { return s.Client, nil }
+	s.Allowed = func(string, string, string) bool { return true }
+	platform, project := kvtenancy.PlatformObjects()
+	config := func(ns, name string, private bool) *configv1alpha1.Config {
+		c := &configv1alpha1.Config{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name}, Spec: configv1alpha1.ConfigSpec{TemplateRef: &configv1alpha1.ConfigTemplateReference{Name: "registry"}}}
+		if private {
+			c.Labels = map[string]string{access.LabelPrivate: "true"}
+		}
+		return c
+	}
+	role := &rbacv1.Role{ObjectMeta: metav1.ObjectMeta{Namespace: "studio-arena", Name: "share"}, Rules: []rbacv1.PolicyRule{
+		{Verbs: []string{"get"}, APIGroups: []string{""}, Resources: []string{"secrets"}, ResourceNames: []string{"key"}}, {Verbs: []string{"get"}, APIGroups: []string{""}, Resources: []string{"configmaps"}}}}
+	bind := func(ns, name, kind, to string) *rbacv1.RoleBinding {
+		return &rbacv1.RoleBinding{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name, Labels: map[string]string{kvtenancy.LabelManaged: "true"}}, RoleRef: rbacv1.RoleRef{Kind: kind, Name: to},
+			Subjects: []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Namespace: "retail-store", Name: access.ProjectServiceAccount}}}
+	}
+	for _, o := range []client.Object{platform, project, config("vela-system", "hub-registry", false), config("vela-system", "access-roles", true), config("acme", "shared", false), config("acme", "acme-only", true),
+		config("retail", "rates", false), config("retail", "keys", true), config("shop", "below", false), role, bind("studio-arena", "share", "Role", "share"), bind("shop-web", "reads", "ClusterRole", kvtenancy.RoleProjectReader),
+		bind("retail-store", "own", "ClusterRole", kvtenancy.RoleProjectReader)} {
+		require.NoError(t, s.Client.Create(ctx, o))
+	}
+	read := func(project string) map[string]Readable {
+		rs, may, err := s.Readables(ctx, "eve", nil, true, "retail", project)
+		require.NoError(t, err)
+		require.Equal(t, project == "", may)
+		out := map[string]Readable{}
+		for _, r := range rs {
+			out[r.Kind+"/"+r.Name] = r
+		}
+		return out
+	}
+	all := read("")
+	require.Len(t, all, 4, "its own, private ones too, and what those above share")
+	require.Equal(t, Readable{Kind: KindConfig, Name: "keys", Template: "registry", From: "Retail", Namespace: "retail", Private: true, Own: true}, all["Config/keys"])
+	require.False(t, all["Config/shared"].Own)
+	one := read("store")
+	require.NotContains(t, one, "Config/keys", "a private one is nobody else's to see")
+	require.Equal(t, "studio-arena", one["Secret/key"].From)
+	require.Equal(t, KindProject, one["Project/web"].Kind)
+	require.Contains(t, one, "ConfigMap/*", "a share of a whole kind names nothing, and is every one")
+	require.Len(t, one, 6)
+
+	require.NoError(t, s.SetPrivate(ctx, "eve", nil, "retail", KindConfig, "keys", false))
+	require.False(t, read("")["Config/keys"].Private)
+	require.NoError(t, s.SetPrivate(ctx, "eve", nil, "retail", KindConfig, "rates", true))
+	require.NotContains(t, read("store"), "Config/rates")
+	require.Error(t, s.SetPrivate(ctx, "eve", nil, "retail", KindConfig, "shared", true), "acme's is acme's to change")
 }

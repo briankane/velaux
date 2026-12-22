@@ -78,6 +78,10 @@ func (t *tenantSettings) GetWebServiceRoute() *restful.WebService {
 		Param(tenant).Param(ws.QueryParameter("project", "one of the Tenant's projects").DataType("string")).Returns(200, "OK", apis.TenantAccess{}).Writes(apis.TenantAccess{}))
 	ws.Route(ws.PUT("/{tenantName}/access").To(t.setAccess).Doc("allow, give or stop allowing definitions and packages").Metadata(restfulspec.KeyOpenAPITags, tags).
 		Param(tenant).Reads(apis.SetTenantAccess{}).Returns(200, "OK", apis.TenantAccess{}).Writes(apis.TenantAccess{}))
+	ws.Route(ws.GET("/{tenantName}/readables").To(t.readables).Doc("what a Tenant's projects, or one of them, may read from outside their own namespaces").Metadata(restfulspec.KeyOpenAPITags, tags).
+		Param(tenant).Param(ws.QueryParameter("project", "one of the Tenant's projects").DataType("string")).Returns(200, "OK", apis.TenantReadables{}).Writes(apis.TenantReadables{}))
+	ws.Route(ws.PUT("/{tenantName}/readables").To(t.setPrivate).Doc("keep a Config or template the Tenant holds from its projects, or share it with them").Metadata(restfulspec.KeyOpenAPITags, tags).
+		Param(tenant).Reads(apis.SetTenantPrivate{}).Returns(200, "OK", apis.TenantReadables{}).Writes(apis.TenantReadables{}))
 	ws.Filter(authCheckFilter)
 	return ws
 }
@@ -172,6 +176,47 @@ func (t *tenantSettings) setAccess(req *restful.Request, res *restful.Response) 
 		return
 	}
 	t.writeAccess(req, res, ts, u, body.Project, ts.SetAccess(req.Request.Context(), u.Name, u.Groups, req.PathParameter("tenantName"), body.Project, body.Roles, body.State))
+}
+
+func (t *tenantSettings) readables(req *restful.Request, res *restful.Response) {
+	ts, u, err := t.who(req)
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	t.writeReadables(req, res, ts, u, req.QueryParameter("project"), nil)
+}
+
+func (t *tenantSettings) setPrivate(req *restful.Request, res *restful.Response) {
+	ts, u, err := t.who(req)
+	var body apis.SetTenantPrivate
+	if err == nil {
+		err = req.ReadEntity(&body)
+	}
+	if err == nil {
+		err = validate.Struct(&body)
+	}
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	t.writeReadables(req, res, ts, u, "", ts.SetPrivate(req.Request.Context(), u.Name, u.Groups, req.PathParameter("tenantName"), body.Kind, body.Name, body.Private))
+}
+
+func (t *tenantSettings) writeReadables(req *restful.Request, res *restful.Response, ts *tenancy.Store, u *model.User, project string, err error) {
+	name := req.PathParameter("tenantName")
+	out := apis.TenantReadables{Items: []apis.Readable{}}
+	if err == nil {
+		var items []tenancy.Readable
+		if items, out.CanShare, err = ts.Readables(req.Request.Context(), u.Name, u.Groups, slices.Contains(u.UserRoles, service.AdminRole), name, project); err == nil {
+			for _, x := range items {
+				out.Items = append(out.Items, apis.Readable(x))
+			}
+			write(req, res, out, nil)
+			return
+		}
+	}
+	t.settings(req, res, ts, u, name, err)
 }
 
 func (t *tenantSettings) writeAccess(req *restful.Request, res *restful.Response, ts *tenancy.Store, u *model.User, project string, err error) {

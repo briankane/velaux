@@ -1342,5 +1342,14 @@
   "functions": "个函数",
   "Reads": "读取",
   "Lists": "列出",
-  "Search functions": "搜索函数"
+  "Search functions": "搜索函数",
+  "Configs and Secrets": "配置与密钥",
+  "Config template": "配置模板",
+  "Everything in a project": "项目中的全部内容",
+  "Reads and changes": "读取并修改",
+  "All of them": "全部",
+  "Private": "私有",
+  "Shared with all": "共享给所有项目",
+  "Nothing is read from elsewhere": "没有从其他位置读取的内容",
+  "Search": "搜索"
 }

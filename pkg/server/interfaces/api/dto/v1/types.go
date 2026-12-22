@@ -2000,6 +2000,32 @@ type TenantAccess struct {
 	CanGive    bool          `json:"canGive"`
 }
 
+// Readable is something a Tenant's projects, or one of them, may read from outside their own namespaces.
+type Readable struct {
+	Kind      string `json:"kind"`
+	Name      string `json:"name"`
+	Alias     string `json:"alias,omitempty"`
+	Template  string `json:"template,omitempty"`
+	From      string `json:"from"`
+	Namespace string `json:"namespace"`
+	Private   bool   `json:"private,omitempty"`
+	Own       bool   `json:"own,omitempty"`
+	Use       bool   `json:"use,omitempty"`
+}
+
+// TenantReadables are what a Tenant's projects may read, and whether the person may change what it keeps private.
+type TenantReadables struct {
+	Items    []Readable `json:"items"`
+	CanShare bool       `json:"canShare"`
+}
+
+// SetTenantPrivate keeps a Config or ConfigTemplate the Tenant holds from the projects below, or shares it with them.
+type SetTenantPrivate struct {
+	Kind    string `json:"kind" validate:"oneof=Config ConfigTemplate"`
+	Name    string `json:"name"`
+	Private bool   `json:"private"`
+}
+
 // SetTenantAccess puts things, by role, in a state: notAllowed, canBeGiven or given.
 type SetTenantAccess struct {
 	Project string   `json:"project,omitempty" optional:"true"`

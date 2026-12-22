@@ -2,11 +2,12 @@ import { Button, Input, Loading, Message, Select } from '@alifd/next';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AiOutlineDown, AiOutlineLock, AiOutlineRight } from 'react-icons/ai';
 
-import { loadAccess, setAccess } from '../../api/tenantSettings';
-import type { AccessState, AccessThing, TenantAccess } from '../../api/tenantSettings';
+import { loadAccess, loadReadables, setAccess } from '../../api/tenantSettings';
+import type { AccessState, AccessThing, TenantAccess, TenantReadables } from '../../api/tenantSettings';
 import { Translation } from '../../components/Translation';
 import i18n from '../../i18n';
 import { locale } from '../../utils/locale';
+import { Readables } from './Readables';
 
 const t = (s: string) => i18n.t(s).toString();
 
@@ -153,15 +154,21 @@ export const AccessTab = ({ tenant, setBy }: { tenant: string; setBy: string }) 
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
+  const [readables, setReadables] = useState<TenantReadables>();
 
   const load = useCallback(() => {
     loadAccess(tenant, project || undefined)
       .then(setData)
       .catch((e: any) => setError(e?.Message || t('This could not be read')));
+    setReadables(undefined);
+    loadReadables(tenant, project || undefined)
+      .then(setReadables)
+      .catch(() => setReadables({ items: [], canShare: false }));
   }, [tenant, project]);
   useEffect(load, [load]);
 
   const packages = section === 'packages';
+  const reads = section === 'readables';
   const things = useMemo(() => access?.things || [], [access]);
   const count = (p: boolean) => things.filter((x) => (x.kind === 'package') === p).length;
   const groups = useMemo(() => {
@@ -220,6 +227,7 @@ export const AccessTab = ({ tenant, setBy }: { tenant: string; setBy: string }) 
           {[
             ['definitions', 'Definitions', count(false)],
             ['packages', 'Functions', count(true)],
+            ['readables', 'Configs and Secrets', readables ? readables.items.length : ''],
           ].map(([id, name, n]) => (
             <button
               key={id}
@@ -241,12 +249,14 @@ export const AccessTab = ({ tenant, setBy }: { tenant: string; setBy: string }) 
               <Input
                 hasClear
                 value={query}
-                placeholder={packages ? t('Search functions') : t('Search definitions')}
+                placeholder={reads ? t('Search') : packages ? t('Search functions') : t('Search definitions')}
                 onChange={(v: string) => setQuery(v)}
                 style={{ width: '100%' }}
               />
             </div>
-            {access &&
+            {reads && <Readables tenant={tenant} data={readables} query={query} onChange={setReadables} />}
+            {!reads &&
+              access &&
               groups.map((g) => {
                 const shown = open[g.name] || !!query.trim();
                 return (
@@ -276,7 +286,7 @@ export const AccessTab = ({ tenant, setBy }: { tenant: string; setBy: string }) 
                           <span className="access-name">
                             {x.name}
                             <small>
-                              {packages ? effect(x) : t(kindLabels[x.kind] || x.kind)} · 
+                              {`${packages ? effect(x) : t(kindLabels[x.kind] || x.kind)} · `}
                               {x.why}
                             </small>
                           </span>
@@ -286,7 +296,7 @@ export const AccessTab = ({ tenant, setBy }: { tenant: string; setBy: string }) 
                   </React.Fragment>
                 );
               })}
-            {access && groups.length === 0 && (
+            {!reads && access && groups.length === 0 && (
               <div className="access-row">
                 <Translation>Nothing matches</Translation>
               </div>
@@ -294,7 +304,7 @@ export const AccessTab = ({ tenant, setBy }: { tenant: string; setBy: string }) 
           </div>
         </Loading>
       </div>
-      {!project && (
+      {!project && !reads && (
         <p className="tenant-hint">
           {t('Can be given')}: {t('choose a project above to give it to that one alone.')}
         </p>

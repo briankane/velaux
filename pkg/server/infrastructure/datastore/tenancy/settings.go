@@ -134,6 +134,16 @@ func (s *Store) allowed(ctx context.Context, c client.Client, verb, resource, na
 	return c.Create(ctx, r) == nil && r.Status.Allowed
 }
 
+// allowedIn asks the hub whether the person may do verb in one namespace.
+func (s *Store) allowedIn(ctx context.Context, c client.Client, verb, group, resource, namespace string) bool {
+	if s.Allowed != nil {
+		return s.Allowed(verb, resource, namespace)
+	}
+	r := &authorizationv1.SelfSubjectAccessReview{Spec: authorizationv1.SelfSubjectAccessReviewSpec{ResourceAttributes: &authorizationv1.ResourceAttributes{
+		Verb: verb, Group: group, Resource: resource, Namespace: namespace}}}
+	return c.Create(ctx, r) == nil && r.Status.Allowed
+}
+
 // TenantSettings reads a Tenant the person reaches, and what they may change of it.
 func (s *Store) TenantSettings(ctx context.Context, user string, groups []string, platformAdmin bool, name string) (*Settings, error) {
 	h, err := s.read(ctx)

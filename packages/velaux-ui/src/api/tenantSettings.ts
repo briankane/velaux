@@ -176,3 +176,32 @@ export const setAccess = (
   name: string,
   change: { project?: string; roles: string[]; state: AccessState }
 ): Promise<TenantAccess> => put(`${base}/${name}/access`, change, true);
+
+/** Readable is something a Tenant's projects, or one of them, may read from outside their own namespaces. */
+export interface Readable {
+  kind: string;
+  name: string;
+  alias?: string;
+  template?: string;
+  /** from is who holds it, and namespace where. */
+  from: string;
+  namespace: string;
+  /** private keeps one the Tenant holds itself (own) from the projects below. */
+  private?: boolean;
+  own?: boolean;
+  /** use is set where it may be changed too. */
+  use?: boolean;
+}
+
+export interface TenantReadables {
+  items: Readable[];
+  canShare: boolean;
+}
+
+export const loadReadables = (name: string, project?: string): Promise<TenantReadables> =>
+  get(`${base}/${name}/readables`, { params: { project }, customError: true });
+
+export const setPrivate = (
+  name: string,
+  change: { kind: string; name: string; private: boolean }
+): Promise<TenantReadables> => put(`${base}/${name}/readables`, change, true);
