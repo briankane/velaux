@@ -9,6 +9,8 @@ export interface SystemInfo {
     kubeVelaVersion?: string;
   };
   installTime: string;
+  // tenancy is projects kept on KubeVela Tenants.
+  tenancy?: boolean;
   // experimentalFeatures are the experimental features an admin has switched on.
   experimentalFeatures?: string[];
   // experimentalAvailable are the experimental features an admin may switch on here: those whose

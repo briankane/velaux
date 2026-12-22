@@ -1293,5 +1293,15 @@
   "Made by the install for its token integrations. Disabling it here holds; to remove it, drop it from the install's tokenIntegrations.": "由安装为其令牌集成创建。在此禁用会保持生效；如需移除，请从安装的 tokenIntegrations 中删除。",
   "Changed only by the install": "只能通过安装修改",
   "Set by the install: change it in the install's tokenIntegrations.": "由安装设置：请在安装的 tokenIntegrations 中修改。",
-  "Enable the {{addon}} addon to use this": "启用 {{addon}} 插件后可用"
+  "Enable the {{addon}} addon to use this": "启用 {{addon}} 插件后可用",
+  "Where a project deploys, and to which clusters": "项目部署的位置和集群",
+  "An environment and its clusters, named for reuse": "为复用而命名的环境及其集群",
+  "Choose a project first": "请先选择项目",
+  "Every cluster of the environment": "该环境的所有集群",
+  "Use an existing namespace": "使用已有的命名空间",
+  "Needs a hub admin": "需要中心集群管理员",
+  "None": "无",
+  "Tenant": "租户",
+  "Set by hub admins": "由中心集群管理员设置",
+  "Lower case letters, numbers and hyphens": "小写字母、数字和连字符"
 }

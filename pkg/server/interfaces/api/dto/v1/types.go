@@ -1119,6 +1119,8 @@ type ProjectBase struct {
 	UpdateTime  time.Time `json:"updateTime"`
 	Owner       NameAlias `json:"owner,omitempty"`
 	Namespace   string    `json:"namespace"`
+	// Tenant is the Tenant the project is in, with Tenants on
+	Tenant *NameAlias `json:"tenant,omitempty"`
 }
 
 // CreateProjectRequest create project request body
@@ -1129,6 +1131,8 @@ type CreateProjectRequest struct {
 	Owner       string `json:"owner" optional:"true"`
 	// the namespace to save the pipelines belong to this project.
 	Namespace string `json:"namespace" optional:"true"`
+	// Tenant is the Tenant the project goes in, with Tenants on: absent, the one the page is in
+	Tenant string `json:"tenant,omitempty" optional:"true"`
 }
 
 // UpdateProjectRequest update a project request body
@@ -1155,6 +1159,8 @@ type Env struct {
 
 	// Clusters are where the env deploys, with Tenants on
 	Clusters []string `json:"clusters,omitempty"  optional:"true"`
+	// Fixed is set where a hub admin chose what the env deploys to
+	Fixed bool `json:"fixed,omitempty"  optional:"true"`
 
 	CreateTime time.Time `json:"createTime"`
 	UpdateTime time.Time `json:"updateTime"`
@@ -1761,6 +1767,9 @@ type CreateTargetRequest struct {
 	Description string                 `json:"description,omitempty" optional:"true"`
 	Cluster     *ClusterTarget         `json:"cluster,omitempty"`
 	Variable    map[string]interface{} `json:"variable,omitempty"`
+	// Environment is the env the target is of, with Tenants on; Clusters are those of it to take in, or all when empty
+	Environment string   `json:"environment,omitempty" optional:"true"`
+	Clusters    []string `json:"clusters,omitempty" optional:"true"`
 }
 
 // UpdateTargetRequest only support full quantity update
@@ -1799,6 +1808,9 @@ type TargetBase struct {
 	UpdateTime   time.Time              `json:"updateTime"`
 	AppNum       int64                  `json:"appNum,omitempty"`
 	Project      NameAlias              `json:"project"`
+	// Environment is the env the target is of, with Tenants on; Fixed is set for one that comes from it or from the Tenant
+	Environment string `json:"environment,omitempty"`
+	Fixed       bool   `json:"fixed,omitempty"`
 }
 
 // ApplicationRevisionBase application revision base spec
@@ -1959,6 +1971,11 @@ type TenantCluster struct {
 	Name   string            `json:"name"`
 	Alias  string            `json:"alias,omitempty"`
 	Labels map[string]string `json:"labels,omitempty"`
+}
+
+// ProjectClusters are the clusters a project's envs may use.
+type ProjectClusters struct {
+	Clusters []TenantCluster `json:"clusters"`
 }
 
 // TenantSharing is one sharing rule, of a Project or, with none named, of the Tenant's own shared objects.

@@ -371,6 +371,7 @@ func (p *projectServiceImpl) CreateProject(ctx context.Context, req apisv1.Creat
 
 	namespace := req.Namespace
 	if onTenants(p.Store) {
+		ctx = tenancy.WithTenant(ctx, req.Tenant)
 		newProject := &model.Project{Name: req.Name, Description: req.Description, Alias: req.Alias, Owner: owner, Namespace: namespace}
 		if err := p.Store.Add(ctx, newProject); errors.Is(err, datastore.ErrRecordExist) {
 			return nil, bcode.ErrProjectIsExist
@@ -629,6 +630,9 @@ func ConvertProjectModel2Base(project *model.Project, owner *model.User) *apisv1
 		UpdateTime:  project.UpdateTime,
 		Owner:       apisv1.NameAlias{Name: project.Owner},
 		Namespace:   project.GetNamespace(),
+	}
+	if project.Tenant != "" {
+		base.Tenant = &apisv1.NameAlias{Name: project.Tenant, Alias: project.TenantAlias}
 	}
 	if owner != nil && owner.Name == project.Owner {
 		base.Owner = apisv1.NameAlias{Name: owner.Name, Alias: owner.Alias}

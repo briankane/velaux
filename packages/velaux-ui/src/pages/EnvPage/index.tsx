@@ -7,10 +7,11 @@ import { If } from '../../components/If';
 import { ListTitle } from '../../components/ListTitle';
 import Permission from '../../components/Permission';
 import { Translation } from '../../components/Translation';
-import type { Env, LoginUserInfo } from '@velaux/data';
+import type { Env, LoginUserInfo, SystemInfo } from '@velaux/data';
 import { locale } from '../../utils/locale';
 
 import EnvDialog from './components/EnvDialog';
+import TenantEnvDialog from './components/TenantEnvDialog';
 import TableList from './components/List';
 
 import './index.less';
@@ -21,6 +22,7 @@ type Props = {
   currentProject?: { current: string; resolved: boolean };
   dispatch: ({}) => void;
   userInfo?: LoginUserInfo;
+  systemInfo?: SystemInfo;
 };
 
 type State = {
@@ -118,13 +120,17 @@ class EnvList extends React.Component<Props, State> {
   };
 
   render() {
-    const { envTotal, envs, userInfo } = this.props;
+    const { envTotal, envs, userInfo, systemInfo } = this.props;
     const { visibleEnvDialog, isEdit, envItem } = this.state;
     return (
       <div>
         <ListTitle
           title="Environments"
-          subTitle="Set up the Environments for your Application based on Target sources"
+          subTitle={
+            systemInfo?.tenancy
+              ? 'Where a project deploys, and to which clusters'
+              : 'Set up the Environments for your Application based on Target sources'
+          }
           extButtons={[
             <Permission
               key={'new-env'}
@@ -147,6 +153,7 @@ class EnvList extends React.Component<Props, State> {
           list={scopedTo(envs, this.props.currentProject, (e: Env) => e.project?.name)}
           updateEnvList={this.updateEnvList}
           userInfo={userInfo}
+          tenancy={systemInfo?.tenancy}
           changeISEdit={(is: boolean, record: Env) => {
             this.changeISEdit(is, record);
           }}
@@ -162,7 +169,17 @@ class EnvList extends React.Component<Props, State> {
           onChange={this.handleChange}
         />
 
-        <If condition={visibleEnvDialog}>
+        <If condition={visibleEnvDialog && systemInfo?.tenancy}>
+          <TenantEnvDialog
+            env={isEdit ? envItem : undefined}
+            project={this.props.currentProject?.current}
+            userInfo={userInfo}
+            onClose={this.onClose}
+            onOK={this.onOk}
+          />
+        </If>
+
+        <If condition={visibleEnvDialog && !systemInfo?.tenancy}>
           <EnvDialog
             visible={visibleEnvDialog}
             projects={userInfo?.projects || []}

@@ -11,7 +11,7 @@ const t = (s: string) => i18n.t(s).toString();
 
 const pair = ([k, v]: [string, string]) => `${k}=${v}`;
 
-const clusterName = (c: TenantCluster) => (c.alias && c.alias !== c.name ? `${c.alias} (${c.name})` : c.name);
+export const clusterName = (c: TenantCluster) => (c.alias && c.alias !== c.name ? `${c.alias} (${c.name})` : c.name);
 
 const clustersOf = (d: DestinationSelector) =>
   [...(d.clusters || []), Object.entries(d.clusterSelector?.matchLabels || {}).map(pair).join(' + ')]

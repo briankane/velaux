@@ -113,7 +113,7 @@ func TestMigrateKeepsAProjectAProject(t *testing.T) {
 
 	p := theProject(t, c, "shop")
 	require.Equal(t, []v1alpha1.ProjectEnvironment{{Name: "default", Clusters: []string{"local"}},
-		{Name: "dev", Namespace: "shop-dev", AllowedDestinations: []v1alpha1.DestinationSelector{at("local", "shop-dev")}},
+		{Name: "dev", Namespace: "shop-dev", Clusters: []string{"local"}},
 		{Name: "prod", Namespace: "shop-prod", AllowedDestinations: []v1alpha1.DestinationSelector{at("eu", "shop")}}}, p.Spec.Environments)
 
 	require.NoError(t, c.Delete(ctx, p))
@@ -149,8 +149,13 @@ func TestWhatVelaUXHadReadsBackAsItWas(t *testing.T) {
 			for _, e := range []datastore.Entity{want[i], got[i]} {
 				e.SetCreateTime(time.Time{})
 				e.SetUpdateTime(time.Time{})
-				if v, ok := e.(*model.Env); ok {
-					v.Clusters = nil
+				switch r := e.(type) {
+				case *model.Project:
+					r.Tenant, r.TenantAlias = "", ""
+				case *model.Env:
+					r.Clusters, r.Fixed = nil, false
+				case *model.Target:
+					r.Environment, r.Given = "", false
 				}
 			}
 			require.Equal(t, want[i], got[i], q.TableName())
@@ -198,6 +203,10 @@ func TestEnvsAndTargetsAreWrittenOnTheProject(t *testing.T) {
 	require.NoError(t, s.Add(ctx, &model.Env{Name: "qa", Alias: "Quality", Project: "shop", Namespace: "shop-qa", Targets: []string{"shop-eu-qa"}}))
 	require.Equal(t, &v1alpha1.ProjectEnvironment{Name: "qa", Namespace: "shop-qa", AllowedDestinations: []v1alpha1.DestinationSelector{at("eu", "qa")}}, envOf("qa"))
 	require.Equal(t, map[string]string{"eu": "prod@eu", "eu-qa": "qa@eu", "hub-dev": "dev@local"}, targets())
+	plain := &model.Env{Name: "load", Project: "shop"}
+	require.NoError(t, s.Add(ctx, plain))
+	require.Equal(t, []string{"shop-load", "load"}, []string{plain.Name, plain.Alias}, "people see the name they gave it")
+	require.NoError(t, s.Delete(ctx, plain))
 	qa := &model.Env{Name: "qa"}
 	require.NoError(t, s.Get(ctx, qa))
 	require.Equal(t, []interface{}{"Quality", "shop", "shop-qa", []string{"shop-eu-qa"}, false}, []interface{}{qa.Alias, qa.Project, qa.Namespace, qa.Targets, qa.InProject})
@@ -282,9 +291,8 @@ func TestAProjectMadeInVelaUX(t *testing.T) {
 	require.Equal(t, []v1alpha1.ProjectEnvironment{{Name: "dev", Clusters: []string{"local"}}}, blog().Spec.Environments, "one given no namespace is under the project's name")
 	require.Equal(t, []interface{}{"blog-dev", "dev", "blog", true, []string{"local"}, []string{"blog-dev-local"}},
 		[]interface{}{dev.Name, dev.Alias, dev.Namespace, dev.InProject, dev.Clusters, dev.Targets})
-	err := s.Add(ctx, &model.Env{Name: "prod", Project: "blog", Clusters: []string{"eu"}})
-	require.ErrorContains(t, err, "Tenant Migrated may not deploy to migrated-blog-prod on cluster eu: a hub admin adds it")
-	allow(t, c, at("eu", "*"))
+	err := s.Add(ctx, &model.Env{Name: "prod", Project: "blog", Clusters: []string{"us"}})
+	require.ErrorContains(t, err, "Tenant Migrated may not deploy to cluster us: a hub admin adds it")
 	require.NoError(t, s.Add(ctx, &model.Env{Name: "prod", Project: "blog", Clusters: []string{"eu", "local"}}))
 	require.Equal(t, v1alpha1.ProjectEnvironment{Name: "prod", Clusters: []string{"eu", "local"}}, *environment(blog(), "prod"))
 	prod := &model.Env{Name: "blog-prod"}
@@ -295,6 +303,20 @@ func TestAProjectMadeInVelaUX(t *testing.T) {
 	require.Equal(t, []string{"eu"}, environment(blog(), "prod").Clusters)
 	require.NoError(t, s.Get(ctx, prod))
 	require.Equal(t, []interface{}{[]string{"blog-prod-eu"}, "Live"}, []interface{}{prod.Targets, prod.Description})
+	require.Empty(t, blog().Spec.Targets)
+
+	both := &model.Target{Name: "both", Project: "blog", Environment: "blog-prod", Clusters: []string{"local"}}
+	require.ErrorContains(t, s.Add(ctx, both), "environment blog-prod does not deploy to cluster local")
+	both.Clusters = []string{"eu"}
+	require.NoError(t, s.Add(ctx, both))
+	require.Equal(t, []v1alpha1.Target{{Name: "both", Environment: "prod", Clusters: []string{"eu"}}}, blog().Spec.Targets)
+	require.Equal(t, []interface{}{"blog-both", "blog-prod", false}, []interface{}{both.Name, both.Environment, both.Fixed})
+	require.NoError(t, s.Get(ctx, prod))
+	require.Equal(t, []string{"blog-prod-eu"}, prod.Targets, "what the env's Applications deploy through stays as it was")
+	prod.Targets = nil
+	require.NoError(t, s.Put(ctx, prod))
+	require.Equal(t, []v1alpha1.Target{{Name: "both", Environment: "prod", Clusters: []string{"eu"}}}, blog().Spec.Targets, "editing the env keeps targets that name it")
+	require.NoError(t, s.Delete(ctx, both))
 	require.Empty(t, blog().Spec.Targets)
 
 	require.NoError(t, s.Add(ctx, &model.Target{Name: "live", Project: "blog", Cluster: &model.ClusterTarget{ClusterName: "eu"}}))
@@ -341,7 +363,7 @@ func TestAProjectDeclaredInYAML(t *testing.T) {
 	require.Equal(t, "prod", envs["video-prod"].(*model.Env).Alias)
 	prod := envs["video-prod"].(*model.Env)
 	require.Equal(t, []interface{}{"media-video", true}, []interface{}{prod.Namespace, prod.InProject}, "its Applications live in the project's namespace")
-	require.ElementsMatch(t, []string{"video-everywhere-eu", "video-everywhere-us", "video-shared"}, prod.Targets, "VelaUX's targets are one cluster each")
+	require.ElementsMatch(t, []string{"video-prod-eu", "video-prod-us"}, prod.Targets, "an env deploys once to each cluster, whatever targets name it")
 	targets := list(&model.Target{})
 	require.Equal(t, &model.ClusterTarget{ClusterName: "us", Namespace: "media-video-prod"}, targets["video-everywhere-us"].(*model.Target).Cluster)
 	require.Equal(t, []string{"video-dev-local"}, envs["video-dev"].(*model.Env).Targets, "one nobody made a target for can still be deployed to")

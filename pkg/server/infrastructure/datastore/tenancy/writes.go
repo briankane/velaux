@@ -442,12 +442,17 @@ func (s *Store) within(ctx context.Context, h *hub, p *v1alpha1.Project, ns stri
 				c.Labels = j.Labels
 			}
 		}
-		if kvtenancy.DestinationWithinCeiling(level, c, env) != "" {
+		// An env under the project's name, or in the namespace it holds, needs its clusters allowed and no more.
+		what, outside := "cluster "+t.Cluster, kvtenancy.ClusterWithinCeiling(level, c)
+		if env != ns {
+			what, outside = env+" on cluster "+t.Cluster, kvtenancy.DestinationWithinCeiling(level, c, env)
+		}
+		if outside != "" {
 			who := "a hub admin adds it under Admin > Tenants"
 			if parent := h.by[kvtenancy.ProjectTenant(p)].Spec.Parent; parent != "" {
 				who = "an admin of " + alias(h.by[parent]) + " adds it on its Child Tenants tab"
 			}
-			return notAllowed("Tenant %s may not deploy to %s on cluster %s: %s", alias(h.by[kvtenancy.ProjectTenant(p)]), env, t.Cluster, who)
+			return notAllowed("Tenant %s may not deploy to %s: %s", alias(h.by[kvtenancy.ProjectTenant(p)]), what, who)
 		}
 	}
 	return nil
@@ -463,9 +468,9 @@ func about(p *v1alpha1.Project, annotation, name string, info kvtenancy.VelaUXIn
 	setJSON(annotations(p), annotation, all, len(all) == 0)
 }
 
-// dropEnv takes the environment key off p with what is part of it, leaving its targets to spare. It returns the names
-// of those targets.
-func dropEnv(p *v1alpha1.Project, key string) {
+// dropEnv takes the environment key off p with what is part of it, leaving the targets it deployed through to spare.
+// The others naming it go too, unless it is to be written again.
+func dropEnv(p *v1alpha1.Project, key string, again bool) {
 	gone := map[string]bool{key: true}
 	for _, e := range p.Spec.Environments {
 		if partOf(p, e) == key {
@@ -479,10 +484,10 @@ func dropEnv(p *v1alpha1.Project, key string) {
 		if e == "" {
 			e = v1alpha1.DefaultEnvironment
 		}
-		if !gone[e] {
+		if !gone[e] || again && info[t.Name].Name == "" {
 			return false
 		}
-		if at := destinations(p, e); len(t.Clusters) == 1 {
+		if at := destinations(p, e); len(t.Clusters) == 1 && info[t.Name].Name != "" {
 			for _, d := range at {
 				if c, ns := split(d); c == t.Clusters[0] {
 					if ns == access.EnvironmentNamespace(p, *environment(p, e)) {
@@ -529,7 +534,7 @@ func putEnv(p *v1alpha1.Project, key, adopt string, r *model.Env, targets []kvte
 	}
 	named := p.Annotations[kvtenancy.AnnotationVelaUXEnv] != "" || key == v1alpha1.DefaultEnvironment && isNew
 	ns := access.EnvironmentNamespace(p, v1alpha1.ProjectEnvironment{Name: key, Namespace: adopt})
-	dropEnv(p, key)
+	dropEnv(p, key, true)
 	made := &v1alpha1.Project{ObjectMeta: metav1.ObjectMeta{Namespace: p.Namespace, Name: p.Name, Annotations: map[string]string{}},
 		Spec: v1alpha1.ProjectSpec{Namespace: kvtenancy.ProjectNamespace(p)}}
 	byName := map[string]kvtenancy.VelaUXTarget{}
@@ -590,7 +595,7 @@ func (s *Store) removeEnv(ctx context.Context, r *model.Env) error {
 		return notAllowed("env %s is the project's own namespace, so it goes with the project", r.Name)
 	}
 	_, err = s.editProject(ctx, e.p, func(p *v1alpha1.Project) error {
-		dropEnv(p, e.e.Name)
+		dropEnv(p, e.e.Name, false)
 		return nil
 	})
 	return err
@@ -612,7 +617,10 @@ func (s *Store) addTarget(ctx context.Context, r *model.Target) error {
 			return datastore.ErrRecordExist
 		}
 	}
-	at := spareTarget{VelaUXInfo: kvtenancy.VelaUXInfo{Alias: r.Alias, Description: r.Description, Variable: r.Variable}}
+	if r.Environment != "" {
+		return s.addEnvTarget(ctx, h, p, key, r)
+	}
+	at := spareTarget{VelaUXInfo: kvtenancy.VelaUXInfo{Name: h.projectName(p) + "-" + key, Alias: r.Alias, Description: r.Description, Variable: r.Variable}}
 	if r.Cluster != nil {
 		at.Cluster, at.Namespace = r.Cluster.ClusterName, r.Cluster.Namespace
 	}
@@ -620,6 +628,36 @@ func (s *Store) addTarget(ctx context.Context, r *model.Target) error {
 		spare := fromJSON[spareTarget](p.Annotations, annotationSpareTargets)
 		spare[key] = at
 		setJSON(annotations(p), annotationSpareTargets, spare, false)
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	h.put(written)
+	for _, t := range h.targets() {
+		if t.p == h.at(written) && t.key == key {
+			*r = *h.targetOf(t)
+			return nil
+		}
+	}
+	return nil
+}
+
+// addEnvTarget writes a new target of one of p's envs, some of its clusters or all of them.
+func (s *Store) addEnvTarget(ctx context.Context, h *hub, p *v1alpha1.Project, key string, r *model.Target) error {
+	e := h.env(r.Environment)
+	if e == nil || e.p != p {
+		return notAllowed("project %s has no environment %s", h.projectName(p), r.Environment)
+	}
+	has := h.envOf(e).Clusters
+	for _, c := range r.Clusters {
+		if !contains(has, c) {
+			return notAllowed("environment %s does not deploy to cluster %s: add it to the environment first", r.Environment, c)
+		}
+	}
+	written, err := s.editProject(ctx, p, func(p *v1alpha1.Project) error {
+		p.Spec.Targets = append(p.Spec.Targets, v1alpha1.Target{Name: key, Environment: e.e.Name, Clusters: r.Clusters})
+		about(p, kvtenancy.AnnotationVelaUXTargets, key, kvtenancy.VelaUXInfo{Alias: r.Alias, Description: r.Description, Variable: r.Variable})
 		return nil
 	})
 	if err != nil {
@@ -677,7 +715,7 @@ func (s *Store) writeTarget(ctx context.Context, r *model.Target) error {
 			e = x
 		}
 	}
-	if e == nil || t.given || !hasTarget(t.p, t.key) {
+	if e == nil || !t.own() || !hasTarget(t.p, t.key) {
 		return notAllowed("target %s comes from the project's environments or its Tenant: change it there", r.Name)
 	}
 	rec := h.envOf(e)

@@ -75,6 +75,17 @@ func TestProjectsOnTenantsLeaveNamespacesAndAccessToKubeVela(t *testing.T) {
 	_, err = es.UpdateEnv(ctx, "web-prod", apisv1.UpdateEnvRequest{Clusters: []string{"eu"}})
 	require.NoError(t, err)
 
+	live, err := tg.CreateTarget(ctx, apisv1.CreateTargetRequest{Name: "live", Project: "web", Environment: "web-prod"})
+	require.NoError(t, err)
+	require.Equal(t, []interface{}{"web-live", "web-prod", false}, []interface{}{live.Name, live.Environment, live.Fixed})
+	for size, want := range map[int]int{0: 3, 10: 2} {
+		all, err := tg.ListTargets(ctx, 1, size, "web")
+		require.NoError(t, err)
+		require.Len(t, all.Targets, want, "a page shows sys and live, not the ones the envs were given")
+		require.Equal(t, int64(want), all.Total)
+	}
+	require.NoError(t, tg.DeleteTarget(ctx, "web-live"), "its env goes on without it")
+
 	var nl corev1.NamespaceList
 	require.NoError(t, c.List(ctx, &nl))
 	for _, n := range nl.Items {

@@ -35,6 +35,8 @@ import (
 	"github.com/oam-dev/kubevela/pkg/accessrules"
 	"github.com/oam-dev/kubevela/pkg/multicluster"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
+
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
 )
 
 // A Tenant is administered as the person: VelaUX reads it, asks the hub what the person may change, and writes as
@@ -189,16 +191,28 @@ func (s *Store) TenantSettings(ctx context.Context, user string, groups []string
 		out.Can.Policies = s.allowed(ctx, c, "update", "tenants", t.Spec.Parent)
 	}
 	if out.Can.Policies {
-		if out.Clusters, err = s.clusters(ctx, h, t); err != nil {
+		if out.Clusters, err = s.clusters(ctx, h.level(t.Spec.Parent)); err != nil {
 			return nil, err
 		}
 	}
 	return out, nil
 }
 
-// clusters are the joined clusters the Tenants above t allow, the hub first.
-func (s *Store) clusters(ctx context.Context, h *hub, t *v1alpha1.Tenant) ([]Cluster, error) {
-	above := h.level(t.Spec.Parent)
+// ProjectClusters are the clusters the project's envs may use, the hub first.
+func (s *Store) ProjectClusters(ctx context.Context, project string) ([]Cluster, error) {
+	h, err := s.read(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p := h.project(project)
+	if p == nil {
+		return nil, datastore.ErrRecordNotExist
+	}
+	return s.clusters(ctx, h.level(kvtenancy.ProjectTenant(p)))
+}
+
+// clusters are the joined clusters the Tenants of level allow, the hub first.
+func (s *Store) clusters(ctx context.Context, level []*v1alpha1.Tenant) ([]Cluster, error) {
 	var joined corev1.SecretList
 	if err := s.Client.List(ctx, &joined, client.InNamespace(multicluster.ClusterGatewaySecretNamespace),
 		client.HasLabels{clustercommon.LabelKeyClusterCredentialType}); err != nil {
@@ -206,11 +220,11 @@ func (s *Store) clusters(ctx context.Context, h *hub, t *v1alpha1.Tenant) ([]Clu
 	}
 	sort.Slice(joined.Items, func(i, j int) bool { return joined.Items[i].Name < joined.Items[j].Name })
 	var out []Cluster
-	if roles.WithinDestinationCeiling(above, roles.Cluster{Name: multicluster.ClusterLocalName}) {
+	if roles.WithinDestinationCeiling(level, roles.Cluster{Name: multicluster.ClusterLocalName}) {
 		out = append(out, Cluster{Name: multicluster.ClusterLocalName})
 	}
 	for _, c := range joined.Items {
-		if roles.WithinDestinationCeiling(above, roles.Cluster{Name: c.Name, Labels: c.Labels}) {
+		if roles.WithinDestinationCeiling(level, roles.Cluster{Name: c.Name, Labels: c.Labels}) {
 			labels := maps.Clone(c.Labels)
 			maps.DeleteFunc(labels, func(k, _ string) bool { return strings.HasPrefix(k, "cluster.core.oam.dev/") })
 			out = append(out, Cluster{Name: c.Name, Alias: c.Annotations[clusterv1alpha1.AnnotationClusterAlias], Labels: labels})

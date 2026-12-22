@@ -451,6 +451,7 @@ func convertEnvModel2Base(env *model.Env, targets []*model.Target) *apisv1.Env {
 		Project:     apisv1.NameAlias{Name: env.Project},
 		Namespace:   env.Namespace,
 		Clusters:    env.Clusters,
+		Fixed:       env.Fixed,
 		CreateTime:  env.CreateTime,
 		UpdateTime:  env.UpdateTime,
 	}

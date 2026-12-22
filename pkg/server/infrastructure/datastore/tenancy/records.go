@@ -230,7 +230,9 @@ func destinations(p *v1alpha1.Project, name string) []string {
 	return nil
 }
 
-// target is one cluster of a Project's target, or of an environment that has no target, as a VelaUX target.
+// target is one cluster of a Project's target, or of an environment, as a VelaUX target. An env deploys through one for
+// each of its clusters: those VelaUX had or was given for it (own), else ones it is given. The Project's other targets
+// only name an environment, for topologies to use.
 type target struct {
 	p *v1alpha1.Project
 	// key is the target's name on the Project.
@@ -240,6 +242,8 @@ type target struct {
 	spare, given bool
 }
 
+func (t *target) own() bool { return t.given || !t.spare && t.info.Name != "" }
+
 func (h *hub) targets() []*target {
 	if h.tgsC != nil {
 		return h.tgsC
@@ -248,7 +252,7 @@ func (h *hub) targets() []*target {
 	for i := range h.projects {
 		p := &h.projects[i]
 		info := fromJSON[kvtenancy.VelaUXInfo](p.Annotations, kvtenancy.AnnotationVelaUXTargets)
-		used := map[string]bool{}
+		covered := map[string]bool{}
 		add := func(key, environment string, at []string) {
 			whole := environment
 			for _, e := range p.Spec.Environments {
@@ -256,12 +260,14 @@ func (h *hub) targets() []*target {
 					whole = o
 				}
 			}
-			used[whole] = true
 			for _, d := range at {
 				cluster, ns, _ := strings.Cut(d, "/")
 				t := &target{p: p, key: key, environment: whole, cluster: cluster, namespace: ns, info: info[key], name: key}
 				if len(at) > 1 {
 					t.name = key + "-" + cluster
+				}
+				if t.own() {
+					covered[whole+"/"+cluster] = true
 				}
 				out = append(out, t)
 			}
@@ -297,13 +303,16 @@ func (h *hub) targets() []*target {
 			sp := spare[name]
 			out = append(out, &target{p: p, key: name, name: name, cluster: sp.Cluster, namespace: sp.Namespace, info: sp.VelaUXInfo, spare: true})
 		}
-		// VelaUX deploys to targets, so an environment nobody made one for is given one for each cluster.
+		// VelaUX deploys to targets, so an environment is given one for each cluster it has none on.
 		for _, e := range access.ProjectEnvironments(p) {
-			if used[e.Name] || refused(p, e.Name) || partOf(p, e) != "" || e.Name == v1alpha1.DefaultEnvironment && hidesDefault(p) {
+			if refused(p, e.Name) || partOf(p, e) != "" || e.Name == v1alpha1.DefaultEnvironment && hidesDefault(p) {
 				continue
 			}
 			for _, d := range destinations(p, e.Name) {
 				cluster, ns, _ := strings.Cut(d, "/")
+				if covered[e.Name+"/"+cluster] {
+					continue
+				}
 				key := e.Name + "-" + cluster
 				out = append(out, &target{p: p, key: key, environment: e.Name, cluster: cluster, namespace: ns, name: key, info: info[key], given: true})
 			}
@@ -339,7 +348,8 @@ func stamp(b *model.BaseModel, m metav1.ObjectMeta) {
 
 func (h *hub) projectOf(p *v1alpha1.Project) *model.Project {
 	out := &model.Project{Name: h.projectName(p), Alias: p.Annotations[kvtenancy.AnnotationAlias], Owner: p.Annotations[kvtenancy.AnnotationVelaUXOwner],
-		Description: p.Annotations[kvtenancy.AnnotationDescription], Namespace: kvtenancy.ProjectNamespace(p)}
+		Description: p.Annotations[kvtenancy.AnnotationDescription], Namespace: kvtenancy.ProjectNamespace(p),
+		Tenant: kvtenancy.ProjectTenant(p), TenantAlias: alias(h.by[kvtenancy.ProjectTenant(p)])}
 	if out.Description == "" {
 		out.Description = p.Spec.Description
 	}
@@ -353,12 +363,12 @@ func (h *hub) projectOf(p *v1alpha1.Project) *model.Project {
 func (h *hub) envOf(e *env) *model.Env {
 	info := fromJSON[kvtenancy.VelaUXInfo](e.p.Annotations, kvtenancy.AnnotationVelaUXEnvironments)[e.e.Name]
 	out := &model.Env{Name: e.name, Alias: info.Alias, Description: info.Description, Project: h.projectName(e.p), Namespace: e.namespace(),
-		InProject: !e.adopted() && !e.isDefault()}
-	if out.Alias == "" && out.Name != e.e.Name && e.p.Annotations[kvtenancy.AnnotationVelaUXEnv] == "" && kvtenancy.ProjectTenant(e.p) != kvtenancy.PlatformTenant() {
+		InProject: !e.adopted() && !e.isDefault(), Fixed: len(e.e.AllowedDestinations) > 0}
+	if out.Alias == "" && out.Name == h.projectName(e.p)+"-"+e.e.Name {
 		out.Alias = e.e.Name
 	}
 	for _, t := range h.targets() {
-		if t.p == e.p && !t.spare && t.environment == e.e.Name {
+		if t.p == e.p && t.own() && t.environment == e.e.Name {
 			out.Targets = append(out.Targets, t.name)
 		}
 	}
@@ -373,6 +383,12 @@ func (h *hub) envOf(e *env) *model.Env {
 func (h *hub) targetOf(t *target) *model.Target {
 	out := &model.Target{Name: t.name, Alias: t.info.Alias, Description: t.info.Description, Project: h.projectName(t.p), Variable: t.info.Variable,
 		Cluster: &model.ClusterTarget{ClusterName: t.cluster, Namespace: t.namespace}}
+	out.Fixed, out.Given = !t.spare && !hasTarget(t.p, t.key), t.given
+	for _, e := range h.envs() {
+		if e.p == t.p && e.e.Name == t.environment {
+			out.Environment = e.name
+		}
+	}
 	if out.Alias == "" && out.Name != t.key && out.Name != t.info.Name {
 		out.Alias = t.key
 	}

@@ -27,6 +27,8 @@ import (
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/domain/service"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
 	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
@@ -42,6 +44,8 @@ type project struct {
 	ContextService     service.ContextService     `inject:""`
 	RBACService        service.RBACService        `inject:""`
 	ReportService      service.ReportService      `inject:""`
+	// Store answers what a project's Tenant allows it, with Tenants on.
+	Store datastore.DataStore `inject:"datastore"`
 	// PermissionSetService answers which permission sets apply in a project.
 	PermissionSetService service.PermissionSetService `inject:""`
 }
@@ -126,6 +130,14 @@ func (n *project) GetWebServiceRoute() *restful.WebService {
 		Filter(n.RbacService.CheckPerm("project", "detail")).
 		Returns(200, "OK", apis.EmptyResponse{}).
 		Writes(apis.EmptyResponse{}))
+
+	ws.Route(ws.GET("/{projectName}/clusters").To(n.listProjectClusters).
+		Doc("the clusters a project's environments may use, with Tenants on").
+		Metadata(restfulspec.KeyOpenAPITags, tags).
+		Param(ws.PathParameter("projectName", "identifier of the project").DataType("string")).
+		Filter(n.RbacService.CheckPerm("project", "detail")).
+		Returns(200, "OK", apis.ProjectClusters{}).
+		Writes(apis.ProjectClusters{}))
 
 	ws.Route(ws.POST("/{projectName}/users").To(n.createProjectUser).
 		Doc("add a user to a project").
@@ -529,6 +541,21 @@ func (n *project) listProjectTargets(req *restful.Request, res *restful.Response
 		bcode.ReturnError(req, res, err)
 		return
 	}
+}
+
+func (n *project) listProjectClusters(req *restful.Request, res *restful.Response) {
+	out := apis.ProjectClusters{Clusters: []apis.TenantCluster{}}
+	if ts, ok := n.Store.(*tenancy.Store); ok {
+		clusters, err := ts.ProjectClusters(req.Request.Context(), req.PathParameter("projectName"))
+		if err != nil {
+			bcode.ReturnError(req, res, err)
+			return
+		}
+		for _, c := range clusters {
+			out.Clusters = append(out.Clusters, apis.TenantCluster{Name: c.Name, Alias: c.Alias, Labels: c.Labels})
+		}
+	}
+	write(req, res, out, nil)
 }
 
 func (n *project) createProjectUser(req *restful.Request, res *restful.Response) {

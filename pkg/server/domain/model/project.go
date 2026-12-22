@@ -28,6 +28,10 @@ type Project struct {
 	Owner       string `json:"owner"`
 	Description string `json:"description,omitempty"`
 	Namespace   string `json:"namespace"`
+
+	// Tenant is, with tenancy on, the Tenant the project is in.
+	Tenant      string `json:"tenant,omitempty" gorm:"-"`
+	TenantAlias string `json:"tenantAlias,omitempty" gorm:"-"`
 }
 
 // GetNamespace get the namespace name of this project.

@@ -42,6 +42,9 @@ type Env struct {
 
 	// Clusters are, with tenancy on, the clusters the env deploys to. Setting them needs no target.
 	Clusters []string `json:"clusters,omitempty" gorm:"-"`
+
+	// Fixed is set where a hub admin chose what the env deploys to.
+	Fixed bool `json:"fixed,omitempty" gorm:"-"`
 }
 
 // TableName return custom table name
