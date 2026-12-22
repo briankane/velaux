@@ -23,6 +23,7 @@ import (
 	"github.com/stretchr/testify/require"
 	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
@@ -142,4 +143,39 @@ func TestAHubWithNoNestedTenantsOffersNone(t *testing.T) {
 	ts, err := (&Store{DataStore: ds, Client: c}).Tenants(ctx, "cat", nil, true)
 	require.NoError(t, err)
 	require.Empty(t, ts, "projects alone need no switcher")
+}
+
+func TestATenantsAdminsAreAdminsOfItsProjects(t *testing.T) {
+	ctx, s := acme(t)
+	admin := func(kind, name string, assume bool) v1alpha1.TenantAdmin {
+		return v1alpha1.TenantAdmin{Subject: rbacv1.Subject{Kind: kind, APIGroup: rbacv1.GroupName, Name: name}, Assume: assume}
+	}
+	for name, admins := range map[string][]v1alpha1.TenantAdmin{
+		"acme": {admin("User", "ann", false)},
+		"shop": {admin("User", "sue", false), admin("User", "tim", true), admin("User", "cat", false), admin("Group", "ops", false)},
+	} {
+		tn := &v1alpha1.Tenant{}
+		require.NoError(t, s.Client.Get(ctx, client.ObjectKey{Name: name}, tn))
+		tn.Spec.Admins = admins
+		require.NoError(t, s.Client.Update(ctx, tn))
+	}
+	us, err := s.List(ctx, &model.ProjectUser{ProjectName: "shop"}, nil)
+	require.NoError(t, err)
+	got := map[string][]string{}
+	for _, u := range us {
+		got[u.(*model.ProjectUser).Username] = u.(*model.ProjectUser).UserRoles
+	}
+	require.Equal(t, map[string][]string{
+		"ann": {"project-admin"},                  // an admin above
+		"sue": {"project-admin"},                  // its own
+		"tim": nil,                                // only during a session
+		"cat": {"app-developer", "project-admin"}, // a member too
+	}, got)
+
+	require.NoError(t, s.Put(ctx, &model.ProjectUser{ProjectName: "shop", Username: "sue", UserRoles: []string{"project-admin"}, GroupRoles: []string{"project-viewer"}}))
+	shop := &v1alpha1.Tenant{}
+	require.NoError(t, s.Client.Get(ctx, client.ObjectKey{Name: "shop"}, shop))
+	require.Len(t, shop.Spec.Members, 1, "signing in makes an admin no member")
+	require.ErrorContains(t, s.Delete(ctx, &model.ProjectUser{ProjectName: "shop", Username: "tim"}), "Tenant settings")
+	require.NoError(t, s.Delete(ctx, &model.ProjectUser{ProjectName: "shop", Username: "cat"}), "their membership goes")
 }

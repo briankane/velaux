@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -403,7 +404,7 @@ func (s *Store) records(ctx context.Context, table string) ([]datastore.Entity, 
 			if !h.inScope(ctx, h.tenants[i].Name) {
 				continue
 			}
-			for _, u := range membersOf(&h.tenants[i]) {
+			for _, u := range membersOf(&h.tenants[i], h.admins(h.tenants[i].Name)) {
 				out = append(out, u)
 			}
 		}
@@ -499,7 +500,7 @@ func velauxRole(r v1alpha1.ProjectRole) string {
 	return ""
 }
 
-func membersOf(t *v1alpha1.Tenant) []*model.ProjectUser {
+func membersOf(t *v1alpha1.Tenant, admins map[string]bool) []*model.ProjectUser {
 	roles := map[string][]string{}
 	for _, m := range t.Spec.Members {
 		if m.Subject.Kind != rbacv1.UserKind {
@@ -517,6 +518,13 @@ func membersOf(t *v1alpha1.Tenant) []*model.ProjectUser {
 	groups := rolesByUser(t, annotationGroupRoles)
 	for u := range groups {
 		if _, ok := roles[u]; !ok {
+			roles[u] = nil
+		}
+	}
+	for u, standing := range admins {
+		if rs, ok := roles[u]; standing && !contains(rs, roleProjectAdmin) {
+			roles[u] = append(rs, roleProjectAdmin)
+		} else if !ok {
 			roles[u] = nil
 		}
 	}
@@ -942,17 +950,57 @@ func (s *Store) repin(ctx context.Context, project, target string) error {
 	return nil
 }
 
+// roleProjectAdmin is VelaUX's role for what a Tenant's admins hold in each of its projects.
+const roleProjectAdmin = "project-admin"
+
+// admins are the users who are admins of tenant or of one above it: true where they hold the role, false where
+// they take it for a session.
+func (h *hub) admins(tenant string) map[string]bool {
+	out := map[string]bool{}
+	for _, n := range chain(h.by, tenant) {
+		for _, a := range h.by[n].Spec.Admins {
+			if a.Subject.Kind == rbacv1.UserKind {
+				out[a.Subject.Name] = out[a.Subject.Name] || !a.Assume
+			}
+		}
+	}
+	return out
+}
+
 // writeMember sets a user's roles on the project's Tenant: built-in roles as members, others for VelaUX alone.
 func (s *Store) writeMember(ctx context.Context, u *model.ProjectUser) error {
+	h, err := s.read(ctx)
+	if err != nil {
+		return err
+	}
+	// A Tenant admin's role comes with being one; written back with their record, it is not a membership.
+	roles := u.UserRoles
+	if own := h.by[u.ProjectName]; own != nil && h.admins(own.Name)[u.Username] {
+		member := slices.ContainsFunc(membersOf(own, nil), func(m *model.ProjectUser) bool {
+			return m.Username == u.Username && contains(m.UserRoles, roleProjectAdmin)
+		})
+		if !member {
+			roles = slices.DeleteFunc(slices.Clone(roles), func(r string) bool { return r == roleProjectAdmin })
+		}
+	}
 	t := &v1alpha1.Tenant{}
 	return s.edit(ctx, t, client.ObjectKey{Name: u.ProjectName}, func() error {
-		setMember(t, u.Username, u.UserRoles, u.GroupRoles)
+		setMember(t, u.Username, roles, u.GroupRoles)
 		return nil
 	})
 }
 
 func (s *Store) removeMember(ctx context.Context, u *model.ProjectUser) error {
+	h, err := s.read(ctx)
+	if err != nil {
+		return err
+	}
 	t := &v1alpha1.Tenant{}
+	if own := h.by[u.ProjectName]; own != nil {
+		if _, admin := h.admins(own.Name)[u.Username]; admin && !slices.ContainsFunc(membersOf(own, nil), func(m *model.ProjectUser) bool { return m.Username == u.Username }) {
+			return datastore.NewDBError(fmt.Errorf("%s is an admin of the Tenant: remove them in Tenant settings", u.Username))
+		}
+	}
 	return s.edit(ctx, t, client.ObjectKey{Name: u.ProjectName}, func() error {
 		setMember(t, u.Username, nil, nil)
 		return nil
