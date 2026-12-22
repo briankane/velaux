@@ -21,6 +21,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -68,6 +69,11 @@ func TestMigrateWritesTenantsOnce(t *testing.T) {
 	require.Equal(t, []string{"shop", "dev", "prod"}, m.Projects, "named in their Tenant, holding namespaces shop, shop-dev and shop-prod")
 	require.Contains(t, m.Report, "user bob holds custom role deployer in VelaUX project shop (permissions app-management): VelaUX keeps it, tenancy does not; give them a project role on Tenant shop")
 	require.Contains(t, m.Report, "user admin holds VelaUX platform roles admin: there is no hub membership to map them to yet; bind them as hub admins are bound today")
+
+	home := &corev1.Namespace{}
+	require.NoError(t, c.Get(ctx, client.ObjectKey{Name: "vela-tenant-shop"}, home), "a hub refuses a Project in a namespace that is not there")
+	require.Equal(t, "shop", home.Labels[kvtenancy.LabelTenantNamespace])
+	require.Equal(t, model.AutoGenDesc, kvtenancy.VelaUXSyncedDescription, "KubeVela knows a synced record by VelaUX's own mark")
 
 	prod := &v1alpha1.Project{}
 	require.NoError(t, c.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-shop", Name: "prod"}, prod))

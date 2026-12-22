@@ -652,6 +652,9 @@ func (s *Store) writeProject(ctx context.Context, p *model.Project) error {
 		if ns == "" {
 			return nil
 		}
+		if err := ensureTenantNamespace(ctx, s.Client, p.Name); err != nil {
+			return datastore.NewDBError(err)
+		}
 		hp := kvtenancy.AdoptingProject(ns, p.Name)
 		if err := s.Client.Create(ctx, hp); err != nil && !apierrors.IsAlreadyExists(err) {
 			return datastore.NewDBError(err)
