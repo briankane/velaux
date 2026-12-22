@@ -138,3 +138,39 @@ export const removeProject = (name: string, project: string): Promise<TenantSett
 
 export const createTopTenant = (child: { name: string; alias?: string }): Promise<TenantSettings> =>
   post(base, child, true);
+
+/** AccessState is what a Tenant's projects, or one of them, may do with a thing. */
+export type AccessState = 'notAllowed' | 'canBeGiven' | 'given';
+
+/** AccessThing is one definition, or one effect of a package's functions, by the role that grants it. */
+export interface AccessThing {
+  role: string;
+  kind: string;
+  name: string;
+  group?: string;
+  privileged?: boolean;
+  state: AccessState;
+  why: string;
+  /** allowedAbove is false where a Tenant above does not allow it; givenAbove is set where a level above gives it. */
+  allowedAbove: boolean;
+  givenAbove: boolean;
+}
+
+export interface TenantAccess {
+  tenant: string;
+  project?: string;
+  projects: string[];
+  /** hubDefault is the role every project no Tenant limits holds. */
+  hubDefault?: string;
+  things: AccessThing[];
+  canLimit: boolean;
+  canGive: boolean;
+}
+
+export const loadAccess = (name: string, project?: string): Promise<TenantAccess> =>
+  get(`${base}/${name}/access`, { params: { project }, customError: true });
+
+export const setAccess = (
+  name: string,
+  change: { project?: string; roles: string[]; state: AccessState }
+): Promise<TenantAccess> => put(`${base}/${name}/access`, change, true);

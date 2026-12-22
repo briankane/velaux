@@ -74,6 +74,10 @@ func (t *tenantSettings) GetWebServiceRoute() *restful.WebService {
 	ws.Route(ws.DELETE("/{tenantName}/projects/{projectName}").To(t.removeProject).Doc("delete a Project of the Tenant; its namespace stays").
 		Metadata(restfulspec.KeyOpenAPITags, tags).Param(tenant).Param(ws.PathParameter("projectName", "the Project").DataType("string")).
 		Returns(200, "OK", apis.TenantSettings{}).Writes(apis.TenantSettings{}))
+	ws.Route(ws.GET("/{tenantName}/access").To(t.access).Doc("what a Tenant's projects, or one of them, may use").Metadata(restfulspec.KeyOpenAPITags, tags).
+		Param(tenant).Param(ws.QueryParameter("project", "one of the Tenant's projects").DataType("string")).Returns(200, "OK", apis.TenantAccess{}).Writes(apis.TenantAccess{}))
+	ws.Route(ws.PUT("/{tenantName}/access").To(t.setAccess).Doc("allow, give or stop allowing definitions and packages").Metadata(restfulspec.KeyOpenAPITags, tags).
+		Param(tenant).Reads(apis.SetTenantAccess{}).Returns(200, "OK", apis.TenantAccess{}).Writes(apis.TenantAccess{}))
 	ws.Filter(authCheckFilter)
 	return ws
 }
@@ -138,6 +142,53 @@ func (t *tenantSettings) handle(req *restful.Request, res *restful.Response, act
 
 func (t *tenantSettings) get(req *restful.Request, res *restful.Response) {
 	t.handle(req, res, func(*tenancy.Store, *model.User) (string, error) { return req.PathParameter("tenantName"), nil })
+}
+
+func (t *tenantSettings) access(req *restful.Request, res *restful.Response) {
+	ts, u, err := t.who(req)
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	t.writeAccess(req, res, ts, u, req.QueryParameter("project"), nil)
+}
+
+func (t *tenantSettings) setAccess(req *restful.Request, res *restful.Response) {
+	ts, u, err := t.who(req)
+	var body apis.SetTenantAccess
+	if err == nil {
+		err = req.ReadEntity(&body)
+	}
+	if err == nil {
+		err = validate.Struct(&body)
+	}
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	// A refusal says why, so it is told only to someone who reaches the Tenant.
+	if _, err := ts.TenantSettings(req.Request.Context(), u.Name, u.Groups, slices.Contains(u.UserRoles, service.AdminRole), req.PathParameter("tenantName")); err != nil {
+		t.settings(req, res, ts, u, req.PathParameter("tenantName"), err)
+		return
+	}
+	t.writeAccess(req, res, ts, u, body.Project, ts.SetAccess(req.Request.Context(), u.Name, u.Groups, req.PathParameter("tenantName"), body.Project, body.Roles, body.State))
+}
+
+func (t *tenantSettings) writeAccess(req *restful.Request, res *restful.Response, ts *tenancy.Store, u *model.User, project string, err error) {
+	name := req.PathParameter("tenantName")
+	var a *tenancy.Access
+	if err == nil {
+		a, err = ts.Access(req.Request.Context(), u.Name, u.Groups, slices.Contains(u.UserRoles, service.AdminRole), name, project)
+	}
+	if err != nil {
+		t.settings(req, res, ts, u, name, err)
+		return
+	}
+	out := apis.TenantAccess{Tenant: a.Tenant, Project: a.Project, Projects: append([]string{}, a.Projects...), HubDefault: a.HubDefault, Things: []apis.AccessThing{}, CanLimit: a.CanLimit, CanGive: a.CanGive}
+	for _, x := range a.Things {
+		out.Things = append(out.Things, apis.AccessThing(x))
+	}
+	write(req, res, out, nil)
 }
 
 func (t *tenantSettings) people(req *restful.Request, res *restful.Response) {

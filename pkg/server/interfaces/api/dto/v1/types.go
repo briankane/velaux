@@ -1975,6 +1975,37 @@ type TenantCluster struct {
 	Labels map[string]string `json:"labels,omitempty"`
 }
 
+// AccessThing is one definition, or one effect of a package, and what a Tenant's projects may do with it.
+type AccessThing struct {
+	Role         string `json:"role"`
+	Kind         string `json:"kind"`
+	Name         string `json:"name"`
+	Group        string `json:"group,omitempty"`
+	Privileged   bool   `json:"privileged,omitempty"`
+	State        string `json:"state"`
+	Why          string `json:"why"`
+	AllowedAbove bool   `json:"allowedAbove"`
+	GivenAbove   bool   `json:"givenAbove"`
+}
+
+// TenantAccess is what a Tenant's projects, or one of them, may use.
+type TenantAccess struct {
+	Tenant     string        `json:"tenant"`
+	Project    string        `json:"project,omitempty"`
+	Projects   []string      `json:"projects"`
+	HubDefault string        `json:"hubDefault,omitempty"`
+	Things     []AccessThing `json:"things"`
+	CanLimit   bool          `json:"canLimit"`
+	CanGive    bool          `json:"canGive"`
+}
+
+// SetTenantAccess puts things, by role, in a state: notAllowed, canBeGiven or given.
+type SetTenantAccess struct {
+	Project string   `json:"project,omitempty" optional:"true"`
+	Roles   []string `json:"roles"`
+	State   string   `json:"state" validate:"oneof=notAllowed canBeGiven given"`
+}
+
 // ProjectClusters are the clusters a project's envs may use.
 type ProjectClusters struct {
 	Clusters []TenantCluster `json:"clusters"`

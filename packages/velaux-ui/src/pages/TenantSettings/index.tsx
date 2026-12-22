@@ -23,6 +23,7 @@ import type {
 } from '../../api/tenantSettings';
 import { PageHeader } from '../../components/PageHeader';
 import { DestinationsCell, DestinationsDialog, DestinationsTable } from '../../components/TenantDestinations';
+import { AccessTab } from './Access';
 import { SharingTab } from './Sharing';
 import { PlatformMark } from '../../components/PlatformMark';
 import { PageTab, PageTabs } from '../../components/PageTabs';
@@ -39,6 +40,7 @@ const tabs = [
   { id: 'members', label: 'Members' },
   { id: 'projects', label: 'Projects' },
   { id: 'children', label: 'Child Tenants' },
+  { id: 'access', label: 'Access' },
   { id: 'sharing', label: 'Sharing' },
   { id: 'policies', label: 'Policies' },
 ];
@@ -396,6 +398,8 @@ const TenantSettings = (props: Props) => {
           )}
         </Message>
       )}
+
+      {tab === 'access' && <AccessTab tenant={s.name} setBy={above} />}
 
       {tab === 'sharing' && (
         <SharingTab

@@ -173,6 +173,7 @@ hub GET /api/v1/system_info/tenancy systemSetting:update
 hub GET /api/v1/targets/ target:list
 hub GET /api/v1/targets/{targetName} target:detail
 hub GET /api/v1/tenant_settings/{tenantName} signed-in
+hub GET /api/v1/tenant_settings/{tenantName}/access signed-in
 hub GET /api/v1/tenants/ signed-in
 hub GET /api/v1/token_integrations/ tokenIntegration:list
 hub GET /api/v1/token_integrations/machine_access tokenIntegration:list
@@ -314,6 +315,7 @@ hub PUT /api/v1/system_info/ systemSetting:update
 hub PUT /api/v1/system_info/experimental_features/{feature} systemSetting:update
 hub PUT /api/v1/system_info/password_sign_in systemSetting:update
 hub PUT /api/v1/targets/{targetName} target:update
+hub PUT /api/v1/tenant_settings/{tenantName}/access signed-in
 hub PUT /api/v1/tenant_settings/{tenantName}/people signed-in
 hub PUT /api/v1/tenant_settings/{tenantName}/policies signed-in
 hub PUT /api/v1/tenant_settings/{tenantName}/sharing signed-in
