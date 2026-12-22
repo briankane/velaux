@@ -111,7 +111,7 @@ func (t *tenantSettings) settings(req *restful.Request, res *restful.Response, t
 		return
 	}
 	out := apis.TenantSettings{Platform: s.Platform, Name: s.Name, Alias: s.Alias, Parent: s.Parent, Path: s.Path, Admins: s.Admins, Members: s.Members,
-		Projects: s.Projects, Home: s.Home, HomeProject: s.HomeProject, Sessions: s.Sessions, Targets: s.Targets, Attributes: s.Attributes, Children: []apis.TenantChild{},
+		Projects: s.Projects, Home: s.Home, HomeProject: s.HomeProject, Sessions: s.Sessions, AllowedPlacements: s.AllowedPlacements, Attributes: s.Attributes, Children: []apis.TenantChild{},
 		Can: apis.TenantCan{People: s.Can.People, Children: s.Can.Children, Projects: s.Can.Projects, Policies: s.Can.Policies}}
 	out.Sharing, out.Connections = []apis.TenantSharing{}, append([]accessrules.Connection{}, s.Connections...)
 	for _, x := range s.Sharing {
@@ -170,7 +170,7 @@ func (t *tenantSettings) policies(req *restful.Request, res *restful.Response) {
 			return name, err
 		}
 		return name, ts.SetPolicies(req.Request.Context(), u.Name, u.Groups, name,
-			tenancy.Policies{Sessions: body.Sessions, Targets: body.Targets, Attributes: body.Attributes})
+			tenancy.Policies{Sessions: body.Sessions, AllowedPlacements: body.AllowedPlacements, Attributes: body.Attributes})
 	})
 }
 

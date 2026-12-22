@@ -799,13 +799,13 @@ func (s *Store) envProject(ctx context.Context, name string) (*v1alpha1.Project,
 }
 
 // pins are the Project's targets for an env's named targets, from its Tenant.
-func (s *Store) pins(ctx context.Context, e *model.Env) ([]v1alpha1.TargetSelector, error) {
+func (s *Store) pins(ctx context.Context, e *model.Env) ([]v1alpha1.PlacementSelector, error) {
 	t := &v1alpha1.Tenant{}
 	if err := s.Client.Get(ctx, client.ObjectKey{Name: e.Project}, t); err != nil {
 		return nil, datastore.NewDBError(err)
 	}
 	named := namedTargets(t)
-	var out []v1alpha1.TargetSelector
+	var out []v1alpha1.PlacementSelector
 	for _, n := range e.Targets {
 		info, ok := named[n]
 		if !ok {
@@ -834,7 +834,7 @@ func (s *Store) writeEnv(ctx context.Context, e *model.Env) error {
 		setOrDrop(a, kvtenancy.AnnotationAlias, e.Alias)
 		setOrDrop(a, kvtenancy.AnnotationDescription, e.Description)
 		setJSON(a, kvtenancy.AnnotationVelaUXEnvTargets, e.Targets, len(e.Targets) == 0)
-		p.Spec.Targets = pins
+		p.Spec.AllowedPlacements = pins
 	}
 	existing, err := s.envProject(ctx, e.Name)
 	if errors.Is(err, datastore.ErrRecordNotExist) {

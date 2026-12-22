@@ -29,7 +29,7 @@ export interface SessionLimits {
   };
 }
 
-export interface TargetSelector {
+export interface PlacementSelector {
   cluster?: string;
   clusterSelector?: { matchLabels?: Record<string, string> };
   envs: string[];
@@ -80,7 +80,7 @@ export interface TenantSettings {
   sharing?: Sharing[];
   connections?: Connection[];
   sessions?: Record<string, SessionLimits>;
-  targets?: TargetSelector[];
+  allowedPlacements?: PlacementSelector[];
   attributes?: Record<string, string>;
   can: { people: boolean; children: boolean; projects: boolean; policies: boolean };
 }
@@ -97,7 +97,7 @@ export const setPeople = (
 
 export const setPolicies = (
   name: string,
-  policies: { sessions: Record<string, SessionLimits>; targets: TargetSelector[]; attributes: Record<string, string> }
+  policies: { sessions: Record<string, SessionLimits>; allowedPlacements: PlacementSelector[]; attributes: Record<string, string> }
 ): Promise<TenantSettings> => put(`${base}/${name}/policies`, policies, true);
 
 export const setSharing = (name: string, project: string, rules: SharingRule[]): Promise<TenantSettings> =>

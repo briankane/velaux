@@ -16,7 +16,7 @@ import type {
   Member,
   SessionLimits,
   Subject,
-  TargetSelector,
+  PlacementSelector,
   TenantSettings as Settings,
   TenantAdmin,
 } from '../../api/tenantSettings';
@@ -329,14 +329,14 @@ const TenantSettings = (props: Props) => {
   const policies = (
     p: Partial<{
       sessions: Record<string, SessionLimits>;
-      targets: TargetSelector[];
+      allowedPlacements: PlacementSelector[];
       attributes: Record<string, string>;
     }>
   ) =>
     save(
       setPolicies(s.name, {
         sessions: s.sessions || {},
-        targets: s.targets || [],
+        allowedPlacements: s.allowedPlacements || [],
         attributes: s.attributes || {},
         ...p,
       }),
@@ -675,27 +675,27 @@ const TenantSettings = (props: Props) => {
 
           <div className="tenant-section-head">
             <h3>
-              <Translation>Targets</Translation>
+              <Translation>Allowed Placements</Translation>
             </h3>
             {s.can.policies && (
               <Button
                 onClick={() =>
                   setDialog(
-                    <TargetDialog
+                    <PlacementDialog
                       onClose={() => setDialog(undefined)}
-                      onOk={(x) => policies({ targets: [...(s.targets || []), x] })}
+                      onOk={(x) => policies({ allowedPlacements: [...(s.allowedPlacements || []), x] })}
                     />
                   )
                 }
               >
-                <Translation>Add Target</Translation>
+                <Translation>Add Placement</Translation>
               </Button>
             )}
           </div>
-          <Table dataSource={s.targets || []} locale={locale().Table}>
+          <Table dataSource={s.allowedPlacements || []} locale={locale().Table}>
             <Table.Column
               title={t('Cluster')}
-              cell={(_: any, __: number, x: TargetSelector) =>
+              cell={(_: any, __: number, x: PlacementSelector) =>
                 x.cluster ||
                 Object.entries(x.clusterSelector?.matchLabels || {})
                   .map(([k, v]) => `${k}=${v}`)
@@ -704,7 +704,7 @@ const TenantSettings = (props: Props) => {
             />
             <Table.Column
               title={t('Namespaces')}
-              cell={(_: any, __: number, x: TargetSelector) => (x.envs || []).join(', ')}
+              cell={(_: any, __: number, x: PlacementSelector) => (x.envs || []).join(', ')}
             />
             {s.can.policies && (
               <Table.Column
@@ -713,7 +713,7 @@ const TenantSettings = (props: Props) => {
                   <Button
                     text
                     warning
-                    onClick={() => policies({ targets: (s.targets || []).filter((__, j) => j !== i) })}
+                    onClick={() => policies({ allowedPlacements: (s.allowedPlacements || []).filter((__, j) => j !== i) })}
                   >
                     <Translation>Remove</Translation>
                   </Button>
@@ -770,8 +770,8 @@ const TenantSettings = (props: Props) => {
   );
 };
 
-/** TargetDialog asks for a cluster and the namespaces there. */
-const TargetDialog = (props: { onClose: () => void; onOk: (t: TargetSelector) => void }) => {
+/** PlacementDialog asks for a cluster and the namespaces there. */
+const PlacementDialog = (props: { onClose: () => void; onOk: (t: PlacementSelector) => void }) => {
   const [cluster, setCluster] = useState('local');
   const [envs, setEnvs] = useState('');
   const list = envs
@@ -782,7 +782,7 @@ const TargetDialog = (props: { onClose: () => void; onOk: (t: TargetSelector) =>
     <Dialog
       v2
       visible
-      title={<Translation>Add Target</Translation>}
+      title={<Translation>Add Placement</Translation>}
       locale={locale().Dialog}
       onClose={props.onClose}
       onCancel={props.onClose}

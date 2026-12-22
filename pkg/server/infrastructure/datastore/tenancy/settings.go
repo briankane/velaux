@@ -54,12 +54,12 @@ type Settings struct {
 	HomeProject string
 	// Sharing is what the Tenant and its Projects share with other Tenants; Connections are the Platform's that
 	// touch the Tenant, which bound it.
-	Sharing     []Sharing
-	Connections []accessrules.Connection
-	Sessions    map[v1alpha1.ProjectRole]*v1alpha1.SessionLimits
-	Targets     []v1alpha1.TargetSelector
-	Attributes  map[string]string
-	Can         Can
+	Sharing           []Sharing
+	Connections       []accessrules.Connection
+	Sessions          map[v1alpha1.ProjectRole]*v1alpha1.SessionLimits
+	AllowedPlacements []v1alpha1.PlacementSelector
+	Attributes        map[string]string
+	Can               Can
 }
 
 // Sharing is one sharing rule: a Project's, or with Project empty, the Tenant's own shared objects'. Closed says
@@ -88,9 +88,9 @@ type Can struct {
 
 // Policies are the fields the level above sets.
 type Policies struct {
-	Sessions   map[v1alpha1.ProjectRole]*v1alpha1.SessionLimits
-	Targets    []v1alpha1.TargetSelector
-	Attributes map[string]string
+	Sessions          map[v1alpha1.ProjectRole]*v1alpha1.SessionLimits
+	AllowedPlacements []v1alpha1.PlacementSelector
+	Attributes        map[string]string
 }
 
 func (s *Store) person(user string, groups []string) (client.Client, error) {
@@ -123,7 +123,7 @@ func (s *Store) TenantSettings(ctx context.Context, user string, groups []string
 		return nil, ErrNotReached
 	}
 	out := &Settings{Name: t.Name, Alias: alias(t), Parent: t.Spec.Parent, Admins: t.Spec.Admins, Members: t.Spec.Members,
-		Home: home(t), Targets: t.Spec.Targets, Attributes: t.Spec.Attributes, Sessions: map[v1alpha1.ProjectRole]*v1alpha1.SessionLimits{}}
+		Home: home(t), AllowedPlacements: t.Spec.AllowedPlacements, Attributes: t.Spec.Attributes, Sessions: map[v1alpha1.ProjectRole]*v1alpha1.SessionLimits{}}
 	up := chain(h.by, name)
 	for i := len(up) - 1; i >= 0; i-- {
 		out.Path = append(out.Path, alias(h.by[up[i]]))
@@ -244,7 +244,7 @@ func (s *Store) SetSharing(ctx context.Context, user string, groups []string, na
 // settings are kept.
 func (s *Store) SetPolicies(ctx context.Context, user string, groups []string, name string, p Policies) error {
 	return s.change(ctx, user, groups, name, func(t *v1alpha1.Tenant) {
-		t.Spec.Targets, t.Spec.Attributes = p.Targets, p.Attributes
+		t.Spec.AllowedPlacements, t.Spec.Attributes = p.AllowedPlacements, p.Attributes
 		roles := t.Spec.ProjectRoles
 		if roles == nil {
 			roles = map[v1alpha1.ProjectRole]v1alpha1.ProjectRoleSettings{}
@@ -259,7 +259,7 @@ func (s *Store) SetPolicies(ctx context.Context, user string, groups []string, n
 			}
 		}
 		for r, rs := range roles {
-			if rs.Sessions == nil && len(rs.OperationImpact) == 0 && len(rs.TargetAccess) == 0 {
+			if rs.Sessions == nil && len(rs.OperationImpact) == 0 && len(rs.PlacementAccess) == 0 {
 				delete(roles, r)
 			}
 		}
