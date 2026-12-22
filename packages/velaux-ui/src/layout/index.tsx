@@ -93,7 +93,7 @@ export default function MainLayout(props: any) {
                       <HubPicker />
                       {!portalRoot && <SessionStatus />}
                     </div>
-                    {!portalRoot && <QuickSearch userInfo={props.userInfo} />}
+                    {!portalRoot && <QuickSearch />}
                     <div className="layout-topbar-end">
                       <ProjectPicker />
                     </div>

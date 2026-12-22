@@ -27,6 +27,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/emicklei/go-restful/v3"
 	"github.com/julienschmidt/httprouter"
@@ -2040,28 +2041,62 @@ func (p *rbacServiceImpl) CreatePermission(ctx context.Context, projectName stri
 	return assembler.ConvertPermission2DTO(&permission), nil
 }
 
-// ensureProjectRoles writes VelaUX's built-in roles for a project it did not make, such as a Tenant applied with
-// kubectl.
+// ensureProjectRoles writes VelaUX's built-in roles for a project it did not make, such as one applied with kubectl.
+// Each missing one is written alone, permissions before the roles naming them, so a write that was cut short, or raced
+// another, is finished by the next. It outlives the request that needed it.
 func (p *rbacServiceImpl) ensureProjectRoles(ctx context.Context, projectName string) error {
-	n, err := p.Store.Count(ctx, &model.Role{Project: projectName}, nil)
+	held, err := p.Store.List(ctx, &model.Role{Project: projectName}, nil)
 	if err != nil {
 		return err
 	}
-	if n == 0 {
-		return p.SyncDefaultRoleAndUsersForProject(ctx, &model.Project{Name: projectName})
+	has := map[string]bool{}
+	for _, e := range held {
+		has[e.(*model.Role).Name] = true
 	}
+	var missing []datastore.Entity
 	for _, r := range builtInProjectRoles(projectName) {
-		exist, err := p.Store.IsExist(ctx, r)
-		if err != nil {
-			return err
+		if !has[r.Name] {
+			missing = append(missing, r)
 		}
-		if !exist {
-			if err := p.Store.Add(ctx, r); err != nil && !errors.Is(err, datastore.ErrRecordExist) {
-				return err
-			}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	if len(held) == 0 {
+		var perms []datastore.Entity
+		for _, perm := range builtInProjectPermissions(projectName) {
+			perms = append(perms, perm)
+		}
+		missing = append(perms, missing...)
+	}
+	for _, e := range missing {
+		if err := p.Store.Add(ctx, e); err != nil && !errors.Is(err, datastore.ErrRecordExist) {
+			return err
 		}
 	}
 	return nil
+}
+
+// builtInProjectPermissions are the permissions every project has.
+func builtInProjectPermissions(project string) []*model.Permission {
+	out := make([]*model.Permission, 0, len(defaultProjectPermissionTemplate))
+	for _, t := range defaultProjectPermissionTemplate {
+		var rra = RequestResourceAction{}
+		var resources []string
+		for _, resource := range t.Resources {
+			rra.SetResourceWithName(resource, func(name string) string {
+				if name == ResourceMaps["project"].pathName {
+					return project
+				}
+				return ""
+			})
+			resources = append(resources, rra.GetResource().String())
+		}
+		out = append(out, &model.Permission{Name: t.Name, Alias: t.Alias, Project: project, Resources: resources, Actions: t.Actions, Effect: t.Effect})
+	}
+	return out
 }
 
 // builtInProjectRoles are the roles every project has.
@@ -2097,26 +2132,8 @@ func (p *rbacServiceImpl) SyncDefaultRoleAndUsersForProject(ctx context.Context,
 	}
 
 	var batchData []datastore.Entity
-	for _, permissionTemp := range defaultProjectPermissionTemplate {
-		var rra = RequestResourceAction{}
-		var formattedResource []string
-		for _, resource := range permissionTemp.Resources {
-			rra.SetResourceWithName(resource, func(name string) string {
-				if name == ResourceMaps["project"].pathName {
-					return project.Name
-				}
-				return ""
-			})
-			formattedResource = append(formattedResource, rra.GetResource().String())
-		}
-		permission := &model.Permission{
-			Name:      permissionTemp.Name,
-			Alias:     permissionTemp.Alias,
-			Project:   project.Name,
-			Resources: formattedResource,
-			Actions:   permissionTemp.Actions,
-			Effect:    permissionTemp.Effect,
-		}
+	for i, permission := range builtInProjectPermissions(project.Name) {
+		permissionTemp := defaultProjectPermissionTemplate[i]
 		if perm, exist := permissionMap[permissionTemp.Name]; exist {
 			if !apiserverutils.EqualSlice(perm.Resources, permissionTemp.Resources) || apiserverutils.EqualSlice(perm.Actions, permissionTemp.Actions) {
 				if err := p.Store.Put(ctx, permission); err != nil {

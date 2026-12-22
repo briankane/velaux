@@ -21,7 +21,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/oam-dev/kubevela/pkg/utils/common"
 
@@ -66,4 +68,40 @@ func TestAProjectsBuiltInRolesComeBackBesideACustomOne(t *testing.T) {
 	viewer := &model.Role{Name: "project-viewer", Project: "shop"}
 	require.NoError(t, ds.Get(ctx, viewer), "the built-in role is back though a custom one exists")
 	require.NotEmpty(t, viewer.Permissions)
+}
+
+// A first write cut short leaves permissions and no roles, or some of each.
+func TestAProjectsRolesAreFinishedWhenTheFirstWriteWasCutShort(t *testing.T) {
+	ctx := context.Background()
+	c := fake.NewClientBuilder().WithScheme(common.Scheme).Build()
+	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, c)
+	require.NoError(t, err)
+	p := &rbacServiceImpl{Store: ds}
+	require.NoError(t, ds.Add(ctx, &model.Permission{Name: permAppView, Project: "shop", Resources: []string{"project:shop/application:*"}, Actions: []string{"list"}}))
+
+	require.NoError(t, p.ensureProjectRoles(ctx, "shop"))
+	n, err := ds.Count(ctx, &model.Role{Project: "shop"}, nil)
+	require.NoError(t, err)
+	require.Equal(t, int64(3), n)
+	perms, err := p.listPermPolices(ctx, "shop", builtInProjectRoles("shop")[0].Permissions)
+	require.NoError(t, err)
+	require.Len(t, perms, len(builtInProjectRoles("shop")[0].Permissions), "every permission its role names")
+}
+
+func TestAProjectsRolesAreWrittenThoughTheRequestIsGone(t *testing.T) {
+	c := fake.NewClientBuilder().WithScheme(common.Scheme).WithInterceptorFuncs(interceptor.Funcs{
+		Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return c.Create(ctx, obj, opts...)
+		}}).Build()
+	ds, err := kubeapi.New(context.Background(), datastore.Config{Database: "kubevela"}, c)
+	require.NoError(t, err)
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	require.NoError(t, (&rbacServiceImpl{Store: ds}).ensureProjectRoles(gone, "shop"))
+	n, err := ds.Count(context.Background(), &model.Role{Project: "shop"}, nil)
+	require.NoError(t, err)
+	require.Equal(t, int64(3), n)
 }
