@@ -22,13 +22,16 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	authorizationv1 "k8s.io/api/authorization/v1"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	configv1alpha1 "github.com/oam-dev/kubevela/apis/config.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/pkg/accessrules"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 )
@@ -438,4 +441,55 @@ func (s *Store) SetTenantRules(ctx context.Context, user string, groups []string
 			*tenantTakes(t, k) = next(k, *tenantTakes(t, k))
 		}
 	})
+}
+
+// InUse is an Application using what its project may no longer.
+type InUse struct {
+	Namespace, Application string
+	// Project is <tenant>/<project>.
+	Project string
+	Uses    []string
+	Since   time.Time
+}
+
+// What vela-core writes on an Application that uses something its project may no longer.
+const (
+	conditionAccessWithdrawn = "AccessWithdrawn"
+	withdrawnPrefix          = "Its project may no longer use: "
+)
+
+// StillInUse are the Applications vela-core found using what their projects may no longer, for the Platform's admins.
+func (s *Store) StillInUse(ctx context.Context, platformAdmin bool) ([]InUse, error) {
+	if !platformAdmin {
+		return nil, ErrNotReached
+	}
+	h, err := s.read(ctx)
+	if err != nil {
+		return nil, err
+	}
+	held := map[string]string{}
+	for i := range h.projects {
+		p := &h.projects[i]
+		for _, ns := range namespaces(p) {
+			held[ns] = kvtenancy.ProjectTenant(p) + "/" + p.Name
+		}
+	}
+	var apps v1beta1.ApplicationList
+	if err := s.Client.List(ctx, &apps); err != nil {
+		return nil, err
+	}
+	out := []InUse{}
+	for i := range apps.Items {
+		a := &apps.Items[i]
+		c := a.Status.GetCondition(conditionAccessWithdrawn)
+		if c.Status != corev1.ConditionTrue || held[a.Namespace] == "" {
+			continue
+		}
+		out = append(out, InUse{Namespace: a.Namespace, Application: a.Name, Project: held[a.Namespace],
+			Uses: strings.Split(strings.TrimPrefix(c.Message, withdrawnPrefix), "; "), Since: c.LastTransitionTime.Time})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].Project+"/"+out[i].Application < out[j].Project+"/"+out[j].Application
+	})
+	return out, nil
 }

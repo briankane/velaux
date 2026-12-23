@@ -18,7 +18,11 @@ package tenancy
 
 import (
 	"context"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/condition"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
+	corev1 "k8s.io/api/core/v1"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -153,4 +157,36 @@ func TestATenantChoosesAmongTheRulesItWasGiven(t *testing.T) {
 	missing := s.SetTenantRules(ctx, "root", nil, "shop", RulesChange{Scope: ScopeTenant, Was: []string{"cluster/crossplane", "namespace/monitoring"}, Taken: []string{"cluster/no-such"}})
 	require.EqualError(t, hidden, "cluster/theirs is not one there is to tick")
 	require.EqualError(t, missing, "cluster/no-such is not one there is to tick")
+}
+
+func TestApplicationsUsingWhatWasTakenBackAreListed(t *testing.T) {
+	ctx, s := ruled(t)
+	h, err := s.read(ctx)
+	require.NoError(t, err)
+	var ns string
+	for i := range h.projects {
+		if h.projects[i].Name == "web" {
+			ns = namespaces(&h.projects[i])[0]
+		}
+	}
+	require.NotEmpty(t, ns)
+	add := func(name string, conds ...condition.Condition) {
+		a := &v1beta1.Application{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns}}
+		a.Status.SetConditions(conds...)
+		require.NoError(t, s.Client.Create(ctx, a))
+	}
+	since := metav1.NewTime(time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC))
+	add("fine")
+	add("back", condition.Condition{Type: "AccessWithdrawn", Status: corev1.ConditionFalse})
+	add("lost", condition.Condition{Type: "AccessWithdrawn", Status: corev1.ConditionTrue, LastTransitionTime: since,
+		Message: "Its project may no longer use: component type aws-rds; StorageClass fast on cluster eu"})
+	got, err := s.StillInUse(ctx, true)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	require.Equal(t, "lost", got[0].Application)
+	require.Equal(t, "shop/web", got[0].Project)
+	require.Equal(t, []string{"component type aws-rds", "StorageClass fast on cluster eu"}, got[0].Uses)
+	require.True(t, since.Time.Equal(got[0].Since))
+	_, err = s.StillInUse(ctx, false)
+	require.ErrorIs(t, err, ErrNotReached)
 }

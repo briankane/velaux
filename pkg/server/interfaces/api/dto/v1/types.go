@@ -2061,6 +2061,20 @@ type PlatformRules struct {
 	Can bool `json:"can"`
 }
 
+// InUse is an Application using what its project may no longer.
+type InUse struct {
+	Namespace   string    `json:"namespace"`
+	Application string    `json:"application"`
+	Project     string    `json:"project"`
+	Uses        []string  `json:"uses"`
+	Since       time.Time `json:"since"`
+}
+
+// StillInUse are the Applications using what their projects may no longer.
+type StillInUse struct {
+	Applications []InUse `json:"applications"`
+}
+
 // SetRuleFor is whom a rule is for from now on, and whom it was when the person looked.
 type SetRuleFor struct {
 	Kind        string   `json:"kind" validate:"oneof=cluster namespace"`

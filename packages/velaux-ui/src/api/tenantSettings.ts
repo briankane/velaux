@@ -275,6 +275,17 @@ const platformBase = '/api/v1/platform_rules';
 
 export const loadPlatformRules = (): Promise<PlatformRules> => get(platformBase, { customError: true });
 
+/** InUse is an application using what its project may no longer. */
+export interface InUse {
+  namespace: string;
+  application: string;
+  project: string;
+  uses: string[];
+  since: string;
+}
+
+export const loadInUse = (): Promise<{ applications: InUse[] }> => get(`${platformBase}/in_use`, { customError: true });
+
 export const setRuleFor = (change: {
   kind: string;
   config: string;

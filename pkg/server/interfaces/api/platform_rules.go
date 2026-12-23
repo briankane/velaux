@@ -51,8 +51,27 @@ func (p *platformRules) GetWebServiceRoute() *restful.WebService {
 		Returns(200, "OK", apis.PlatformRules{}).Writes(apis.PlatformRules{}))
 	ws.Route(ws.PUT("").To(p.setFor).Doc("say whom a rule is for").Metadata(restfulspec.KeyOpenAPITags, tags).
 		Reads(apis.SetRuleFor{}).Returns(200, "OK", apis.PlatformRules{}).Writes(apis.PlatformRules{}))
+	ws.Route(ws.GET("/in_use").To(p.inUse).Doc("Applications using what their projects may no longer").Metadata(restfulspec.KeyOpenAPITags, tags).
+		Returns(200, "OK", apis.StillInUse{}).Writes(apis.StillInUse{}))
 	ws.Filter(authCheckFilter)
 	return ws
+}
+
+func (p *platformRules) inUse(req *restful.Request, res *restful.Response) {
+	ts, u, err := (&tenantSettings{Store: p.Store}).who(req)
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	apps, err := ts.StillInUse(req.Request.Context(), slices.Contains(u.UserRoles, service.AdminRole))
+	if errors.Is(err, tenancy.ErrNotReached) {
+		err = bcode.ErrForbidden
+	}
+	out := apis.StillInUse{Applications: []apis.InUse{}}
+	for _, x := range apps {
+		out.Applications = append(out.Applications, apis.InUse(x))
+	}
+	write(req, res, out, err)
 }
 
 func (p *platformRules) list(req *restful.Request, res *restful.Response) {

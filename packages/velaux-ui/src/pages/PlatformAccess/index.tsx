@@ -1,11 +1,12 @@
 import { Button, Checkbox, Dialog, Input, Message, Table } from '@alifd/next';
 import React, { useEffect, useState } from 'react';
 
-import { loadPlatformRules, setRuleFor } from '../../api/tenantSettings';
-import type { PlatformRule, PlatformRules, RulePlace } from '../../api/tenantSettings';
+import { loadInUse, loadPlatformRules, setRuleFor } from '../../api/tenantSettings';
+import type { InUse, PlatformRule, PlatformRules, RulePlace } from '../../api/tenantSettings';
 import { PageHeader } from '../../components/PageHeader';
 import { Translation } from '../../components/Translation';
 import i18n from '../../i18n';
+import { momentDate } from '../../utils/common';
 import { locale } from '../../utils/locale';
 import { ruleLines, ruleTitle } from '../../utils/platformRules';
 import '../TenantSettings/index.less';
@@ -138,12 +139,17 @@ const RuleForDialog = (props: {
 const PlatformAccess = () => {
   const [data, setData] = useState<PlatformRules>();
   const [error, setError] = useState('');
-  const [kind, setKind] = useState<PlatformRule['kind']>('cluster');
+  const [kind, setKind] = useState<PlatformRule['kind'] | 'in-use'>('cluster');
   const [editing, setEditing] = useState<PlatformRule>();
+  const [inUse, setInUse] = useState<InUse[]>();
+  const [inUseError, setInUseError] = useState('');
   useEffect(() => {
     loadPlatformRules()
       .then(setData)
       .catch((e: any) => setError(e?.Message || t('This could not be read')));
+    loadInUse()
+      .then((r) => setInUse(r.applications))
+      .catch((e: any) => setInUseError(e?.Message || t('This could not be read')));
   }, []);
   const places = data?.tenants || [];
   const named = (ref: string) => {
@@ -165,8 +171,39 @@ const PlatformAccess = () => {
             <Translation>{name}</Translation>
           </button>
         ))}
+        <button type="button" className={kind === 'in-use' ? 'on' : ''} onClick={() => setKind('in-use')}>
+          <Translation>Withdrawn but in Use</Translation>
+          {!!inUse?.length && <span className="access-count">{inUse.length}</span>}
+        </button>
       </div>
-      {error ? (
+      {kind === 'in-use' ? (
+        inUseError ? (
+          <div className="tenant-settings-empty">{inUseError}</div>
+        ) : (
+          <Table
+            dataSource={inUse || []}
+            loading={!inUse}
+            locale={{ ...locale().Table, empty: t('No application uses anything its project has lost') }}
+          >
+            <Table.Column
+              title={t('Application')}
+              width={240}
+              cell={(_: any, __: number, a: InUse) => (
+                <span className="access-name">
+                  {a.application}
+                  <small>{a.namespace}</small>
+                </span>
+              )}
+            />
+            <Table.Column title={t('Project')} width={220} cell={(_: any, __: number, a: InUse) => named(a.project)} />
+            <Table.Column
+              title={t('Still Uses')}
+              cell={(_: any, __: number, a: InUse) => a.uses.map((u) => <div key={u}>{u}</div>)}
+            />
+            <Table.Column title={t('Since')} width={180} cell={(_: any, __: number, a: InUse) => momentDate(a.since)} />
+          </Table>
+        )
+      ) : error ? (
         <div className="tenant-settings-empty">{error}</div>
       ) : (
         <Table

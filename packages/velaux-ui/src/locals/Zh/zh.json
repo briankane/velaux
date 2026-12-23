@@ -1386,5 +1386,10 @@
   "All packages": "所有包",
   "Built in": "内置",
   "Prerelease": "预发布",
-  "All Prereleases": "所有预发布版本"
+  "All Prereleases": "所有预发布版本",
+  "Withdrawn but in Use": "已撤回但仍在使用",
+  "Still Uses": "仍在使用",
+  "Since": "自",
+  "Access Withdrawn": "访问权限已撤回",
+  "No application uses anything its project has lost": "没有应用使用其项目已失去的内容"
 }
