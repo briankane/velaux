@@ -50,7 +50,6 @@ hub GET /api/v1/applications/{appName}/components/{compName} component:detail
 hub GET /api/v1/applications/{appName}/components/{compName}/traits trait:list
 hub GET /api/v1/applications/{appName}/components/{compName}/traits/{traitType} trait:detail
 hub GET /api/v1/applications/{appName}/envs envBinding:list
-hub GET /api/v1/applications/{appName}/envs/{envName}/composition-plans envBinding:resources
 hub GET /api/v1/applications/{appName}/envs/{envName}/compositions envBinding:resources
 hub GET /api/v1/applications/{appName}/envs/{envName}/dataflows envBinding:detail
 hub GET /api/v1/applications/{appName}/envs/{envName}/records envBinding/record:list
@@ -201,7 +200,6 @@ hub POST /api/v1/applications/{appName}/components/{compName}/traits trait:creat
 hub POST /api/v1/applications/{appName}/deploy application:deploy
 hub POST /api/v1/applications/{appName}/dry-run application:detail
 hub POST /api/v1/applications/{appName}/envs envBinding:create
-hub POST /api/v1/applications/{appName}/envs/{envName}/composition-plans/{componentName}/approve envBinding:update
 hub POST /api/v1/applications/{appName}/envs/{envName}/pause envBinding:pause
 hub POST /api/v1/applications/{appName}/envs/{envName}/recycle envBinding:recycle
 hub POST /api/v1/applications/{appName}/envs/{envName}/restart-workflow envBinding:restart

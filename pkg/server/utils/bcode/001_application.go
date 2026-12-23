@@ -124,9 +124,3 @@ var ErrComponentDependsOn = NewBcode(400, 10034, "the component's dependsOn is n
 
 // ErrNeedsNewerKubeVela means the cluster's KubeVela controller is too old to honour the request.
 var ErrNeedsNewerKubeVela = NewBcode(400, 10035, "this needs a newer KubeVela")
-
-// ErrCompositionPlanNotHeld no plan is held for the component on that cluster
-var ErrCompositionPlanNotHeld = NewBcode(404, 10036, "no plan is waiting for approval for this component on this cluster")
-
-// ErrCompositionPlanChanged the plan held now is not the one being approved
-var ErrCompositionPlanChanged = NewBcode(409, 10037, "the plan has changed since it was shown: review it again before approving")

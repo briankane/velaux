@@ -1,9 +1,7 @@
 import type {
   ComponentStatus,
   CompositionPart,
-  CompositionPlanChange,
   CompositionRecord,
-  HeldCompositionPlan,
 } from '@velaux/data';
 
 import type { StatusTooltipProps } from '../components/StatusTooltip';
@@ -112,16 +110,4 @@ export function recordTooltip(
       ['URL', record.at],
     ]),
   };
-}
-
-// planSign is how vela plan marks an action.
-export function planSign(action: CompositionPlanChange['action']): string {
-  return { create: '+', update: '~', delete: '-', forget: '!' }[action] || '?';
-}
-
-// planCounts counts the changes of every held plan by action.
-export function planCounts(plans: HeldCompositionPlan[]): Record<CompositionPlanChange['action'], number> {
-  const counts = { create: 0, update: 0, delete: 0, forget: 0 };
-  plans.forEach((p) => p.changes.forEach((c) => (counts[c.action] = (counts[c.action] || 0) + 1)));
-  return counts;
 }

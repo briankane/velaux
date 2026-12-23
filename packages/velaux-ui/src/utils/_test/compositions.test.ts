@@ -5,8 +5,6 @@ import {
   observedAge,
   partRole,
   partTone,
-  planCounts,
-  planSign,
   recordId,
   recordLabel,
   recordTooltip,
@@ -120,20 +118,5 @@ describe('recordTooltip', () => {
       ['On delete', 'Kept'],
       ['URL', 'https://db.example.com/databases/db-1'],
     ]);
-  });
-});
-
-describe('planSign and planCounts', () => {
-  it('signs each action as vela plan does', () => {
-    expect(['create', 'update', 'delete', 'forget'].map((a) => planSign(a as any))).to.deep.equal(['+', '~', '-', '!']);
-  });
-  it('counts the changes of every held plan', () => {
-    const changes = (...actions: string[]) => actions.map((action) => ({ path: 'p', type: 't', action }) as any);
-    expect(
-      planCounts([
-        { component: 'a', cluster: 'local', approved: '', planned: '1', changes: changes('create', 'update') },
-        { component: 'b', cluster: 'east', approved: '', planned: '2', changes: changes('update', 'delete') },
-      ])
-    ).to.deep.equal({ create: 1, update: 2, delete: 1, forget: 0 });
   });
 });

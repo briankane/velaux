@@ -34,26 +34,3 @@ export interface CompositionPart {
   // driftHeld is set when drift is reported and no longer corrected.
   driftHeld?: boolean;
 }
-
-export interface CompositionPlanCall {
-  method: string;
-  url: string;
-}
-
-export interface CompositionPlanChange {
-  path: string;
-  cluster?: string;
-  type: string;
-  action: 'create' | 'update' | 'delete' | 'forget';
-  fields?: string[];
-  calls?: CompositionPlanCall[];
-}
-
-export interface HeldCompositionPlan {
-  component: string;
-  cluster: string;
-  approved: string;
-  planned: string;
-  changes: CompositionPlanChange[];
-  waiting?: string[];
-}
