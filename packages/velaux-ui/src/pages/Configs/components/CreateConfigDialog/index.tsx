@@ -15,7 +15,7 @@ import type { Config, ConfigTemplate, ConfigTemplateDetail, NamespacedName } fro
 import { checkName } from '../../../../utils/common';
 import { namedTemplates } from '../../../../utils/configSource';
 import type { PropertiesMode } from '../../../../utils/propertiesSource';
-import { propertiesModes, propertiesRequest } from '../../../../utils/propertiesSource';
+import { keptByHub, propertiesModes, propertiesRequest } from '../../../../utils/propertiesSource';
 
 import SecretSource from './SecretSource';
 import { locale } from '../../../../utils/locale';
@@ -54,6 +54,7 @@ const modeLabels: Record<PropertiesMode, string> = {
   native: 'Form',
   code: 'Code',
   secret: 'From a Secret',
+  kept: 'Keep saved values',
 };
 
 @connect()
@@ -132,7 +133,8 @@ class CreateConfigDialog extends React.Component<Props, State> {
             properties: res.properties,
           });
           if (res.propertiesFrom) {
-            this.setState({ propertiesMode: 'secret', secretRef: res.propertiesFrom.secretRef });
+            const secretRef = res.propertiesFrom.secretRef;
+            this.setState({ propertiesMode: keptByHub(res.name, secretRef) ? 'kept' : 'secret', secretRef });
           }
           if (callback) {
             callback();
@@ -149,7 +151,7 @@ class CreateConfigDialog extends React.Component<Props, State> {
       .then((re) => {
         if (re) {
           // A template takes only the ways its configs may be given properties.
-          const modes = propertiesModes(re);
+          const modes = propertiesModes(re, this.kept());
           const propertiesMode = modes.includes(this.state.propertiesMode) ? this.state.propertiesMode : modes[0];
           this.setState({ templateDetail: re, propertiesMode });
         }
@@ -158,6 +160,12 @@ class CreateConfigDialog extends React.Component<Props, State> {
         this.setState({ templateLoading: false });
       });
   };
+
+  // kept is whether the config being edited has its properties saved by the hub.
+  kept = (): boolean => keptByHub(this.props.configName, this.state.secretRef);
+
+  // inForm is whether the properties are given in this dialog rather than read from a Secret.
+  inForm = (): boolean => this.state.propertiesMode === 'native' || this.state.propertiesMode === 'code';
 
   // secretChosen is whether the properties are given: always, unless they are to
   // come from a Secret not yet named.
@@ -292,7 +300,7 @@ class CreateConfigDialog extends React.Component<Props, State> {
     const { createLoading, templateDetail, templateLoading, propertiesMode, templates } = this.state;
 
     const edit = configName != '' && configName != undefined;
-    const modes = propertiesModes(templateDetail);
+    const modes = propertiesModes(templateDetail, this.kept());
     // A new config's template comes first; the rest waits for it.
     const ready = edit || !!template || !!this.field.getValue('template');
     const buttons = [
@@ -312,9 +320,9 @@ class CreateConfigDialog extends React.Component<Props, State> {
           <Button
             type="primary"
             onClick={this.onCreate}
-            disabled={this.state.propertiesValid === false && propertiesMode !== 'secret'}
+            disabled={this.state.propertiesValid === false && this.inForm()}
             title={
-              this.state.propertiesValid === false && propertiesMode !== 'secret'
+              this.state.propertiesValid === false && this.inForm()
                 ? i18n.t('Fix the highlighted properties first').toString()
                 : undefined
             }
@@ -336,9 +344,9 @@ class CreateConfigDialog extends React.Component<Props, State> {
           <Button
             type="primary"
             onClick={this.onUpdate}
-            disabled={this.state.propertiesValid === false && propertiesMode !== 'secret'}
+            disabled={this.state.propertiesValid === false && this.inForm()}
             title={
-              this.state.propertiesValid === false && propertiesMode !== 'secret'
+              this.state.propertiesValid === false && this.inForm()
                 ? i18n.t('Fix the highlighted properties first').toString()
                 : undefined
             }
@@ -350,7 +358,7 @@ class CreateConfigDialog extends React.Component<Props, State> {
       );
     }
     const validator = (rule: Rule, value: any, callback: (error?: string) => void) => {
-      if (propertiesMode === 'secret' || !this.uiSchemaRef.current) {
+      if (!this.inForm() || !this.uiSchemaRef.current) {
         callback();
         return;
       }
@@ -481,8 +489,11 @@ class CreateConfigDialog extends React.Component<Props, State> {
                           onChange={(secretRef) => this.setState({ secretRef })}
                         />
                       </If>
-                      <FormItem required={true} style={propertiesMode === 'secret' ? { display: 'none' } : undefined}>
-                        <If condition={propertiesMode !== 'secret' && templateDetail && templateDetail.uiSchema}>
+                      <If condition={propertiesMode === 'kept'}>
+                        <Translation>The saved values stay as they are. They are never shown.</Translation>
+                      </If>
+                      <FormItem required={true} style={this.inForm() ? undefined : { display: 'none' }}>
+                        <If condition={this.inForm() && templateDetail && templateDetail.uiSchema}>
                           <UISchema
                             submitted={this.state.submitted}
                             {...init(`properties`, {

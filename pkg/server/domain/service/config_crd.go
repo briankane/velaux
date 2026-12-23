@@ -261,6 +261,14 @@ func convertConfigCR(project string, c configv1alpha1.Config, withProperties boo
 
 // updateConfigCR replaces a Config's properties, alias and description.
 func (u *configServiceImpl) updateConfigCR(ctx context.Context, project string, c *configv1alpha1.Config, req apis.UpdateConfigRequest) (*apis.Config, error) {
+	if from := propertiesReference(req.PropertiesFrom); from != nil && req.Properties == "" && c.Spec.PropertiesFrom != nil && *from == *c.Spec.PropertiesFrom {
+		// The saved values stay where they are. The person need not be allowed to read them.
+		c.Spec.Alias, c.Spec.Description = req.Alias, req.Description
+		if err := u.KubeClient.Update(ctx, c); err != nil {
+			return nil, err
+		}
+		return u.sensitiveTemplates().readConfigCR(ctx, project, *c, true)
+	}
 	properties, err := u.configProperties(ctx, c.Namespace, req.Properties, req.PropertiesFrom)
 	if err != nil {
 		return nil, err
@@ -283,6 +291,13 @@ func (u *configServiceImpl) updateConfigCR(ctx context.Context, project string, 
 			return nil, bcode.ErrTemplateNotFound
 		}
 		return nil, err
+	}
+	if tpl.Sensitive && req.PropertiesFrom == nil && u.hubKeepsValues() {
+		updated, err := u.writeOnHub(ctx, tpl.NamespacedName, c.Name, c.Namespace, req.Alias, req.Description, properties)
+		if err != nil {
+			return nil, err
+		}
+		return u.sensitiveTemplates().readConfigCR(ctx, project, *updated, true)
 	}
 	if err := u.validateConfigCR(tplCtx, tpl.NamespacedName, tpl.Sensitive && req.PropertiesFrom == nil, c.Name, c.Namespace, properties); err != nil {
 		return nil, err

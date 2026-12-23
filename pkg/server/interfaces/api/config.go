@@ -198,7 +198,7 @@ func (s *configTemplate) listConfigTemplates(req *restful.Request, res *restful.
 }
 
 func (s *configTemplate) getConfigTemplate(req *restful.Request, res *restful.Response) {
-	t, err := s.ConfigService.GetTemplate(req.Request.Context(), pkgconfig.NamespacedName{
+	t, err := s.ConfigService.GetTemplate(req.Request.Context(), "", pkgconfig.NamespacedName{
 		Name:      req.PathParameter("templateName"),
 		Namespace: req.QueryParameter("namespace"),
 	})

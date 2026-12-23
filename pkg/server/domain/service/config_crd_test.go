@@ -214,7 +214,7 @@ func TestProjectTemplateUISchemaIsItsOwn(t *testing.T) {
 		uiSchema("shop", "Shop's cluster"),
 		uiSchema(types.DefaultKubeVelaNS, "Someone else's"),
 	)
-	detail, err := svc.GetTemplate(context.Background(), config.NamespacedName{Name: "team-info", Namespace: "shop"})
+	detail, err := svc.GetTemplate(context.Background(), NoProject, config.NamespacedName{Name: "team-info", Namespace: "shop"})
 	require.NoError(t, err)
 	labels := map[string]string{}
 	for _, p := range detail.UISchema {

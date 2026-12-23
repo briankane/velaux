@@ -18,6 +18,7 @@ import { momentDate } from '../../utils/common';
 import { checkPermission } from '../../utils/permission';
 import { allProjects, projectChanged } from '../../utils/currentProject';
 import { locale } from '../../utils/locale';
+import { editable } from '../../utils/propertiesSource';
 import DistributeConfigDialog from '../ProjectSummary/components/Configs/config-distribute';
 import CreateConfigDialog from './components/CreateConfigDialog';
 import { templateIcon } from './icons';
@@ -171,9 +172,10 @@ class Configs extends Component<Props, State> {
         key: 'name',
         title: <Translation>Name</Translation>,
         dataIndex: 'name',
-        // The editor shows a config's values, so it opens only for a caller who may read them.
+        // The editor shows a config's values, so it opens only for a caller who may read them. It never shows a
+        // sensitive one's.
         cell: (v: string, i: number, config: Config) =>
-          config.sensitive || (inProject && config.shared) || !this.readsValues(config) ? (
+          !editable(config) || (inProject && config.shared) || (!config.sensitive && !this.readsValues(config)) ? (
             <span>{v}</span>
           ) : (
             <a

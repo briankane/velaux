@@ -822,7 +822,7 @@ func (n *project) getConfigTemplates(req *restful.Request, res *restful.Response
 }
 
 func (n *project) getConfigTemplate(req *restful.Request, res *restful.Response) {
-	t, err := n.ConfigService.GetTemplate(req.Request.Context(), pkgconfig.NamespacedName{
+	t, err := n.ConfigService.GetTemplate(req.Request.Context(), req.PathParameter("projectName"), pkgconfig.NamespacedName{
 		Name:      req.PathParameter("templateName"),
 		Namespace: req.QueryParameter("namespace"),
 	})

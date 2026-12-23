@@ -368,8 +368,11 @@ type ConfigTemplate struct {
 // ConfigTemplateDetail define the format for detail the config template
 type ConfigTemplateDetail struct {
 	ConfigTemplate
-	APISchema *openapi3.Schema `json:"schema"`
-	UISchema  schema.UISchema  `json:"uiSchema"`
+	// KeepsValues is whether the values of a config of this sensitive template may be given: the hub keeps
+	// them in a Secret and never shows them.
+	KeepsValues bool             `json:"keepsValues,omitempty"`
+	APISchema   *openapi3.Schema `json:"schema"`
+	UISchema    schema.UISchema  `json:"uiSchema"`
 	// OutputSchema is a source definition's `schema`: the value an
 	// Application reads with $(source.<name>).
 	OutputSchema *openapi3.Schema `json:"outputSchema,omitempty"`

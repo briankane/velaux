@@ -75,3 +75,7 @@ var ErrDistributionConfig = NewBcode(400, 16016, "a distribution may send only i
 
 // ErrDistributionTarget means a distribution named a target that is not its project's.
 var ErrDistributionTarget = NewBcode(400, 16017, "a distribution may go only to its project's targets")
+
+// ErrConfigRefusedByHub means the hub refused a config whose values it would keep. The answer carries its reason and
+// status in place of these.
+var ErrConfigRefusedByHub = NewBcode(400, 16018, "the hub refused the config")
