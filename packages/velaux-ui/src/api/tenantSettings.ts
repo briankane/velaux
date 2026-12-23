@@ -152,6 +152,10 @@ export interface AccessLevel {
   type?: string;
   groups?: string[];
   set?: string;
+  /** version is the API version a module's definition is shipped under. */
+  version?: string;
+  /** prerelease is an alpha or beta. A module's level with neither is its stable versions. */
+  prerelease?: boolean;
   name?: string;
 }
 

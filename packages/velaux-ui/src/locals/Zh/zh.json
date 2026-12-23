@@ -1384,5 +1384,7 @@
   "A Tenant's admins choose which of its projects use the rule. A project ticked here uses it at once.": "租户管理员选择哪些项目使用该规则。在此勾选的项目立即生效。",
   "Workflow steps": "工作流步骤",
   "All packages": "所有包",
-  "Built in": "内置"
+  "Built in": "内置",
+  "Prerelease": "预发布",
+  "All Prereleases": "所有预发布版本"
 }

@@ -18,6 +18,7 @@ package tenancy
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -112,7 +113,7 @@ func tenantOf(t *testing.T, ctx context.Context, s *Store, name string) *v1alpha
 func TestTheAccessTree(t *testing.T) {
 	ctx, s := generated(t, roles.FreshInstall())
 	a, by := accessAt(t, ctx, s, "retail", ScopeTenant, "")
-	require.Equal(t, Node{Level: Level{Tree: TreeDefinitions, Module: "aws", Type: "components", Groups: []string{"database"}, Set: "standard", Name: "aws/v1/rds"}, Role: rds}, by[rds])
+	require.Equal(t, Node{Level: Level{Tree: TreeDefinitions, Module: "aws", Type: "components", Groups: []string{"database"}, Set: "standard", Version: "v1", Name: "aws/v1/rds"}, Role: rds}, by[rds])
 	require.Equal(t, Level{Tree: TreeDefinitions, Module: "aws"}, by[aws].Level)
 	require.Equal(t, Level{Tree: TreeDefinitions, Type: "components", Module: "aws", Groups: []string{"database"}}, by["vela:definitions:components:module:aws:category:database"].Level)
 	require.Equal(t, Node{Level: Level{Tree: TreePackages, Module: "vela/kube", Type: "write", Groups: []string{"objects"}, Set: setCatalog, Name: "#Apply"}, Role: apply}, by[apply])
@@ -251,4 +252,29 @@ func TestWhatATenantsProjectsRead(t *testing.T) {
 	require.NoError(t, s.SetPrivate(ctx, "eve", nil, "retail", KindConfig, "rates", true))
 	require.NotContains(t, read("store"), "Config/rates")
 	require.Error(t, s.SetPrivate(ctx, "eve", nil, "retail", KindConfig, "shared", true), "acme's is acme's to change")
+}
+
+func TestAModuleIsTickedByVersionAndApartFromItsPrereleases(t *testing.T) {
+	v1 := Level{Tree: TreeDefinitions, Module: "aws", Type: "components", Version: "v1", Name: "aws/v1/s3"}
+	alpha := Level{Tree: TreeDefinitions, Module: "aws", Type: "components", Version: "v2alpha1", Prerelease: true, Name: "aws/v2alpha1/s3"}
+	for name, want := range map[string]struct{ v1, alpha bool }{
+		"module:aws": {true, false}, "components:module:aws": {true, false}, "module:aws:v1": {true, false},
+		"module:aws:v2alpha1": {false, true}, "module:aws:prerelease": {false, true}, "traits:module:aws:prerelease": {false, false},
+		"all": {true, true}, "components:standard": {false, false},
+	} {
+		l, ok := definitionLevel(strings.Split(name, ":"))
+		require.True(t, ok, name)
+		require.Equal(t, want.v1, l.covers(v1), name)
+		require.Equal(t, want.alpha, l.covers(alpha), name)
+	}
+	level := func(name string) Level { l, _ := definitionLevel(strings.Split(name, ":")); return l }
+	require.True(t, level("module:aws").covers(level("module:aws:v1")))
+	require.False(t, level("module:aws").covers(level("module:aws:v2alpha1")))
+	require.False(t, level("module:aws").covers(level("module:aws:prerelease")))
+	require.True(t, level("module:aws:prerelease").covers(level("module:aws:v2alpha1")))
+	require.True(t, level("all").covers(level("module:aws:prerelease")))
+	require.False(t, level("module:aws:v1").covers(level("module:aws")))
+	require.False(t, level("module:aws").covers(level("module:aws")))
+	_, ok := definitionLevel([]string{"module", "aws", "s3"})
+	require.False(t, ok)
 }

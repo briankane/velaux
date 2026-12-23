@@ -56,6 +56,7 @@ const describe = (l: AccessLevel) =>
     l.module,
     l.tree === 'definition' && l.set ? say(l.set) : '',
     ...(l.groups || []).map(say),
+    l.version || (l.prerelease ? t('Prerelease') : ''),
     l.type ? say(l.type) : '',
   ]
     .filter(Boolean)
@@ -138,10 +139,14 @@ export const AccessTab = ({ tenant, alias }: { tenant: string; alias: string }) 
   const limit = at.scope === 'limit';
   const frozen = !access?.can || saving || (limit && !limited);
 
-  const box = (n: AccessNode, text: React.ReactNode) => {
+  /** box ticks n. within is what its row lists, where that is more than n itself holds. */
+  const box = (n: AccessNode, text: React.ReactNode, within?: AccessNode[]) => {
     const by = from(n);
     const checked = !!by || tree.on.has(n.role);
-    const some = !checked && !n.name && tree.things.some((x) => covers(n, x) && (tree.on.has(x.role) || !!from(x)));
+    const some =
+      !checked &&
+      !n.name &&
+      (within || tree.things.filter((x) => covers(n, x))).some((x) => tree.on.has(x.role) || !!from(x));
     return (
       <Checkbox
         key={n.role}
@@ -208,6 +213,21 @@ export const AccessTab = ({ tenant, alias }: { tenant: string; alias: string }) 
               sets.map((set) => ({ ...under, set })),
               (l) => say(l.set || '')
             )}
+          {nested &&
+            !packages &&
+            facet(
+              'Versions',
+              [
+                ...uniq(list.map((x) => x.version)).map((v) => ({
+                  ...under,
+                  version: v,
+                  prerelease: !!list.find((x) => x.version === v)?.prerelease,
+                })),
+                { ...under, prerelease: true },
+              ],
+              (l) => l.version || t('All Prereleases'),
+              nested
+            )}
           {(!nested || groups.length > 1) &&
             facet(
               'Groups',
@@ -234,6 +254,8 @@ export const AccessTab = ({ tenant, alias }: { tenant: string; alias: string }) 
           const id = `${base.tree}/${base.type || ''}/${m}`;
           const shown = !!q || !!open[id];
           const n = m ? find({ ...base, module: m }) : undefined;
+          // A module with nothing stable yet is ticked for its prereleases.
+          const pre = m && !packages && !n ? find({ ...base, module: m, prerelease: true }) : undefined;
           const name = m || t('Built In');
           return (
             <React.Fragment key={id}>
@@ -241,7 +263,12 @@ export const AccessTab = ({ tenant, alias }: { tenant: string; alias: string }) 
                 <Button text className="access-twist" onClick={() => setOpen({ ...open, [id]: !shown })}>
                   {shown ? <AiOutlineDown size={12} /> : <AiOutlineRight size={12} />}
                 </Button>
-                {n ? box(n, name) : <span className="access-plain">{name}</span>}
+                {n ? box(n, name, list) : pre ? box(pre, name) : <span className="access-plain">{name}</span>}
+                {!n && pre && (
+                  <span className="access-tag">
+                    <Translation>Prerelease</Translation>
+                  </span>
+                )}
                 <span className="access-count">{list.length}</span>
                 {deprecated(n)}
                 {n && from(n) && <span className="access-from">{`${t('From')} ${from(n)}`}</span>}

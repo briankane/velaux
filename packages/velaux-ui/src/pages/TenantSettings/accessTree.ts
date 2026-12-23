@@ -5,7 +5,10 @@ export const covers = (a: AccessLevel, b: AccessLevel) => {
   if (a.tree !== b.tree || a.name) {
     return false;
   }
-  if ((['module', 'type', 'set'] as const).some((k) => a[k] && a[k] !== b[k])) {
+  if ((['module', 'type', 'set', 'version'] as const).some((k) => a[k] && a[k] !== b[k])) {
+    return false;
+  }
+  if (a.tree === 'definition' && a.module && !!a.prerelease !== !!b.prerelease) {
     return false;
   }
   if ((a.groups || []).some((g) => !(b.groups || []).includes(g))) {
@@ -16,6 +19,8 @@ export const covers = (a: AccessLevel, b: AccessLevel) => {
     (a.module || '') !== (b.module || '') ||
     (a.type || '') !== (b.type || '') ||
     (a.set || '') !== (b.set || '') ||
+    (a.version || '') !== (b.version || '') ||
+    !!a.prerelease !== !!b.prerelease ||
     (a.groups || []).length !== (b.groups || []).length
   );
 };
@@ -26,6 +31,8 @@ export const isLevel = (n: AccessNode, want: AccessLevel) =>
   n.tree === want.tree &&
   (n.module || '') === (want.module || '') &&
   (n.type || '') === (want.type || '') &&
+  (n.version || '') === (want.version || '') &&
+  !!n.prerelease === !!want.prerelease &&
   (n.groups || []).join() === (want.groups || []).join() &&
   (n.tree === 'package' || (n.set || '') === (want.set || ''));
 

@@ -1986,7 +1986,11 @@ type AccessLevel struct {
 	Type   string   `json:"type,omitempty"`
 	Groups []string `json:"groups,omitempty"`
 	Set    string   `json:"set,omitempty"`
-	Name   string   `json:"name,omitempty"`
+	// Version is the API version a module's definition is shipped under, and Prerelease an alpha or beta. A module
+	// with neither is its stable versions.
+	Version    string `json:"version,omitempty"`
+	Prerelease bool   `json:"prerelease,omitempty"`
+	Name       string `json:"name,omitempty"`
 }
 
 // AccessNode is a level or a single thing there is to tick, with the role that grants it.

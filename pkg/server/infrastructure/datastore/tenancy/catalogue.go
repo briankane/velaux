@@ -54,8 +54,12 @@ type Level struct {
 	// Groups are a definition's category, or what a function works with.
 	Groups []string
 	// Set is standard or privileged for definitions, and catalog for packages.
-	Set  string
-	Name string
+	Set string
+	// Version is the API version a module's definition is shipped under, and Prerelease is set for an alpha or a
+	// beta. A module's level with neither is its stable versions.
+	Version    string
+	Prerelease bool
+	Name       string
 }
 
 // covers reports whether everything in b is in a, now and later, and a is not b.
@@ -63,15 +67,18 @@ func (a Level) covers(b Level) bool {
 	if a.Tree != b.Tree || a.Name != "" {
 		return false
 	}
-	for _, f := range [][2]string{{a.Module, b.Module}, {a.Type, b.Type}, {a.Set, b.Set}} {
+	for _, f := range [][2]string{{a.Module, b.Module}, {a.Type, b.Type}, {a.Set, b.Set}, {a.Version, b.Version}} {
 		if f[0] != "" && f[0] != f[1] {
 			return false
 		}
 	}
+	if a.Tree == TreeDefinitions && a.Module != "" && a.Prerelease != b.Prerelease {
+		return false
+	}
 	if slices.ContainsFunc(a.Groups, func(g string) bool { return !slices.Contains(b.Groups, g) }) {
 		return false
 	}
-	return b.Name != "" || a.Module != b.Module || a.Type != b.Type || a.Set != b.Set || len(a.Groups) != len(b.Groups)
+	return b.Name != "" || a.Module != b.Module || a.Type != b.Type || a.Set != b.Set || a.Version != b.Version || a.Prerelease != b.Prerelease || len(a.Groups) != len(b.Groups)
 }
 
 // Node is a level or a single thing, with the role that grants it.
@@ -161,7 +168,8 @@ func (s *Store) catalogue(ctx context.Context) (*catalogue, error) {
 	for _, r := range list.Items {
 		shown, deprecated := r.Annotations[roles.AnnotationName], r.Annotations[roles.AnnotationDeprecated]
 		if kind := segments[r.Labels[roles.LabelKind]]; kind != "" {
-			l := Level{Tree: TreeDefinitions, Module: r.Labels[roles.LabelModule], Type: kind, Set: "standard", Name: strings.TrimPrefix(shown, kvtenancy.PlatformTenant()+"/")}
+			l := Level{Tree: TreeDefinitions, Module: r.Labels[roles.LabelModule], Type: kind, Set: "standard", Version: r.Labels[roles.LabelVersion],
+				Prerelease: r.Labels[roles.LabelPrerelease] == "true", Name: strings.TrimPrefix(shown, kvtenancy.PlatformTenant()+"/")}
 			if written := r.Annotations[roles.AnnotationType]; written != "" {
 				l.Name = written
 			}
@@ -244,7 +252,8 @@ func (c *catalogue) add(n Node) {
 	}
 }
 
-// definitionLevel reads a level's role name after its prefix: a type, then a module, a category or a set.
+// definitionLevel reads a level's role name after its prefix: a type, then a module and
+// its version or prereleases, a category or a set.
 func definitionLevel(parts []string) (Level, bool) {
 	l := Level{Tree: TreeDefinitions}
 	if slices.ContainsFunc(roles.DefinitionKinds, func(k roles.DefinitionKind) bool { return k.Segment == parts[0] }) {
@@ -259,6 +268,12 @@ func definitionLevel(parts []string) (Level, bool) {
 			return l, true
 		case parts[0] == "module" && len(parts) > 1:
 			l.Module, parts = parts[1], parts[2:]
+		case l.Module != "" && len(parts) == 1 && parts[0] == "prerelease":
+			l.Prerelease = true
+			return l, true
+		case l.Module != "" && len(parts) == 1 && roles.IsVersion(parts[0]):
+			l.Version, l.Prerelease = parts[0], roles.IsPrerelease(parts[0])
+			return l, true
 		case parts[0] == "category" && len(parts) > 1:
 			l.Groups, parts = []string{parts[1]}, parts[2:]
 		default:
