@@ -118,7 +118,11 @@ export const setPeople = (
 
 export const setPolicies = (
   name: string,
-  policies: { sessions: Record<string, SessionLimits>; allowedDestinations: DestinationSelector[]; attributes: Record<string, string> }
+  policies: {
+    sessions: Record<string, SessionLimits>;
+    allowedDestinations: DestinationSelector[];
+    attributes: Record<string, string>;
+  }
 ): Promise<TenantSettings> => put(`${base}/${name}/policies`, policies, true);
 
 export const setSharing = (name: string, project: string, rules: SharingRule[]): Promise<TenantSettings> =>
@@ -210,3 +214,69 @@ export const setPrivate = (
   name: string,
   change: { kind: string; name: string; private: boolean }
 ): Promise<TenantReadables> => put(`${base}/${name}/readables`, change, true);
+
+/** PlatformRule is one of the Platform's rules: a cluster-wide kind, or a namespace of its own, that Tenants may use. */
+export interface PlatformRule {
+  kind: 'cluster' | 'namespace';
+  config?: string;
+  name: string;
+  title?: string;
+  write?: Array<{ kind: string; names?: string[] }>;
+  read?: string[];
+  namespaces?: string[];
+  /** clusters are those it covers, or none for all. */
+  clusters?: string[];
+  /** ownNames holds what is written to names starting with the project's Tenant. */
+  ownNames?: boolean;
+  tenants?: string[];
+  projects?: string[];
+}
+
+/** TenantRule is a rule a Tenant was given. from says who gives it already, where it is not chosen here. */
+export interface TenantRule extends PlatformRule {
+  taken?: boolean;
+  from?: string;
+}
+
+export interface TenantRules {
+  rules: TenantRule[];
+  can: boolean;
+}
+
+export const loadRules = (name: string, scope: AccessScope, project?: string): Promise<TenantRules> =>
+  get(`${base}/${name}/rules`, { params: { scope, project }, customError: true });
+
+export const setRules = (
+  name: string,
+  change: { scope: AccessScope; project?: string; was: string[]; taken: string[] }
+): Promise<TenantRules> => put(`${base}/${name}/rules`, change, true);
+
+/** RulePlace is a Tenant a rule may be for, and its own projects. */
+export interface RulePlace {
+  name: string;
+  alias: string;
+  parent?: string;
+  projects: string[];
+}
+
+export interface PlatformRules {
+  rules: PlatformRule[];
+  /** tenants come each after the one above it. */
+  tenants: RulePlace[];
+  /** can is whether the hub lets the person change whom one is for. */
+  can: boolean;
+}
+
+const platformBase = '/api/v1/platform_rules';
+
+export const loadPlatformRules = (): Promise<PlatformRules> => get(platformBase, { customError: true });
+
+export const setRuleFor = (change: {
+  kind: string;
+  config: string;
+  name: string;
+  wasTenants: string[];
+  wasProjects: string[];
+  tenants: string[];
+  projects: string[];
+}): Promise<PlatformRules> => put(platformBase, change, true);

@@ -2,13 +2,21 @@ import { Button, Checkbox, Input, Loading, Message, Select, Switch } from '@alif
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AiOutlineDown, AiOutlineRight } from 'react-icons/ai';
 
-import { loadAccess, loadReadables, setAccess } from '../../api/tenantSettings';
-import type { AccessLevel, AccessNode, AccessScope, TenantAccess, TenantReadables } from '../../api/tenantSettings';
+import { loadAccess, loadReadables, loadRules, setAccess, setRules } from '../../api/tenantSettings';
+import type {
+  AccessLevel,
+  AccessNode,
+  AccessScope,
+  TenantAccess,
+  TenantReadables,
+  TenantRules,
+} from '../../api/tenantSettings';
 import { Translation } from '../../components/Translation';
 import i18n from '../../i18n';
 import { locale } from '../../utils/locale';
 import { covers, isLevel, uniq } from './accessTree';
 import { Readables } from './Readables';
+import { ruleId, Rules } from './Rules';
 
 const t = (s: string) => i18n.t(s).toString();
 
@@ -39,10 +47,23 @@ const say = (s: string) => t(labels[s] || sentence(s).replace(/^Ci\b/, 'CI'));
 /** describe names a level as people read it, such as "aws Traits". */
 const describe = (l: AccessLevel) =>
   l.name ||
-  [l.module, l.tree === 'definition' && l.set ? say(l.set) : '', ...(l.groups || []).map(say), l.type ? say(l.type) : '']
+  [
+    l.module,
+    l.tree === 'definition' && l.set ? say(l.set) : '',
+    ...(l.groups || []).map(say),
+    l.type ? say(l.type) : '',
+  ]
     .filter(Boolean)
     .join(' ') ||
   t(l.tree === 'package' ? 'All packages' : 'All definitions');
+
+/** ruleSections are the Platform's rules, shown to a Tenant that was given some: id, name and kind. */
+const ruleSections: Array<[string, string, 'cluster' | 'namespace']> = [
+  ['clusterRules', 'Cluster-wide kinds', 'cluster'],
+  ['namespaceRules', 'Platform namespaces', 'namespace'],
+];
+
+const sameList = (a: string[], b: string[]) => [...a].sort().join() === [...b].sort().join();
 
 /** builtIn is where definitions of no module are listed. It is no level, so there is nothing to tick. */
 const builtIn = '';
@@ -59,7 +80,13 @@ export const AccessTab = ({ tenant, alias }: { tenant: string; alias: string }) 
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
+  const [given, setGiven] = useState<TenantRules>();
+  const [taken, setTaken] = useState<string[]>([]);
 
+  const showRules = (r: TenantRules) => {
+    setGiven(r);
+    setTaken(r.rules.filter((x) => x.taken).map(ruleId));
+  };
   const show = (a: TenantAccess) => {
     setData(a);
     setTicked(a.ticked);
@@ -74,6 +101,12 @@ export const AccessTab = ({ tenant, alias }: { tenant: string; alias: string }) 
     loadReadables(tenant, at.project)
       .then(setReadables)
       .catch(() => setReadables({ items: [], canShare: false }));
+    setGiven(undefined);
+    if (at.scope !== 'limit') {
+      loadRules(tenant, at.scope, at.project)
+        .then(showRules)
+        .catch(() => showRules({ rules: [], can: false }));
+    }
   }, [tenant, at]);
   useEffect(load, [load]);
 
@@ -86,7 +119,9 @@ export const AccessTab = ({ tenant, alias }: { tenant: string; alias: string }) 
       on,
       sources: [
         ...(access?.above || []).map((l) => ({ level: l as AccessLevel, from: l.from, role: '' })),
-        ...nodes.filter((n) => on.has(n.role)).map((n) => ({ level: n as AccessLevel, from: describe(n), role: n.role })),
+        ...nodes
+          .filter((n) => on.has(n.role))
+          .map((n) => ({ level: n as AccessLevel, from: describe(n), role: n.role })),
       ],
     };
   }, [access, ticked]);
@@ -154,13 +189,27 @@ export const AccessTab = ({ tenant, alias }: { tenant: string; alias: string }) 
         <>
           {typed &&
             (!nested || has.length > 1) &&
-            facet(packages ? 'Does' : 'Types', has.map((type) => ({ ...under, type })), (l) => say(l.type || ''), nested)}
+            facet(
+              packages ? 'Does' : 'Types',
+              has.map((type) => ({ ...under, type })),
+              (l) => say(l.type || ''),
+              nested
+            )}
           {!packages &&
             !nested &&
-sets.length > 1 &&
-            facet('Sets', sets.map((set) => ({ ...under, set })), (l) => say(l.set || ''))}
+            sets.length > 1 &&
+            facet(
+              'Sets',
+              sets.map((set) => ({ ...under, set })),
+              (l) => say(l.set || '')
+            )}
           {(!nested || groups.length > 1) &&
-            facet('Groups', groups.map((g) => ({ ...under, groups: [g] })), (l) => say((l.groups || [])[0]), nested)}
+            facet(
+              'Groups',
+              groups.map((g) => ({ ...under, groups: [g] })),
+              (l) => say((l.groups || [])[0]),
+              nested
+            )}
         </>
       );
     };
@@ -230,13 +279,24 @@ sets.length > 1 &&
   if (error) {
     return <div className="tenant-settings-empty">{error}</div>;
   }
-  const same =
-    limited === !!access?.limited && [...ticked].sort().join() === [...(access?.ticked || [])].sort().join();
+  const same = limited === !!access?.limited && [...ticked].sort().join() === [...(access?.ticked || [])].sort().join();
   const save = () => {
     setSaving(true);
     setAccess(tenant, { ...at, was: access?.ticked || [], ticked, limited })
       .then((a) => {
         show(a);
+        Message.success(t('Saved'));
+      })
+      .catch((e: any) => Message.error(e?.Message || t('The hub refused the change')))
+      .finally(() => setSaving(false));
+  };
+  const ruleKind = ruleSections.find(([id]) => id === section)?.[2];
+  const wasTaken = (given?.rules || []).filter((x) => x.taken).map(ruleId);
+  const saveRules = () => {
+    setSaving(true);
+    setRules(tenant, { ...at, was: wasTaken, taken })
+      .then((r) => {
+        showRules(r);
         Message.success(t('Saved'));
       })
       .catch((e: any) => Message.error(e?.Message || t('The hub refused the change')))
@@ -267,14 +327,16 @@ sets.length > 1 &&
           value={at.scope === 'project' ? `project/${at.project}` : at.scope}
           style={{ width: 280, flex: 'none' }}
           dataSource={[
-            ...(access?.canLimit || limit ? [{ value: 'limit', label: `${t('What this Tenant may use')}: ${alias}` }] : []),
+            ...(access?.canLimit || limit
+              ? [{ value: 'limit', label: `${t('What this Tenant may use')}: ${alias}` }]
+              : []),
             { value: 'tenant', label: t('What all its projects get') },
             ...(access?.projects || []).map((p) => ({ value: `project/${p}`, label: `${t('Project')}: ${p}` })),
           ]}
           locale={locale().Select}
           onChange={(v: string) => {
             const [scope, project] = v.split('/');
-            if (section === 'readables' && scope === 'limit') {
+            if ((section === 'readables' || ruleKind) && scope === 'limit') {
               setSection('all');
             }
             setAt({ scope: scope as AccessScope, project });
@@ -298,6 +360,9 @@ sets.length > 1 &&
           {definitionTypes.filter(([id]) => has(id)).map(([id, name]) => item(id, name, true))}
           {item('packages', 'Packages')}
           {!limit && item('readables', 'Configs and Secrets')}
+          {ruleSections
+            .filter(([id, , kind]) => section === id || given?.rules.some((r) => r.kind === kind))
+            .map(([id, name]) => item(id, name))}
         </div>
         <div>
           <Loading visible={!access} style={{ width: '100%' }}>
@@ -314,12 +379,33 @@ sets.length > 1 &&
               {section === 'readables' && (
                 <Readables tenant={tenant} data={readables} query={query} onChange={setReadables} />
               )}
+              {ruleKind && given && (
+                <Rules
+                  tenant={tenant}
+                  rules={given.rules.filter((r) => r.kind === ruleKind)}
+                  taken={taken}
+                  query={query}
+                  frozen={!given.can || saving}
+                  onChange={setTaken}
+                />
+              )}
               {access && section === 'all' && branch({ tree: 'definition' }, 'All definitions')}
               {access && type && branch({ tree: 'definition', type: type[0] }, `All ${type[1].toLowerCase()}`)}
               {access && section === 'packages' && branch({ tree: 'package' }, 'All packages')}
             </div>
           </Loading>
-          {access?.can && section !== 'readables' && (
+          {ruleKind && given?.can && (
+            <div className="access-save">
+              <span />
+              <Button disabled={saving || sameList(taken, wasTaken)} onClick={() => showRules(given)}>
+                <Translation>Discard</Translation>
+              </Button>
+              <Button type="primary" disabled={sameList(taken, wasTaken)} loading={saving} onClick={saveRules}>
+                <Translation>Save</Translation>
+              </Button>
+            </div>
+          )}
+          {access?.can && section !== 'readables' && !ruleKind && (
             <div className="access-save">
               <span>{t('Ticking a level includes what is added to it later')}</span>
               <Button disabled={same || saving} onClick={() => show(access)}>

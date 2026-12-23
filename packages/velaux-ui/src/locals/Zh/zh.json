@@ -1368,5 +1368,18 @@
   "Ticking a level includes what is added to it later": "勾选某一级别会包含之后添加到其中的内容",
   "Discard": "放弃",
   "Keep saved values": "保留已保存的值",
-  "The saved values stay as they are. They are never shown.": "已保存的值保持不变，且永不显示。"
+  "The saved values stay as they are. They are never shown.": "已保存的值保持不变，且永不显示。",
+  "Platform access": "平台访问",
+  "What Tenants may use beyond their own namespaces": "租户在其命名空间之外可使用的内容",
+  "Cluster-wide kinds": "集群级资源类型",
+  "Platform namespaces": "平台命名空间",
+  "Rule": "规则",
+  "Allows": "允许",
+  "For": "适用于",
+  "Nobody": "无",
+  "Write": "写入",
+  "Read": "读取",
+  "In": "命名空间",
+  "No rules yet: the Platform writes them as Configs in vela-system": "暂无规则：平台以 vela-system 中的配置编写规则",
+  "A Tenant's admins choose which of its projects use the rule. A project ticked here uses it at once.": "租户管理员选择哪些项目使用该规则。在此勾选的项目立即生效。"
 }

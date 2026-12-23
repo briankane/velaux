@@ -2017,6 +2017,78 @@ type TenantAccess struct {
 	CanLimit bool           `json:"canLimit,omitempty"`
 }
 
+// RuleKind is a kind a rule writes, and the names allowed; none where it does not say.
+type RuleKind struct {
+	Kind  string   `json:"kind"`
+	Names []string `json:"names,omitempty"`
+}
+
+// PlatformRule is one of the Platform's rules: a cluster-scoped kind or a namespace of its own that Tenants may use.
+type PlatformRule struct {
+	// Kind is cluster or namespace.
+	Kind       string     `json:"kind"`
+	Config     string     `json:"config,omitempty"`
+	Name       string     `json:"name"`
+	Title      string     `json:"title,omitempty"`
+	Write      []RuleKind `json:"write,omitempty"`
+	Read       []string   `json:"read,omitempty"`
+	Namespaces []string   `json:"namespaces,omitempty"`
+	// Clusters are those it covers, or none for all.
+	Clusters []string `json:"clusters,omitempty"`
+	// OwnNames holds what is written to names starting with the project's Tenant.
+	OwnNames bool     `json:"ownNames,omitempty"`
+	Tenants  []string `json:"tenants,omitempty"`
+	Projects []string `json:"projects,omitempty"`
+}
+
+// RulePlace is a Tenant a rule may be for, and its own projects.
+type RulePlace struct {
+	Name     string   `json:"name"`
+	Alias    string   `json:"alias"`
+	Parent   string   `json:"parent,omitempty"`
+	Projects []string `json:"projects"`
+}
+
+// PlatformRules are the Platform's rules and whom each is for, and the Tenants and projects there are.
+type PlatformRules struct {
+	Rules   []PlatformRule `json:"rules"`
+	Tenants []RulePlace    `json:"tenants"`
+	// Can is whether the hub lets the caller change whom one is for.
+	Can bool `json:"can"`
+}
+
+// SetRuleFor is whom a rule is for from now on, and whom it was when the person looked.
+type SetRuleFor struct {
+	Kind        string   `json:"kind" validate:"oneof=cluster namespace"`
+	Config      string   `json:"config" validate:"required"`
+	Name        string   `json:"name" validate:"required"`
+	WasTenants  []string `json:"wasTenants"`
+	WasProjects []string `json:"wasProjects"`
+	Tenants     []string `json:"tenants"`
+	Projects    []string `json:"projects"`
+}
+
+// TenantRule is a rule a Tenant was given. From says who gives it already, where it is not to be chosen here.
+type TenantRule struct {
+	PlatformRule
+	Taken bool   `json:"taken,omitempty"`
+	From  string `json:"from,omitempty"`
+}
+
+// TenantRules are the Platform's rules given to a Tenant, and which are taken for all its projects or for one.
+type TenantRules struct {
+	Rules []TenantRule `json:"rules"`
+	Can   bool         `json:"can"`
+}
+
+// SetTenantRules is what is taken from now on, and what was when the person looked, each as <kind>/<name>.
+type SetTenantRules struct {
+	Scope   string   `json:"scope" validate:"oneof=tenant project"`
+	Project string   `json:"project,omitempty"`
+	Was     []string `json:"was"`
+	Taken   []string `json:"taken"`
+}
+
 // Readable is something a Tenant's projects, or one of them, may read from outside their own namespaces.
 type Readable struct {
 	Kind      string `json:"kind"`
