@@ -14,9 +14,14 @@ const pair = ([k, v]: [string, string]) => `${k}=${v}`;
 export const clusterName = (c: TenantCluster) => (c.alias && c.alias !== c.name ? `${c.alias} (${c.name})` : c.name);
 
 const clustersOf = (d: DestinationSelector) =>
-  [...(d.clusters || []), Object.entries(d.clusterSelector?.matchLabels || {}).map(pair).join(' + ')]
+  [
+    ...(d.clusters || []),
+    Object.entries(d.clusterSelector?.matchLabels || {})
+      .map(pair)
+      .join(' + '),
+  ]
     .filter(Boolean)
-    .join(', ') || t('Every cluster');
+    .join(', ') || t('Every Cluster');
 
 interface Allowed {
   platform?: boolean;
@@ -28,7 +33,7 @@ interface Allowed {
 
 /** fallback says what a Tenant reaches when no destinations are set on it. */
 const fallback = (a: Allowed) =>
-  a.platform ? t('Every cluster') : a.hubOnly || !a.parent ? t('Hub only') : `${t('Same as')} ${a.parent}`;
+  a.platform ? t('Every Cluster') : a.hubOnly || !a.parent ? t('Hub Only') : `${t('Same As')} ${a.parent}`;
 
 /** DestinationsCell sums up a Tenant's destinations in a table, with Edit where the person may. */
 export const DestinationsCell = (props: Allowed & { onEdit?: () => void }) => {
@@ -62,7 +67,10 @@ export const DestinationsTable = (props: Allowed & { onRemove?: (i: number) => v
   return (
     <Table dataSource={list} locale={locale().Table}>
       <Table.Column title={t('Clusters')} cell={(_: any, __: number, x: DestinationSelector) => clustersOf(x)} />
-      <Table.Column title={t('Namespaces')} cell={(_: any, __: number, x: DestinationSelector) => (x.envs || []).join(', ')} />
+      <Table.Column
+        title={t('Namespaces')}
+        cell={(_: any, __: number, x: DestinationSelector) => (x.envs || []).join(', ')}
+      />
       {props.onRemove && (
         <Table.Column
           width={120}
@@ -130,7 +138,11 @@ export const DestinationsDialog = (props: { tenant: string; title: string; onClo
         </Loading>
       </Dialog>
       {adding && s && (
-        <DestinationDialog clusters={s.clusters || []} onClose={() => setAdding(false)} onOk={(d) => set([...list, d])} />
+        <DestinationDialog
+          clusters={s.clusters || []}
+          onClose={() => setAdding(false)}
+          onOk={(d) => set([...list, d])}
+        />
       )}
     </>
   );
@@ -151,7 +163,13 @@ const DestinationDialog = (props: {
     .filter(Boolean);
   const known = Array.from(new Set(props.clusters.flatMap((c) => Object.entries(c.labels || {}).map(pair)))).sort();
   const matched = props.clusters.filter(
-    (c) => labels.length > 0 && labels.every((l) => Object.entries(c.labels || {}).map(pair).includes(l))
+    (c) =>
+      labels.length > 0 &&
+      labels.every((l) =>
+        Object.entries(c.labels || {})
+          .map(pair)
+          .includes(l)
+      )
   );
   return (
     <Dialog
@@ -167,7 +185,11 @@ const DestinationDialog = (props: {
           clusters: names.length > 0 ? names : undefined,
           clusterSelector:
             labels.length > 0
-              ? { matchLabels: Object.fromEntries(labels.map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)])) }
+              ? {
+                  matchLabels: Object.fromEntries(
+                    labels.map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)])
+                  ),
+                }
               : undefined,
           envs: list,
         })
@@ -188,10 +210,10 @@ const DestinationDialog = (props: {
           />
         </Form.Item>
         <Form.Item
-          label={<Translation>Clusters with labels</Translation>}
+          label={<Translation>Clusters with Labels</Translation>}
           help={
             labels.length > 0
-              ? `${t('Matches now')}: ${matched.map(clusterName).join(', ') || t('none')}`
+              ? `${t('Matches Now')}: ${matched.map(clusterName).join(', ') || t('none')}`
               : t('Includes clusters that join later')
           }
         >

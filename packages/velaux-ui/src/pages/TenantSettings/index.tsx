@@ -106,14 +106,14 @@ const SubjectDialog = (props: {
           </Form.Item>
         )}
         {props.member && (
-          <Form.Item label={<Translation>May assume</Translation>}>
+          <Form.Item label={<Translation>May Assume</Translation>}>
             <Select mode="multiple" value={assume} onChange={(v: string[]) => setAssume(v)} dataSource={roles} />
           </Form.Item>
         )}
         {props.admin && (
           <Form.Item>
             <Checkbox checked={session} onChange={(v: boolean) => setSession(v)}>
-              <Translation>Admin only during a session</Translation>
+              <Translation>Admin Only During a Session</Translation>
             </Checkbox>
             <div className="tenant-hint">
               <Translation>They start a session to act as admin, under the rules the level above sets.</Translation>
@@ -228,7 +228,7 @@ const SessionDialog = (props: {
       v2
       visible
       width={560}
-      title={`${t('Session rules')}: ${props.role}`}
+      title={`${t('Session Rules')}: ${props.role}`}
       locale={locale().Dialog}
       onClose={props.onClose}
       onCancel={props.onClose}
@@ -236,19 +236,19 @@ const SessionDialog = (props: {
     >
       <Form labelAlign="top" className="tenant-session-form">
         <Form.Item
-          label={<Translation>Longest session</Translation>}
+          label={<Translation>Longest Session</Translation>}
           help={t('For example 15m or 1h; empty for the hub default')}
         >
           <Input value={maxDuration} onChange={(x: string) => setMaxDuration(x)} />
         </Form.Item>
         <Form.Item>
           <Checkbox checked={requireReason} onChange={(x: boolean) => setRequireReason(x)}>
-            <Translation>A reason is required</Translation>
+            <Translation>A Reason Is Required</Translation>
           </Checkbox>
         </Form.Item>
-        <Form.Item label={<Translation>At most</Translation>}>
+        <Form.Item label={<Translation>At Most</Translation>}>
           <div className="tenant-inline">
-            <NumberPicker min={1} value={limit} onChange={(x: number) => setLimit(x)} placeholder={t('No limit')} />
+            <NumberPicker min={1} value={limit} onChange={(x: number) => setLimit(x)} placeholder={t('No Limit')} />
             <span>
               <Translation>sessions per</Translation>
             </span>
@@ -266,21 +266,21 @@ const SessionDialog = (props: {
         </Form.Item>
         <Form.Item>
           <Checkbox checked={approval} onChange={(x: boolean) => setApproval(x)}>
-            <Translation>Sessions need approval</Translation>
+            <Translation>Sessions Need Approval</Translation>
           </Checkbox>
         </Form.Item>
         {approval && (
           <div className="tenant-approval">
             <Checkbox checked={projectAdmins} onChange={(x: boolean) => setProjectAdmins(x)}>
-              <Translation>Project admins approve</Translation>
+              <Translation>Project Admins Approve</Translation>
             </Checkbox>
             <Checkbox checked={roleHolders} onChange={(x: boolean) => setRoleHolders(x)}>
-              <Translation>Holders of this role approve</Translation>
+              <Translation>Holders of This Role Approve</Translation>
             </Checkbox>
-            <Form.Item label={<Translation>Also these people</Translation>}>
+            <Form.Item label={<Translation>Also These People</Translation>}>
               <Input value={approvers} onChange={(x: string) => setApprovers(x)} placeholder="ann, bob" />
             </Form.Item>
-            <Form.Item label={<Translation>Approvals needed</Translation>}>
+            <Form.Item label={<Translation>Approvals Needed</Translation>}>
               <NumberPicker min={1} value={count} onChange={(x: number) => setCount(x)} />
             </Form.Item>
           </div>
@@ -322,9 +322,9 @@ const TenantSettings = (props: Props) => {
     return null;
   }
   const above = s.parent
-    ? `${t('Set by the admins of')} ${s.path[s.path.length - 2] || s.parent}`
-    : t('Set by hub admins');
-  const own = s.platform ? t('Chosen by hub admins') : t('Changed by this Tenant’s admins');
+    ? `${t('Set by the Admins of')} ${s.path[s.path.length - 2] || s.parent}`
+    : t('Set by Hub Admins');
+  const own = s.platform ? t('Chosen by Hub Admins') : t('Changed by This Tenant’s Admins');
   const fixed = t('The Platform holds only its own Project');
   const admins = s.admins || [];
   const members = s.members || [];
@@ -442,7 +442,7 @@ const TenantSettings = (props: Props) => {
             <Table.Column title={t('Kind')} cell={(_: any, __: number, a: TenantAdmin) => a.subject.kind} />
             <Table.Column
               title={t('Admin')}
-              cell={(_: any, __: number, a: TenantAdmin) => (a.assume ? t('During a session') : t('Always'))}
+              cell={(_: any, __: number, a: TenantAdmin) => (a.assume ? t('During a Session') : t('Always'))}
             />
             {s.can.people && (
               <Table.Column
@@ -493,7 +493,7 @@ const TenantSettings = (props: Props) => {
             <Table.Column title={t('Kind')} cell={(_: any, __: number, m: Member) => m.subject.kind} />
             <Table.Column title={t('Role')} cell={(_: any, __: number, m: Member) => m.role || '-'} />
             <Table.Column
-              title={t('May assume')}
+              title={t('May Assume')}
               cell={(_: any, __: number, m: Member) => (m.assume || []).join(', ') || '-'}
             />
             {s.can.people && (
@@ -664,13 +664,13 @@ const TenantSettings = (props: Props) => {
           {!s.can.policies && <ReadOnly by={above} />}
           <div className="tenant-section-head">
             <h3>
-              <Translation>Session rules</Translation>
+              <Translation>Session Rules</Translation>
             </h3>
           </div>
           <Table dataSource={roles.map((r) => ({ role: r, s: (s.sessions || {})[r] }))} locale={locale().Table}>
             <Table.Column title={t('Role')} dataIndex="role" />
             <Table.Column
-              title={t('Longest session')}
+              title={t('Longest Session')}
               cell={(_: any, __: number, x: any) => shortDuration(x.s?.maxDuration) || '-'}
             />
             <Table.Column
@@ -709,8 +709,17 @@ const TenantSettings = (props: Props) => {
               <Translation>Allowed Destinations</Translation>
             </h3>
           </div>
-          {s.can.policies && <ReadOnly by={s.parent ? t('Set on the Child Tenants tab of the Tenant above') : t('Set under Admin > Tenants')} />}
-          <DestinationsTable platform={s.platform} hubOnly={s.hubOnly} parent={s.parent} destinations={s.allowedDestinations} />
+          {s.can.policies && (
+            <ReadOnly
+              by={s.parent ? t('Set on the Child Tenants tab of the Tenant above') : t('Set under Admin > Tenants')}
+            />
+          )}
+          <DestinationsTable
+            platform={s.platform}
+            hubOnly={s.hubOnly}
+            parent={s.parent}
+            destinations={s.allowedDestinations}
+          />
 
           <div className="tenant-section-head">
             <h3>

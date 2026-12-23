@@ -78,7 +78,7 @@ const ProjectAccess = () => {
       <If condition={loose.length > 0}>
         <div className="margin-top-20">
           <Title
-            title="Applications in no project"
+            title="Applications in No Project"
             subTitle="Only this page shows them. Run vela access migrate to put their namespaces in projects."
           />
           <Table locale={locale().Table} dataSource={loose} primaryKey="namespace">
@@ -94,13 +94,13 @@ const ProjectAccess = () => {
       <If condition={!!tenancy?.enabled}>
         <div className="margin-top-20">
           <Title
-            title="Roles that reach everything"
+            title="Roles That Reach Everything"
             subTitle="Who holds every definition, package and cluster, and may assume any project role, whatever the Tenants grant."
           />
           <Table locale={locale().Table} dataSource={wildcards} primaryKey="role">
             <Column title={<Translation>Role</Translation>} dataIndex="role" />
             <Column
-              title={<Translation>Held by</Translation>}
+              title={<Translation>Held By</Translation>}
               dataIndex="holders"
               cell={(holders: string[]) => (
                 <div>

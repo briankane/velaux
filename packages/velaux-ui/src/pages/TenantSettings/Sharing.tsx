@@ -70,7 +70,7 @@ const ShareDialog = (props: {
       onOk={() => props.onOk(from, build())}
     >
       <Form labelAlign="top">
-        <Form.Item label={<Translation>Share from</Translation>}>
+        <Form.Item label={<Translation>Share From</Translation>}>
           <Select
             locale={locale().Select}
             value={from}
@@ -83,7 +83,7 @@ const ShareDialog = (props: {
           />
         </Form.Item>
         <Form.Item
-          label={<Translation>Share with</Translation>}
+          label={<Translation>Share With</Translation>}
           required
           help={t('A Tenant, which includes the Tenants below it, or one project as tenant/project')}
         >
@@ -156,7 +156,7 @@ export const SharingTab = (props: {
           cell={(_: any, __: number, x: Sharing) => (x.project ? `${t('Project')} ${x.project}` : t('The Tenant'))}
         />
         <Table.Column
-          title={t('Shared with')}
+          title={t('Shared With')}
           cell={(_: any, __: number, x: Sharing) =>
             [...(x.rule.with.tenants || []), ...(x.rule.with.projects || [])].join(', ')
           }
@@ -176,7 +176,7 @@ export const SharingTab = (props: {
           cell={(_: any, __: number, x: Sharing) =>
             x.closed?.length ? (
               <span className="tenant-closed">
-                {t('Not all shared')}: {x.closed.join('; ')}
+                {t('Not All Shared')}: {x.closed.join('; ')}
               </span>
             ) : (
               <span className="tenant-open">{t('Shared')}</span>
@@ -223,7 +223,7 @@ export const SharingTab = (props: {
             </span>
           )}
         />
-        <Table.Column title={t('May share')} cell={(_: any, __: number, c: Connection) => opens(c).join(', ') || '-'} />
+        <Table.Column title={t('May Share')} cell={(_: any, __: number, c: Connection) => opens(c).join(', ') || '-'} />
         <Table.Column title={t('Name')} dataIndex="name" />
       </Table>
     </div>

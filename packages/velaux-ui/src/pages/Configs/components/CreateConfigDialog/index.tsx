@@ -54,7 +54,7 @@ const modeLabels: Record<PropertiesMode, string> = {
   native: 'Form',
   code: 'Code',
   secret: 'From a Secret',
-  kept: 'Keep saved values',
+  kept: 'Keep Saved Values',
 };
 
 @connect()

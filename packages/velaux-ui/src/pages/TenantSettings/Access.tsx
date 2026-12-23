@@ -25,7 +25,7 @@ const definitionTypes: Array<[string, string]> = [
   ['sources', 'Sources'],
   ['components', 'Components'],
   ['traits', 'Traits'],
-  ['workflowsteps', 'Workflow steps'],
+  ['workflowsteps', 'Workflow Steps'],
   ['policies', 'Policies'],
 ];
 
@@ -40,9 +40,14 @@ const labels: Record<string, string> = {
 
 const effects = ['read', 'list', 'write'];
 
-const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/-/g, ' ');
+/** titled is a category as a label: ci-integration is CI Integration. */
+const titled = (s: string) =>
+  s
+    .split(/[- ]/)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
 
-const say = (s: string) => t(labels[s] || sentence(s).replace(/^Ci\b/, 'CI'));
+const say = (s: string) => t(labels[s] || titled(s).replace(/^Ci\b/, 'CI'));
 
 /** describe names a level as people read it, such as "aws Traits". */
 const describe = (l: AccessLevel) =>
@@ -55,12 +60,12 @@ const describe = (l: AccessLevel) =>
   ]
     .filter(Boolean)
     .join(' ') ||
-  t(l.tree === 'package' ? 'All packages' : 'All definitions');
+  t(l.tree === 'package' ? 'All Packages' : 'All Definitions');
 
 /** ruleSections are the Platform's rules, shown to a Tenant that was given some: id, name and kind. */
 const ruleSections: Array<[string, string, 'cluster' | 'namespace']> = [
-  ['clusterRules', 'Cluster-wide kinds', 'cluster'],
-  ['namespaceRules', 'Platform namespaces', 'namespace'],
+  ['clusterRules', 'Cluster-Wide Kinds', 'cluster'],
+  ['namespaceRules', 'Platform Namespaces', 'namespace'],
 ];
 
 const sameList = (a: string[], b: string[]) => [...a].sort().join() === [...b].sort().join();
@@ -229,7 +234,7 @@ export const AccessTab = ({ tenant, alias }: { tenant: string; alias: string }) 
           const id = `${base.tree}/${base.type || ''}/${m}`;
           const shown = !!q || !!open[id];
           const n = m ? find({ ...base, module: m }) : undefined;
-          const name = m || t('Built in');
+          const name = m || t('Built In');
           return (
             <React.Fragment key={id}>
               <div className="access-row module">
@@ -328,9 +333,9 @@ export const AccessTab = ({ tenant, alias }: { tenant: string; alias: string }) 
           style={{ width: 280, flex: 'none' }}
           dataSource={[
             ...(access?.canLimit || limit
-              ? [{ value: 'limit', label: `${t('What this Tenant may use')}: ${alias}` }]
+              ? [{ value: 'limit', label: `${t('What This Tenant May Use')}: ${alias}` }]
               : []),
-            { value: 'tenant', label: t('What all its projects get') },
+            { value: 'tenant', label: t('What All Its Projects Get') },
             ...(access?.projects || []).map((p) => ({ value: `project/${p}`, label: `${t('Project')}: ${p}` })),
           ]}
           locale={locale().Select}
@@ -347,7 +352,7 @@ export const AccessTab = ({ tenant, alias }: { tenant: string; alias: string }) 
         <div className="access-limit">
           <Switch size="small" checked={limited} disabled={saving} onChange={(v: boolean) => setLimited(v)} />
           <span>
-            <Translation>Limit this Tenant to what is ticked</Translation>
+            <Translation>Limit This Tenant to What Is Ticked</Translation>
           </span>
         </div>
       )}
@@ -389,9 +394,9 @@ export const AccessTab = ({ tenant, alias }: { tenant: string; alias: string }) 
                   onChange={setTaken}
                 />
               )}
-              {access && section === 'all' && branch({ tree: 'definition' }, 'All definitions')}
-              {access && type && branch({ tree: 'definition', type: type[0] }, `All ${type[1].toLowerCase()}`)}
-              {access && section === 'packages' && branch({ tree: 'package' }, 'All packages')}
+              {access && section === 'all' && branch({ tree: 'definition' }, 'All Definitions')}
+              {access && type && branch({ tree: 'definition', type: type[0] }, `All ${type[1]}`)}
+              {access && section === 'packages' && branch({ tree: 'package' }, 'All Packages')}
             </div>
           </Loading>
           {ruleKind && given?.can && (

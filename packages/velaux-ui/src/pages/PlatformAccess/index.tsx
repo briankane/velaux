@@ -14,8 +14,8 @@ import './index.less';
 const t = (s: string) => i18n.t(s).toString();
 
 const kinds: Array<[PlatformRule['kind'], string]> = [
-  ['cluster', 'Cluster-wide kinds'],
-  ['namespace', 'Platform namespaces'],
+  ['cluster', 'Cluster-Wide Kinds'],
+  ['namespace', 'Platform Namespaces'],
 ];
 
 /** above are the Tenants over a place, nearest first. */
@@ -155,8 +155,8 @@ const PlatformAccess = () => {
   return (
     <div>
       <PageHeader
-        breadcrumb={[{ title: 'Platform access' }]}
-        title="Platform access"
+        breadcrumb={[{ title: 'Platform Access' }]}
+        title="Platform Access"
         description="What Tenants may use beyond their own namespaces"
       />
       <div className="rule-tabs">

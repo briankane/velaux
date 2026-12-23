@@ -37,5 +37,5 @@ export function ruleSummary(rule: PlatformRule): string {
     return (rule.namespaces || []).join(', ');
   }
   const kinds = new Set([...(rule.write || []).map((w) => w.kind), ...(rule.read || [])].map(kindText));
-  return kinds.size === 1 ? Array.from(kinds)[0] : `${kinds.size} kinds`;
+  return kinds.size === 1 ? Array.from(kinds)[0] : `${kinds.size} Kinds`;
 }

@@ -9,9 +9,9 @@ import i18n from '../../i18n';
 
 const t = (s: string) => i18n.t(s).toString();
 
-const kindLabels: Record<string, string> = { ConfigTemplate: 'Config template', Project: 'Everything in a project' };
+const kindLabels: Record<string, string> = { ConfigTemplate: 'Config Template', Project: 'Everything in a Project' };
 
-const reading = (r: Readable) => (r.use ? 'Reads and changes' : 'Reads');
+const reading = (r: Readable) => (r.use ? 'Reads and Changes' : 'Reads');
 
 /** Readables lists what is read from elsewhere, by who holds it, with a switch for what this Tenant holds itself. */
 export const Readables = (props: {
@@ -26,7 +26,9 @@ export const Readables = (props: {
     const q = props.query.trim().toLowerCase();
     const by = new Map<string, Readable[]>();
     (data?.items || [])
-      .filter((r) => !q || `${r.name} ${r.alias || ''} ${r.kind} ${r.template || ''} ${r.from}`.toLowerCase().includes(q))
+      .filter(
+        (r) => !q || `${r.name} ${r.alias || ''} ${r.kind} ${r.template || ''} ${r.from}`.toLowerCase().includes(q)
+      )
       .forEach((r) => by.set(r.from, [...(by.get(r.from) || []), r]));
     const own = (rs: Readable[]) => (rs[0].own ? 0 : 1);
     return Array.from(by).sort((a, b) => own(a[1]) - own(b[1]) || a[0].localeCompare(b[0]));
@@ -59,7 +61,7 @@ export const Readables = (props: {
           {items.map((r) => (
             <div className="access-row child" key={`${r.kind}/${r.name}`}>
               <span className="access-name">
-                {r.name === '*' ? t('All of them') : r.alias || r.name}
+                {r.name === '*' ? t('All of Them') : r.alias || r.name}
                 <small>
                   {t(kindLabels[r.kind] || r.kind)}
                   {r.template ? `, ${r.template}` : ''}
@@ -81,7 +83,7 @@ export const Readables = (props: {
                     disabled={saving}
                     onClick={() => r.private && set(r, false)}
                   >
-                    <Translation>Shared with all</Translation>
+                    <Translation>Shared with All</Translation>
                   </button>
                 </span>
               ) : (

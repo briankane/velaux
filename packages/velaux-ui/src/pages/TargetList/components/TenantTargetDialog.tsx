@@ -119,7 +119,7 @@ const TenantTargetDialog = ({ target, clusterList, userInfo, onOK, onClose }: Pr
             style={{ width: '100%' }}
             disabled={!!target || !environment}
             value={target?.cluster?.clusterName ? [target.cluster.clusterName] : clusters}
-            placeholder={t('Every cluster of the environment')}
+            placeholder={t('Every Cluster of the Environment')}
             dataSource={(target?.cluster?.clusterName ? [target.cluster.clusterName] : has).map((c) => ({
               value: c,
               label: label(c),

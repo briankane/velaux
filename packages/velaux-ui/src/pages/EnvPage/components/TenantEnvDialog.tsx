@@ -114,7 +114,7 @@ const TenantEnvDialog = ({ env, userInfo, onOK, onClose, ...props }: Props) => {
               onChange={(v: string[]) => setClusters(v)}
             />
           </Loading>
-          {env?.fixed && <div className="env-hint">{t('Set by hub admins')}</div>}
+          {env?.fixed && <div className="env-hint">{t('Set by Hub Admins')}</div>}
         </Form.Item>
         <Form.Item label={<Translation>Alias</Translation>}>
           <Input value={alias} maxLength={64} onChange={(v: string) => setAlias(v)} />
@@ -123,7 +123,7 @@ const TenantEnvDialog = ({ env, userInfo, onOK, onClose, ...props }: Props) => {
           <Input value={description} maxLength={256} onChange={(v: string) => setDescription(v)} />
         </Form.Item>
         {mayAdopt && (
-          <Form.Item label={<Translation>Use an existing namespace</Translation>} help={t('Needs a hub admin')}>
+          <Form.Item label={<Translation>Use an Existing Namespace</Translation>} help={t('Needs a Hub Admin')}>
             <Input value={namespace} placeholder={t('None')} onChange={(v: string) => setNamespace(v)} />
           </Form.Item>
         )}

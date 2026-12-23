@@ -28,7 +28,7 @@ describe('what a rule of the Platform allows', () => {
   });
 
   it('sums a rule up beside its title', () => {
-    expect(ruleSummary(crossplane)).to.equal('2 kinds');
+    expect(ruleSummary(crossplane)).to.equal('2 Kinds');
     expect(ruleSummary({ kind: 'cluster', name: 's', write: [{ kind: 'StorageClass.v1.x' }] })).to.equal(
       'StorageClass'
     );

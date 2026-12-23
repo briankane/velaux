@@ -363,7 +363,7 @@ const defaultWorkspaceMenus: Menu[] = [
     type: MenuTypes.Workspace,
     to: '/platform/access',
     icon: <AiOutlineSafety></AiOutlineSafety>,
-    label: 'Platform access',
+    label: 'Platform Access',
     name: 'platform-access',
     permission: { resource: 'project:*', action: 'create' },
     relatedRoute: ['^/platform/access$'],
