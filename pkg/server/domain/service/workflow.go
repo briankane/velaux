@@ -763,7 +763,8 @@ func (w *workflowServiceImpl) syncRecordFromApplicationRevision(ctx context.Cont
 	if revision.RevisionCRName == "" {
 		return nil
 	}
-	if err := w.KubeClient.Get(ctx, types.NamespacedName{Namespace: record.Namespace, Name: revision.RevisionCRName}, &appRevision); err != nil {
+	// Members may not read an ApplicationRevision, which holds the definitions' code. Only its workflow's status is kept here.
+	if err := w.KubeClient.Get(utils.AsVelaUXAdmin(ctx), types.NamespacedName{Namespace: record.Namespace, Name: revision.RevisionCRName}, &appRevision); err != nil {
 		if apierrors.IsNotFound(err) {
 			klog.Warningf("can't find the application revision %s/%s, set the record status to terminated", revision.RevisionCRName, record.Namespace)
 			record.Finished = True
