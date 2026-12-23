@@ -19,25 +19,18 @@ package service
 import (
 	"context"
 	"encoding/json"
-	"fmt"
-	"sort"
 	"strings"
 
-	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
-	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
+
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
-	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
-
-// annotationPlanPrefix pins a composition component to an approved plan:
-// plan.composition.oam.dev/<component>: <cluster>=<hash>,...
-const annotationPlanPrefix = "plan.composition.oam.dev/"
 
 // ListCompositionParts is every composition part of the Application an
 // environment deploys.
@@ -47,24 +40,6 @@ func (c *applicationServiceImpl) ListCompositionParts(ctx context.Context, appmo
 		return nil, err
 	}
 	return compositionParts(ctx, c.KubeClient, key)
-}
-
-// ListCompositionPlans is every plan held for the Application an environment deploys.
-func (c *applicationServiceImpl) ListCompositionPlans(ctx context.Context, appmodel *model.Application, envName string) ([]apisv1.HeldCompositionPlan, error) {
-	key, err := c.deployedApplication(ctx, appmodel, envName)
-	if err != nil {
-		return nil, err
-	}
-	return compositionPlans(ctx, c.KubeClient, key)
-}
-
-// ApproveCompositionPlan approves the plan held for a component on a cluster.
-func (c *applicationServiceImpl) ApproveCompositionPlan(ctx context.Context, appmodel *model.Application, envName, component string, req apisv1.ApproveCompositionPlanRequest) error {
-	key, err := c.deployedApplication(ctx, appmodel, envName)
-	if err != nil {
-		return err
-	}
-	return approveCompositionPlan(ctx, c.KubeClient, key, component, req.Cluster, req.Planned)
 }
 
 // compositionParts reads the parts from the Application's root tracker,
@@ -106,80 +81,4 @@ func compositionParts(ctx context.Context, cli client.Client, key types.Namespac
 		parts = append(parts, p)
 	}
 	return parts, nil
-}
-
-// planSecretName is the Secret the controller keeps an Application's held plans in.
-func planSecretName(app string) string { return app + "-composition-plan" }
-
-// compositionPlans reads the held plans, ordered by component and cluster.
-func compositionPlans(ctx context.Context, cli client.Client, key types.NamespacedName) ([]apisv1.HeldCompositionPlan, error) {
-	sec := &corev1.Secret{}
-	if err := cli.Get(ctx, types.NamespacedName{Namespace: key.Namespace, Name: planSecretName(key.Name)}, sec); err != nil {
-		if apierrors.IsNotFound(err) {
-			return []apisv1.HeldCompositionPlan{}, nil
-		}
-		return nil, err
-	}
-	plans := make([]apisv1.HeldCompositionPlan, 0, len(sec.Data))
-	for name, b := range sec.Data {
-		var p apisv1.HeldCompositionPlan
-		if err := json.Unmarshal(b, &p); err != nil {
-			return nil, fmt.Errorf("plan %s: %w", name, err)
-		}
-		plans = append(plans, p)
-	}
-	sort.Slice(plans, func(i, j int) bool {
-		if plans[i].Component != plans[j].Component {
-			return plans[i].Component < plans[j].Component
-		}
-		return plans[i].Cluster < plans[j].Cluster
-	})
-	return plans, nil
-}
-
-// approveCompositionPlan pins the component on cluster to planned, which must
-// be the plan held there now, keeping its pins on other clusters.
-func approveCompositionPlan(ctx context.Context, cli client.Client, key types.NamespacedName, component, cluster, planned string) error {
-	plans, err := compositionPlans(ctx, cli, key)
-	if err != nil {
-		return err
-	}
-	var held *apisv1.HeldCompositionPlan
-	for i := range plans {
-		if plans[i].Component == component && plans[i].Cluster == cluster {
-			held = &plans[i]
-		}
-	}
-	if held == nil {
-		return bcode.ErrCompositionPlanNotHeld
-	}
-	if held.Planned != planned {
-		return bcode.ErrCompositionPlanChanged
-	}
-	app := &v1beta1.Application{}
-	if err := cli.Get(ctx, key, app); err != nil {
-		if apierrors.IsNotFound(err) {
-			return bcode.ErrApplicationNotDeployed
-		}
-		return err
-	}
-	name := annotationPlanPrefix + component
-	pins := map[string]string{}
-	for _, pin := range strings.Split(app.Annotations[name], ",") {
-		if c, h, ok := strings.Cut(strings.TrimSpace(pin), "="); ok {
-			pins[c] = h
-		}
-	}
-	pins[cluster] = planned
-	clusters := make([]string, 0, len(pins))
-	for c := range pins {
-		clusters = append(clusters, c)
-	}
-	sort.Strings(clusters)
-	value := make([]string, 0, len(clusters))
-	for _, c := range clusters {
-		value = append(value, c+"="+pins[c])
-	}
-	joined := strings.Join(value, ",")
-	return patchApplicationMetadata(ctx, cli, key, "annotations", name, &joined)
 }

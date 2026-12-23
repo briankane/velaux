@@ -22,7 +22,6 @@ import (
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/stretchr/testify/require"
-	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -32,7 +31,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
-	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
 
 // compositionClient is a fake cluster holding objects as written: the
@@ -94,62 +92,4 @@ func TestCompositionPartsWithoutCompositions(t *testing.T) {
 	parts, err = compositionParts(context.Background(), compositionClient(t, rt), shopKey)
 	require.NoError(t, err)
 	require.Empty(t, parts)
-}
-
-func planSecret(data map[string]string) *corev1.Secret {
-	s := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "shop-composition-plan", Namespace: "team-a"}, Data: map[string][]byte{}}
-	for k, v := range data {
-		s.Data[k] = []byte(v)
-	}
-	return s
-}
-
-const heldDB = `{"component":"orders","cluster":"local","approved":"0000000000000000","planned":"ea6bc72b693bc54d",
-	"changes":[{"path":"orders/db","type":"dbaas-database","action":"update","fields":["size"],
-	"calls":[{"method":"PATCH","url":"https://db.example.com/databases/db-1"}]}],
-	"waiting":["orders/db: what follows needs the API's answer to the change, known after apply"]}`
-
-// The held plans are read from the Application's plan Secret, in order.
-func TestCompositionPlansFromTheSecret(t *testing.T) {
-	cli := compositionClient(t, planSecret(map[string]string{
-		"orders.local.json": heldDB,
-		"cache.east.json":   `{"component":"cache","cluster":"east","approved":"","planned":"1111","changes":[{"path":"cache","type":"x","action":"create"}]}`,
-	}))
-	plans, err := compositionPlans(context.Background(), cli, shopKey)
-	require.NoError(t, err)
-	require.Len(t, plans, 2)
-	require.Equal(t, "cache", plans[0].Component)
-	require.Equal(t, apisv1.HeldCompositionPlan{Component: "orders", Cluster: "local", Approved: "0000000000000000", Planned: "ea6bc72b693bc54d",
-		Changes: []apisv1.CompositionPlanChange{{Path: "orders/db", Type: "dbaas-database", Action: "update", Fields: []string{"size"},
-			Calls: []apisv1.CompositionPlanCall{{Method: "PATCH", URL: "https://db.example.com/databases/db-1"}}}},
-		Waiting: []string{"orders/db: what follows needs the API's answer to the change, known after apply"}}, plans[1])
-
-	none, err := compositionPlans(context.Background(), compositionClient(t), shopKey)
-	require.NoError(t, err)
-	require.Empty(t, none)
-}
-
-// Approving writes the held plan's hash into the pin for its cluster, and
-// keeps the pins of the component's other clusters.
-func TestApproveCompositionPlan(t *testing.T) {
-	ctx := context.Background()
-	app := &v1beta1.Application{ObjectMeta: metav1.ObjectMeta{Name: "shop", Namespace: "team-a", Annotations: map[string]string{
-		"plan.composition.oam.dev/orders": "east=2222,local=0000000000000000", "team": "orders"}}}
-	cli := compositionClient(t, app, planSecret(map[string]string{"orders.local.json": heldDB}))
-	require.NoError(t, approveCompositionPlan(ctx, cli, shopKey, "orders", "local", "ea6bc72b693bc54d"))
-	got := &v1beta1.Application{}
-	require.NoError(t, cli.Get(ctx, shopKey, got))
-	require.Equal(t, "east=2222,local=ea6bc72b693bc54d", got.Annotations["plan.composition.oam.dev/orders"])
-	require.Equal(t, "orders", got.Annotations["team"])
-}
-
-// Only the plan held now is approved: a hash the reviewer did not see, or
-// a placement not held, is refused.
-func TestApproveCompositionPlanRefusesWhatIsNotHeld(t *testing.T) {
-	ctx := context.Background()
-	app := &v1beta1.Application{ObjectMeta: metav1.ObjectMeta{Name: "shop", Namespace: "team-a"}}
-	cli := compositionClient(t, app, planSecret(map[string]string{"orders.local.json": heldDB}))
-	require.ErrorIs(t, approveCompositionPlan(ctx, cli, shopKey, "orders", "local", "ffffffffffffffff"), bcode.ErrCompositionPlanChanged)
-	require.ErrorIs(t, approveCompositionPlan(ctx, cli, shopKey, "orders", "east", "ea6bc72b693bc54d"), bcode.ErrCompositionPlanNotHeld)
-	require.ErrorIs(t, approveCompositionPlan(ctx, compositionClient(t, app), shopKey, "orders", "local", "ea6bc72b693bc54d"), bcode.ErrCompositionPlanNotHeld)
 }

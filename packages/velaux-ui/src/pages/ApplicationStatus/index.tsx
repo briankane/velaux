@@ -37,7 +37,6 @@ import './index.less';
 import ApplicationGraph from './components/ApplicationGraph';
 import SourceStatusList from './components/SourceStatusList';
 import Reconciliation from './components/Reconciliation';
-import CompositionPlans from './components/CompositionPlans';
 import { AiOutlineQuestionCircle } from 'react-icons/ai';
 
 type Props = {
@@ -412,16 +411,6 @@ class ApplicationStatusPage extends React.Component<Props, State> {
           <>
             <Loading visible={loading && resourceLoading} style={{ width: '100%' }}>
               <If condition={applicationStatus}>
-                {applicationStatus && (
-                  <CompositionPlans
-                    appName={appName}
-                    envName={envName}
-                    projectName={applicationDetail?.project?.name}
-                    status={applicationStatus}
-                    onChanged={this.loadApplicationStatus}
-                    readOnly={applicationDetail?.readOnly}
-                  />
-                )}
                 {applicationStatus && (
                   <section className="status-section">
                     <div className="status-section-title">
