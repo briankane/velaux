@@ -13,7 +13,7 @@ import { treeNodeKey } from '../../../../components/TreeGraph/utils';
 import { placementKey, sourceLinks, sourceReads } from './sources';
 import { flowNodes } from './flows';
 import { recordClusters, recordNodes } from './compositions';
-import { innerServices, partRole, topServices } from '../../../../utils/compositions';
+import { innerServices, partRole, partTone, topServices } from '../../../../utils/compositions';
 import { getApplicationDataFlows } from '../../../../api/application';
 import { ProjectContext } from '../../../../context';
 import type {
@@ -184,7 +184,12 @@ class ApplicationGraph extends React.Component<Props, State> {
         if (node) {
           if (res.resourceTree) {
             const applied = this.convertNode([res.resourceTree]);
-            applied[0].origin = resourceOrigin(res, this.props.components, this.props.applicationStatus?.services);
+            applied[0].origin = resourceOrigin(
+              res,
+              this.props.components,
+              this.props.applicationStatus?.services,
+              this.props.compositionParts
+            );
             node.leafNodes = (node.leafNodes || []).concat(applied);
           }
         }
@@ -220,6 +225,7 @@ class ApplicationGraph extends React.Component<Props, State> {
           part ? ({ name: s.name, componentType: part.type } as ApplicationComponent) : undefined
         );
         node.partRole = partRole(part);
+        node.partTone = part && partTone(part);
         const inner = innerServices(services, s).map(withInner);
         if (inner.length > 0) {
           node.leafNodes = inner;
@@ -240,7 +246,9 @@ class ApplicationGraph extends React.Component<Props, State> {
             sourceReads(s.name, s.cluster, s.namespace, applicationStatus?.sources)
           );
           const componentNode = this.convertComponentNode(s, component, dependencies);
-          componentNode.partRole = partRole(partOf(s));
+          const top = partOf(s);
+          componentNode.partRole = partRole(top);
+          componentNode.partTone = top && partTone(top);
           const inner = innerServices(services, s).map(withInner);
           if (inner.length > 0) {
             componentNode.leafNodes = inner;

@@ -8,6 +8,7 @@ import type {
   ResourceTreeNode,
 } from '@velaux/data';
 
+import type { PartTone } from '../../utils/compositions';
 import type { DependencyItem } from '../../utils/dependencies';
 
 export interface TreeNode {
@@ -34,6 +35,9 @@ export interface TreeNode {
   // For a component node that is a composition part: a composition, or a
   // part keeping an object outside the cluster; each has its own icon.
   partRole?: 'composition' | 'external';
+  // For a composition part: its health from the engine, where failed and
+  // still settling read apart from unhealthy.
+  partTone?: PartTone;
   // For an object outside the cluster: the composition part that recorded it.
   record?: { part: CompositionPart; record: CompositionRecord };
 }

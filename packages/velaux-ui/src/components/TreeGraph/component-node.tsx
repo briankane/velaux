@@ -10,6 +10,8 @@ import './component-node.less';
 import type { TraitStatus } from '@velaux/data';
 import { BsBox, BsBoxes, BsCloud } from 'react-icons/bs';
 
+import type { PartTone } from '../../utils/compositions';
+
 import { StatusBadge } from '../StatusBadge';
 
 import { DefinitionLine } from './definition-line';
@@ -18,6 +20,13 @@ import { compactType } from '../../utils/definitionType';
 import { traitState, traitStateCircle } from '../../utils/status';
 import { traitTooltip } from './tooltip';
 import { StatusTooltip, statusTooltipPopupClass } from '../StatusTooltip';
+
+const toneLabels: Record<PartTone, string> = {
+  healthy: 'Healthy',
+  unhealthy: 'Unhealthy',
+  failed: 'Failed',
+  progressing: 'Progressing',
+};
 
 export interface ComponentNodeProps {
   node: GraphNode;
@@ -65,12 +74,12 @@ export const ComponentNode = (props: ComponentNodeProps) => {
       </Balloon>
     );
   };
+  const tone = node.partTone || (node.resource.service?.healthy ? 'healthy' : 'unhealthy');
   return (
     <div
       className={classNames('graph-node', 'graph-node-resource', 'graph-node-component', {
         'graph-node-edge': true,
-        'tone-healthy': !!node.resource.service?.healthy,
-        'tone-unhealthy': !node.resource.service?.healthy,
+        [`tone-${tone}`]: true,
         'traits-open': hidden.length > 0 && showTrait,
       })}
       style={{
@@ -87,11 +96,7 @@ export const ComponentNode = (props: ComponentNodeProps) => {
           <div className={classNames('name')}>
             <div className="component-node-title">
               <span className="component-node-name">{node.resource.name}</span>
-              {node.resource.service?.healthy ? (
-                <StatusBadge tone="healthy" label="Healthy" />
-              ) : (
-                <StatusBadge tone="unhealthy" label="Unhealthy" />
-              )}
+              <StatusBadge tone={tone} label={toneLabels[tone]} />
             </div>
             <DefinitionLine kind="component" type={node.resource.component?.componentType} />
           </div>

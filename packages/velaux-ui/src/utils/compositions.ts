@@ -79,7 +79,9 @@ export function observedAge(observedAt: string | undefined, now: Date = new Date
 
 // partTone is how a part's health reads: failed is final, unsettled is
 // still being made.
-export function partTone(part: CompositionPart): Tone {
+export type PartTone = Extract<Tone, 'healthy' | 'unhealthy' | 'failed' | 'progressing'>;
+
+export function partTone(part: CompositionPart): PartTone {
   if (part.failed) {
     return 'failed';
   }
