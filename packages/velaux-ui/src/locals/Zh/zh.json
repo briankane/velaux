@@ -1487,6 +1487,7 @@
   "All Operations": "所有运维操作",
   "Operate": "运维",
   "History": "历史",
+  "Migration": "迁移",
   "Runs As": "运行身份",
   "approved it": "批准了它",
   "restarted it": "重新启动了它",
@@ -1598,5 +1599,10 @@
   "its steps at the same time": "其中的步骤同时执行",
   "once for each item, one at a time": "每一项执行一次，逐个进行",
   "once for each item, all at once": "每一项执行一次，同时进行",
-  "The account it runs as may not do this:": "其运行账号无权执行以下操作："
+  "The account it runs as may not do this:": "其运行账号无权执行以下操作：",
+  "Migrating": "迁移中",
+  "Migration Failed": "迁移失败",
+  "Open Operation": "打开 Operation",
+  "Where it failed, the old type still runs.": "在迁移失败的集群中，仍在运行旧类型。",
+  "Restart the Operation, or go back to the old type in": "可重启该 Operation，或在此处回退到旧类型："
 }

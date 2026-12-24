@@ -745,3 +745,34 @@
 .op-plan-note + .op-plan-note::before {
   content: '· ';
 }
+
+// A component's change of type.
+.op-migration {
+  margin-top: 16px;
+  p {
+    margin: 8px 0 0;
+    color: #475569;
+    font-size: 13px;
+  }
+}
+
+.op-migration-types {
+  margin-bottom: 6px;
+  color: @muted;
+  font-size: 12px;
+}
+
+.op-migration-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 12px;
+  align-items: center;
+  padding: 4px 0;
+  font-size: 13px;
+  a {
+    white-space: nowrap;
+  }
+  & + .op-migration-types {
+    margin-top: 12px;
+  }
+}
