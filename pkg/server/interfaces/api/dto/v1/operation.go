@@ -18,6 +18,8 @@ package v1
 
 import (
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
+	views "github.com/oam-dev/kubevela/pkg/apiserver/apis/v1alpha1"
+	"github.com/oam-dev/kubevela/pkg/utils/schema"
 )
 
 // ListOperationOptions narrows the Operations listed. An empty field leaves none out.
@@ -80,4 +82,95 @@ type RestartCheck struct {
 	NeedsForce bool `json:"needsForce,omitempty"`
 	// Reasons are why it needs force, or can't run alone, in KubeVela's words.
 	Reasons []string `json:"reasons,omitempty"`
+}
+
+// ListOperationTemplatesResponse is what a person may run on an application.
+type ListOperationTemplatesResponse struct {
+	Templates []*OperationTemplateBase `json:"templates"`
+	// Unreadable are the environments whose templates could not be read.
+	Unreadable []string `json:"unreadable,omitempty"`
+}
+
+// OperationTemplateBase is an OperationTemplate the person may run on the application in one of its environments.
+type OperationTemplateBase struct {
+	// ID is the template's name with the namespace it is in: <home>.<name>.
+	ID string `json:"id"`
+	// Env is the environment it may be run in.
+	Env string `json:"env"`
+	// Name is what an Operation there calls it.
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	// Impact is the highest among its steps: safe, disruptive or irreversible.
+	Impact string `json:"impact,omitempty"`
+	// Approval is who a run waits for, if anybody.
+	Approval *v2alpha1.OperationApproval `json:"approval,omitempty"`
+	// StartSuspended is whether a run waits for somebody to start it.
+	StartSuspended bool `json:"startSuspended,omitempty"`
+	// StartDelay is how long a run waits before its first step, such as 30s.
+	StartDelay string `json:"startDelay,omitempty"`
+	// RunOnce is whether it runs once, on the hub, whichever clusters the application is in.
+	RunOnce bool `json:"runOnce,omitempty"`
+	// Targets are what of the application it may be run on.
+	Targets []OperationTemplateTarget `json:"targets"`
+}
+
+// OperationTemplateTarget is one component a template may be run on, or the whole application where it names none.
+type OperationTemplateTarget struct {
+	Component string `json:"component,omitempty"`
+	Type      string `json:"type,omitempty"`
+}
+
+// OperationTemplateDetail is what running a template takes.
+type OperationTemplateDetail struct {
+	OperationTemplateBase `json:",inline"`
+	// UISchema is the form of its parameters.
+	UISchema schema.UISchema `json:"uiSchema,omitempty"`
+	// Steps are what a run does.
+	Steps []views.OperationTemplateStep `json:"steps"`
+	// Clusters are those the target is in.
+	Clusters []OperationCluster `json:"clusters"`
+}
+
+// OperationCluster is a cluster an Operation may run in.
+type OperationCluster struct {
+	Name  string `json:"name"`
+	Alias string `json:"alias,omitempty"`
+	// Labels are only those the platform shows to projects.
+	Labels map[string]string `json:"labels,omitempty"`
+}
+
+// RunOperationRequest asks for an Operation on an application.
+type RunOperationRequest struct {
+	Env      string `json:"env" validate:"required"`
+	Template string `json:"template" validate:"required"`
+	// Component is the one to run it on, or empty for the whole application.
+	Component string `json:"component,omitempty"`
+	// Clusters are those to run it in, or empty for each the target is in that the template allows.
+	Clusters   []string               `json:"clusters,omitempty"`
+	Parameters map[string]interface{} `json:"parameters,omitempty"`
+	// TTLSeconds is how long to keep its record once it is over: 0 for always, or nothing for the hub's default.
+	TTLSeconds *int32 `json:"ttlSeconds,omitempty" validate:"omitempty,min=0"`
+	// DeleteFailed is whether a record is deleted on time where the run failed too.
+	DeleteFailed bool `json:"deleteFailed,omitempty"`
+}
+
+// OperationCheck is what KubeVela would say to an Operation. One with no Refused goes ahead.
+type OperationCheck struct {
+	// Refused is why it can't be run.
+	Refused string `json:"refused,omitempty"`
+	// OnlyParameters is whether nothing but its parameters is wrong.
+	OnlyParameters bool `json:"onlyParameters,omitempty"`
+	// Lacks is set where it can't be run because of what its account may not do.
+	Lacks *OperationLacks `json:"lacks,omitempty"`
+	// Warnings are what KubeVela says of one that goes ahead.
+	Warnings []string `json:"warnings,omitempty"`
+	// Clusters are where it would run.
+	Clusters []string `json:"clusters,omitempty"`
+}
+
+// OperationLacks is what the account an Operation's steps run as may not do.
+type OperationLacks struct {
+	RunsAs    string   `json:"runsAs"`
+	Namespace string   `json:"namespace"`
+	Access    []string `json:"access"`
 }

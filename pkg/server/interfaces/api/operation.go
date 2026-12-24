@@ -78,7 +78,67 @@ func initApplicationOperationRoutes(ws *restful.WebService, c *application) {
 		Metadata(restfulspec.KeyOpenAPITags, tags).
 		Returns(200, "OK", apis.ListOperationsResponse{}).
 		Writes(apis.ListOperationsResponse{}).Do(ofApp))
+	runRoutes(ws, c, tags, ofApp)
 	operationRoutes(ws, "/{appName}/operations", tags, c.RbacService, ofApp, func() service.OperationService { return c.OperationService })
+}
+
+// runRoutes are the routes for running an Operation on the application.
+func runRoutes(ws *restful.WebService, c *application, tags []string, ofApp func(*restful.RouteBuilder)) {
+	appOf := func(req *restful.Request) *model.Application {
+		return req.Request.Context().Value(&apis.CtxKeyApplication).(*model.Application)
+	}
+	mayCreate := func(b *restful.RouteBuilder) {
+		b.Filter(c.RbacService.CheckPerm("operation", "create")).Metadata(restfulspec.KeyOpenAPITags, tags)
+	}
+	ws.Route(ws.GET("/{appName}/operation_templates").To(func(req *restful.Request, res *restful.Response) {
+		list, err := c.OperationService.ListOperationTemplates(req.Request.Context(), appOf(req))
+		answer(req, res, list, err)
+	}).
+		Doc("list the Operations the user may run on the application, by environment").
+		Returns(200, "OK", apis.ListOperationTemplatesResponse{}).
+		Writes(apis.ListOperationTemplatesResponse{}).Do(mayCreate, ofApp))
+	ws.Route(ws.GET("/{appName}/operation_templates/{envName}/{templateName}").To(func(req *restful.Request, res *restful.Response) {
+		detail, err := c.OperationService.DetailOperationTemplate(req.Request.Context(), appOf(req), req.PathParameter("envName"), req.PathParameter("templateName"), req.QueryParameter("component"))
+		answer(req, res, detail, err)
+	}).
+		Doc("what running an Operation takes: its parameters, its steps and its clusters").
+		Param(ws.PathParameter("envName", "the environment").DataType("string")).
+		Param(ws.PathParameter("templateName", "the template's id").DataType("string")).
+		Param(ws.QueryParameter("component", "the component to run it on, or none for the whole application").DataType("string")).
+		Returns(200, "OK", apis.OperationTemplateDetail{}).
+		Returns(404, "Not Found", bcode.Bcode{}).
+		Writes(apis.OperationTemplateDetail{}).Do(mayCreate, ofApp))
+
+	running := func(do func(*restful.Request, apis.RunOperationRequest) (interface{}, error)) restful.RouteFunction {
+		return func(req *restful.Request, res *restful.Response) {
+			var body apis.RunOperationRequest
+			if err := req.ReadEntity(&body); err != nil {
+				bcode.ReturnError(req, res, err)
+				return
+			}
+			if err := validate.Struct(&body); err != nil {
+				bcode.ReturnError(req, res, err)
+				return
+			}
+			out, err := do(req, body)
+			answer(req, res, out, err)
+		}
+	}
+	ws.Route(ws.POST("/{appName}/operations").To(running(func(req *restful.Request, body apis.RunOperationRequest) (interface{}, error) {
+		return c.OperationService.RunOperation(req.Request.Context(), appOf(req), body)
+	})).
+		Doc("run an Operation on the application").
+		Reads(apis.RunOperationRequest{}).
+		Returns(200, "OK", apis.OperationBase{}).
+		Returns(400, "KubeVela refused it", bcode.Bcode{}).
+		Writes(apis.OperationBase{}).Do(mayCreate, ofApp))
+	ws.Route(ws.POST("/{appName}/operations/check").To(running(func(req *restful.Request, body apis.RunOperationRequest) (interface{}, error) {
+		return c.OperationService.CheckOperation(req.Request.Context(), appOf(req), body)
+	})).
+		Doc("what KubeVela would say to an Operation, without running it").
+		Reads(apis.RunOperationRequest{}).
+		Returns(200, "OK", apis.OperationCheck{}).
+		Writes(apis.OperationCheck{}).Do(mayCreate, ofApp))
 }
 
 // operationRoutes are the routes of one Operation, under prefix. The service is asked for as each call comes, since it is
