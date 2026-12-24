@@ -4,6 +4,16 @@ export type Impact = 'Safe' | 'Disruptive' | 'Irreversible';
 export type OperationPhase = 'Pending' | 'Running' | 'Suspended' | 'Succeeded' | 'Failed' | 'Cancelled';
 export type OperationAction = 'restart' | 'resume' | 'suspend' | 'terminate' | 'approve';
 
+// ActionRequest is how far an action goes: which cluster and step, and how a restart is to go about it.
+export interface ActionRequest {
+  cluster?: string;
+  step?: string;
+  only?: boolean;
+  failedOnly?: boolean;
+  refreshInputs?: boolean;
+  force?: boolean;
+}
+
 export type StepMode = 'StepByStep' | 'DAG';
 
 export interface TemplateStep {

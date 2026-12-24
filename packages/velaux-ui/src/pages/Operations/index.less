@@ -131,9 +131,112 @@
   }
 }
 
+// What a held Operation needs from somebody.
+.op-held {
+  margin-bottom: 16px;
+  padding: 16px 20px;
+  background: #fff;
+  border: 1px solid @border;
+  border-left: 4px solid var(--tone);
+  border-radius: 8px;
+  p {
+    margin: 0 0 8px;
+    color: #475569;
+    font-size: 13px;
+    line-height: 20px;
+    &.op-error {
+      color: #b91c1c;
+    }
+  }
+}
+
+.op-held-head {
+  display: flex;
+  gap: 16px;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.op-held-title {
+  color: @ink;
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.op-held-aside,
+.op-held-why {
+  color: @muted;
+  font-size: 13px;
+}
+
+.op-held-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 12px;
+}
+
+.op-countdown {
+  font-variant-numeric: tabular-nums;
+}
+
+.op-bar {
+  height: 4px;
+  margin: 4px 0 12px;
+  overflow: hidden;
+  background: #f1f5f9;
+  border-radius: 2px;
+  span {
+    display: block;
+    height: 100%;
+    background: var(--tone);
+  }
+}
+
+.op-approvers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.op-approvers-count {
+  margin-right: 4px;
+  color: @ink;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.op-approver {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 2px 10px;
+  color: #94a3b8;
+  font-size: 12px;
+  line-height: 20px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 999px;
+  &.given {
+    color: @ink;
+    border: 1px solid #bbf7d0;
+    background: #f0fdf4;
+    svg {
+      color: #16a34a;
+    }
+  }
+}
+
 // One Operation.
 .op-detail .environment-bar-name {
   flex: none;
+}
+
+.op-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .op-facts {

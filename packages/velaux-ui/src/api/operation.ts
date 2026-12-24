@@ -1,7 +1,7 @@
-import type { ListedOperations, Operation } from '../pages/Operations/types';
+import type { ActionRequest, ListedOperations, Operation, OperationAction } from '../pages/Operations/types';
 import { getDomain } from '../utils/common';
 import { application, operations } from './productionLink';
-import { get } from './request';
+import { get, post } from './request';
 
 const base = getDomain().APIBASE;
 
@@ -36,4 +36,9 @@ export function listApplicationOperations(appName: string): Promise<ListedOperat
 
 export function getOperation(envName: string, name: string, appName?: string): Promise<Operation> {
   return get(at(envName, name, appName), { customError: true }).then(complete);
+}
+
+// act asks KubeVela to do something to op, which it may not have done yet when this returns.
+export function act(op: Operation, action: OperationAction, request: ActionRequest = {}): Promise<void> {
+  return post(`${at(op.env, op.metadata.name, op.appName)}/${action}`, request, true);
 }

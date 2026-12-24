@@ -89,3 +89,21 @@ describe('polling', () => {
     expect(seen).to.deep.equal(['second']);
   });
 });
+
+describe('how often to poll', () => {
+  it('may depend on what was last read', async () => {
+    const rests: Array<string | undefined> = [];
+    const answers = ['asked', 'over'];
+    const poller = createPoller<string>({
+      load: async () => answers.shift() || 'over',
+      every: (d) => (rests.push(d), 1),
+      going: (d) => d !== 'over',
+      visible: () => true,
+      onChange: () => undefined,
+    });
+    poller.read();
+    await later();
+    await settled();
+    expect(rests).to.deep.equal(['asked']);
+  });
+});
