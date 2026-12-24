@@ -391,6 +391,17 @@ func (s *Store) SetDefaultBlueprint(ctx context.Context, user string, groups []s
 		return merr
 	}
 	cfg.Spec.Properties = &runtime.RawExtension{Raw: raw}
+	if cfg.Spec.TemplateRef == nil {
+		// Its template refuses a setting KubeVela would pass over. A hub from before it has none.
+		at := configv1alpha1.ConfigTemplateReference{Name: kvtenancy.ConfigName, Namespace: kvtenancy.PlatformTenant()}
+		found := s.Client.Get(ctx, client.ObjectKey{Namespace: at.Namespace, Name: at.Name}, &configv1alpha1.ConfigTemplate{})
+		if client.IgnoreNotFound(found) != nil {
+			return found
+		}
+		if found == nil {
+			cfg.Spec.TemplateRef = &at
+		}
+	}
 	if apierrors.IsNotFound(err) {
 		return c.Create(ctx, cfg)
 	}

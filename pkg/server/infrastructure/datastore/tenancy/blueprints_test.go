@@ -26,6 +26,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	configv1alpha1 "github.com/oam-dev/kubevela/apis/config.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/common"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
@@ -140,6 +141,22 @@ func TestTheDefaultIsForEveryTenant(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, b.Default)
 	require.Empty(t, followedBy(b, "studio").Title)
+}
+
+func TestTheDefaultIsWrittenFromItsTemplate(t *testing.T) {
+	ctx, s := planned(t)
+	at := client.ObjectKey{Namespace: "vela-system", Name: "tenancy"}
+	written := func(ch DefaultChange) *configv1alpha1.Config {
+		t.Helper()
+		require.NoError(t, s.SetDefaultBlueprint(ctx, "u", nil, true, ch))
+		cfg := &configv1alpha1.Config{}
+		require.NoError(t, s.Client.Get(ctx, at, cfg))
+		return cfg
+	}
+	standard, pci := &Ref{Name: "standard"}, &Ref{Name: "pci"}
+	require.Nil(t, written(DefaultChange{To: standard}).Spec.TemplateRef, "a hub from before the template")
+	require.NoError(t, s.Client.Create(ctx, &configv1alpha1.ConfigTemplate{ObjectMeta: metav1.ObjectMeta{Namespace: at.Namespace, Name: at.Name}}))
+	require.Equal(t, &configv1alpha1.ConfigTemplateReference{Name: "tenancy", Namespace: "vela-system"}, written(DefaultChange{Was: standard, To: pci}).Spec.TemplateRef)
 }
 
 func TestATenantsValuesAreWhatDiffers(t *testing.T) {
