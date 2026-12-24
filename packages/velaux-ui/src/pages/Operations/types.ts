@@ -107,7 +107,12 @@ export interface StepRef {
 }
 
 export interface Operation {
-  metadata: { name: string; namespace: string; creationTimestamp: string; labels?: Record<string, string> };
+  metadata: {
+    name: string;
+    namespace: string;
+    creationTimestamp: string;
+    ownerReferences?: Array<{ kind: string; name: string; controller?: boolean }>;
+  };
   spec: {
     template: string;
     target?: { kind: 'Component' | 'Application'; name: string; application?: string };
@@ -130,6 +135,7 @@ export interface Operation {
       namespace: string;
       spec: {
         description?: string;
+        approval?: unknown;
         workflow: { steps: TemplateStep[]; mode?: { steps?: StepMode; subSteps?: StepMode } };
       };
     };
@@ -157,6 +163,8 @@ export interface Operation {
   may: OperationAction[];
   // approvalRefused is why the person may not give the approval it waits for.
   approvalRefused?: string;
+  // dropped is whether the application has moved on from the migration this did not finish.
+  dropped?: boolean;
   you: string;
   // loops are its forEach steps by cluster, then by step: their items and labels, and the item each pass ran for.
   loops?: Record<string, Record<string, Loop>>;

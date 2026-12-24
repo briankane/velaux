@@ -4,9 +4,10 @@ import { expect } from 'chai';
 import React from 'react';
 
 import { markup, text } from '../../../utils/_test/render';
+import { History } from '../detail';
 import { mayGo, Verdict } from '../restart';
 import type { Choice } from '../restarts';
-import { clusterChoices, firstChoice, partsOf, requestOf, stepsToRestart } from '../restarts';
+import { clusterChoices, firstChoice, messageOf, needsApproval, partsOf, requestOf, stepsToRestart } from '../restarts';
 import type { Operation, OperationWorkflow, RestartCheck, StepStatus } from '../types';
 import { operation } from './operation';
 
@@ -154,6 +155,38 @@ describe('what may be picked', () => {
     expect(clusterChoices(op('Suspended'))).to.deep.equal([]);
     expect(clusterChoices(failed)).to.deep.equal([]);
   });
+});
+
+describe('a restart that was asked for', () => {
+  const told = (attempts: any[]) =>
+    text(
+      markup(React.createElement(History, { op: { ...failed, status: { ...failed.status, attempts } } as Operation }))
+    );
+
+  it('names the item it was for as the steps do', () => {
+    const at = { action: 'restart', by: 'niamh', startTime: '2026-12-23T10:05:00Z' };
+    expect(told([{ ...at, step: 'save-1-read', only: true, cluster: 'eu' }])).to.contain(
+      'just save: users, Read, in eu'
+    );
+    expect(told([{ ...at, step: 'dump' }])).to.contain('from Dump it');
+    expect(told([{ ...at, step: 'gone-0' }])).to.contain('from gone-0');
+  });
+
+  it('is approved by somebody else only where the run needs approving', () => {
+    expect(needsApproval(failed)).to.equal(false);
+    const status = { ...failed.status, approval: { restartedBy: 'niamh' } };
+    expect(needsApproval({ ...failed, status })).to.equal(false);
+    expect(needsApproval({ ...failed, status: { ...status, approval: { needed: 1 } } })).to.equal(true);
+    const spec = { ...status.template!.spec, approval: { before: 'dump' } };
+    expect(needsApproval({ ...failed, status: { ...status, template: { ...status.template!, spec } } })).to.equal(true);
+  });
+});
+
+it("KubeVela's word on a run is a sentence that leaves names as they are", () => {
+  const says = (message?: string) => messageOf(operation({ status: { message } }));
+  expect(says('failed in eu')).to.equal('Failed in eu');
+  expect(says('db is not to be migrated')).to.equal('db is not to be migrated');
+  expect(says()).to.equal('');
 });
 
 describe("KubeVela's word on a restart", () => {

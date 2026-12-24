@@ -5,7 +5,7 @@ import React from 'react';
 
 import { History, OperationView } from '../detail';
 import { Listed, matches, needsYou } from '../listed';
-import { Unread } from '../state';
+import { lost, Unread } from '../state';
 import type { Operation } from '../types';
 import { markup, text } from '../../../utils/_test/render';
 
@@ -81,6 +81,15 @@ describe('the page of an Operation', () => {
     expect(page).to.contain('Created|').and.contain('Parameters|None');
   });
 
+  it('links to the Operation it is part of', () => {
+    const metadata = operation().metadata;
+    const ownerReferences = [{ kind: 'Operation', name: 'backup-1', controller: true }];
+    expect(text(markup(view(operation())))).not.to.contain('Part Of');
+    const part = markup(view(operation({ metadata: { ...metadata, ownerReferences } })));
+    expect(text(part)).to.contain('Part Of|backup-1');
+    expect(part).to.contain('href="/applications/payments/operations/prod/backup-1"');
+  });
+
   it('tells who did what, the latest first', () => {
     const op = operation({
       template: [{ name: 'a', type: 'x', meta: { alias: 'Dump it' } }],
@@ -103,6 +112,10 @@ describe('the page of an Operation', () => {
   it('says the same of one that is gone and one not allowed, and why any other read failed', () => {
     const failed = (failure: any) => text(markup(React.createElement(Unread, { failure, onRetry: () => undefined })));
     expect(failed({ code: 33001, message: 'x' })).to.contain('There is no such Operation, or you may not see it');
+    expect(failed({ code: 403, message: '403 Forbidden' })).to.equal(
+      "You don't have access to this. Ask an admin of the project."
+    );
+    expect([33001, 403, 500, undefined].map((code) => lost({ code }))).to.deep.equal([true, true, false, false]);
     expect(failed({ code: 500, message: 'etcd is down' })).to.contain('etcd is down|Try Again');
     expect(failed({})).to.contain("VelaUX couldn't be reached.|Try Again");
   });

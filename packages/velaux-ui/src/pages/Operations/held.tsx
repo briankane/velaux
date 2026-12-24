@@ -6,7 +6,8 @@ import { AiOutlineCheck, AiOutlineUser } from 'react-icons/ai';
 import { Translation } from '../../components/Translation';
 import type { Acts } from './actions';
 import { ActButton } from './actions';
-import { begun, duration, isOver, operationLink, person, templateOf, titleAt, when } from './model';
+import { begun, duration, isOver, operationLink, parentOf, person, templateOf, titleAt, when } from './model';
+import { messageOf } from './restarts';
 import type { Operation, StepRef } from './types';
 
 type Props = {
@@ -212,7 +213,7 @@ const Suspended = ({ op, acts }: Props) => (
       </>
     }
   >
-    <p>{op.status.message || <Translation>It waits for somebody to resume it.</Translation>}</p>
+    <p>{messageOf(op) || <Translation>It waits for somebody to resume it.</Translation>}</p>
   </Card>
 );
 
@@ -259,13 +260,14 @@ const Pending = ({ op, acts }: Props) => {
           <Translation>This starts by itself when that one is over.</Translation>
         </p>
       ) : (
-        <p>{op.status.message || <Translation>KubeVela has yet to take it up.</Translation>}</p>
+        <p>{messageOf(op) || <Translation>KubeVela has yet to take it up.</Translation>}</p>
       )}
     </Card>
   );
 };
 
 const Failed = ({ op, acts, onRestart }: Props) => {
+  const parent = parentOf(op);
   const m = op.spec.migration;
   return (
     <Card
@@ -282,7 +284,7 @@ const Failed = ({ op, acts, onRestart }: Props) => {
       actions={
         <>
           <ActButton op={op} acts={acts} action="restart" label="Restart" primary onClick={onRestart} />
-          {m && op.appName && (
+          {m && !op.dropped && op.appName && (
             <Link className="next-btn next-medium next-btn-normal" to={`/applications/${op.appName}/revisions`}>
               <Translation>Go Back to the Old Type</Translation>
             </Link>
@@ -290,8 +292,18 @@ const Failed = ({ op, acts, onRestart }: Props) => {
         </>
       }
     >
-      <p className="op-error">{op.status.message}</p>
-      {m && (
+      <p className="op-error">{messageOf(op)}</p>
+      {parent && !op.may.includes('restart') && (
+        <p>
+          <Translation>To run it again, restart</Translation> <Link to={operationLink(op, parent)}>{parent}</Link>.
+        </p>
+      )}
+      {m && op.dropped && (
+        <p>
+          <Translation>The application has changed since, so nothing waits for this.</Translation>
+        </p>
+      )}
+      {m && !op.dropped && (
         <p>
           <Translation>It still runs as</Translation> <code>{m.from}</code>.{' '}
           <Translation>

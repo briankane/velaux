@@ -50,6 +50,9 @@ type OperationBase struct {
 	May []v2alpha1.OperationAction `json:"may"`
 	// ApprovalRefused is why the person may not give the approval it waits for.
 	ApprovalRefused string `json:"approvalRefused,omitempty"`
+	// Dropped is whether its application has moved on from the migration it did not finish, by going back to the old type or
+	// changing it again.
+	Dropped bool `json:"dropped,omitempty"`
 	// You is the person's name as KubeVela records it.
 	You string `json:"you"`
 	// Loops are its forEach steps by cluster, then by step.

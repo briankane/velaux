@@ -50,9 +50,19 @@ describe('what an Operation needs from somebody', () => {
       ['Needs Checking|: Switch over', 'Run the Step Again|Terminate'],
       ['resume', 'terminate'],
     ],
-    ['resuming', held({ message: 'suspended by conor' }), ['Suspended', 'suspended by conor'], ['resume', 'terminate']],
-    ['a restart', held({ phase: 'Failed', message: 'no room' }), ['Failed|no room|Restart'], ['restart']],
+    ['resuming', held({ message: 'suspended by conor' }), ['Suspended', 'Suspended by conor'], ['resume', 'terminate']],
+    ['a restart', held({ phase: 'Failed', message: 'no room' }), ['Failed|No room|Restart'], ['restart']],
   ];
+  it('points to the Operation that started it, where only that can run it again', () => {
+    const ownerReferences = [{ kind: 'Operation', name: 'backup-1', controller: true }];
+    const metadata = { name: 'part-1', namespace: 'payments', creationTimestamp: '', ownerReferences };
+    const part = held({ phase: 'Failed', message: 'no room' }, { metadata, may: [] });
+    expect(text(card(part))).to.contain('To run it again, restart|backup-1');
+    expect(card(part)).to.contain('href="/applications/payments/operations/prod/backup-1"');
+    expect(text(card({ ...part, may: ['restart'] }))).not.to.contain('To run it again');
+    expect(text(card(held({ phase: 'Failed' }, { may: [] })))).not.to.contain('To run it again');
+  });
+
   cases.forEach(([name, op, says, buttons]) =>
     it(`is ${name}`, () => {
       const html = card(op);
@@ -78,7 +88,7 @@ describe('what an Operation needs from somebody', () => {
       .and.contain('has the same target in|eu')
       .and.contain('Cancel');
     const other = held({ phase: 'Pending', message: 'the target is gone' }, {}, []);
-    expect(text(card(other))).to.equal('Not Started|the target is gone|Cancel');
+    expect(text(card(other))).to.equal('Not Started|The target is gone|Cancel');
   });
 
   it('says which type a failed migration still runs as', () => {
@@ -88,6 +98,9 @@ describe('what an Operation needs from somebody', () => {
       .to.contain('db|was not migrated in|local')
       .and.contain('aws/bucket');
     expect(card(op)).to.contain('href="/applications/payments/revisions"');
+    const left = card({ ...op, dropped: true, may: [] });
+    expect(text(left)).to.contain('nothing waits for this').and.not.contain('still runs as');
+    expect(left).not.to.contain('/revisions');
   });
 });
 

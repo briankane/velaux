@@ -12,6 +12,7 @@ import {
   clusterChoices,
   failedChildren,
   firstChoice,
+  needsApproval,
   obstaclesOf,
   partsOf,
   requestOf,
@@ -220,7 +221,7 @@ export const RestartDialog = (props: {
         <Fields op={op} choice={choice} onChange={setChoice} />
         <div className="op-help">
           <Translation>It runs with the same parameters as before.</Translation>
-          {op.status.approval && (
+          {needsApproval(op) && (
             <>
               {' '}
               <Translation>Where it needs approving again, somebody other than you must do that.</Translation>

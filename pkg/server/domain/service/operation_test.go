@@ -37,6 +37,8 @@ import (
 
 	wfTypesv1alpha1 "github.com/kubevela/pkg/apis/oam/v1alpha1"
 	workflowv1alpha1 "github.com/kubevela/workflow/api/v1alpha1"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/common"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
 	oamoperation "github.com/oam-dev/kubevela/pkg/oam/operation"
 	common2 "github.com/oam-dev/kubevela/pkg/utils/common"
@@ -392,6 +394,42 @@ func TestDetailOperation(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			_, err := h.svc.DetailOperation(signedInAs("niamh", tc.project), tc.app, tc.env, tc.op)
 			require.ErrorIs(t, err, tc.want)
+		})
+	}
+}
+
+func TestAMigrationItsApplicationHasDropped(t *testing.T) {
+	waits := func(op string) *v1beta1.Application {
+		app := &v1beta1.Application{ObjectMeta: metav1.ObjectMeta{Namespace: "shop", Name: "payments"}}
+		app.Status.Services = []common.ApplicationComponentStatus{{Name: "db"}, {Name: "db", Migration: &common.ComponentMigrationStatus{Operation: op}}}
+		return app
+	}
+	for name, tc := range map[string]struct {
+		app   *v1beta1.Application
+		phase v2alpha1.OperationPhase
+		want  bool
+	}{
+		"its application waits for it":      {waits("op"), v2alpha1.OperationPhaseFailed, false},
+		"its application waits for another": {waits("op-2"), v2alpha1.OperationPhaseFailed, true},
+		"its application is gone":           {nil, v2alpha1.OperationPhaseCancelled, true},
+		"it is still going":                 {waits(""), v2alpha1.OperationPhaseSuspended, false},
+		"it is done":                        {waits(""), v2alpha1.OperationPhaseSucceeded, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			op := anOperation("shop", "op", databaseOf("payments"), tc.phase)
+			op.Spec.Migration = &v2alpha1.OperationMove{From: "aws/bucket", To: "gcp/bucket"}
+			objs := []client.Object{op}
+			if tc.app != nil {
+				objs = append(objs, tc.app)
+			}
+			got, err := operationsHub(t, personMay{}, []string{"shop"}, objs...).svc.DetailOperation(signedInAs("niamh", "shop"), "payments", "prod", "op")
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got.Dropped)
+			if tc.want {
+				assert.NotContains(t, got.May, v2alpha1.OperationActionRestart)
+			} else if tc.phase == v2alpha1.OperationPhaseFailed {
+				assert.Contains(t, got.May, v2alpha1.OperationActionRestart)
+			}
 		})
 	}
 }
