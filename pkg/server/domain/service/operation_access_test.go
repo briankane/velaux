@@ -142,6 +142,26 @@ func TestAPlatformAdminGrantsAsAnAdmin(t *testing.T) {
 	assert.True(t, seen.MayGrant, seen.Why)
 }
 
+// What a project may do in vela-system is not what one of its members may.
+func TestAProjectsAccessGrantsNothing(t *testing.T) {
+	h := accessHub(t)
+	h.editors = map[string]bool{utils.KubeVelaProjectGroupPrefix + "shop": true}
+	got := h.accessIn(t, "niamh", "prod")
+	assert.False(t, got.MayGrant)
+	assert.Equal(t, "You may not change Applications in vela-system", got.Why)
+}
+
+func TestNobodyGrantsOverWhatTheyMayNotSee(t *testing.T) {
+	h := accessHub(t)
+	h.blind = true
+	got := h.accessIn(t, "grainne", "prod")
+	assert.False(t, got.MayGrant)
+	assert.Contains(t, got.Why, "You may not see all that is there already")
+	_, err := h.svc.GrantOperationAccess(signedInAs("grainne", "shop"), paymentsApp, "prod", "vela-system.rotate", "", got.Revision)
+	assert.Error(t, err)
+	assert.NotContains(t, h.grants, "grainne")
+}
+
 func TestADeveloperIsGivenTheYAMLAlone(t *testing.T) {
 	h := accessHub(t, granting(t, []string{"bank"}, rules{readPods}, nil))
 	got := h.accessIn(t, "niamh", "prod")
