@@ -9,14 +9,17 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { Translation } from '../../components/Translation';
 import { usePolled } from '../../utils/polling';
 import { useCapabilities } from '../../utils/useCapabilities';
+import type { Acts } from './actions';
+import { HeaderActions, useActs } from './actions';
 import { StepGraph } from './graph';
+import { holding } from './held';
 import { ago, begun, environmentOf, going, person, state, stepTitle, took, when, workflowState } from './model';
-import { notExist, OutOfDate, Unavailable, Unread } from './state';
+import { notExist, OutOfDate, Refused, Unavailable, Unread } from './state';
 import { StepList } from './steps';
 import type { Operation, OperationWorkflow } from './types';
 import './index.less';
 
-const refreshEvery = 5 * 1000;
+const refreshEvery = (op?: Operation) => (op?.status.request ? 1000 : 5 * 1000);
 
 const verbs: Record<string, string> = {
   approve: 'approved it',
@@ -143,7 +146,15 @@ const ClusterCard = ({
 );
 
 // OperationView is one Operation: how each cluster stands step by step, and who did what.
-export const OperationView = ({ op, appName }: { op: Operation; appName?: string }) => {
+export const OperationView = (props: {
+  op: Operation;
+  appName?: string;
+  acts: Acts;
+  onRestart?: () => void;
+  onDue: () => void;
+}) => {
+  const { op, appName, acts, onRestart } = props;
+  const Held = holding(op);
   // graphs are the clusters shown as a graph.
   const [graphs, setGraphs] = useState<Record<string, boolean>>({});
   const s = state(op);
@@ -162,10 +173,15 @@ export const OperationView = ({ op, appName }: { op: Operation; appName?: string
           <span className="environment-bar-name">{op.spec.template}</span>
           <StatusBadge tone={s.tone} label={s.label} />
           <span className="op-name">{op.metadata.name}</span>
+          <div className="op-actions">{!Held && <HeaderActions op={op} acts={acts} onRestart={onRestart} />}</div>
         </div>
         <Facts op={op} />
       </div>
-      {op.status.message && <div className={`op-line tone-${s.tone}`}>{op.status.message}</div>}
+      {Held ? (
+        <Held op={op} acts={acts} onRestart={onRestart} onDue={props.onDue} />
+      ) : (
+        op.status.message && <div className={`op-line tone-${s.tone}`}>{op.status.message}</div>
+      )}
       <div className={`op-body ${Object.values(graphs).some(Boolean) ? 'wide' : ''}`}>
         <div>
           {workflows.map((w) => (
@@ -203,6 +219,16 @@ export const OperationView = ({ op, appName }: { op: Operation; appName?: string
   );
 };
 
+const Acting = ({ op, appName, reload }: { op: Operation; appName?: string; reload: () => Promise<void> }) => {
+  const { failure, ...acts } = useActs(op, reload);
+  return (
+    <>
+      <Refused failure={failure} />
+      <OperationView op={op} appName={appName} acts={acts} onDue={reload} />
+    </>
+  );
+};
+
 type DetailProps = { match: { params: { appName?: string; operationEnv: string; operationName: string } } };
 
 const Polling = (props: DetailProps) => {
@@ -223,7 +249,7 @@ const Polling = (props: DetailProps) => {
   return (
     <div className="op-detail">
       <OutOfDate failure={failure} />
-      <OperationView op={data} appName={appName} />
+      <Acting op={data} appName={appName} reload={reload} />
     </div>
   );
 };

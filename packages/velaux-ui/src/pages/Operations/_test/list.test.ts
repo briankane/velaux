@@ -64,10 +64,18 @@ describe('a list of Operations', () => {
   });
 });
 
+const view = (op: Operation) =>
+  React.createElement(OperationView, {
+    op,
+    appName: 'payments',
+    acts: { ask: async () => true },
+    onDue: () => undefined,
+  });
+
 describe('the page of an Operation', () => {
   it('shows a card for each cluster, before it starts too', () => {
     const op = operation({ spec: { clusters: ['eu', 'us'] }, status: { phase: 'Pending', workflows: undefined } });
-    const page = text(markup(React.createElement(OperationView, { op, appName: 'payments' })));
+    const page = text(markup(view(op)));
     expect(page).to.contain('eu|Not Started|List|Graph').and.contain('us|Not Started|List|Graph');
     expect(page).to.contain('Created|').and.contain('Parameters|None');
   });

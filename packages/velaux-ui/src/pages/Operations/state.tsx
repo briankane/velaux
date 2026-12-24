@@ -31,6 +31,14 @@ export const Unread = (props: { failure: Failure; onRetry: () => void }) =>
     />
   );
 
+// Refused is why what was just asked for was not done.
+export const Refused = (props: { failure?: Failure }) =>
+  props.failure ? (
+    <div className="op-line tone-failed" role="alert">
+      {props.failure.message || <Translation>VelaUX couldn&apos;t be reached.</Translation>}
+    </div>
+  ) : null;
+
 // OutOfDate says that what is on the page is from before the latest read failed.
 export const OutOfDate = (props: { failure?: Failure }) =>
   props.failure ? (

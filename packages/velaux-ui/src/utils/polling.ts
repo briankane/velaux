@@ -10,7 +10,8 @@ export type Polled<T> = { data?: T; failure?: Failure };
 
 type PollerOptions<T> = {
   load: () => Promise<T>;
-  every: number;
+  // every is how long to rest between reads, in milliseconds.
+  every: number | ((data?: T) => number);
   // going is whether data may still change.
   going: (data: T) => boolean;
   // gone is whether a failure means there is nothing to read any more.
@@ -32,7 +33,7 @@ export function createPoller<T>(o: PollerOptions<T>) {
   const schedule = () => {
     clearTimeout(timer);
     if (wanted() && o.visible()) {
-      timer = setTimeout(read, o.every);
+      timer = setTimeout(read, typeof o.every === 'function' ? o.every(state.data) : o.every);
     }
   };
   const settle = (id: number, next: Polled<T>) => {
