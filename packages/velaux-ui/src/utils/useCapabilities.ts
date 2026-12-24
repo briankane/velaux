@@ -13,7 +13,7 @@ export function controllerCapabilities(): Promise<ControllerCapabilities> {
   if (!loading) {
     loading = loadSystemInfo()
       .then(capabilitiesOf)
-      .catch(() => allCapabilities);
+      .catch(() => capabilitiesOf());
   }
   return loading;
 }

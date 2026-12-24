@@ -69,4 +69,6 @@ export interface ControllerCapabilities {
   // globalSharedWorkflows is whether an Application in any namespace can run
   // a shared Workflow in the system namespace.
   globalSharedWorkflows: boolean;
+  // operations is whether it runs Operations. Undefined is not known yet.
+  operations?: boolean;
 }
