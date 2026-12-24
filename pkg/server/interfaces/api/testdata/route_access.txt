@@ -162,6 +162,7 @@ hub GET /api/v1/projects/{projectName}/roles project/role:list
 hub GET /api/v1/projects/{projectName}/targets project:detail
 hub GET /api/v1/projects/{projectName}/users project/projectUser:list
 hub GET /api/v1/query/ project/query:detail
+hub GET /api/v1/removals/{operationName} signed-in
 hub GET /api/v1/repository/chart/values signed-in
 hub GET /api/v1/repository/chart/versions signed-in
 hub GET /api/v1/repository/chart_repos project/config:list
@@ -235,6 +236,7 @@ hub POST /api/v1/applications/{appName}/operations/{envName}/{operationName}/app
 hub POST /api/v1/applications/{appName}/operations/{envName}/{operationName}/check_restart operation:restart
 hub POST /api/v1/applications/{appName}/operations/{envName}/{operationName}/restart operation:restart
 hub POST /api/v1/applications/{appName}/operations/{envName}/{operationName}/resume operation:resume
+hub POST /api/v1/applications/{appName}/operations/{envName}/{operationName}/skip operation:skip
 hub POST /api/v1/applications/{appName}/operations/{envName}/{operationName}/suspend operation:suspend
 hub POST /api/v1/applications/{appName}/operations/{envName}/{operationName}/terminate operation:terminate
 hub POST /api/v1/applications/{appName}/policies policy:create
@@ -267,6 +269,7 @@ hub POST /api/v1/operations/{envName}/{operationName}/approve operation:approve
 hub POST /api/v1/operations/{envName}/{operationName}/check_restart operation:restart
 hub POST /api/v1/operations/{envName}/{operationName}/restart operation:restart
 hub POST /api/v1/operations/{envName}/{operationName}/resume operation:resume
+hub POST /api/v1/operations/{envName}/{operationName}/skip operation:skip
 hub POST /api/v1/operations/{envName}/{operationName}/suspend operation:suspend
 hub POST /api/v1/operations/{envName}/{operationName}/terminate operation:terminate
 hub POST /api/v1/permission_sets/ permissionSet:create
@@ -285,6 +288,13 @@ hub POST /api/v1/projects/{projectName}/pipelines/{pipelineName}/runs/{runName}/
 hub POST /api/v1/projects/{projectName}/reports/{reportID} project/report:detail
 hub POST /api/v1/projects/{projectName}/roles project/role:create
 hub POST /api/v1/projects/{projectName}/users project/projectUser:create
+hub POST /api/v1/removals/{operationName}/approve signed-in
+hub POST /api/v1/removals/{operationName}/check_restart signed-in
+hub POST /api/v1/removals/{operationName}/restart signed-in
+hub POST /api/v1/removals/{operationName}/resume signed-in
+hub POST /api/v1/removals/{operationName}/skip signed-in
+hub POST /api/v1/removals/{operationName}/suspend signed-in
+hub POST /api/v1/removals/{operationName}/terminate signed-in
 hub POST /api/v1/roles role:create
 hub POST /api/v1/scim_secrets/ systemSetting:update
 hub POST /api/v1/service_keys/ serviceKey:create
@@ -296,6 +306,7 @@ hub POST /api/v1/targets/ target:create
 hub POST /api/v1/tenant_settings/ signed-in
 hub POST /api/v1/tenant_settings/{tenantName}/children signed-in
 hub POST /api/v1/tenant_settings/{tenantName}/projects signed-in
+hub POST /api/v1/tenant_settings/{tenantName}/removal/restart signed-in
 hub POST /api/v1/token_integrations/ tokenIntegration:create
 hub POST /api/v1/token_integrations/test_token tokenIntegration:list
 hub POST /api/v1/users/ user:create

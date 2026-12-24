@@ -94,9 +94,11 @@ type operationHub struct {
 	cli   client.WithWatch
 	asked []asked
 	// refuse, where set, is what KubeVela says to somebody not permitted.
-	refuse     map[string]string
-	unreadable map[string]bool
-	repeatable map[string]bool
+	refuse map[string]string
+	// refuseAction is what it says to anybody who asks for an action.
+	refuseAction map[v2alpha1.OperationAction]string
+	unreadable   map[string]bool
+	repeatable   map[string]bool
 }
 
 func denied(why string, causes ...metav1.StatusCause) error {
@@ -159,6 +161,9 @@ func operationsHub(t *testing.T, rbac RBACService, projects []string, objs ...cl
 				made := requested(t, was, patch)
 				h.asked = append(h.asked, asked{by: who, request: *made, dryRun: len(o.DryRun) > 0})
 				if why := h.refuse[who]; why != "" {
+					return denied(why)
+				}
+				if why := h.refuseAction[made.Action]; why != "" {
 					return denied(why)
 				}
 				made.By = who

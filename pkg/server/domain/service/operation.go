@@ -51,7 +51,7 @@ const operationCalls = 8
 // itself settles.
 var OperationActions = []v2alpha1.OperationAction{
 	v2alpha1.OperationActionApprove, v2alpha1.OperationActionResume, v2alpha1.OperationActionSuspend,
-	v2alpha1.OperationActionTerminate, v2alpha1.OperationActionRestart,
+	v2alpha1.OperationActionTerminate, v2alpha1.OperationActionRestart, v2alpha1.OperationActionSkip,
 }
 
 func init() {
@@ -61,13 +61,15 @@ func init() {
 	registerResourceAction(resourceOperation, "create")
 }
 
-// OperationService is KubeVela's Operations, read and acted on as the person asking.
+// OperationService is KubeVela's Operations, read and acted on as the person asking. One that removes a Tenant or a Project
+// is in no environment, so it is asked for with none.
 type OperationService interface {
 	ListOperations(ctx context.Context, opts apisv1.ListOperationOptions) (*apisv1.ListOperationsResponse, error)
 	ListApplicationOperations(ctx context.Context, app *model.Application, env string) (*apisv1.ListOperationsResponse, error)
 	DetailOperation(ctx context.Context, appName, envName, name string) (*apisv1.OperationBase, error)
 	ActOnOperation(ctx context.Context, appName, envName, name string, request v2alpha1.OperationRequest) (*apisv1.OperationBase, error)
 	CheckRestart(ctx context.Context, appName, envName, name string, request v2alpha1.OperationRequest) (*apisv1.RestartCheck, error)
+	RestartRemoval(ctx context.Context, target v2alpha1.OperationTarget) error
 	ListOperationTemplates(ctx context.Context, app *model.Application) (*apisv1.ListOperationTemplatesResponse, error)
 	DetailOperationTemplate(ctx context.Context, app *model.Application, envName, id, component string) (*apisv1.OperationTemplateDetail, error)
 	RunOperation(ctx context.Context, app *model.Application, request apisv1.RunOperationRequest) (*apisv1.OperationBase, error)
@@ -120,6 +122,11 @@ func (o *operationServiceImpl) ListOperations(ctx context.Context, opts apisv1.L
 	if opts.Project != "" && !known {
 		return nil, bcode.ErrForbidden
 	}
+	if opts.Project == "" && opts.Env == "" {
+		if err := o.listRemovals(ctx, opts, found); err != nil {
+			return nil, err
+		}
+	}
 	return found.response(), nil
 }
 
@@ -139,13 +146,14 @@ func (o *operationServiceImpl) ListApplicationOperations(ctx context.Context, ap
 // DetailOperation is one Operation in full. One that is not there, that the person may not see, or that belongs to
 // another application or project, does not exist to them.
 func (o *operationServiceImpl) DetailOperation(ctx context.Context, appName, envName, name string) (*apisv1.OperationBase, error) {
-	base, err := o.find(ctx, appName, envName, name)
+	ctx, base, err := o.find(ctx, appName, envName, name)
 	if err != nil {
 		return nil, err
 	}
 	base.Dropped = o.dropped(ctx, &base.Operation)
 	o.fillMay(ctx, base)
 	base.Loops = o.loops(ctx, &base.Operation)
+	base.TargetAlias = o.tenantAlias(ctx, &base.Operation)
 	base.ManagedFields = nil
 	return base, nil
 }
@@ -175,11 +183,11 @@ func (o *operationServiceImpl) dropped(ctx context.Context, op *v2alpha1.Operati
 // ActOnOperation asks KubeVela, as the person, to do what request says, and is the Operation as it then stands. KubeVela may
 // not have done it yet.
 func (o *operationServiceImpl) ActOnOperation(ctx context.Context, appName, envName, name string, request v2alpha1.OperationRequest) (*apisv1.OperationBase, error) {
-	base, err := o.find(ctx, appName, envName, name)
+	acting, base, err := o.find(ctx, appName, envName, name)
 	if err != nil {
 		return nil, err
 	}
-	if err := o.ask(ctx, &base.Operation, request); err != nil {
+	if err := o.ask(acting, &base.Operation, request); err != nil {
 		return nil, asRefusal(err)
 	}
 	return o.DetailOperation(ctx, appName, envName, name)
@@ -187,7 +195,7 @@ func (o *operationServiceImpl) ActOnOperation(ctx context.Context, appName, envN
 
 // CheckRestart is what KubeVela would say to a restart, which nothing comes of.
 func (o *operationServiceImpl) CheckRestart(ctx context.Context, appName, envName, name string, request v2alpha1.OperationRequest) (*apisv1.RestartCheck, error) {
-	base, err := o.find(ctx, appName, envName, name)
+	ctx, base, err := o.find(ctx, appName, envName, name)
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +253,16 @@ func asRefusal(err error) error {
 	return err
 }
 
-func (o *operationServiceImpl) find(ctx context.Context, appName, envName, name string) (*apisv1.OperationBase, error) {
+// find is one Operation, with ctx acting on it as the person: in its project, or as themselves on one with no environment.
+func (o *operationServiceImpl) find(ctx context.Context, appName, envName, name string) (context.Context, *apisv1.OperationBase, error) {
+	if envName == "" {
+		return o.findRemoval(ctx, name)
+	}
+	base, err := o.findIn(ctx, appName, envName, name)
+	return ctx, base, err
+}
+
+func (o *operationServiceImpl) findIn(ctx context.Context, appName, envName, name string) (*apisv1.OperationBase, error) {
 	where, err := o.places(ctx)
 	if err != nil {
 		return nil, err
@@ -350,9 +367,14 @@ func (o *operationServiceImpl) list(ctx context.Context, where *operationPlaces,
 	if err := calls.Wait(); err != nil {
 		return err
 	}
+	return o.fillListed(ctx, added)
+}
+
+// fillListed readies listed for a list, which says less of each than its own page.
+func (o *operationServiceImpl) fillListed(ctx context.Context, listed []*apisv1.OperationBase) error {
 	asks := &errgroup.Group{}
 	asks.SetLimit(operationCalls)
-	for _, base := range added {
+	for _, base := range listed {
 		asks.Go(func() error {
 			// Only those that wait for somebody are asked about: each takes calls to KubeVela.
 			if base.Status.Phase == v2alpha1.OperationPhaseSuspended {
@@ -420,8 +442,11 @@ func (p *operationPlaces) env(name string) *model.Env {
 
 // place is op with where it is, as project sees it, or nil where it is another project's, or for another environment than
 // envName. Its application says which environment a shared namespace's Operation is for; with none that VelaUX knows, it
-// is shown to each environment there.
+// is shown to each environment there. A removal is for none, whichever holds its namespace.
 func (p *operationPlaces) place(op *v2alpha1.Operation, project, envName string) *apisv1.OperationBase {
+	if op.Spec.Removal != nil {
+		return nil
+	}
 	base := &apisv1.OperationBase{Operation: *op, Project: project, Env: envName, May: []v2alpha1.OperationAction{}}
 	sharing := 0
 	for _, env := range p.envs {
@@ -457,6 +482,10 @@ func (o *operationServiceImpl) fillMay(ctx context.Context, base *apisv1.Operati
 		if op.Status.Request != nil && action != v2alpha1.OperationActionTerminate {
 			continue
 		}
+		if action == v2alpha1.OperationActionSkip && (base.Dropped || targetWent(op)) {
+			// Nothing waits for it any more.
+			continue
+		}
 		if err := workflowoperation.Check(op, &request, nil); err != nil {
 			if action == v2alpha1.OperationActionApprove && op.AwaitsApproval() {
 				base.ApprovalRefused = err.Error()
@@ -467,16 +496,21 @@ func (o *operationServiceImpl) fillMay(ctx context.Context, base *apisv1.Operati
 			may = append(may, action)
 		}
 	}
-	// KubeVela decides an approval apart from the other actions, which go together.
+	// KubeVela decides an approval and a skip each apart from the other actions, which go together.
 	var refused, asked bool
 	for _, action := range may {
 		request := v2alpha1.OperationRequest{Action: action, Force: action == v2alpha1.OperationActionRestart}
-		if action == v2alpha1.OperationActionApprove {
+		switch action { //nolint:exhaustive // the rest go together
+		case v2alpha1.OperationActionApprove:
 			if err := o.ask(ctx, op, request, client.DryRunAll); err != nil {
 				base.ApprovalRefused = refusalOf(err)
 				continue
 			}
-		} else {
+		case v2alpha1.OperationActionSkip:
+			if o.ask(ctx, op, request, client.DryRunAll) != nil {
+				continue
+			}
+		default:
 			if !asked {
 				refused, asked = o.ask(ctx, op, request, client.DryRunAll) != nil, true
 			}
@@ -488,8 +522,12 @@ func (o *operationServiceImpl) fillMay(ctx context.Context, base *apisv1.Operati
 	}
 }
 
-// allows is whether VelaUX's own roles let the person take action on base.
+// allows is whether VelaUX's own roles let the person take action on base. They say nothing of a removal, which is in no
+// project: the hub alone decides that.
 func (o *operationServiceImpl) allows(ctx context.Context, base *apisv1.OperationBase, action string) bool {
+	if base.Spec.Removal != nil {
+		return true
+	}
 	ok, err := o.RBACService.Allows(ctx, resourceOperation, func(name string) string {
 		switch name {
 		case ResourceMaps["project"].pathName:

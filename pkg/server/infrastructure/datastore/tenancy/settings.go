@@ -31,6 +31,7 @@ import (
 	clusterv1alpha1 "github.com/oam-dev/cluster-gateway/pkg/apis/cluster/v1alpha1"
 	clustercommon "github.com/oam-dev/cluster-gateway/pkg/common"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
 	"github.com/oam-dev/kubevela/pkg/access/roles"
 	"github.com/oam-dev/kubevela/pkg/accessrules"
 	"github.com/oam-dev/kubevela/pkg/multicluster"
@@ -58,6 +59,11 @@ type Settings struct {
 	Children []Child
 	// Projects are the Projects the Tenant owns itself.
 	Projects []string
+	// Removal is how its own removal stands, if somebody has deleted it, and ProjectRemovals those of its Projects by name.
+	Removal         *Removal
+	ProjectRemovals map[string]*Removal
+	// ChildHook and ProjectHook are what runs before a Tenant below it, or one of its Projects, is removed.
+	ChildHook, ProjectHook *RemovalHook
 	// Home is the namespace holding its shared Configs and definitions, and HomeProject the Project sharing it, if any.
 	Home        string
 	HomeProject string
@@ -97,6 +103,7 @@ type Child struct {
 	Projects            int
 	AllowedDestinations []v1alpha1.DestinationSelector
 	HubOnly             bool
+	Removal             *Removal
 }
 
 // Can is what the person may change: People are the Tenant's admins and members, Children and Projects what sits
@@ -156,6 +163,11 @@ func (s *Store) TenantSettings(ctx context.Context, user string, groups []string
 	}
 	out := &Settings{Name: t.Name, Alias: alias(t), Parent: t.Spec.Parent, Admins: t.Spec.Admins, Members: t.Spec.Members,
 		Home: home(t), AllowedDestinations: t.Spec.AllowedDestinations, Attributes: t.Spec.Attributes, HubOnly: h.hubOnly(name), Sessions: map[v1alpha1.ProjectRole]*v1alpha1.SessionLimits{}}
+	c, err := s.person(user, groups)
+	if err != nil {
+		return nil, err
+	}
+	out.Removal = s.removal(ctx, c, t, tenantTarget(t.Name))
 	up := chain(h.by, name)
 	for i := len(up) - 1; i >= 0; i-- {
 		out.Path = append(out.Path, alias(h.by[up[i]]))
@@ -166,14 +178,21 @@ func (s *Store) TenantSettings(ctx context.Context, user string, groups []string
 		}
 	}
 	for i := range h.tenants {
-		if c := &h.tenants[i]; c.Spec.Parent == name {
-			out.Children = append(out.Children, Child{Name: c.Name, Alias: alias(c), Projects: len(h.projectsUnder(c.Name)), AllowedDestinations: c.Spec.AllowedDestinations, HubOnly: h.hubOnly(c.Name)})
+		if below := &h.tenants[i]; below.Spec.Parent == name {
+			out.Children = append(out.Children, Child{Name: below.Name, Alias: alias(below), Projects: len(h.projectsUnder(below.Name)), AllowedDestinations: below.Spec.AllowedDestinations,
+				HubOnly: h.hubOnly(below.Name), Removal: s.removal(ctx, c, below, tenantTarget(below.Name))})
 		}
 	}
 	sort.Slice(out.Children, func(i, j int) bool { return out.Children[i].Alias < out.Children[j].Alias })
 	for i := range h.projects {
 		if p := &h.projects[i]; kvtenancy.ProjectTenant(p) == name {
 			out.Projects = append(out.Projects, p.Name)
+			if r := s.removal(ctx, c, p, projectTarget(p)); r != nil {
+				if out.ProjectRemovals == nil {
+					out.ProjectRemovals = map[string]*Removal{}
+				}
+				out.ProjectRemovals[p.Name] = r
+			}
 			if kvtenancy.ProjectNamespace(p) == out.Home {
 				out.HomeProject = p.Name
 			}
@@ -181,10 +200,6 @@ func (s *Store) TenantSettings(ctx context.Context, user string, groups []string
 	}
 	sort.Strings(out.Projects)
 	if err := s.sharing(ctx, h, t, out); err != nil {
-		return nil, err
-	}
-	c, err := s.person(user, groups)
-	if err != nil {
 		return nil, err
 	}
 	if out.Platform = name == kvtenancy.PlatformTenant(); out.Platform {
@@ -195,6 +210,12 @@ func (s *Store) TenantSettings(ctx context.Context, user string, groups []string
 	}
 	own := s.allowed(ctx, c, "update", "tenants", name)
 	out.Can = Can{People: own, Children: own, Projects: own && s.allowed(ctx, c, "create", "projects", "")}
+	if out.Can.Children {
+		out.ChildHook = s.removalHook(ctx, v2alpha1.OperationAttachScopeTenant)
+	}
+	if out.Can.Projects {
+		out.ProjectHook = s.removalHook(ctx, v2alpha1.OperationAttachScopeProject)
+	}
 	if t.Spec.Parent == "" {
 		out.Can.Policies = s.allowed(ctx, c, "update", "tenants", "")
 	} else {

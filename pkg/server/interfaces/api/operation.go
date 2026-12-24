@@ -59,7 +59,7 @@ func (o *operation) GetWebServiceRoute() *restful.WebService {
 		Returns(200, "OK", apis.ListOperationsResponse{}).
 		Writes(apis.ListOperationsResponse{}))
 
-	operationRoutes(ws, "", tags, o.RbacService, func(b *restful.RouteBuilder) {}, func() service.OperationService { return o.OperationService })
+	operationRoutes(ws, "/{envName}", tags, inEnvironment(ws, o.RbacService), func() service.OperationService { return o.OperationService })
 
 	ws.Filter(authCheckFilter)
 	return ws
@@ -79,7 +79,11 @@ func initApplicationOperationRoutes(ws *restful.WebService, c *application) {
 		Returns(200, "OK", apis.ListOperationsResponse{}).
 		Writes(apis.ListOperationsResponse{}).Do(ofApp))
 	runRoutes(ws, c, tags, ofApp)
-	operationRoutes(ws, "/{appName}/operations", tags, c.RbacService, ofApp, func() service.OperationService { return c.OperationService })
+	inEnv := inEnvironment(ws, c.RbacService)
+	operationRoutes(ws, "/{appName}/operations/{envName}", tags, func(b *restful.RouteBuilder, action string) {
+		inEnv(b, action)
+		ofApp(b)
+	}, func() service.OperationService { return c.OperationService })
 }
 
 // runRoutes are the routes for running an Operation on the application.
@@ -174,23 +178,32 @@ func runRoutes(ws *restful.WebService, c *application, tags []string, ofApp func
 		Writes(apis.OperationCheck{}).Do(mayCreate, ofApp))
 }
 
-// operationRoutes are the routes of one Operation, under prefix. The service is asked for as each call comes, since it is
-// injected after the routes are made.
-func operationRoutes(ws *restful.WebService, prefix string, tags []string, rbac service.RBACService, scope func(*restful.RouteBuilder), svc func() service.OperationService) {
+// inEnvironment has a route to an Operation take the environment it is in, and ask VelaUX's roles for action on it.
+func inEnvironment(ws *restful.WebService, rbac service.RBACService) func(*restful.RouteBuilder, string) {
+	return func(b *restful.RouteBuilder, action string) {
+		b.Param(ws.PathParameter("envName", "the environment").DataType("string")).Filter(rbac.CheckPerm("operation", action))
+	}
+}
+
+// operationRoutes are the routes of one Operation, under prefix. guard is given each route with the action it is for. The
+// service is asked for as each call comes, since it is injected after the routes are made.
+func operationRoutes(ws *restful.WebService, prefix string, tags []string, guard func(*restful.RouteBuilder, string), svc func() service.OperationService) {
 	one := func(b *restful.RouteBuilder) {
-		b.Param(ws.PathParameter("envName", "the environment").DataType("string")).
-			Param(ws.PathParameter("operationName", "the Operation's name").DataType("string")).
+		b.Param(ws.PathParameter("operationName", "the Operation's name").DataType("string")).
 			Metadata(restfulspec.KeyOpenAPITags, tags).
 			Returns(200, "OK", apis.OperationBase{}).
 			Returns(404, "Not Found", bcode.Bcode{}).
 			Writes(apis.OperationBase{})
 	}
-	ws.Route(ws.GET(prefix+"/{envName}/{operationName}").To(func(req *restful.Request, res *restful.Response) {
+	guarded := func(action string) func(*restful.RouteBuilder) {
+		return func(b *restful.RouteBuilder) { guard(b, action) }
+	}
+	ws.Route(ws.GET(prefix+"/{operationName}").To(func(req *restful.Request, res *restful.Response) {
 		base, err := svc().DetailOperation(req.Request.Context(), req.PathParameter("appName"), req.PathParameter("envName"), req.PathParameter("operationName"))
 		answer(req, res, base, err)
 	}).
 		Doc("one Operation, and what the user may do to it").
-		Filter(rbac.CheckPerm("operation", "detail")).Do(scope, one))
+		Do(guarded("detail"), one))
 
 	acting := func(action v2alpha1.OperationAction, req *restful.Request, res *restful.Response, do func(v2alpha1.OperationRequest) (interface{}, error)) {
 		var body apis.OperationActionRequest
@@ -203,7 +216,7 @@ func operationRoutes(ws *restful.WebService, prefix string, tags []string, rbac 
 		answer(req, res, out, err)
 	}
 	for _, action := range service.OperationActions {
-		ws.Route(ws.POST(prefix+"/{envName}/{operationName}/"+string(action)).To(func(req *restful.Request, res *restful.Response) {
+		ws.Route(ws.POST(prefix+"/{operationName}/"+string(action)).To(func(req *restful.Request, res *restful.Response) {
 			acting(action, req, res, func(asked v2alpha1.OperationRequest) (interface{}, error) {
 				return svc().ActOnOperation(req.Request.Context(), req.PathParameter("appName"), req.PathParameter("envName"), req.PathParameter("operationName"), asked)
 			})
@@ -211,16 +224,16 @@ func operationRoutes(ws *restful.WebService, prefix string, tags []string, rbac 
 			Doc("ask KubeVela to "+string(action)+" the Operation").
 			Reads(apis.OperationActionRequest{}).
 			Returns(400, "KubeVela refused it", bcode.Bcode{}).
-			Filter(rbac.CheckPerm("operation", string(action))).Do(scope, one))
+			Do(guarded(string(action)), one))
 	}
-	ws.Route(ws.POST(prefix+"/{envName}/{operationName}/check_restart").To(func(req *restful.Request, res *restful.Response) {
+	ws.Route(ws.POST(prefix+"/{operationName}/check_restart").To(func(req *restful.Request, res *restful.Response) {
 		acting(v2alpha1.OperationActionRestart, req, res, func(asked v2alpha1.OperationRequest) (interface{}, error) {
 			return svc().CheckRestart(req.Request.Context(), req.PathParameter("appName"), req.PathParameter("envName"), req.PathParameter("operationName"), asked)
 		})
 	}).
 		Doc("what KubeVela would say to a restart of the Operation, without asking for it").
 		Reads(apis.OperationActionRequest{}).
-		Filter(rbac.CheckPerm("operation", string(v2alpha1.OperationActionRestart))).Do(scope, one).
+		Do(guarded(string(v2alpha1.OperationActionRestart)), one).
 		Returns(200, "OK", apis.RestartCheck{}).
 		Writes(apis.RestartCheck{}))
 }
