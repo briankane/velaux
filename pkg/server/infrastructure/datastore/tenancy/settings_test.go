@@ -40,7 +40,7 @@ func TestTenantSettingsShowOnlyWhatThePersonReachesAndMayChange(t *testing.T) {
 	s.As = func(string, []string) (client.Client, error) { return s.Client, nil }
 	// cat may update retail (its own admin, say) but not acme above it.
 	s.Allowed = func(verb, resource, name string) bool {
-		return (verb == "update" && resource == "tenants" && name == "retail") || (verb == "create" && resource == "projects")
+		return (verb == "update" && resource == "tenants" && name == "retail") || (verb == "create" && resource == "projects" && name == "vela-tenant-retail")
 	}
 
 	got, err := s.TenantSettings(ctx, "cat", nil, false, "retail")
