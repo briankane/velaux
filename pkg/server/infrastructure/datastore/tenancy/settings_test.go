@@ -23,6 +23,7 @@ import (
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -176,4 +177,21 @@ func TestTenantSettingsShowSharingAndItsConnections(t *testing.T) {
 	got, err = s.TenantSettings(ctx, "cat", nil, true, "games")
 	require.NoError(t, err)
 	require.Len(t, got.Connections, 2, "both reach games through studio")
+}
+
+func TestRemoveTakesWhatIsTheTenants(t *testing.T) {
+	ctx, s := acme(t)
+	s.As = func(string, []string) (client.Client, error) { return s.Client, nil }
+	project := func(name string) *v1alpha1.Project {
+		return &v1alpha1.Project{ObjectMeta: metav1.ObjectMeta{Name: name}}
+	}
+	tenant := func(name string) *v1alpha1.Tenant { return &v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: name}} }
+
+	require.NoError(t, s.Remove(ctx, "cat", nil, "shop", project("web")))
+	h, err := s.read(ctx)
+	require.NoError(t, err)
+	require.Equal(t, []string{"dev"}, h.projectsUnder("shop"))
+	require.True(t, apierrors.IsNotFound(s.Remove(ctx, "cat", nil, "shop", project("store"))), "it is another Tenant's")
+	require.ErrorIs(t, s.Remove(ctx, "cat", nil, "acme", tenant("shop")), ErrNotReached, "it is below another")
+	require.NoError(t, s.Remove(ctx, "cat", nil, "acme", tenant("blog")))
 }

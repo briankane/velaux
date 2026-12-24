@@ -368,8 +368,12 @@ func (s *Store) AddProject(ctx context.Context, user string, groups []string, na
 	return c.Create(ctx, &v1alpha1.Project{ObjectMeta: metav1.ObjectMeta{Namespace: kvtenancy.TenantNamespace(name), Name: project}})
 }
 
-// Remove deletes a child Tenant or a Project of name, as the person; its namespaces stay, as its deletion policy says.
+// Remove deletes the child Tenant or the Project of name that obj names, as the person; its namespaces stay, as its deletion
+// policy says.
 func (s *Store) Remove(ctx context.Context, user string, groups []string, name string, obj client.Object) error {
+	if _, ok := obj.(*v1alpha1.Project); ok {
+		obj.SetNamespace(kvtenancy.TenantNamespace(name))
+	}
 	if err := s.Client.Get(ctx, client.ObjectKeyFromObject(obj), obj); err != nil {
 		return err
 	}
