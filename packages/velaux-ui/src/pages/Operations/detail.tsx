@@ -125,7 +125,7 @@ const Facts = ({ op }: { op: Operation }) => (
     {op.status.completionTime && <Fact label="Took">{took(op.status.startTime, op.status.completionTime)}</Fact>}
     {parentOf(op) && (
       <Fact label="Part Of">
-        <Link to={operationLink(op, parentOf(op)!)}>{parentOf(op)}</Link>
+        <Link to={operationLink(op, parentOf(op)!.name)}>{parentOf(op)!.name}</Link>
       </Fact>
     )}
     {op.status.resolved?.runAs && <Fact label="Runs As">{account(op.status.resolved.runAs)}</Fact>}

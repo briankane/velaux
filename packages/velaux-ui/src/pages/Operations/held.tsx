@@ -267,7 +267,7 @@ const Pending = ({ op, acts }: Props) => {
 };
 
 const Failed = ({ op, acts, onRestart }: Props) => {
-  const parent = parentOf(op);
+  const parent = parentOf(op)?.name;
   const m = op.spec.migration;
   return (
     <Card

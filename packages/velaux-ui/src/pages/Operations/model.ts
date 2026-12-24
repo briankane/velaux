@@ -290,7 +290,7 @@ export const operationLink = (op: Pick<Operation, 'appName' | 'env'>, name: stri
 
 // parentOf is the Operation a step of which started op, if one did.
 export const parentOf = (op: Operation) =>
-  op.metadata.ownerReferences?.find((o) => o.controller && o.kind === 'Operation')?.name;
+  op.metadata.ownerReferences?.find((o) => o.controller && o.kind === 'Operation');
 
 // environmentOf is the environment an Operation is for, where that is known.
 export const environmentOf = (op: Operation) => (op.sharedNamespace ? '-' : op.env);
