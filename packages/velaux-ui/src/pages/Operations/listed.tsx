@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Empty from '../../components/Empty';
 import { Translation } from '../../components/Translation';
 import i18n from '../../i18n';
+import { matching } from './fold';
 import { OperationList } from './list';
 import { isOver, state } from './model';
 import type { ListedOperations, Operation } from './types';
@@ -71,7 +72,7 @@ export const Listed = (props: {
   const [status, setStatus] = useState(everyStatus);
   const [env, setEnv] = useState(everyEnvironment);
   const envs = [everyEnvironment, ...Array.from(new Set(operations.map((o) => o.env))).sort()];
-  const shown = operations.filter((o) => matches(o, status, env));
+  const shown = matching(operations, (o) => matches(o, status, env));
   return (
     <>
       {unreadable.length > 0 && (
@@ -107,7 +108,7 @@ export const Listed = (props: {
             {props.action && <div className="op-toolbar-end">{props.action}</div>}
           </div>
           {shown.length > 0 ? (
-            <OperationList operations={shown} showApplication={props.showApplication} />
+            <OperationList rows={shown} showApplication={props.showApplication} />
           ) : (
             <Empty message={<Translation>No Operations match</Translation>} />
           )}

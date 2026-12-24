@@ -1,8 +1,12 @@
 import { Link } from 'dva/router';
-import React from 'react';
+import React, { useState } from 'react';
+import { AiOutlineDown, AiOutlineRight } from 'react-icons/ai';
 
 import { StatusBadge } from '../../components/StatusBadge';
 import { Translation } from '../../components/Translation';
+import i18n from '../../i18n';
+import { inside, keyOf, rowsOf } from './fold';
+import type { Folded, Inside } from './fold';
 import { ago, environmentOf, operationLink, person, state, took, workflowState } from './model';
 import type { Operation } from './types';
 import './index.less';
@@ -42,10 +46,26 @@ export const ClusterChips = ({ op }: { op: Operation }) => (
   </span>
 );
 
-// OperationList lists Operations in the order given.
-export const OperationList = (props: { operations: Operation[]; showApplication?: boolean }) => (
+// insideOf says how many runs are under a row, and how many are in the worst state.
+const insideOf = ({ count, worst, label }: Inside) => {
+  const most = worst < count ? `${worst} ` : count > 1 ? `${i18n.t('all')} ` : '';
+  return `${count} ${i18n.t(count === 1 ? 'run inside' : 'runs inside')}, ${most}${i18n.t(label)}`;
+};
+
+// OperationList lists Operations in the order given, those another one started folded under it.
+export const OperationList = (props: { rows: Folded[]; showApplication?: boolean }) => {
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggle = (key: string) => {
+    const next = new Set(open);
+    if (!next.delete(key)) {
+      next.add(key);
+    }
+    setOpen(next);
+  };
+  return (
   <div className={`row-list operation-list ${props.showApplication ? 'with-app' : ''}`}>
     <div className="row-list-head">
+      <span />
       {[
         'Operation',
         ...(props.showApplication ? ['Application'] : []),
@@ -61,13 +81,24 @@ export const OperationList = (props: { operations: Operation[]; showApplication?
         </span>
       ))}
     </div>
-    {props.operations.map((op) => {
+    {rowsOf(props.rows, open).map((row) => {
+      const { op, depth } = row;
+      const key = keyOf(op);
+      const all = inside(row);
       const s = state(op);
       const t = op.spec.target;
       return (
-        <div key={`${op.metadata.namespace}/${op.metadata.name}`} className="row-list-row" data-op={op.metadata.name}>
+        <div key={key} className={`row-list-row ${depth ? 'op-under' : ''}`} data-op={op.metadata.name}>
           <div className="row-list-main">
-            <span className="row-list-name">
+            {all ? (
+              <button type="button" className="row-list-chevron op-fold" onClick={() => toggle(key)}
+                aria-expanded={open.has(key)} aria-label={i18n.t('Runs Inside')}>
+                {open.has(key) ? <AiOutlineDown /> : <AiOutlineRight />}
+              </button>
+            ) : (
+              <span />
+            )}
+            <span className="row-list-name" style={{ paddingLeft: depth * 20 }}>
               <span>
                 <Link className="row-list-title" to={operationLink(op, op.metadata.name)}>
                   {op.spec.template}
@@ -75,6 +106,7 @@ export const OperationList = (props: { operations: Operation[]; showApplication?
                 <span className="row-list-type op-name" title={op.metadata.name}>
                   {op.metadata.name}
                 </span>
+                {all && <span className={`op-inside tone-${all.tone}`}><span className="status-dot" />{insideOf(all)}</span>}
               </span>
             </span>
             {props.showApplication && <span>{op.appName || t?.application || t?.name || '-'}</span>}
@@ -103,3 +135,4 @@ export const OperationList = (props: { operations: Operation[]; showApplication?
     })}
   </div>
 );
+};

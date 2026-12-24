@@ -110,8 +110,9 @@ export interface Operation {
   metadata: {
     name: string;
     namespace: string;
+    uid?: string;
     creationTimestamp: string;
-    ownerReferences?: Array<{ kind: string; name: string; controller?: boolean }>;
+    ownerReferences?: Array<{ kind: string; name: string; controller?: boolean; uid?: string }>;
   };
   spec: {
     template: string;

@@ -3,11 +3,11 @@
 @ink: #0f172a;
 @mono: Menlo, Monaco, monospace;
 
-// The columns: operation, target, environment, clusters, status, started, by.
+// The columns: chevron, operation, target, environment, clusters, status, started, by.
 .operation-list {
-  --row-columns: minmax(230px, 1.8fr) minmax(120px, 1fr) 90px minmax(120px, 0.9fr) 180px 110px 80px;
+  --row-columns: 16px minmax(230px, 1.8fr) minmax(120px, 1fr) 90px minmax(120px, 0.9fr) 180px 110px 80px;
   &.with-app {
-    --row-columns: minmax(200px, 1.7fr) 90px minmax(110px, 0.9fr) 90px minmax(115px, 0.8fr) 180px 105px 75px;
+    --row-columns: 16px minmax(200px, 1.7fr) 90px minmax(110px, 0.9fr) 90px minmax(115px, 0.8fr) 180px 105px 75px;
   }
   .row-list-name {
     cursor: default;
@@ -21,6 +21,27 @@
   font-family: @mono;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.op-fold {
+  display: flex;
+  padding: 4px 0;
+  background: none;
+  border: 0;
+}
+
+// What a row started, summed up.
+.op-inside {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 2px;
+  color: #334155;
+  font-size: 12px;
+}
+
+.row-list-row.op-under > .row-list-main {
+  background: #f8fafc;
 }
 
 .op-target,
