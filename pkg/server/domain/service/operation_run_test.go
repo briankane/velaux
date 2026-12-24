@@ -324,6 +324,8 @@ func TestCheckOperation(t *testing.T) {
 			want: apisv1.OperationCheck{Refused: "parameter.version: incomplete value string", OnlyParameters: true}},
 		"more than its parameters": {refusal: denied("[spec.parameters: Invalid value: version is missing, spec.clusters[0]: Forbidden: db is not in cluster x]"),
 			want: apisv1.OperationCheck{Refused: "[version is missing, db is not in cluster x]"}},
+		"a template that is not there for them, which the API server quotes": {refusal: denied(`spec.template: Not found: "no OperationTemplate rotate in shop or vela-system"`),
+			want: apisv1.OperationCheck{Refused: "no OperationTemplate rotate in shop or vela-system"}},
 		"what its account may not do": {refusal: denied(lacks, may("patch secrets"), may("create jobs.batch")),
 			want: apisv1.OperationCheck{Refused: strings.TrimPrefix(lacks, "spec.template: Forbidden: "),
 				Lacks: &apisv1.OperationLacks{RunsAs: "system:serviceaccount:vela-system:db-operator", Namespace: "shop", Access: []string{"patch secrets", "create jobs.batch"}}}},

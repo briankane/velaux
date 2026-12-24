@@ -1624,5 +1624,9 @@
   "Migration Failed": "迁移失败",
   "Open Operation": "打开 Operation",
   "Where it failed, the old type still runs.": "在迁移失败的集群中，仍在运行旧类型。",
-  "Restart the Operation, or go back to the old type in": "可重启该 Operation，或在此处回退到旧类型："
+  "Restart the Operation, or go back to the old type in": "可重启该 Operation，或在此处回退到旧类型：",
+  "Part Of": "所属",
+  "To run it again, restart": "如需再次运行，请重启",
+  "The application has changed since, so nothing waits for this.": "该应用此后已变更，因此不再等待此操作。",
+  "You don't have access to this. Ask an admin of the project.": "您无权查看此内容，请联系项目管理员。"
 }

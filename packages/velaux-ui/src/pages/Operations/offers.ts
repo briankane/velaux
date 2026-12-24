@@ -1,5 +1,6 @@
 import type { UIParam } from '@velaux/data';
 
+import type { Failure } from '../../utils/polling';
 import type { Offer, OfferedApproval, OfferedCluster, OfferedStep, RunCheck, RunRequest } from './types';
 
 // Choice is one Operation on one target, in each environment it may be run in.
@@ -172,6 +173,10 @@ export const toldOf = (warnings: string[] = [], approval?: OfferedApproval): str
 
 // account is a ServiceAccount as <namespace>/<name>, and anybody else as they are.
 export const account = (user: string) => user.replace(/^system:serviceaccount:([^:]+):(.+)$/, '$1/$2');
+
+// unsaid is why running it was refused, unless the check says the same already.
+export const unsaid = (failure?: Failure, check?: RunCheck) =>
+  failure?.message && failure.message === check?.refused ? undefined : failure;
 
 // mayRun is whether there is any use in asking KubeVela for the run. One with every cluster unticked isn't asked for:
 // KubeVela would take it to mean all of them.

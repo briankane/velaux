@@ -23,6 +23,7 @@ import (
 	"math/rand"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -346,7 +347,12 @@ var specField = regexp.MustCompile(`\bspec\.(template|target|clusters(\[\d+\])?|
 
 // runRefusal is why KubeVela refused to create an Operation, in its own words.
 func runRefusal(err error) string {
-	return specField.ReplaceAllString(refusalOf(err), "")
+	why := specField.ReplaceAllString(refusalOf(err), "")
+	// What is not found is quoted, a sentence too.
+	if plain, err := strconv.Unquote(why); err == nil {
+		return plain
+	}
+	return why
 }
 
 // runsAs is how KubeVela's sentence names the account a template runs as, and where it lacks access. Its causes don't.

@@ -6,7 +6,12 @@ import { Translation } from '../../components/Translation';
 import type { Failure } from '../../utils/polling';
 
 // notExist is the server's code for an Operation that is not there, or that the person may not see.
-export const notExist = 33001;
+const notExist = 33001;
+
+const forbidden = 403;
+
+// lost is whether a failure means the person has nothing to see here, whatever they saw before.
+export const lost = (f: Failure) => f.code === notExist || f.code === forbidden;
 
 export const Unavailable = () => (
   <Empty
@@ -18,6 +23,8 @@ export const Unavailable = () => (
 export const Unread = (props: { failure: Failure; onRetry: () => void }) =>
   props.failure.code === notExist ? (
     <Empty message={<Translation>There is no such Operation, or you may not see it</Translation>} />
+  ) : props.failure.code === forbidden ? (
+    <Empty message={<Translation>You don&apos;t have access to this. Ask an admin of the project.</Translation>} />
   ) : (
     <Empty
       message={

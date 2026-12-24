@@ -55,6 +55,10 @@ export function firstChoice(op: Operation): Choice {
   };
 }
 
+// needsApproval is whether a restart may have to be approved again. status.approval also records who restarted a run that
+// needs none.
+export const needsApproval = (op: Operation) => !!op.status.template?.spec.approval || !!op.status.approval?.needed;
+
 // clusterChoices are the clusters op may be restarted in one at a time: KubeVela takes that only once the run is over.
 export const clusterChoices = (op: Operation): string[] =>
   op.spec.clusters.length > 1 && isOver(op) ? workflowsIn(op, '').map((w) => w.cluster) : [];
@@ -144,3 +148,12 @@ export function obstaclesOf(op: Operation, causes: OperationCause[] = []): Obsta
 }
 
 export const sentence = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
+
+// messageOf is KubeVela's word on op as a sentence. One that begins with the name of what it runs on keeps that as it is.
+export function messageOf(op: Operation): string {
+  const { target } = op.spec;
+  const message = op.status.message || '';
+  return [target?.name, target?.application].some((n) => n && message.startsWith(`${n} `))
+    ? message
+    : sentence(message);
+}

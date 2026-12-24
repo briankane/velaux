@@ -12,7 +12,7 @@ import type { Failure } from '../../utils/polling';
 import { failureOf } from '../../utils/polling';
 import { operationLink } from './model';
 import type { Choice, Filled } from './offers';
-import { defaultsOf, keeping, mayRun, requestOf, unfilled } from './offers';
+import { defaultsOf, keeping, mayRun, requestOf, unfilled, unsaid } from './offers';
 import { Advanced, Irreversible, Picker, Plan, Stops, Waits, Where } from './run';
 import { Refused, Unread } from './state';
 import type { ListedOffers, OfferDetail, RunCheck } from './types';
@@ -139,7 +139,7 @@ const RunDrawer = (props: { appName: string; choice: Choice; onClose: () => void
       }
     >
       <div className="op-run" ref={top}>
-        <Refused failure={refused} />
+        <Refused failure={unsaid(refused, check)} />
         {offer.description && <p className="op-run-description">{offer.description}</p>}
         <Stops check={check} incomplete={incomplete} />
         <section>

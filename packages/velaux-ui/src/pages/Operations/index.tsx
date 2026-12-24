@@ -11,7 +11,7 @@ import { RunOperation } from './drawer';
 import { Listed } from './listed';
 import { going } from './model';
 import { useOffers } from './run';
-import { OutOfDate, Unavailable, Unread } from './state';
+import { lost, OutOfDate, Unavailable, Unread } from './state';
 import type { ListedOperations } from './types';
 import './index.less';
 
@@ -31,6 +31,7 @@ const Polled = (props: {
     load: props.load,
     every: refreshEvery,
     going: (l) => l.operations.some(going),
+    gone: lost,
   });
   if (operations === false) {
     return <Unavailable />;

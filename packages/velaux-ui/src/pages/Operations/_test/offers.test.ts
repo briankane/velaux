@@ -22,6 +22,7 @@ import {
   ticked,
   toldOf,
   unfilled,
+  unsaid,
 } from '../offers';
 import { Irreversible, OperationsMenu, Picker, Plan, Stops, Waits, waitsOf, Where } from '../run';
 import type { Offer, OfferDetail } from '../types';
@@ -287,6 +288,14 @@ describe('What stops a run', () => {
     expect(stops({})).to.equal('');
     expect(mayRun(filled(), missing)).to.equal(true);
     expect(mayRun(filled(), { refused: 'no' })).to.equal(false);
+  });
+
+  it('is said once where running it was refused for the same', () => {
+    const failure = { code: 400, message: 'keep is out of bound' };
+    expect(unsaid(failure, { refused: 'keep is out of bound' })).to.equal(undefined);
+    expect(unsaid(failure, { refused: 'something else' })).to.equal(failure);
+    expect(unsaid(failure)).to.equal(failure);
+    expect(unsaid(undefined, {})).to.equal(undefined);
   });
 
   it('lists what its account may not do', () => {

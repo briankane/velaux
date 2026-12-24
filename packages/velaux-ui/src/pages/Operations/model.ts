@@ -188,6 +188,24 @@ export function titleAt(op: Operation, ref: StepRef): string {
   return loop && step?.name !== ref.step ? ref.step : step?.meta?.alias || ref.step;
 }
 
+// attemptTitle is the step an action was for: a loop's pass by its item, and its step where the loop has several.
+export function attemptTitle(op: Operation, name: string): string {
+  for (const w of op.status.workflows || []) {
+    for (const loop of stepsOf(op, w).filter((s) => s.loop)) {
+      const template = templateSteps(op).find((s) => s.name === loop.name);
+      const item = itemsOf(loop, template).find((i) => i.passes.some((p) => p.name === name));
+      if (item) {
+        const sub = template?.subSteps && templateOf(op, w, name);
+        return `${loop.alias || loop.name}: ${item.label}${sub ? `, ${sub.meta?.alias || sub.name}` : ''}`;
+      }
+    }
+  }
+  const step = templateSteps(op)
+    .flatMap((s) => [s, ...(s.subSteps || [])])
+    .find((s) => s.name === name);
+  return step?.meta?.alias || name;
+}
+
 export type ItemState = 'failed' | 'running' | 'waiting' | 'skipped' | 'succeeded';
 
 // itemState is how an item's passes stand as one. A step its condition left out does not keep an item from succeeding.
@@ -269,6 +287,10 @@ export const person = (user?: string) =>
 // operationLink is an Operation's page, under its application where it has one.
 export const operationLink = (op: Pick<Operation, 'appName' | 'env'>, name: string) =>
   `${op.appName ? `/applications/${op.appName}` : ''}/operations/${op.env}/${name}`;
+
+// parentOf is the Operation a step of which started op, if one did.
+export const parentOf = (op: Operation) =>
+  op.metadata.ownerReferences?.find((o) => o.controller && o.kind === 'Operation')?.name;
 
 // environmentOf is the environment an Operation is for, where that is known.
 export const environmentOf = (op: Operation) => (op.sharedNamespace ? '-' : op.env);

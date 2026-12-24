@@ -32,6 +32,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	workflowv1alpha1 "github.com/kubevela/workflow/api/v1alpha1"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
 	oamoperation "github.com/oam-dev/kubevela/pkg/oam/operation"
 	workflowoperation "github.com/oam-dev/kubevela/pkg/workflow/operation"
@@ -140,10 +141,33 @@ func (o *operationServiceImpl) DetailOperation(ctx context.Context, appName, env
 	if err != nil {
 		return nil, err
 	}
+	base.Dropped = o.dropped(ctx, &base.Operation)
 	o.fillMay(ctx, base)
 	base.Loops = o.loops(ctx, &base.Operation)
 	base.ManagedFields = nil
 	return base, nil
+}
+
+// dropped is whether op is a migration that stopped short and that its Application no longer waits for. KubeVela names the
+// Operation in the Application's status for as long as it does.
+func (o *operationServiceImpl) dropped(ctx context.Context, op *v2alpha1.Operation) bool {
+	stopped := op.Status.Phase == v2alpha1.OperationPhaseFailed || op.Status.Phase == v2alpha1.OperationPhaseCancelled
+	if op.Spec.Migration == nil || op.Spec.Target == nil || !stopped {
+		return false
+	}
+	app := &v1beta1.Application{}
+	if err := o.KubeClient.Get(ctx, types.NamespacedName{Namespace: op.Namespace, Name: op.Spec.Target.ApplicationName()}, app); err != nil {
+		if !apierrors.IsNotFound(err) {
+			klog.Warningf("failed to read the application that the operation %s migrates: %s", op.Name, err.Error())
+		}
+		return apierrors.IsNotFound(err)
+	}
+	for _, s := range app.Status.Services {
+		if s.Migration != nil && s.Migration.Operation == op.Name {
+			return false
+		}
+	}
+	return true
 }
 
 // ActOnOperation asks KubeVela, as the person, to do what request says, and is the Operation as it then stands. KubeVela may
@@ -435,6 +459,10 @@ func (o *operationServiceImpl) fillMay(ctx context.Context, base *apisv1.Operati
 			if action == v2alpha1.OperationActionApprove && op.AwaitsApproval() {
 				base.ApprovalRefused = err.Error()
 			}
+			continue
+		}
+		// KubeVela takes the restart of a dropped migration, and then fails it.
+		if base.Dropped && action == v2alpha1.OperationActionRestart {
 			continue
 		}
 		if o.allows(ctx, base, string(action)) {

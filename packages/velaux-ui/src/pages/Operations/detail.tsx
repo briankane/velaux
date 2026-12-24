@@ -13,9 +13,24 @@ import type { Acts } from './actions';
 import { HeaderActions, useActs } from './actions';
 import { StepGraph } from './graph';
 import { holding } from './held';
-import { ago, begun, environmentOf, going, person, state, stepTitle, took, when, workflowState } from './model';
+import {
+  ago,
+  attemptTitle,
+  begun,
+  environmentOf,
+  going,
+  operationLink,
+  parentOf,
+  person,
+  state,
+  took,
+  when,
+  workflowState,
+} from './model';
+import { account } from './offers';
 import { RestartDialog } from './restart';
-import { notExist, OutOfDate, Refused, Unavailable, Unread } from './state';
+import { messageOf } from './restarts';
+import { lost, OutOfDate, Refused, Unavailable, Unread } from './state';
 import { StepList } from './steps';
 import type { Operation, OperationWorkflow } from './types';
 import './index.less';
@@ -40,7 +55,7 @@ export const History = ({ op }: { op: Operation }) => {
       who: person(a.by),
       what: a.refused ? `asked to ${a.action} it` : verbs[a.action],
       more: [
-        a.step && (a.only ? `just ${stepTitle(op, a.step)}` : `from ${stepTitle(op, a.step)}`),
+        a.step && `${a.only ? 'just' : 'from'} ${attemptTitle(op, a.step)}`,
         a.refreshInputs && 'with its sources read again',
         a.failedOnly && 'only what failed',
         a.cluster && `in ${a.cluster}`,
@@ -108,7 +123,12 @@ const Facts = ({ op }: { op: Operation }) => (
       {person(op.spec.invoker?.user)}
     </Fact>
     {op.status.completionTime && <Fact label="Took">{took(op.status.startTime, op.status.completionTime)}</Fact>}
-    {op.status.resolved?.runAs && <Fact label="Runs As">{op.status.resolved.runAs}</Fact>}
+    {parentOf(op) && (
+      <Fact label="Part Of">
+        <Link to={operationLink(op, parentOf(op)!)}>{parentOf(op)}</Link>
+      </Fact>
+    )}
+    {op.status.resolved?.runAs && <Fact label="Runs As">{account(op.status.resolved.runAs)}</Fact>}
   </dl>
 );
 
@@ -181,7 +201,7 @@ export const OperationView = (props: {
       {Held ? (
         <Held op={op} acts={acts} onRestart={onRestart} onDue={props.onDue} />
       ) : (
-        op.status.message && <div className={`op-line tone-${s.tone}`}>{op.status.message}</div>
+        op.status.message && <div className={`op-line tone-${s.tone}`}>{messageOf(op)}</div>
       )}
       <div className={`op-body ${Object.values(graphs).some(Boolean) ? 'wide' : ''}`}>
         <div>
@@ -248,7 +268,7 @@ const Polling = (props: DetailProps) => {
     load: () => getOperation(operationEnv, operationName, appName),
     every: refreshEvery,
     going,
-    gone: (f) => f.code === notExist,
+    gone: lost,
   });
   if (operations === false) {
     return <Unavailable />;
