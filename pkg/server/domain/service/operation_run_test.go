@@ -67,6 +67,8 @@ type runHub struct {
 	// Application there.
 	editors map[string]bool
 	denies  string
+	// blind has nobody see what is in vela-system, though editors may write there.
+	blind bool
 	// grants are the writes of Applications, each as <person>[ (dry run)].
 	grants []string
 	// before runs ahead of each write of an Application that isn't a dry run.
@@ -152,6 +154,9 @@ func runnableHub(t *testing.T, objs ...client.Object) *runHub {
 		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
 			u, ok := obj.(*unstructured.Unstructured)
 			if !ok {
+				if h.blind && key.Namespace == "vela-system" {
+					return apierrors.NewForbidden(k8sschema.GroupResource{Group: "core.oam.dev", Resource: "applications"}, key.Name, errors.New("no"))
+				}
 				if err := h.system(ctx, key.Namespace); err != nil {
 					return err
 				}
