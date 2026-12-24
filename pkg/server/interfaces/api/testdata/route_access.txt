@@ -58,6 +58,8 @@ hub GET /api/v1/applications/{appName}/envs/{envName}/resource-tree envBinding:r
 hub GET /api/v1/applications/{appName}/envs/{envName}/resources envBinding:resources
 hub GET /api/v1/applications/{appName}/envs/{envName}/status envBinding:status
 hub GET /api/v1/applications/{appName}/expressions/env application:detail
+hub GET /api/v1/applications/{appName}/operation_templates operation:create
+hub GET /api/v1/applications/{appName}/operation_templates/{envName}/{templateName} operation:create
 hub GET /api/v1/applications/{appName}/operations operation:list
 hub GET /api/v1/applications/{appName}/operations/{envName}/{operationName} operation:detail
 hub GET /api/v1/applications/{appName}/policies policy:list
@@ -225,6 +227,8 @@ hub POST /api/v1/applications/{appName}/envs/{envName}/recycle envBinding:recycl
 hub POST /api/v1/applications/{appName}/envs/{envName}/restart-workflow envBinding:restart
 hub POST /api/v1/applications/{appName}/envs/{envName}/resume envBinding:resume
 hub POST /api/v1/applications/{appName}/expressions/check application:detail
+hub POST /api/v1/applications/{appName}/operations operation:create
+hub POST /api/v1/applications/{appName}/operations/check operation:create
 hub POST /api/v1/applications/{appName}/operations/{envName}/{operationName}/approve operation:approve
 hub POST /api/v1/applications/{appName}/operations/{envName}/{operationName}/check_restart operation:restart
 hub POST /api/v1/applications/{appName}/operations/{envName}/{operationName}/restart operation:restart

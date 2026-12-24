@@ -57,6 +57,7 @@ func init() {
 	for _, action := range OperationActions {
 		registerResourceAction(resourceOperation, string(action))
 	}
+	registerResourceAction(resourceOperation, "create")
 }
 
 // OperationService is KubeVela's Operations, read and acted on as the person asking.
@@ -66,6 +67,10 @@ type OperationService interface {
 	DetailOperation(ctx context.Context, appName, envName, name string) (*apisv1.OperationBase, error)
 	ActOnOperation(ctx context.Context, appName, envName, name string, request v2alpha1.OperationRequest) (*apisv1.OperationBase, error)
 	CheckRestart(ctx context.Context, appName, envName, name string, request v2alpha1.OperationRequest) (*apisv1.RestartCheck, error)
+	ListOperationTemplates(ctx context.Context, app *model.Application) (*apisv1.ListOperationTemplatesResponse, error)
+	DetailOperationTemplate(ctx context.Context, app *model.Application, envName, id, component string) (*apisv1.OperationTemplateDetail, error)
+	RunOperation(ctx context.Context, app *model.Application, request apisv1.RunOperationRequest) (*apisv1.OperationBase, error)
+	CheckOperation(ctx context.Context, app *model.Application, request apisv1.RunOperationRequest) (*apisv1.OperationCheck, error)
 }
 
 type operationServiceImpl struct {

@@ -23,4 +23,6 @@ var (
 	ErrOperationsNotServed = NewBcode(404, 33002, "this hub doesn't run Operations")
 	// ErrOperationRefused is something KubeVela would not do to an Operation, with its reason
 	ErrOperationRefused = NewBcode(400, 33003, "KubeVela refused this")
+	// ErrOperationTemplateNotExist is a template that is not there, that the person may not run, or that does not fit
+	ErrOperationTemplateNotExist = NewBcode(404, 33004, "there is no such Operation to run here, or you may not run it")
 )
