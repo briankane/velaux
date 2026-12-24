@@ -27,7 +27,7 @@ const copied = [{ name: 'copy', type: 'x', phase: 'succeeded' }];
 const all: OperationAction[] = ['approve', 'restart', 'resume', 'suspend', 'terminate'];
 const held = (status: Partial<Operation['status']>, rest: Partial<Operation> = {}, steps = copied) =>
   operation({ template, steps, may: all, ...rest, status: { phase: 'Suspended', ...status } } as any);
-const soon = new Date(Date.now() + 24500).toISOString();
+const soon = new Date(Date.now() + 2.5 * 3600 * 1000).toISOString();
 const waiting = {
   waitingFor: [{ cluster: 'local', step: 'switch' }],
   needed: 2,
