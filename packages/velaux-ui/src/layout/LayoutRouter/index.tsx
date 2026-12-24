@@ -25,6 +25,15 @@ import ApplicationWorkflowList from '../../pages/ApplicationWorkflowList';
 import ApplicationWorkflowStatus from '../../pages/ApplicationWorkflowStatus/index';
 import ApplicationWorkflowStudio from '../../pages/ApplicationWorkflowStudio';
 import Clusters from '../../pages/Cluster/index';
+import {
+  ClusterBlueprintDetail,
+  ClusterBlueprints,
+  ClusterDetail,
+  ClusterPlanes,
+  ClusterPools,
+  ClusterRolloutDetail,
+  ClusterRollouts,
+} from '../../pages/ClusterInfra';
 import SharedWorkflows from '../../pages/SharedWorkflows';
 import SharedWorkflowStudio from '../../pages/SharedWorkflowStudio';
 import Reports from '../../pages/Reports';
@@ -296,6 +305,13 @@ export default function Router() {
           return <TargetList {...props} />;
         }}
       />
+      <Route exact path="/clusters/:clusterName" component={ClusterDetail} />
+      <Route exact path="/cluster-pools" component={ClusterPools} />
+      <Route exact path="/cluster-blueprints" component={ClusterBlueprints} />
+      <Route exact path="/cluster-blueprints/:namespace/:name" component={ClusterBlueprintDetail} />
+      <Route exact path="/cluster-planes" component={ClusterPlanes} />
+      <Route exact path="/cluster-rollouts" component={ClusterRollouts} />
+      <Route exact path="/cluster-rollouts/:namespace/:name" component={ClusterRolloutDetail} />
       <Route
         path="/clusters"
         render={(props: any) => {

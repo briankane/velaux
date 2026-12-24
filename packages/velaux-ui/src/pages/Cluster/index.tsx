@@ -15,12 +15,16 @@ import AddClusterDialog from './components/AddClusterDialog/index';
 import CardContend from './components/CardContent/index';
 import CloudServiceDialog from './components/CloudServiceDialog/index';
 import SelectSearch from './components/ClusterSelectSearch';
+import { ClusterTabs, FleetList } from '../ClusterInfra';
+import { useCapabilities } from '../../utils/useCapabilities';
 
 type Props = {
   clusterList: [];
   defaultCluster: string;
   cloudClusters: [];
   dispatch: ({}) => {};
+  // fleet is whether the hub has cluster blueprints, so clusters are listed with theirs.
+  fleet?: boolean;
 };
 
 type State = {
@@ -186,18 +190,28 @@ class Cluster extends React.Component<Props, State> {
           </Message>
         </If>
 
-        <SelectSearch
-          query={(q: string) => {
-            this.query(q);
-          }}
-        />
-        <CardContend
-          editCluster={(name: string) => {
-            this.setState({ showAddCluster: true, editClusterName: name });
-          }}
-          deleteCluster={this.onDeleteCluster}
-          clusters={clusterList}
-        />
+        {this.props.fleet && (
+          <>
+            <ClusterTabs active="clusters" />
+            <FleetList />
+          </>
+        )}
+        {!this.props.fleet && (
+          <SelectSearch
+            query={(q: string) => {
+              this.query(q);
+            }}
+          />
+        )}
+        {!this.props.fleet && (
+          <CardContend
+            editCluster={(name: string) => {
+              this.setState({ showAddCluster: true, editClusterName: name });
+            }}
+            deleteCluster={this.onDeleteCluster}
+            clusters={clusterList}
+          />
+        )}
         <div>
           <If condition={showAddCloudCluster}>
             <CloudServiceDialog
@@ -240,4 +254,6 @@ class Cluster extends React.Component<Props, State> {
   }
 }
 
-export default Cluster;
+const ClustersPage = (props: any) => <Cluster {...props} fleet={useCapabilities().clusterInfrastructure} />;
+
+export default ClustersPage;

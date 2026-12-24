@@ -1,0 +1,275 @@
+@border: #e2e8f0;
+@muted: #64748b;
+@ink: #0f172a;
+
+.ci-clusters {
+  --row-columns: minmax(170px, 1.5fr) 130px minmax(150px, 1.2fr) 110px 100px 80px 95px 80px;
+}
+.ci-planes {
+  --row-columns: minmax(130px, 1fr) 90px 130px minmax(120px, 0.8fr) minmax(220px, 2fr);
+}
+.ci-pool {
+  --row-columns: minmax(160px, 1fr) 80px 130px minmax(220px, 2fr);
+  margin-bottom: 20px;
+}
+.ci-blueprints {
+  --row-columns: minmax(200px, 1.4fr) 80px minmax(180px, 1.3fr) minmax(220px, 1.4fr) 90px;
+}
+.ci-plane-list {
+  --row-columns: minmax(200px, 1.5fr) 80px minmax(170px, 1.2fr) minmax(110px, 0.9fr) minmax(140px, 1fr) 130px;
+}
+.ci-blueprint-planes {
+  --row-columns: minmax(140px, 1fr) 90px minmax(140px, 1fr) minmax(240px, 2fr);
+}
+.ci-rollouts {
+  --row-columns: minmax(190px, 1.4fr) minmax(110px, 0.8fr) 130px minmax(160px, 1fr) minmax(120px, 0.8fr) 110px 80px;
+}
+.ci-rollout-clusters {
+  --row-columns: minmax(140px, 1fr) minmax(120px, 0.9fr) 150px 110px 80px minmax(200px, 1.8fr);
+}
+
+.ci-plain {
+  cursor: default;
+}
+
+.ci-stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ci-short {
+  color: #c2410c;
+  font-weight: 600;
+}
+
+.ci-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 7px;
+  color: #475569;
+  font-weight: 500;
+  font-size: 11px;
+  line-height: 18px;
+  background: #eef2f7;
+  border-radius: 4px;
+  .op-chips & {
+    margin-left: 0;
+  }
+}
+
+.ci-toolbar {
+  .next-input {
+    width: 260px;
+  }
+  .next-select {
+    width: 180px;
+  }
+}
+
+.ci-section {
+  margin-top: 24px;
+}
+
+.ci-section-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  margin-bottom: 8px;
+  h3 {
+    margin: 0;
+    color: @ink;
+    font-weight: 600;
+    font-size: 16px;
+  }
+}
+
+.ci-section-aside {
+  display: flex;
+  gap: 8px;
+  .next-select {
+    width: 160px;
+  }
+}
+
+.ci-graph {
+  box-sizing: content-box;
+  padding: 16px;
+  border-bottom: 1px solid @border;
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.ci-none {
+  padding: 24px;
+  color: @muted;
+  text-align: center;
+  background: #fff;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+}
+
+.ci-facts {
+  border-top: none;
+}
+
+.ci-outputs {
+  padding-left: 16px;
+}
+
+.ci-checks > div {
+  display: grid;
+  grid-template-columns: 8px 170px 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 6px 0;
+  font-size: 13px;
+}
+
+.ci-end {
+  margin-left: auto;
+}
+
+.ci-message {
+  margin: 0;
+  padding: 0 16px 12px;
+  color: @muted;
+  font-size: 13px;
+}
+
+.ci-pool > .row-list-head {
+  border-top: 1px solid @border;
+}
+
+.ci-metric dd {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+// The bar is use, and the line across it the target.
+.ci-meter {
+  position: relative;
+  width: 110px;
+  height: 6px;
+  background: #eef2f7;
+  border-radius: 3px;
+  i {
+    display: block;
+    height: 100%;
+    background: var(--tone);
+    border-radius: 3px;
+  }
+  b {
+    position: absolute;
+    top: -3px;
+    width: 2px;
+    height: 12px;
+    background: #334155;
+  }
+}
+
+.ci-spread,
+.ci-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 130px;
+  font-size: 13px;
+}
+
+.ci-spread-bar {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  overflow: hidden;
+  background: #eef2f7;
+  border-radius: 3px;
+  .moved {
+    background: #16a34a;
+  }
+  .failed {
+    background: #dc2626;
+  }
+}
+
+.shade-0 {
+  background: #1d4ed8;
+}
+.shade-1 {
+  background: #60a5fa;
+}
+.shade-2 {
+  background: #bfdbfe;
+}
+.shade-3 {
+  background: #cbd5e1;
+}
+
+.ci-spread-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  color: #475569;
+  font-size: 12px;
+  i {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 5px;
+    border-radius: 2px;
+  }
+}
+
+.ci-versions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+}
+
+.ci-versions-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 10px;
+  .row-list-muted {
+    margin-left: auto;
+  }
+}
+
+.ci-diff {
+  height: 420px;
+}
+
+.ci-dialog {
+  small {
+    display: block;
+    padding-left: 24px;
+    color: @muted;
+    font-size: 12px;
+  }
+  .next-radio-group .next-radio-wrapper {
+    display: block;
+    margin: 0 0 8px;
+    line-height: 22px;
+  }
+  .next-form-item {
+    margin-bottom: 16px;
+  }
+  + .op-plan {
+    margin-bottom: 16px;
+  }
+  .next-select.ci-pin {
+    display: block;
+    width: 200px;
+    margin-left: 24px;
+  }
+}
+
+.ci-scale {
+  display: flex;
+  gap: 24px;
+}

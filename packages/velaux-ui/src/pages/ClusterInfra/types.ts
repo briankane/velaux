@@ -1,0 +1,170 @@
+// The parts of KubeVela's cluster infrastructure kinds (core.oam.dev/v1beta1) the screens read, as the API has them.
+
+import type { StepStatus, TemplateStep } from '../Operations/types';
+
+export interface Meta {
+  name: string;
+  namespace?: string;
+  creationTimestamp: string;
+  labels?: Record<string, string>;
+}
+
+export interface Condition {
+  type: string;
+  status: 'True' | 'False' | 'Unknown';
+  reason?: string;
+  message?: string;
+  lastTransitionTime?: string;
+}
+
+export interface BlueprintRef {
+  name: string;
+  revision?: string;
+}
+
+export type PlanePhase = 'Waiting' | 'Progressing' | 'Healthy' | 'Degraded' | 'Failed' | 'Held' | 'Removing';
+
+export interface ClusterPlaneStatus {
+  name: string;
+  revision?: string;
+  phase: PlanePhase;
+  message?: string;
+  outputs?: Record<string, string>;
+}
+
+export interface FleetCluster {
+  metadata: Meta;
+  spec: { blueprintRef?: BlueprintRef };
+  status: {
+    connection?: 'Connected' | 'Disconnected' | 'Unknown';
+    conditions?: Condition[];
+    clusterInfo?: {
+      kubernetesVersion?: string;
+      platform?: string;
+      region?: string;
+      nodes?: { total?: number; ready?: number };
+    };
+    lastProbeTime?: string;
+    cloud?: {
+      phase?: string;
+      version?: string;
+      issues?: Array<{ code?: string; message?: string; severity?: string }>;
+    };
+    assignedBlueprint?: BlueprintRef;
+    health?: { status?: string; message?: string; planesHealthy?: number; planesTotal?: number };
+    planes?: ClusterPlaneStatus[];
+    rollout?: { name: string; step?: string; from?: string; to: string; putBack?: boolean };
+  };
+  // The rest is VelaUX's.
+  alias?: string;
+  // unmanaged is a cluster joined without a SpokeCluster: nothing is known of it but that it is joined.
+  unmanaged?: boolean;
+  pool?: { name: string; namespace: string };
+  // blueprint is the revision it is on, as it was published.
+  blueprint?: BlueprintSpec;
+  // newest is the newest revision of its blueprint.
+  newest?: string;
+}
+
+export interface BlueprintPlane {
+  name: string;
+  ref: BlueprintRef;
+  dependsOn?: string[];
+  values?: Record<string, unknown>;
+}
+
+export interface BlueprintSpec {
+  description?: string;
+  planes: BlueprintPlane[];
+}
+
+export interface Revision<T> {
+  name: string;
+  version: string;
+  created: string;
+  spec: T;
+}
+
+export interface Blueprint {
+  metadata: Meta;
+  latest?: string;
+  revisions: Array<Revision<BlueprintSpec>>;
+  // clusters are those that name the blueprint, with the revision each is on.
+  clusters: Array<{ name: string; revision?: string; pinned?: boolean; health?: string }>;
+  // rollout is the one moving its clusters now.
+  rollout?: string;
+}
+
+export interface PlaneSpec {
+  description?: string;
+  namespace?: string;
+  components: Array<{ name: string; type: string; dependsOn?: string[] }>;
+  outputs?: Array<{ name: string }>;
+}
+
+export interface Plane {
+  metadata: Meta;
+  latest?: string;
+  revisions: Array<Revision<PlaneSpec>>;
+  usedBy: string[];
+}
+
+export type MemberPhase = 'Creating' | 'Joining' | 'Ready' | 'NotReady' | 'Leaving';
+
+export interface Pool {
+  metadata: Meta;
+  spec: {
+    replicas?: number;
+    autoscaling?: { minReplicas: number; maxReplicas: number; scaleDownAfter?: string };
+    template: { spec: { blueprintRef?: BlueprintRef } };
+  };
+  status: {
+    replicas: number;
+    readyReplicas: number;
+    desiredReplicas: number;
+    metrics?: Array<{ resource: string; average: number; target: number }>;
+    lastScaleTime?: string;
+    message?: string;
+    members?: Array<{ name: string; index?: number; phase: MemberPhase; message?: string }>;
+  };
+}
+
+export type RolloutPhase = 'Pending' | 'Progressing' | 'Paused' | 'Succeeded' | 'Failed' | 'RolledBack';
+export type RolloutClusterStatus = 'Waiting' | 'Moving' | 'Moved' | 'Failed' | 'PassedOver';
+export type RolloutAction = 'pause' | 'resume' | 'terminate';
+
+export interface RolloutCluster {
+  name: string;
+  step?: string;
+  from?: string;
+  to: string;
+  movedAt?: string;
+  healthySince?: string;
+  putBack?: boolean;
+  status: RolloutClusterStatus;
+  message?: string;
+}
+
+export interface Rollout {
+  metadata: Meta;
+  spec: {
+    targetBlueprint: BlueprintRef;
+    strategyRef?: { name: string };
+    paused?: boolean;
+    invoker?: { user: string };
+  };
+  status: {
+    phase?: RolloutPhase;
+    message?: string;
+    targetRevision?: string;
+    steps?: TemplateStep[];
+    workflow?: { suspend?: boolean; steps?: StepStatus[] };
+    counts?: { total: number; updated: number; putBack: number; failed: number };
+    clusters?: RolloutCluster[];
+    requests?: Array<{ action: 'Resume' | 'Terminate'; step?: string; by?: string; time?: string }>;
+    startTime?: string;
+    completionTime?: string;
+  };
+  // may is what the person asking may do to it now.
+  may?: RolloutAction[];
+}
