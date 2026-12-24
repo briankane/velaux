@@ -77,7 +77,7 @@ func (t *tenantSettings) GetWebServiceRoute() *restful.WebService {
 		Returns(200, "OK", apis.TenantSettings{}).Writes(apis.TenantSettings{}))
 	ws.Route(ws.POST("/{tenantName}/removal/restart").To(t.restartRemoval).Doc("run the failed Operation that removes a Tenant, or one of its Projects, again").
 		Metadata(restfulspec.KeyOpenAPITags, tags).Param(tenant).Param(ws.QueryParameter("project", "one of the Tenant's Projects, instead of the Tenant").DataType("string")).
-		Returns(200, "OK", apis.TenantSettings{}).Returns(403, "They may not delete it", bcode.Bcode{}).Writes(apis.TenantSettings{}))
+		Returns(200, "OK", apis.EmptyResponse{}).Returns(403, "They may not delete it", bcode.Bcode{}).Writes(apis.EmptyResponse{}))
 	ws.Route(ws.GET("/{tenantName}/access").To(t.access).Doc("what there is to tick for a Tenant, all its projects or one of them").Metadata(restfulspec.KeyOpenAPITags, tags).
 		Param(tenant).Param(ws.QueryParameter("scope", "limit, tenant or project").DataType("string")).Param(ws.QueryParameter("project", "one of the Tenant's projects").DataType("string")).Returns(200, "OK", apis.TenantAccess{}).Writes(apis.TenantAccess{}))
 	ws.Route(ws.PUT("/{tenantName}/access").To(t.setAccess).Doc("tick what a Tenant may use, or what its projects get").Metadata(restfulspec.KeyOpenAPITags, tags).
