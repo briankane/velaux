@@ -55,7 +55,7 @@ export const ActButton = (props: {
   return (
     <Button
       type={primary ? 'primary' : 'normal'}
-      warning={action === 'terminate'}
+      warning={action === 'terminate' || action === 'skip'}
       loading={asked}
       disabled={acts.sending}
       onClick={onClick || (() => acts.ask(action))}

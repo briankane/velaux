@@ -23,6 +23,7 @@ import {
   parentOf,
   person,
   state,
+  targetName,
   took,
   when,
   workflowState,
@@ -30,6 +31,7 @@ import {
 import { account } from './offers';
 import { RestartDialog } from './restart';
 import { messageOf } from './restarts';
+import { SkipDialog } from './skip';
 import { lost, OutOfDate, Refused, Unavailable, Unread } from './state';
 import { StepList } from './steps';
 import type { Operation, OperationWorkflow } from './types';
@@ -41,6 +43,7 @@ const verbs: Record<string, string> = {
   approve: 'approved it',
   restart: 'restarted it',
   resume: 'resumed it',
+  skip: 'skipped it',
   suspend: 'suspended it',
   terminate: 'terminated it',
 };
@@ -49,7 +52,19 @@ const verbs: Record<string, string> = {
 export const History = ({ op }: { op: Operation }) => {
   const m = op.spec.migration;
   const dropped = op.status.droppedAttempts || 0;
+  const skipped = op.status.skipped;
   const rows = [
+    ...(skipped && !op.status.attempts?.some((a) => a.action === 'skip' && !a.refused)
+      ? [
+          {
+            time: skipped.time,
+            who: skipped.by ? person(skipped.by) : 'KubeVela',
+            what: verbs.skip,
+            more: skipped.by ? '' : 'because it ran past its timeout',
+            refused: undefined,
+          },
+        ]
+      : []),
     ...[...(op.status.attempts || [])].reverse().map((a) => ({
       time: a.startTime,
       who: person(a.by),
@@ -68,7 +83,11 @@ export const History = ({ op }: { op: Operation }) => {
       time: op.metadata.creationTimestamp,
       who: person(op.spec.invoker?.user),
       what: begun(op) ? 'started it' : 'created it',
-      more: m?.changedBy ? `because ${m.changedBy} changed the type` : '',
+      more: m?.changedBy
+        ? `because ${m.changedBy} changed the type`
+        : op.spec.removal
+          ? `because the ${op.spec.target?.kind} was deleted`
+          : '',
       refused: undefined,
     },
   ];
@@ -111,8 +130,12 @@ const Fact = (props: { label: string; children: React.ReactNode }) => (
 
 const Facts = ({ op }: { op: Operation }) => (
   <dl className="op-facts">
-    <Fact label="Target">{op.spec.target?.name || '-'}</Fact>
-    <Fact label="Environment">{environmentOf(op)}</Fact>
+    <Fact label={op.spec.removal ? op.spec.target?.kind || 'Target' : 'Target'}>{targetName(op) || '-'}</Fact>
+    {op.spec.removal ? (
+      op.spec.target?.tenant && <Fact label="Tenant">{op.spec.target.tenant}</Fact>
+    ) : (
+      <Fact label="Environment">{environmentOf(op)}</Fact>
+    )}
     {op.spec.migration && (
       <Fact label="Migration">
         {op.spec.migration.from} → {op.spec.migration.to}
@@ -172,9 +195,10 @@ export const OperationView = (props: {
   appName?: string;
   acts: Acts;
   onRestart: () => void;
+  onSkip: () => void;
   onDue: () => void;
 }) => {
-  const { op, appName, acts, onRestart } = props;
+  const { op, appName, acts, onRestart, onSkip } = props;
   const Held = holding(op);
   // graphs are the clusters shown as a graph.
   const [graphs, setGraphs] = useState<Record<string, boolean>>({});
@@ -193,13 +217,14 @@ export const OperationView = (props: {
           </Link>
           <span className="environment-bar-name">{op.spec.template}</span>
           <StatusBadge tone={s.tone} label={s.label} />
+          {op.status.skipped && <StatusBadge tone="neutral" label="Hook Skipped" />}
           <span className="op-name">{op.metadata.name}</span>
           <div className="op-actions">{!Held && <HeaderActions op={op} acts={acts} onRestart={onRestart} />}</div>
         </div>
         <Facts op={op} />
       </div>
       {Held ? (
-        <Held op={op} acts={acts} onRestart={onRestart} onDue={props.onDue} />
+        <Held op={op} acts={acts} onRestart={onRestart} onSkip={onSkip} onDue={props.onDue} />
       ) : (
         op.status.message && <div className={`op-line tone-${s.tone}`}>{messageOf(op)}</div>
       )}
@@ -242,17 +267,26 @@ export const OperationView = (props: {
 
 const Acting = ({ op, appName, reload }: { op: Operation; appName?: string; reload: () => Promise<void> }) => {
   const { failure, ...acts } = useActs(op, reload);
-  const [restarting, setRestarting] = useState(false);
+  const [asking, setAsking] = useState<'restart' | 'skip'>();
+  const close = () => setAsking(undefined);
   return (
     <>
-      <Refused failure={restarting ? undefined : failure} />
-      <OperationView op={op} appName={appName} acts={acts} onRestart={() => setRestarting(true)} onDue={reload} />
-      {restarting && (
+      <Refused failure={asking ? undefined : failure} />
+      <OperationView
+        op={op}
+        appName={appName}
+        acts={acts}
+        onRestart={() => setAsking('restart')}
+        onSkip={() => setAsking('skip')}
+        onDue={reload}
+      />
+      {asking === 'skip' && <SkipDialog op={op} failure={failure} onSkip={() => acts.ask('skip')} onClose={close} />}
+      {asking === 'restart' && (
         <RestartDialog
           op={op}
           failure={failure}
           onRestart={(request) => acts.ask('restart', request)}
-          onClose={() => setRestarting(false)}
+          onClose={close}
         />
       )}
     </>

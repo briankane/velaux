@@ -1,3 +1,4 @@
+import { noEnvironment } from '../pages/Operations/types';
 import type {
   Access,
   ActionRequest,
@@ -14,14 +15,17 @@ import type {
   RunRequest,
 } from '../pages/Operations/types';
 import { getDomain } from '../utils/common';
-import { application, operations } from './productionLink';
+import { application, operations, removals } from './productionLink';
 import { get, post } from './request';
 
 const base = getDomain().APIBASE;
 
-// at is where one Operation is served: under its application where it has one, so a role over that application is enough.
+// at is where one Operation is served: under its application where it has one, so a role over that application is enough. One
+// that removes a Tenant or a Project is in no environment.
 const at = (envName: string, name: string, appName?: string) =>
-  `${base}${appName ? `${application}/${appName}/operations` : operations}/${envName}/${name}`;
+  !envName || envName === noEnvironment
+    ? `${base}${removals}/${name}`
+    : `${base}${appName ? `${application}/${appName}/operations` : operations}/${envName}/${name}`;
 
 // complete fills in what KubeVela leaves out of an Operation when it is empty.
 function complete(op: Operation): Operation {

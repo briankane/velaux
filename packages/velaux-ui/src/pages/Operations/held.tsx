@@ -6,7 +6,20 @@ import { AiOutlineCheck, AiOutlineUser } from 'react-icons/ai';
 import { Translation } from '../../components/Translation';
 import type { Acts } from './actions';
 import { ActButton } from './actions';
-import { begun, duration, isOver, operationLink, parentOf, person, templateOf, titleAt, when } from './model';
+import {
+  begun,
+  duration,
+  hasMoved,
+  isOver,
+  operationLink,
+  parentOf,
+  person,
+  targetName,
+  targetWent,
+  templateOf,
+  titleAt,
+  when,
+} from './model';
 import { messageOf } from './restarts';
 import type { Operation, StepRef } from './types';
 
@@ -14,11 +27,13 @@ type Props = {
   op: Operation;
   acts: Acts;
   onRestart: () => void;
+  onSkip: () => void;
   // onDue is called once a delayed start is due.
   onDue: () => void;
 };
 
-const Card = (props: {
+// Card says what something waits for, or came to, and has the buttons for it.
+export const Card = (props: {
   tone: string;
   title: React.ReactNode;
   aside?: React.ReactNode;
@@ -266,7 +281,70 @@ const Pending = ({ op, acts }: Props) => {
   );
 };
 
-const Failed = ({ op, acts, onRestart }: Props) => {
+// Unremoved is the card of a removal that is over without having succeeded.
+const Unremoved = ({ op, acts, onRestart, onSkip }: Props) => {
+  const name = targetName(op);
+  const went = targetWent(op);
+  return (
+    <Card
+      tone="failed"
+      title={
+        <>
+          {name} <Translation>{went ? 'was removed, but a step after it failed' : 'has not been removed'}</Translation>
+        </>
+      }
+      actions={
+        <>
+          <ActButton op={op} acts={acts} action="restart" label="Restart" primary onClick={onRestart} />
+          <ActButton op={op} acts={acts} action="skip" label="Skip" onClick={onSkip} />
+        </>
+      }
+    >
+      <p className="op-error">{messageOf(op)}</p>
+      {!went && (
+        <p>
+          <Translation>Nothing of</Translation> {name} <Translation>has been taken down.</Translation>{' '}
+          <Translation>People can still use it until this Operation succeeds or is skipped.</Translation>
+        </p>
+      )}
+    </Card>
+  );
+};
+
+// Skipped is the card of a run whose change went on without it.
+const Skipped = ({ op }: Props) => {
+  const { by, time } = op.status.skipped!;
+  const m = op.spec.migration;
+  return (
+    <Card
+      tone="neutral"
+      title={
+        by ? (
+          <>
+            <Translation>Skipped by</Translation> {person(by)}
+          </>
+        ) : (
+          <Translation>Skipped After Its Timeout</Translation>
+        )
+      }
+      aside={when(time)}
+    >
+      <p>
+        {targetName(op)}{' '}
+        {m ? (
+          <>
+            <Translation>moved to</Translation> <code>{m.to}</code> <Translation>without this Operation.</Translation>
+          </>
+        ) : (
+          <Translation>was removed without this Operation.</Translation>
+        )}{' '}
+        <Translation>The steps below that failed or did not run were not done.</Translation>
+      </p>
+    </Card>
+  );
+};
+
+const Failed = ({ op, acts, onRestart, onSkip }: Props) => {
   const parent = parentOf(op)?.name;
   const m = op.spec.migration;
   return (
@@ -275,7 +353,9 @@ const Failed = ({ op, acts, onRestart }: Props) => {
       title={
         m ? (
           <>
-            {op.spec.target?.name} <Translation>was not migrated in</Translation> {op.spec.clusters.join(', ')}
+            {op.spec.target?.name}{' '}
+            <Translation>{hasMoved(op) ? 'moved, but a step after it failed in' : 'was not migrated in'}</Translation>{' '}
+            {op.spec.clusters.join(', ')}
           </>
         ) : (
           <Translation>Failed</Translation>
@@ -289,6 +369,7 @@ const Failed = ({ op, acts, onRestart }: Props) => {
               <Translation>Go Back to the Old Type</Translation>
             </Link>
           )}
+          <ActButton op={op} acts={acts} action="skip" label="Skip" onClick={onSkip} />
         </>
       }
     >
@@ -305,7 +386,15 @@ const Failed = ({ op, acts, onRestart }: Props) => {
       )}
       {m && !op.dropped && (
         <p>
-          <Translation>It still runs as</Translation> <code>{m.from}</code>.{' '}
+          {hasMoved(op) ? (
+            <>
+              <Translation>It runs as</Translation> <code>{m.to}</code>.
+            </>
+          ) : (
+            <>
+              <Translation>It still runs as</Translation> <code>{m.from}</code>.
+            </>
+          )}{' '}
           <Translation>
             Changes to it wait, and drift is not corrected, until it is migrated or goes back. Going back does not undo
             what the steps did to its data.
@@ -319,7 +408,15 @@ const Failed = ({ op, acts, onRestart }: Props) => {
 // holding is the card for what op needs from somebody now, or undefined while it goes on by itself or is over and fine.
 export function holding(op: Operation): React.ComponentType<Props> | undefined {
   const s = op.status;
-  if (s.phase === 'Failed') {
+  if (isOver(op) && s.skipped) {
+    return Skipped;
+  }
+  // One that was cancelled still holds the change it is for.
+  const cancelled = s.phase === 'Cancelled';
+  if (op.spec.removal && (s.phase === 'Failed' || (cancelled && !targetWent(op)))) {
+    return Unremoved;
+  }
+  if (s.phase === 'Failed' || (cancelled && op.spec.migration && !op.dropped)) {
     return Failed;
   }
   if (isOver(op)) {

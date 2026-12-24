@@ -7,6 +7,7 @@ import { loopLanes, withLoops } from '../../components/PipelineGraph/loop';
 import type { Lane } from '../../components/PipelineGraph/loop';
 import { stepStatus } from '../../components/PipelineGraph/status';
 import type { Tone } from '../../components/StatusBadge';
+import { noEnvironment } from './types';
 import type {
   Impact,
   Loop,
@@ -102,7 +103,7 @@ const merged = (step: TemplateStep, status?: StepStatus & { loop?: Loop }): Work
             status?.subSteps?.find((s) => s.name === sub.name)
           )
         ),
-  } as WorkflowStepStatus);
+  }) as WorkflowStepStatus;
 
 // stepsOf are a cluster's steps as the template has them, with what came of those the run has reached.
 export const stepsOf = (op: Operation, w: OperationWorkflow): WorkflowStepStatus[] => {
@@ -286,14 +287,14 @@ export const person = (user?: string) =>
 
 // operationLink is an Operation's page, under its application where it has one.
 export const operationLink = (op: Pick<Operation, 'appName' | 'env'>, name: string) =>
-  `${op.appName ? `/applications/${op.appName}` : ''}/operations/${op.env}/${name}`;
+  `${op.appName ? `/applications/${op.appName}` : ''}/operations/${op.env || noEnvironment}/${name}`;
 
 // parentOf is the Operation a step of which started op, if one did.
 export const parentOf = (op: Operation) =>
   op.metadata.ownerReferences?.find((o) => o.controller && o.kind === 'Operation');
 
 // environmentOf is the environment an Operation is for, where that is known.
-export const environmentOf = (op: Operation) => (op.sharedNamespace ? '-' : op.env);
+export const environmentOf = (op: Operation) => (op.sharedNamespace || !op.env ? '-' : op.env);
 
 // workflowState is how one cluster's workflow stands, in the words state uses.
 export function workflowState(op: Operation, w: OperationWorkflow): { tone: Tone; label: string } {
@@ -307,4 +308,47 @@ export function workflowState(op: Operation, w: OperationWorkflow): { tone: Tone
     return { tone: 'suspended', label: 'Suspended' };
   }
   return w.status ? stepStatus({ phase: w.status }) : { tone: 'neutral', label: 'Not Started' };
+}
+
+// removeStep is the type of the step in which a removal lets its target go.
+const removeStep = 'remove-target';
+
+// moveStep is the type of the step in which a migration applies the new type.
+const moveStep = 'migrate-component';
+
+// changeSteps are the types of the steps that make the change a hook is for, which goes ahead when the run is skipped.
+const changeSteps = [removeStep, moveStep];
+
+// targetName is what people call what op runs on.
+export const targetName = (op: Operation) => op.targetAlias || op.spec.target?.name || '';
+
+const reached = (phase?: string) => !!phase && phase !== 'pending' && phase !== 'skipped';
+
+// targetWent is whether a removal has let its target go, whatever came after.
+export const targetWent = (op: Operation) =>
+  !!op.status.workflows?.some((w) => w.steps.some((s) => s.type === removeStep && reached(s.phase)));
+
+// hasMoved is whether a migration has put its target on the new type, whatever came after.
+export const hasMoved = (op: Operation) =>
+  !!op.status.workflows?.some((w) => w.steps.some((s) => s.type === moveStep && s.phase === 'succeeded'));
+
+// notDone are the titles of the steps that have not succeeded, with the clusters where that is only some of them. A step that
+// its own condition left out is not among them, unless the run had failed or stopped by then.
+export function notDone(op: Operation): string[] {
+  const clusters = op.spec.clusters;
+  return templateSteps(op)
+    .filter((step) => !changeSteps.includes(step.type))
+    .flatMap((step) => {
+      const without = clusters.filter((cluster) => {
+        const steps = op.status.workflows?.find((w) => w.cluster === cluster)?.steps || [];
+        const at = steps.findIndex((s) => s.name === step.name);
+        const phase = steps[at]?.phase;
+        const leftOut = phase === 'skipped' && !!step.if && !steps.slice(0, at).some((s) => s.phase === 'failed');
+        return phase !== 'succeeded' && !leftOut;
+      });
+      const title = step.meta?.alias || step.name;
+      return without.length === 0
+        ? []
+        : [without.length < clusters.length ? `${title} (${without.join(', ')})` : title];
+    });
 }
