@@ -797,3 +797,49 @@
     margin-top: 12px;
   }
 }
+
+// The YAML of a grant, for somebody else to apply.
+.op-yaml {
+  position: relative;
+  margin-top: 8px;
+  pre {
+    max-height: 320px;
+    margin: 0;
+    padding: 40px 12px 12px;
+    overflow: auto;
+    color: @ink;
+    font-size: 12px;
+    font-family: @mono;
+    background: #fff;
+    border: 1px solid @border;
+    border-radius: 6px;
+  }
+  .next-btn {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 1;
+  }
+}
+
+.op-access {
+  ul {
+    margin: 4px 0 0;
+    padding-left: 20px;
+    list-style: disc;
+  }
+  > strong {
+    display: block;
+    margin-top: 16px;
+  }
+  .op-help,
+  .op-notice {
+    margin-top: 12px;
+  }
+}
+
+.op-access-going {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}

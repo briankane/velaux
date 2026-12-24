@@ -1,4 +1,4 @@
-import { Button, Checkbox, Dropdown, Input, Select } from '@alifd/next';
+import { Checkbox, Dropdown, Input, Select } from '@alifd/next';
 import { Link } from 'dva/router';
 import React, { useEffect, useState } from 'react';
 import { AiOutlineDown, AiOutlineRight } from 'react-icons/ai';
@@ -295,7 +295,7 @@ export const Plan = ({ detail }: { detail: OfferDetail }) => {
 };
 
 // Lacks is why a run can't start where its account may not do what the steps need.
-const Lacks = ({ lacks }: { lacks: NonNullable<RunCheck['lacks']> }) => (
+const Lacks = ({ lacks, setUp }: { lacks: NonNullable<RunCheck['lacks']>; setUp?: React.ReactNode }) => (
   <div className="op-notice tone-failed" role="alert">
     <strong>
       <Translation>This can&apos;t run here yet</Translation>
@@ -315,22 +315,19 @@ const Lacks = ({ lacks }: { lacks: NonNullable<RunCheck['lacks']> }) => (
         <li key={l}>{l}</li>
       ))}
     </ul>
-    <Button disabled>
-      <Translation>Set Up Access</Translation>
-    </Button>{' '}
-    <span className="row-list-muted">
-      <Translation>Coming soon. Until then, ask a hub admin.</Translation>
-    </span>
+    {setUp}
   </div>
 );
 
-// Stops is why KubeVela would refuse the run. Parameters still to be filled in are left to the form to ask for.
-export const Stops = ({ check, incomplete }: { check?: RunCheck; incomplete: boolean }) => {
+// Stops is why KubeVela would refuse the run. Parameters still to be filled in are left to the form to ask for. setUp is how
+// to give the account what it lacks.
+export const Stops = (props: { check?: RunCheck; incomplete: boolean; setUp?: React.ReactNode }) => {
+  const { check, incomplete } = props;
   if (!check?.refused || (check.onlyParameters && incomplete)) {
     return null;
   }
   return check.lacks ? (
-    <Lacks lacks={check.lacks} />
+    <Lacks lacks={check.lacks} setUp={props.setUp} />
   ) : (
     <div className="op-notice tone-failed" role="alert">
       {sentence(check.refused)}

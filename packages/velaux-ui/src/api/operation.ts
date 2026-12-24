@@ -1,4 +1,5 @@
 import type {
+  Access,
   ActionRequest,
   Impact,
   ListedOffers,
@@ -98,4 +99,25 @@ export function runOperation(appName: string, request: RunRequest): Promise<Oper
 // checkRun is what KubeVela would say to a run, which is not started.
 export function checkRun(appName: string, request: RunRequest): Promise<RunCheck> {
   return post(`${base}${application}/${appName}/operations/check`, request, true);
+}
+
+const accessAt = (appName: string, envName: string, id: string, component?: string) =>
+  `${base}${application}/${appName}/operation_templates/${envName}/${id}/access${
+    component ? `?component=${encodeURIComponent(component)}` : ''
+  }`;
+
+// getAccess is what gives a template's account the access it lacks, and whether the person may grant it.
+export function getAccess(appName: string, envName: string, id: string, component?: string): Promise<Access> {
+  return get(accessAt(appName, envName, id, component), { customError: true });
+}
+
+// grantAccess grants what revision stands for. KubeVela may not have given it yet when this returns.
+export function grantAccess(
+  appName: string,
+  envName: string,
+  id: string,
+  component: string | undefined,
+  revision: string
+): Promise<Access> {
+  return post(accessAt(appName, envName, id, component), { revision }, true);
 }

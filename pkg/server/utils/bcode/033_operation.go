@@ -25,4 +25,10 @@ var (
 	ErrOperationRefused = NewBcode(400, 33003, "KubeVela refused this")
 	// ErrOperationTemplateNotExist is a template that is not there, that the person may not run, or that does not fit
 	ErrOperationTemplateNotExist = NewBcode(404, 33004, "there is no such Operation to run here, or you may not run it")
+	// ErrOperationAccessRefused is access for a template's account that the person may not grant
+	ErrOperationAccessRefused = NewBcode(403, 33005, "you may not set up this access")
+	// ErrOperationAccessChanged is access that is no longer what the person was shown
+	ErrOperationAccessChanged = NewBcode(409, 33006, "this has changed since you looked. Look at it again")
+	// ErrOperationNoAccount is a template with no account of its own to give access to
+	ErrOperationNoAccount = NewBcode(404, 33007, "this Operation has no account of its own")
 )

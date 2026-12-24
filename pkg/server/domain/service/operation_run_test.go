@@ -19,6 +19,8 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -61,6 +63,44 @@ type runHub struct {
 	created []*v2alpha1.Operation
 	askedBy []string
 	dryRuns int
+	// editors are the people and groups that may see and change what is in vela-system, and denies what KubeVela says to an
+	// Application there.
+	editors map[string]bool
+	denies  string
+	// grants are the writes of Applications, each as <person>[ (dry run)].
+	grants []string
+	// before runs ahead of each write of an Application that isn't a dry run.
+	before func()
+}
+
+// system is why whoever ctx acts as may not touch obj, if it is in vela-system and they are no editor.
+func (h *runHub) system(ctx context.Context, namespace string) error {
+	u, ok := request.UserFrom(ctx)
+	if namespace != "vela-system" || h.editors == nil {
+		return nil
+	}
+	if ok && u != nil && (h.editors[u.GetName()] || slices.ContainsFunc(u.GetGroups(), func(g string) bool { return h.editors[g] })) {
+		return nil
+	}
+	return apierrors.NewForbidden(k8sschema.GroupResource{Group: "core.oam.dev", Resource: "applications"}, "", errors.New("no"))
+}
+
+func (h *runHub) granting(ctx context.Context, obj client.Object, dryRun []string) error {
+	u, _ := request.UserFrom(ctx)
+	who := u.GetName()
+	if len(dryRun) > 0 {
+		who += " (dry run)"
+	} else if h.before != nil {
+		h.before()
+	}
+	h.grants = append(h.grants, who)
+	if err := h.system(ctx, obj.GetNamespace()); err != nil {
+		return err
+	}
+	if h.denies != "" {
+		return denied(h.denies)
+	}
+	return nil
 }
 
 func rawOf(t *testing.T, v interface{}) *runtime.RawExtension {
@@ -112,6 +152,9 @@ func runnableHub(t *testing.T, objs ...client.Object) *runHub {
 		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
 			u, ok := obj.(*unstructured.Unstructured)
 			if !ok {
+				if err := h.system(ctx, key.Namespace); err != nil {
+					return err
+				}
 				return c.Get(ctx, key, obj, opts...)
 			}
 			for _, v := range h.templates[key.Namespace] {
@@ -122,7 +165,19 @@ func runnableHub(t *testing.T, objs ...client.Object) *runHub {
 			}
 			return apierrors.NewNotFound(k8sschema.GroupResource{Resource: "operationtemplates"}, key.Name)
 		},
-		Create: func(ctx context.Context, _ client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+		Patch: func(ctx context.Context, c client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+			if err := h.granting(ctx, obj, (&client.PatchOptions{}).ApplyOptions(opts).DryRun); err != nil {
+				return err
+			}
+			return c.Patch(ctx, obj, patch, opts...)
+		},
+		Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+			if app, ok := obj.(*v1beta1.Application); ok {
+				if err := h.granting(ctx, app, (&client.CreateOptions{}).ApplyOptions(opts).DryRun); err != nil {
+					return err
+				}
+				return c.Create(ctx, app, opts...)
+			}
 			u, _ := request.UserFrom(ctx)
 			h.askedBy = append(h.askedBy, u.GetName())
 			if len((&client.CreateOptions{}).ApplyOptions(opts).DryRun) > 0 {

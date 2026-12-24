@@ -72,6 +72,8 @@ type OperationService interface {
 	DetailOperationTemplate(ctx context.Context, app *model.Application, envName, id, component string) (*apisv1.OperationTemplateDetail, error)
 	RunOperation(ctx context.Context, app *model.Application, request apisv1.RunOperationRequest) (*apisv1.OperationBase, error)
 	CheckOperation(ctx context.Context, app *model.Application, request apisv1.RunOperationRequest) (*apisv1.OperationCheck, error)
+	DetailOperationAccess(ctx context.Context, app *model.Application, envName, id, component string) (*apisv1.OperationAccess, error)
+	GrantOperationAccess(ctx context.Context, app *model.Application, envName, id, component, revision string) (*apisv1.OperationAccess, error)
 }
 
 type operationServiceImpl struct {
@@ -459,10 +461,6 @@ func (o *operationServiceImpl) fillMay(ctx context.Context, base *apisv1.Operati
 			if action == v2alpha1.OperationActionApprove && op.AwaitsApproval() {
 				base.ApprovalRefused = err.Error()
 			}
-			continue
-		}
-		// KubeVela takes the restart of a dropped migration, and then fails it.
-		if base.Dropped && action == v2alpha1.OperationActionRestart {
 			continue
 		}
 		if o.allows(ctx, base, string(action)) {

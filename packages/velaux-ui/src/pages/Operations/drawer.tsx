@@ -10,6 +10,7 @@ import { locationService } from '../../services/LocationService';
 import { latestByKey } from '../../utils/latest';
 import type { Failure } from '../../utils/polling';
 import { failureOf } from '../../utils/polling';
+import { SetUpAccess } from './access';
 import { operationLink } from './model';
 import type { Choice, Filled } from './offers';
 import { defaultsOf, keeping, mayRun, requestOf, unfilled, unsaid } from './offers';
@@ -59,6 +60,7 @@ const RunDrawer = (props: { appName: string; choice: Choice; onClose: () => void
   const [submitted, setSubmitted] = useState(false);
   const form = useRef<UISchema>(null);
   const top = useRef<HTMLDivElement>(null);
+  const [again, setAgain] = useState(0);
   const latest = useMemo(() => latestByKey<RunCheck | undefined>(), []);
 
   useEffect(() => {
@@ -82,7 +84,7 @@ const RunDrawer = (props: { appName: string; choice: Choice; onClose: () => void
       latest('check', answer, (c) => setChecked({ for: request.env, check: c }));
     }, checkAfter);
     return () => clearTimeout(timer);
-  }, [appName, asked, detail, none, latest]);
+  }, [appName, asked, detail, none, latest, again]);
 
   const incomplete = unfilled(detail?.uiSchema, filled.parameters);
   const send = async () => {
@@ -141,7 +143,21 @@ const RunDrawer = (props: { appName: string; choice: Choice; onClose: () => void
       <div className="op-run" ref={top}>
         <Refused failure={unsaid(refused, check)} />
         {offer.description && <p className="op-run-description">{offer.description}</p>}
-        <Stops check={check} incomplete={incomplete} />
+        <Stops
+          check={check}
+          incomplete={incomplete}
+          setUp={
+            detail?.account && (
+              <SetUpAccess
+                key={detail.env}
+                appName={appName}
+                offer={detail}
+                component={choice.component}
+                onReady={() => setAgain((n) => n + 1)}
+              />
+            )
+          }
+        />
         <section>
           <h4>
             <Translation>Where</Translation>

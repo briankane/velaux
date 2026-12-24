@@ -305,6 +305,9 @@ func TestOperationRoutesAskForTheirAction(t *testing.T) {
 	assert.Equal(t, "operation:restart", permOf(t, ops, http.MethodPost, "/api/v1/operations/prod/rotate-1/check_restart"))
 	assert.Equal(t, "operation:create", permOf(t, apps, http.MethodGet, "/api/v1/applications/shop/operation_templates"))
 	assert.Equal(t, "operation:create", permOf(t, apps, http.MethodGet, "/api/v1/applications/shop/operation_templates/prod/vela-system.rotate"))
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		assert.Equal(t, "operation:create", permOf(t, apps, method, "/api/v1/applications/shop/operation_templates/prod/vela-system.rotate/access"))
+	}
 	assert.Equal(t, "operation:create", permOf(t, apps, http.MethodPost, "/api/v1/applications/shop/operations"))
 	assert.Equal(t, "operation:create", permOf(t, apps, http.MethodPost, "/api/v1/applications/shop/operations/check"))
 }
