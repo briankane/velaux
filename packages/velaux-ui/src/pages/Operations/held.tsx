@@ -6,7 +6,7 @@ import { AiOutlineCheck, AiOutlineUser } from 'react-icons/ai';
 import { Translation } from '../../components/Translation';
 import type { Acts } from './actions';
 import { ActButton } from './actions';
-import { begun, duration, isOver, operationLink, person, stepTitle, templateOf, when } from './model';
+import { begun, duration, isOver, operationLink, person, templateOf, titleAt, when } from './model';
 import type { Operation, StepRef } from './types';
 
 type Props = {
@@ -35,14 +35,6 @@ const Card = (props: {
 );
 
 const each = (names: string[]) => Array.from(new Set(names)).join(', ');
-
-// titleOf is a step's name to people. A loop's pass keeps its own name, which says which item it is for.
-const titleOf = (op: Operation, ref: StepRef) => {
-  const w = op.status.workflows?.find((one) => one.cluster === ref.cluster);
-  const loop = w?.steps.find((s) => s.subSteps?.some((p) => p.name === ref.step));
-  const step = w && templateOf(op, w, ref.step);
-  return loop && step?.name !== ref.step ? ref.step : step?.meta?.alias || stepTitle(op, ref.step);
-};
 
 // clustersOf are the clusters refs are in, where the Operation runs in others too.
 const clustersOf = (op: Operation, refs: StepRef[]) =>
@@ -84,7 +76,7 @@ const Approval = ({ op, acts }: Props) => {
       tone="suspended"
       title={
         <>
-          <Translation>Waiting for Approval</Translation>: {each(at.map((ref) => titleOf(op, ref)))}
+          <Translation>Waiting for Approval</Translation>: {each(at.map((ref) => titleAt(op, ref)))}
           {clusters && ` (${clusters})`}
         </>
       }
@@ -231,7 +223,7 @@ const Interrupted = ({ op, acts }: Props) => {
       tone="failed"
       title={
         <>
-          <Translation>Needs Checking</Translation>: {each(at.map((ref) => titleOf(op, ref)))}
+          <Translation>Needs Checking</Translation>: {each(at.map((ref) => titleAt(op, ref)))}
         </>
       }
       aside={each(at.map((ref) => ref.cluster))}
@@ -252,11 +244,8 @@ const Interrupted = ({ op, acts }: Props) => {
   );
 };
 
-// ahead is the Operation op waits for, as KubeVela's message names it.
-export const ahead = (op: Operation) => op.status.message?.match(/^waiting for operation ([^\s,]+)/)?.[1];
-
 const Pending = ({ op, acts }: Props) => {
-  const other = ahead(op);
+  const other = op.status.waitsFor;
   return (
     <Card
       tone="neutral"
@@ -265,8 +254,9 @@ const Pending = ({ op, acts }: Props) => {
     >
       {other ? (
         <p>
-          <Link to={operationLink(op, other)}>{other}</Link>{' '}
-          <Translation>is running on the same target. This starts by itself when that one is over.</Translation>
+          <Link to={operationLink(op, other.operation)}>{other.operation}</Link>{' '}
+          <Translation>has the same target in</Translation> {other.cluster}.{' '}
+          <Translation>This starts by itself when that one is over.</Translation>
         </p>
       ) : (
         <p>{op.status.message || <Translation>KubeVela has yet to take it up.</Translation>}</p>

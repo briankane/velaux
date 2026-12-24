@@ -14,6 +14,7 @@ import type {
   OperationPhase,
   OperationWorkflow,
   StepMode,
+  StepRef,
   StepStatus,
   TemplateStep,
 } from './types';
@@ -173,6 +174,18 @@ export function waitingOn(
     }
   });
   return waits;
+}
+
+// titleAt is the title of a step in a cluster. A loop's pass keeps its own name, which says which item it is for.
+export function titleAt(op: Operation, ref: StepRef): string {
+  const w = op.status.workflows?.find((one) => one.cluster === ref.cluster);
+  const loop = w?.steps.find((s) => s.subSteps?.some((p) => p.name === ref.step));
+  const step =
+    (w && templateOf(op, w, ref.step)) ||
+    templateSteps(op)
+      .flatMap((s) => s.subSteps || [])
+      .find((s) => s.name === ref.step);
+  return loop && step?.name !== ref.step ? ref.step : step?.meta?.alias || ref.step;
 }
 
 export type ItemState = 'failed' | 'running' | 'waiting' | 'skipped' | 'succeeded';

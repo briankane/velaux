@@ -703,6 +703,9 @@
       content: '•';
     }
   }
+  &.op-plan-together > li:not(.op-plan-under):not(.op-plan-gate)::before {
+    content: '•';
+  }
   .op-plan-gate {
     color: #b45309;
     font-weight: 500;
@@ -737,4 +740,8 @@
   margin-left: 6px;
   color: @muted;
   font-size: 12px;
+}
+
+.op-plan-note + .op-plan-note::before {
+  content: '· ';
 }

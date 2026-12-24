@@ -198,7 +198,7 @@ func (o *operationServiceImpl) DetailOperationTemplate(ctx context.Context, app 
 	if !slices.ContainsFunc(base.Targets, func(t apisv1.OperationTemplateTarget) bool { return t.Component == component }) {
 		return nil, bcode.ErrOperationTemplateNotExist
 	}
-	out := &apisv1.OperationTemplateDetail{OperationTemplateBase: *base, Steps: view.Spec.Steps, Clusters: []apisv1.OperationCluster{}}
+	out := &apisv1.OperationTemplateDetail{OperationTemplateBase: *base, Parallel: view.Spec.Parallel, Steps: view.Spec.Steps, Clusters: []apisv1.OperationCluster{}}
 	if out.Steps == nil {
 		out.Steps = []views.OperationTemplateStep{}
 	}
@@ -307,7 +307,7 @@ func (o *operationServiceImpl) CheckOperation(ctx context.Context, app *model.Ap
 		return nil, err
 	}
 	why := refusalOf(err)
-	return &apisv1.OperationCheck{Refused: runRefusal(err), OnlyParameters: strings.HasPrefix(why, "spec.parameters: "), Lacks: lacksIn(why)}, nil
+	return &apisv1.OperationCheck{Refused: runRefusal(err), OnlyParameters: strings.HasPrefix(why, "spec.parameters: "), Lacks: lacksOf(err)}, nil
 }
 
 // operationFor is the Operation request asks for, named as the vela CLI names one.
@@ -349,13 +349,22 @@ func runRefusal(err error) string {
 	return specField.ReplaceAllString(refusalOf(err), "")
 }
 
-// lacking is how KubeVela says that the account a template runs as may not do what its steps need.
-var lacking = regexp.MustCompile(`^spec\.template: Forbidden: OperationTemplate \S+ runs as (\S+), which may not in (\S+): (.+)$`)
+// runsAs is how KubeVela's sentence names the account a template runs as, and where it lacks access. Its causes don't.
+var runsAs = regexp.MustCompile(`^spec\.template: Forbidden: OperationTemplate \S+ runs as (\S+), which may not in (\S+): `)
 
-func lacksIn(why string) *apisv1.OperationLacks {
-	m := lacking.FindStringSubmatch(why)
-	if m == nil {
+// lacksOf is what KubeVela says the account a template runs as may not do, if that is why it refused.
+func lacksOf(err error) *apisv1.OperationLacks {
+	lacks := &apisv1.OperationLacks{}
+	for _, c := range causesOf(err) {
+		if c.Type == string(oamoperation.CauseLacksAccess) {
+			lacks.Access = append(lacks.Access, c.Message)
+		}
+	}
+	if len(lacks.Access) == 0 {
 		return nil
 	}
-	return &apisv1.OperationLacks{RunsAs: m[1], Namespace: m[2], Access: strings.Split(m[3], ", ")}
+	if m := runsAs.FindStringSubmatch(refusalOf(err)); m != nil {
+		lacks.RunsAs, lacks.Namespace = m[1], m[2]
+	}
+	return lacks
 }

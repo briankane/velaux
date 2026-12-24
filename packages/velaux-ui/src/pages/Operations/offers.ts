@@ -55,13 +55,20 @@ export const howLong = (duration: string) => duration.replace(/([hm])0s$/, '$1')
 export const titleOf = (s: OfferedStep) => s.alias || s.name;
 
 // PlanRow is a line of what a run does: a step, or the approval it waits for before the next.
-export type PlanRow = { gate: true } | { gate?: false; step: OfferedStep; under?: string };
+export type PlanRow = { gate: true } | { gate?: false; step: OfferedStep; under?: string; after: string[] };
 
-// planOf are the steps in order, a group's under it, with the approval before the step it is for.
-export function planOf(steps: OfferedStep[], approval?: OfferedApproval): PlanRow[] {
+// planOf are the steps in order, a group's under it, with the approval before the step it is for. Steps that run in parallel
+// have the titles of those they come after.
+export function planOf(steps: OfferedStep[], approval?: OfferedApproval, parallel = false): PlanRow[] {
+  const all = steps.flatMap((s) => [s, ...(s.steps || [])]);
+  const after = (s: OfferedStep, together?: boolean) =>
+    ((together && s.dependsOn) || []).map((name) => {
+      const before = all.find((one) => one.name === name);
+      return before ? titleOf(before) : name;
+    });
   const rows = steps.flatMap<PlanRow>((step) => [
-    { step },
-    ...(step.steps || []).map((sub) => ({ step: sub, under: step.name })),
+    { step, after: after(step, parallel) },
+    ...(step.steps || []).map((sub) => ({ step: sub, under: step.name, after: after(sub, step.parallel) })),
   ]);
   if (approval) {
     const at = rows.findIndex((r) => !r.gate && r.step.name === approval.before);

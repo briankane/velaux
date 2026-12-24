@@ -18,7 +18,6 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -34,6 +33,7 @@ import (
 
 	workflowv1alpha1 "github.com/kubevela/workflow/api/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
+	oamoperation "github.com/oam-dev/kubevela/pkg/oam/operation"
 	workflowoperation "github.com/oam-dev/kubevela/pkg/workflow/operation"
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
@@ -176,27 +176,31 @@ func (o *operationServiceImpl) CheckRestart(ctx context.Context, appName, envNam
 	request.Force = true
 	forced := o.ask(ctx, &base.Operation, request, client.DryRunAll)
 	if forced == nil {
-		return &apisv1.RestartCheck{NeedsForce: true, Reasons: reasonsIn(refusalOf(unforced), " needs force: ", "", "; ")}, nil
+		return &apisv1.RestartCheck{NeedsForce: true, Reason: refusalOf(unforced), Causes: causesOf(unforced)}, nil
 	}
 	if !isRefusal(forced) {
 		return nil, asRefusal(forced)
 	}
-	check := &apisv1.RestartCheck{Refused: refusalOf(forced)}
-	if request.Only && strings.Contains(check.Refused, " cannot run step ") {
-		check.NotAlone = true
-		check.Reasons = reasonsIn(check.Refused, ": ", ". Restart from it instead", ", ")
-	}
-	return check, nil
+	return &apisv1.RestartCheck{Refused: refusalOf(forced), Causes: causesOf(forced)}, nil
 }
 
-// reasonsIn are the reasons KubeVela's sentence gives between after and before, or the sentence itself where it reads some
-// other way.
-func reasonsIn(sentence, after, before, sep string) []string {
-	_, list, ok := strings.Cut(sentence, after)
-	if !ok || list == "" {
-		return []string{sentence}
+// causesOf are what KubeVela says is in the way of what it refused, one at a time, or nothing where it doesn't say.
+func causesOf(err error) []apisv1.OperationCause {
+	var status apierrors.APIStatus
+	if !errors.As(err, &status) || status.Status().Details == nil {
+		return nil
 	}
-	return strings.Split(strings.TrimSuffix(list, before), sep)
+	var out []apisv1.OperationCause
+	for _, c := range status.Status().Details.Causes {
+		cause := apisv1.OperationCause{Type: string(c.Type), Message: c.Message}
+		if ref, ok := oamoperation.StepOf(c); ok {
+			cause.Cluster, cause.Step = ref.Cluster, ref.Step
+		} else if cluster, ok := strings.CutPrefix(c.Field, "status.workflows["); ok {
+			cause.Cluster = strings.TrimSuffix(cluster, "]")
+		}
+		out = append(out, cause)
+	}
+	return out
 }
 
 // isRefusal is whether KubeVela or the API server turned a request down, rather than failing to answer it.
@@ -479,29 +483,7 @@ func (o *operationServiceImpl) allows(ctx context.Context, base *apisv1.Operatio
 
 // ask puts request to KubeVela as whoever ctx acts as. KubeVela's webhook writes who asked, and when.
 func (o *operationServiceImpl) ask(ctx context.Context, op *v2alpha1.Operation, request v2alpha1.OperationRequest, opts ...client.SubResourcePatchOption) error {
-	raw, err := requestPatch(request)
-	if err != nil {
-		return err
-	}
-	return o.KubeClient.Status().Patch(ctx, op.DeepCopy(), client.RawPatch(types.MergePatchType, raw), opts...)
-}
-
-// requestPatch is the merge patch that asks for request. A merge patch keeps what it does not name, so every field the
-// request leaves out is cleared by name.
-func requestPatch(request v2alpha1.OperationRequest) ([]byte, error) {
-	set := map[string]interface{}{}
-	for _, field := range []string{"cluster", "step", "force", "failedOnly", "only", "refreshInputs", "stepSession", "by", "time"} {
-		set[field] = nil
-	}
-	request.By, request.Time, request.StepSession = "", nil, ""
-	raw, err := json.Marshal(request)
-	if err != nil {
-		return nil, err
-	}
-	if err := json.Unmarshal(raw, &set); err != nil {
-		return nil, err
-	}
-	return json.Marshal(map[string]interface{}{"status": map[string]interface{}{"request": set}})
+	return workflowoperation.Ask(ctx, o.KubeClient, op.DeepCopy(), request, opts...)
 }
 
 // refusalOf is why KubeVela refused something, in its own words, without what the API server puts around them.

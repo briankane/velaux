@@ -19,11 +19,18 @@ export interface ActionRequest {
 // RestartCheck is what KubeVela would say to a restart. An empty one goes ahead.
 export interface RestartCheck {
   refused?: string;
-  // notAlone is whether it is refused only because the step can't run without those after it.
-  notAlone?: boolean;
   needsForce?: boolean;
-  // reasons are why it needs force, or can't run alone, in KubeVela's words.
-  reasons?: string[];
+  // reason is why it needs force, in KubeVela's words.
+  reason?: string;
+  // causes are what is in the way, one at a time, where KubeVela says.
+  causes?: OperationCause[];
+}
+
+export interface OperationCause {
+  type: string;
+  cluster?: string;
+  step?: string;
+  message?: string;
 }
 
 export type StepMode = 'StepByStep' | 'DAG';
@@ -114,6 +121,8 @@ export interface Operation {
     message?: string;
     startTime?: string;
     completionTime?: string;
+    // waitsFor is the Operation that has the target, while this one is Pending on it.
+    waitsFor?: { operation: string; cluster: string };
     startsAt?: string;
     starting?: StepRef[];
     template?: {
@@ -199,6 +208,12 @@ export interface OfferedStep {
   impact?: Impact;
   if?: string;
   loop?: boolean;
+  // parallelPasses is whether a loop runs for its items at the same time.
+  parallelPasses?: boolean;
+  // dependsOn are the steps it waits for, where the steps run in parallel.
+  dependsOn?: string[];
+  // parallel is whether a group's steps run at the same time.
+  parallel?: boolean;
   steps?: OfferedStep[];
 }
 
@@ -211,6 +226,8 @@ export interface OfferedCluster {
 
 export interface OfferDetail extends Offer {
   uiSchema?: UIParam[];
+  // parallel is whether steps run at the same time, but for those that wait for others.
+  parallel?: boolean;
   steps: OfferedStep[];
   clusters: OfferedCluster[];
 }
@@ -238,7 +255,7 @@ export interface RunCheck {
   // onlyParameters is whether nothing but its parameters is wrong.
   onlyParameters?: boolean;
   // lacks is what the account it runs as may not do.
-  lacks?: { runsAs: string; namespace: string; access: string[] };
+  lacks?: { runsAs?: string; namespace?: string; access: string[] };
   warnings?: string[];
   clusters?: string[];
 }
