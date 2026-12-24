@@ -46,15 +46,15 @@ import (
 // operationCalls is how many calls to KubeVela one request makes at a time.
 const operationCalls = 8
 
-// operationActions are what a person may do to an Operation. Restarts are asked about with force, which the restart
+// OperationActions are what a person may do to an Operation. Restarts are asked about with force, which the restart
 // itself settles.
-var operationActions = []v2alpha1.OperationAction{
+var OperationActions = []v2alpha1.OperationAction{
 	v2alpha1.OperationActionApprove, v2alpha1.OperationActionResume, v2alpha1.OperationActionSuspend,
 	v2alpha1.OperationActionTerminate, v2alpha1.OperationActionRestart,
 }
 
 func init() {
-	for _, action := range operationActions {
+	for _, action := range OperationActions {
 		registerResourceAction(resourceOperation, string(action))
 	}
 }
@@ -64,6 +64,8 @@ type OperationService interface {
 	ListOperations(ctx context.Context, opts apisv1.ListOperationOptions) (*apisv1.ListOperationsResponse, error)
 	ListApplicationOperations(ctx context.Context, app *model.Application, env string) (*apisv1.ListOperationsResponse, error)
 	DetailOperation(ctx context.Context, appName, envName, name string) (*apisv1.OperationBase, error)
+	ActOnOperation(ctx context.Context, appName, envName, name string, request v2alpha1.OperationRequest) (*apisv1.OperationBase, error)
+	CheckRestart(ctx context.Context, appName, envName, name string, request v2alpha1.OperationRequest) (*apisv1.RestartCheck, error)
 }
 
 type operationServiceImpl struct {
@@ -137,6 +139,75 @@ func (o *operationServiceImpl) DetailOperation(ctx context.Context, appName, env
 	base.Loops = o.loops(ctx, &base.Operation)
 	base.ManagedFields = nil
 	return base, nil
+}
+
+// ActOnOperation asks KubeVela, as the person, to do what request says, and is the Operation as it then stands. KubeVela may
+// not have done it yet.
+func (o *operationServiceImpl) ActOnOperation(ctx context.Context, appName, envName, name string, request v2alpha1.OperationRequest) (*apisv1.OperationBase, error) {
+	base, err := o.find(ctx, appName, envName, name)
+	if err != nil {
+		return nil, err
+	}
+	if err := o.ask(ctx, &base.Operation, request); err != nil {
+		return nil, asRefusal(err)
+	}
+	return o.DetailOperation(ctx, appName, envName, name)
+}
+
+// CheckRestart is what KubeVela would say to a restart, which nothing comes of.
+func (o *operationServiceImpl) CheckRestart(ctx context.Context, appName, envName, name string, request v2alpha1.OperationRequest) (*apisv1.RestartCheck, error) {
+	base, err := o.find(ctx, appName, envName, name)
+	if err != nil {
+		return nil, err
+	}
+	request.Action, request.Force = v2alpha1.OperationActionRestart, false
+	unforced := o.ask(ctx, &base.Operation, request, client.DryRunAll)
+	if unforced == nil {
+		return &apisv1.RestartCheck{}, nil
+	}
+	if !isRefusal(unforced) {
+		return nil, asRefusal(unforced)
+	}
+	request.Force = true
+	forced := o.ask(ctx, &base.Operation, request, client.DryRunAll)
+	if forced == nil {
+		return &apisv1.RestartCheck{NeedsForce: true, Reasons: reasonsIn(refusalOf(unforced), " needs force: ", "", "; ")}, nil
+	}
+	if !isRefusal(forced) {
+		return nil, asRefusal(forced)
+	}
+	check := &apisv1.RestartCheck{Refused: refusalOf(forced)}
+	if request.Only && strings.Contains(check.Refused, " cannot run step ") {
+		check.NotAlone = true
+		check.Reasons = reasonsIn(check.Refused, ": ", ". Restart from it instead", ", ")
+	}
+	return check, nil
+}
+
+// reasonsIn are the reasons KubeVela's sentence gives between after and before, or the sentence itself where it reads some
+// other way.
+func reasonsIn(sentence, after, before, sep string) []string {
+	_, list, ok := strings.Cut(sentence, after)
+	if !ok || list == "" {
+		return []string{sentence}
+	}
+	return strings.Split(strings.TrimSuffix(list, before), sep)
+}
+
+// isRefusal is whether KubeVela or the API server turned a request down, rather than failing to answer it.
+func isRefusal(err error) bool {
+	return apierrors.IsForbidden(err) || apierrors.IsInvalid(err) || apierrors.IsBadRequest(err)
+}
+
+// asRefusal is err as the person is told of it.
+func asRefusal(err error) error {
+	switch {
+	case isRefusal(err):
+		return bcode.ErrOperationRefused.SetMessage(refusalOf(err))
+	case apierrors.IsNotFound(err):
+		return bcode.ErrOperationNotExist
+	}
+	return err
 }
 
 func (o *operationServiceImpl) find(ctx context.Context, appName, envName, name string) (*apisv1.OperationBase, error) {
@@ -346,7 +417,7 @@ func (o *operationServiceImpl) fillMay(ctx context.Context, base *apisv1.Operati
 	op := &base.Operation
 	base.You, _ = ctx.Value(&apisv1.CtxKeyUser).(string)
 	var may []v2alpha1.OperationAction
-	for _, action := range operationActions {
+	for _, action := range OperationActions {
 		request := v2alpha1.OperationRequest{Action: action, By: base.You, Force: action == v2alpha1.OperationActionRestart}
 		if op.Status.Request != nil && action != v2alpha1.OperationActionTerminate {
 			continue

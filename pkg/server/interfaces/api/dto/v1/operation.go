@@ -53,3 +53,31 @@ type OperationBase struct {
 	// Loops are its forEach steps by cluster, then by step.
 	Loops map[string]map[string]PipelineRunLoop `json:"loops,omitempty"`
 }
+
+// OperationActionRequest is how far an action on an Operation goes. All but a resume or suspend of one step is for restarts.
+type OperationActionRequest struct {
+	// Cluster is the only one to restart, or empty for each.
+	Cluster string `json:"cluster,omitempty"`
+	// Step is where to restart from, or empty for the start. A loop's item is named as its pass is in the status.
+	Step string `json:"step,omitempty"`
+	// Only runs that step and none after it.
+	Only bool `json:"only,omitempty"`
+	// FailedOnly runs again the Operations it started that failed.
+	FailedOnly bool `json:"failedOnly,omitempty"`
+	// RefreshInputs reads the template's sources again.
+	RefreshInputs bool `json:"refreshInputs,omitempty"`
+	// Force runs again what KubeVela otherwise would not.
+	Force bool `json:"force,omitempty"`
+}
+
+// RestartCheck is what KubeVela would say to a restart. An empty one goes ahead.
+type RestartCheck struct {
+	// Refused is why it can't be done, whether forced or not.
+	Refused string `json:"refused,omitempty"`
+	// NotAlone is whether it is refused only because the step can't run without those after it.
+	NotAlone bool `json:"notAlone,omitempty"`
+	// NeedsForce is whether it goes ahead only when forced.
+	NeedsForce bool `json:"needsForce,omitempty"`
+	// Reasons are why it needs force, or can't run alone, in KubeVela's words.
+	Reasons []string `json:"reasons,omitempty"`
+}

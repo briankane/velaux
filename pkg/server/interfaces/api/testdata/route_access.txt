@@ -226,6 +226,12 @@ hub POST /api/v1/applications/{appName}/envs/{envName}/recycle envBinding:recycl
 hub POST /api/v1/applications/{appName}/envs/{envName}/restart-workflow envBinding:restart
 hub POST /api/v1/applications/{appName}/envs/{envName}/resume envBinding:resume
 hub POST /api/v1/applications/{appName}/expressions/check application:detail
+hub POST /api/v1/applications/{appName}/operations/{envName}/{operationName}/approve operation:approve
+hub POST /api/v1/applications/{appName}/operations/{envName}/{operationName}/check_restart operation:restart
+hub POST /api/v1/applications/{appName}/operations/{envName}/{operationName}/restart operation:restart
+hub POST /api/v1/applications/{appName}/operations/{envName}/{operationName}/resume operation:resume
+hub POST /api/v1/applications/{appName}/operations/{envName}/{operationName}/suspend operation:suspend
+hub POST /api/v1/applications/{appName}/operations/{envName}/{operationName}/terminate operation:terminate
 hub POST /api/v1/applications/{appName}/policies policy:create
 hub POST /api/v1/applications/{appName}/reset application:reset
 hub POST /api/v1/applications/{appName}/revisions/{revision}/rollback revision:rollback
@@ -252,6 +258,12 @@ hub POST /api/v1/manage/plugins/{pluginId}/enable managePlugin:enable
 hub POST /api/v1/manage/plugins/{pluginId}/install managePlugin:enable
 hub POST /api/v1/manage/plugins/{pluginId}/setting managePlugin:update
 hub POST /api/v1/manage/plugins/{pluginId}/uninstall managePlugin:enable
+hub POST /api/v1/operations/{envName}/{operationName}/approve operation:approve
+hub POST /api/v1/operations/{envName}/{operationName}/check_restart operation:restart
+hub POST /api/v1/operations/{envName}/{operationName}/restart operation:restart
+hub POST /api/v1/operations/{envName}/{operationName}/resume operation:resume
+hub POST /api/v1/operations/{envName}/{operationName}/suspend operation:suspend
+hub POST /api/v1/operations/{envName}/{operationName}/terminate operation:terminate
 hub POST /api/v1/permission_sets/ permissionSet:create
 hub POST /api/v1/permission_sets/{setName}/grants permissionSet:grant
 hub POST /api/v1/permissions permission:create

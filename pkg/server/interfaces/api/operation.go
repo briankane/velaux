@@ -20,6 +20,8 @@ import (
 	restfulspec "github.com/emicklei/go-restful-openapi/v2"
 	"github.com/emicklei/go-restful/v3"
 
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
+
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/domain/service"
 	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
@@ -96,6 +98,38 @@ func operationRoutes(ws *restful.WebService, prefix string, tags []string, rbac 
 	}).
 		Doc("one Operation, and what the user may do to it").
 		Filter(rbac.CheckPerm("operation", "detail")).Do(scope, one))
+
+	acting := func(action v2alpha1.OperationAction, req *restful.Request, res *restful.Response, do func(v2alpha1.OperationRequest) (interface{}, error)) {
+		var body apis.OperationActionRequest
+		if err := req.ReadEntity(&body); err != nil {
+			bcode.ReturnError(req, res, err)
+			return
+		}
+		out, err := do(v2alpha1.OperationRequest{Action: action, Cluster: body.Cluster, Step: body.Step, Only: body.Only,
+			FailedOnly: body.FailedOnly, RefreshInputs: body.RefreshInputs, Force: body.Force})
+		answer(req, res, out, err)
+	}
+	for _, action := range service.OperationActions {
+		ws.Route(ws.POST(prefix+"/{envName}/{operationName}/"+string(action)).To(func(req *restful.Request, res *restful.Response) {
+			acting(action, req, res, func(asked v2alpha1.OperationRequest) (interface{}, error) {
+				return svc().ActOnOperation(req.Request.Context(), req.PathParameter("appName"), req.PathParameter("envName"), req.PathParameter("operationName"), asked)
+			})
+		}).
+			Doc("ask KubeVela to "+string(action)+" the Operation").
+			Reads(apis.OperationActionRequest{}).
+			Returns(400, "KubeVela refused it", bcode.Bcode{}).
+			Filter(rbac.CheckPerm("operation", string(action))).Do(scope, one))
+	}
+	ws.Route(ws.POST(prefix+"/{envName}/{operationName}/check_restart").To(func(req *restful.Request, res *restful.Response) {
+		acting(v2alpha1.OperationActionRestart, req, res, func(asked v2alpha1.OperationRequest) (interface{}, error) {
+			return svc().CheckRestart(req.Request.Context(), req.PathParameter("appName"), req.PathParameter("envName"), req.PathParameter("operationName"), asked)
+		})
+	}).
+		Doc("what KubeVela would say to a restart of the Operation, without asking for it").
+		Reads(apis.OperationActionRequest{}).
+		Filter(rbac.CheckPerm("operation", string(v2alpha1.OperationActionRestart))).Do(scope, one).
+		Returns(200, "OK", apis.RestartCheck{}).
+		Writes(apis.RestartCheck{}))
 }
 
 func (o *operation) list(req *restful.Request, res *restful.Response) {

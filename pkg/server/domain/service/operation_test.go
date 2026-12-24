@@ -434,3 +434,130 @@ func TestAnOperationsLoops(t *testing.T) {
 	assert.Equal(t, map[string]int{"save-0-dump": 0, "save-1-check": 1}, got.Loops["local"]["save"].Iterations,
 		"passes show by number once the context is gone")
 }
+
+func TestAnActionIsAskedForAsThePerson(t *testing.T) {
+	const running, held = v2alpha1.OperationPhaseRunning, v2alpha1.OperationPhaseSuspended
+	suspended := anOperation("shop", "op", nil, held)
+	suspended.Status.Workflows = []v2alpha1.OperationWorkflowStatus{{Cluster: "local", Suspend: true}}
+	// What an earlier request said must not carry over into the next.
+	left := anOperation("shop", "op", nil, running)
+	left.Status.Request = &v2alpha1.OperationRequest{Action: v2alpha1.OperationActionRestart, By: "conor", Step: "dump", Force: true, Only: true}
+
+	for name, tc := range map[string]struct {
+		op      *v2alpha1.Operation
+		who     string
+		ask     v2alpha1.OperationRequest
+		refuse  string
+		refused string
+	}{
+		"approve":   {op: awaitingApproval(anOperation("shop", "op", nil, held)), who: "oisin", ask: v2alpha1.OperationRequest{Action: v2alpha1.OperationActionApprove}},
+		"resume":    {op: suspended, who: "niamh", ask: v2alpha1.OperationRequest{Action: v2alpha1.OperationActionResume}},
+		"suspend":   {op: anOperation("shop", "op", nil, running), who: "niamh", ask: v2alpha1.OperationRequest{Action: v2alpha1.OperationActionSuspend}},
+		"terminate": {op: left, who: "niamh", ask: v2alpha1.OperationRequest{Action: v2alpha1.OperationActionTerminate}},
+		"nobody's own approval": {op: awaitingApproval(anOperation("shop", "op", nil, held)), who: "niamh", ask: v2alpha1.OperationRequest{Action: v2alpha1.OperationActionApprove},
+			refused: "operation op was created by niamh, so somebody else must approve it"},
+		"nothing KubeVela won't let them do": {op: anOperation("shop", "op", nil, running), who: "niamh", ask: v2alpha1.OperationRequest{Action: v2alpha1.OperationActionSuspend},
+			refuse: "niamh may not operate on payments", refused: "niamh may not operate on payments"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := operationsHub(t, personMay{}, nil, tc.op.DeepCopy())
+			h.refuse[tc.who] = tc.refuse
+			// A name in the request is KubeVela's to write, not the caller's.
+			tc.ask.By = "somebody-else"
+			got, err := h.svc.ActOnOperation(signedInAs(tc.who, "shop"), "", "prod", "op", tc.ask)
+			require.NotEmpty(t, h.asked)
+			assert.False(t, h.asked[0].dryRun)
+			assert.Equal(t, tc.who, h.asked[0].by)
+			if tc.refused != "" {
+				var b *bcode.Bcode
+				require.ErrorAs(t, err, &b)
+				assert.Equal(t, bcode.ErrOperationRefused.BusinessCode, b.BusinessCode)
+				assert.Equal(t, tc.refused, b.Message)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, "op", got.Name)
+			assert.Equal(t, v2alpha1.OperationRequest{Action: tc.ask.Action}, h.asked[0].request, "nothing but the action, with the name left to KubeVela")
+		})
+	}
+	t.Run("not on another application's", func(t *testing.T) {
+		h := operationsHub(t, personMay{}, nil, anOperation("shop", "op", databaseOf("payments"), running))
+		_, err := h.svc.ActOnOperation(signedInAs("niamh", "shop"), "web", "prod", "op", v2alpha1.OperationRequest{Action: v2alpha1.OperationActionTerminate})
+		require.ErrorIs(t, err, bcode.ErrOperationNotExist)
+		assert.Empty(t, h.asked)
+	})
+}
+
+// ranOperation is one whose steps dump, load and tell have come to these phases in each cluster.
+func ranOperation(phase v2alpha1.OperationPhase, clusters map[string][]workflowv1alpha1.WorkflowStepPhase) *v2alpha1.Operation {
+	op := anOperation("shop", "op", nil, phase)
+	op.Spec.Clusters = nil
+	names := []string{"dump", "load", "tell"}
+	for _, n := range names {
+		op.Status.Template.Spec.Workflow.Steps = append(op.Status.Template.Spec.Workflow.Steps, wfTypesv1alpha1.WorkflowStep{WorkflowStepBase: wfTypesv1alpha1.WorkflowStepBase{Name: n, Type: n}})
+	}
+	for _, cluster := range []string{"eu", "us"} {
+		phases, ok := clusters[cluster]
+		if !ok {
+			continue
+		}
+		op.Spec.Clusters = append(op.Spec.Clusters, cluster)
+		w := v2alpha1.OperationWorkflowStatus{Cluster: cluster, Phase: workflowv1alpha1.WorkflowStateSucceeded}
+		for i, p := range phases {
+			if p == workflowv1alpha1.WorkflowStepPhaseFailed {
+				w.Phase = workflowv1alpha1.WorkflowStateFailed
+			}
+			w.Steps = append(w.Steps, v2alpha1.OperationWorkflowStepStatus{WorkflowStepStatus: workflowv1alpha1.WorkflowStepStatus{
+				StepStatus: workflowv1alpha1.StepStatus{ID: names[i], Name: names[i], Type: names[i], Phase: p}}})
+		}
+		op.Status.Workflows = append(op.Status.Workflows, w)
+	}
+	return op
+}
+
+func TestCheckRestart(t *testing.T) {
+	const ok, bad, skipped = workflowv1alpha1.WorkflowStepPhaseSucceeded, workflowv1alpha1.WorkflowStepPhaseFailed, workflowv1alpha1.WorkflowStepPhaseSkipped
+	type phases = map[string][]workflowv1alpha1.WorkflowStepPhase
+	failed := func() *v2alpha1.Operation {
+		return ranOperation(v2alpha1.OperationPhaseFailed, phases{"eu": {ok, bad, skipped}})
+	}
+	for name, tc := range map[string]struct {
+		op         *v2alpha1.Operation
+		ask        v2alpha1.OperationRequest
+		repeatable []string
+		refuse     string
+		want       apisv1.RestartCheck
+	}{
+		"goes ahead where every step may run twice": {op: failed(), repeatable: []string{"dump", "load"}},
+		"needs force where one may not": {op: failed(), repeatable: []string{"dump"},
+			want: apisv1.RestartCheck{NeedsForce: true, Reasons: []string{"this runs load again, and no definition says that is safe (idempotent: true)"}}},
+		"every reason for force apart": {op: ranOperation(v2alpha1.OperationPhaseSucceeded, phases{"eu": {ok, ok, ok}}), repeatable: []string{"dump", "load"},
+			want: apisv1.RestartCheck{NeedsForce: true, Reasons: []string{"it has Succeeded", "this runs tell again, and no definition says that is safe (idempotent: true)"}}},
+		"a step that can't run alone": {op: failed(), ask: v2alpha1.OperationRequest{Step: "load", Only: true}, repeatable: []string{"dump", "load", "tell"},
+			want: apisv1.RestartCheck{NotAlone: true, Refused: "operation op cannot run step load alone in cluster eu: tell was skipped when it failed. Restart from it instead",
+				Reasons: []string{"tell was skipped when it failed"}}},
+		"a step never reached": {op: failed(), ask: v2alpha1.OperationRequest{Step: "nope"},
+			want: apisv1.RestartCheck{Refused: "operation op has run no step nope"}},
+		"somebody KubeVela won't let": {op: failed(), refuse: "niamh may not invoke rotate", want: apisv1.RestartCheck{Refused: "niamh may not invoke rotate"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := operationsHub(t, personMay{}, nil, tc.op)
+			h.refuse["niamh"] = tc.refuse
+			for _, r := range tc.repeatable {
+				h.repeatable[r] = true
+			}
+			got, err := h.svc.CheckRestart(signedInAs("niamh", "shop"), "", "prod", "op", tc.ask)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, *got)
+			for _, a := range h.asked {
+				assert.True(t, a.dryRun, "checking restarts nothing")
+				assert.Equal(t, v2alpha1.OperationActionRestart, a.request.Action)
+				assert.Equal(t, tc.ask.Only, a.request.Only)
+			}
+		})
+	}
+}
+
+func TestReasonsInASentenceThatReadsAnotherWay(t *testing.T) {
+	assert.Equal(t, []string{"it says something else"}, reasonsIn("it says something else", " needs force: ", "", "; "))
+}
