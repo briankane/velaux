@@ -69,6 +69,7 @@ const view = (op: Operation) =>
     op,
     appName: 'payments',
     acts: { ask: async () => true },
+    onRestart: () => undefined,
     onDue: () => undefined,
   });
 

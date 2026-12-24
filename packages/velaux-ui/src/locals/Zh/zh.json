@@ -1530,5 +1530,22 @@
   "You changed the type, so somebody else must approve it.": "类型由您更改，必须由其他人批准。",
   "You restarted this, so somebody else must approve it.": "此 Operation 由您重启，必须由其他人批准。",
   "Waiting for Another Operation": "等待另一个 Operation",
-  "approval": "批准"
+  "approval": "批准",
+  "This step can't run alone:": "此步骤无法单独运行：",
+  "Restart from it instead.": "请改为从此步骤开始重启。",
+  "KubeVela asks you to be sure:": "KubeVela 需要您确认：",
+  "Run Again Anyway": "仍然重新运行",
+  "What to Run Again": "重新运行的范围",
+  "Only What Failed": "仅失败的部分",
+  "From a Step Onward": "从某个步骤开始",
+  "Just This Step": "仅此步骤",
+  "Everything": "全部",
+  "Read the Sources Again": "重新读取数据源",
+  "Uses what the template's sources hold now, not what they held when this first ran.": "使用模板数据源当前的内容，而不是首次运行时的内容。",
+  "It runs with the same parameters as before.": "将使用与之前相同的参数运行。",
+  "Where it needs approving again, somebody other than you must do that.": "如果需要再次批准，必须由您以外的人批准。",
+  "All Clusters": "所有集群",
+  "Item": "项",
+  "Every Item": "所有项",
+  "Step in the Group": "组内步骤"
 }

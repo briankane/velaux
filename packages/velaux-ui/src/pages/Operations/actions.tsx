@@ -67,10 +67,10 @@ export const ActButton = (props: {
 };
 
 // HeaderActions are what may be done to a run that waits for nobody.
-export const HeaderActions = (props: { op: Operation; acts: Acts; onRestart?: () => void }) => {
+export const HeaderActions = (props: { op: Operation; acts: Acts; onRestart: () => void }) => {
   const { op, acts, onRestart } = props;
   if (isOver(op)) {
-    return onRestart ? <ActButton op={op} acts={acts} action="restart" label="Restart" onClick={onRestart} /> : null;
+    return <ActButton op={op} acts={acts} action="restart" label="Restart" onClick={onRestart} />;
   }
   return (
     <>

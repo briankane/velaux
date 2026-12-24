@@ -14,6 +14,16 @@ export interface ActionRequest {
   force?: boolean;
 }
 
+// RestartCheck is what KubeVela would say to a restart. An empty one goes ahead.
+export interface RestartCheck {
+  refused?: string;
+  // notAlone is whether it is refused only because the step can't run without those after it.
+  notAlone?: boolean;
+  needsForce?: boolean;
+  // reasons are why it needs force, or can't run alone, in KubeVela's words.
+  reasons?: string[];
+}
+
 export type StepMode = 'StepByStep' | 'DAG';
 
 export interface TemplateStep {

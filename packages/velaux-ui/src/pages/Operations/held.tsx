@@ -12,7 +12,7 @@ import type { Operation, StepRef } from './types';
 type Props = {
   op: Operation;
   acts: Acts;
-  onRestart?: () => void;
+  onRestart: () => void;
   // onDue is called once a delayed start is due.
   onDue: () => void;
 };
@@ -291,7 +291,7 @@ const Failed = ({ op, acts, onRestart }: Props) => {
       }
       actions={
         <>
-          {onRestart && <ActButton op={op} acts={acts} action="restart" label="Restart" primary onClick={onRestart} />}
+          <ActButton op={op} acts={acts} action="restart" label="Restart" primary onClick={onRestart} />
           {m && op.appName && (
             <Link className="next-btn next-medium next-btn-normal" to={`/applications/${op.appName}/revisions`}>
               <Translation>Go Back to the Old Type</Translation>
