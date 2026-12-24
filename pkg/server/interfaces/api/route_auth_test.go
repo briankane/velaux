@@ -195,6 +195,7 @@ var signedInRoutes = map[string]string{
 	"GET /api/v1/applications/":                                          "lists the applications of the caller's own projects",
 	"GET /api/v1/envs/":                                                  "lists the environments of the caller's own projects",
 	"GET /api/v1/pipelines/":                                             "lists the pipelines of the caller's own projects",
+	"GET /api/v1/operations/":                                            "lists the Operations of the caller's own projects",
 	"GET /api/v1/enabled_addon/":                                         "the addons switched on, for the pages that depend on one",
 	"GET /api/v1/payload_types/":                                         "the trigger payload types there are",
 	"GET /api/v1/plugins/":                                               "the UI plugins switched on, for the menu",

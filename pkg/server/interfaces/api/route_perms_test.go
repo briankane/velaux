@@ -290,3 +290,12 @@ func TestRolloutsRefusedWithoutTheirFeatureGate(t *testing.T) {
 		assert.Contains(t, body, "EnableRollouts", "%s %s names the gate", c.method, c.path)
 	}
 }
+
+// An application's Operations are under it as well, so that a role over one application reaches them.
+func TestOperationRoutesAskForTheirAction(t *testing.T) {
+	ops := (&operation{RbacService: permAsker{}}).GetWebServiceRoute()
+	apps := (&application{RbacService: permAsker{}}).GetWebServiceRoute()
+	assert.Equal(t, "operation:detail", permOf(t, ops, http.MethodGet, "/api/v1/operations/prod/rotate-1"))
+	assert.Equal(t, "operation:list", permOf(t, apps, http.MethodGet, "/api/v1/applications/shop/operations"))
+	assert.Equal(t, "operation:detail", permOf(t, apps, http.MethodGet, "/api/v1/applications/shop/operations/prod/rotate-1"))
+}

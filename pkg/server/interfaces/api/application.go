@@ -40,6 +40,7 @@ type application struct {
 	ApplicationService service.ApplicationService `inject:""`
 	EnvBindingService  service.EnvBindingService  `inject:""`
 	ExpressionService  service.ExpressionService  `inject:""`
+	OperationService   service.OperationService   `inject:""`
 }
 
 // NewApplication new application manage
@@ -910,6 +911,8 @@ func (c *application) GetWebServiceRoute() *restful.WebService {
 		Returns(200, "OK", apis.EmptyResponse{}).
 		Returns(400, "Bad Request", bcode.Bcode{}).
 		Writes(apis.EmptyResponse{}))
+
+	initApplicationOperationRoutes(ws, c)
 
 	ws.Filter(authCheckFilter)
 	return ws

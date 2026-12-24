@@ -24,11 +24,14 @@ import (
 	wfTypesv1alpha1 "github.com/kubevela/pkg/apis/oam/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/types"
 	"github.com/oam-dev/kubevela/pkg/oam"
+	common2 "github.com/oam-dev/kubevela/pkg/utils/common"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta/testrestmapper"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -167,4 +170,32 @@ func TestWorkflowsNeedTheControllerForLoopsAndGlobalSharedWorkflows(t *testing.T
 		_, err = w.CreateOrUpdateWorkflow(ctx, app, apisv1.CreateWorkflowRequest{Name: "storefront-loop", EnvName: "dev", Steps: []apisv1.WorkflowStep{loop}})
 		assert.NoError(t, err)
 	})
+}
+
+func TestOperationsNeedTheGateAndTheAPI(t *testing.T) {
+	gates := func(data map[string]string) []client.Object {
+		cm := featureGates("v1.13.0")
+		cm.Data = data
+		return []client.Object{cm}
+	}
+	withoutThem := runtime.NewScheme()
+	require.NoError(t, corev1.AddToScheme(withoutThem))
+	require.NoError(t, appsv1.AddToScheme(withoutThem))
+	for name, tc := range map[string]struct {
+		scheme *runtime.Scheme
+		objs   []client.Object
+		want   bool
+	}{
+		"the gate on and the API served":            {common2.Scheme, gates(map[string]string{"EnableOperations": "true"}), true},
+		"the gate off":                              {common2.Scheme, gates(map[string]string{"EnableOperations": "false"}), false},
+		"a KubeVela that does not know the gate":    {common2.Scheme, gates(map[string]string{"EnableCelExpressions": "true"}), false},
+		"a KubeVela that reports no gates":          {common2.Scheme, nil, false},
+		"a gate that is not a bool":                 {common2.Scheme, gates(map[string]string{"EnableOperations": "maybe"}), false},
+		"the gate on with no Operation API to call": {withoutThem, gates(map[string]string{"EnableOperations": "true"}), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cli := fake.NewClientBuilder().WithScheme(tc.scheme).WithRESTMapper(testrestmapper.TestOnlyStaticRESTMapper(tc.scheme)).WithObjects(tc.objs...).Build()
+			assert.Equal(t, tc.want, controllerCapabilities(context.Background(), cli).Operations)
+		})
+	}
 }

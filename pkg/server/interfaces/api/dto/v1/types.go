@@ -2499,6 +2499,8 @@ type ControllerCapabilities struct {
 	// GlobalSharedWorkflows is whether it finds a workflowRef in the system
 	// namespace when the Application's namespace has no Workflow of that name.
 	GlobalSharedWorkflows bool `json:"globalSharedWorkflows"`
+	// Operations is whether it runs Operations.
+	Operations bool `json:"operations"`
 }
 
 // ChartVersionListResponse contains helm chart versions info

@@ -1191,16 +1191,29 @@ func runLoops(run v1alpha1.WorkflowRun, contextValue map[string]string) map[stri
 	if run.Spec.WorkflowSpec == nil {
 		return nil
 	}
-	status := make(map[string]v1alpha1.WorkflowStepStatus, len(run.Status.Steps))
-	for _, s := range run.Status.Steps {
+	return stepLoops(run.Spec.WorkflowSpec.Steps, run.Status.Steps, func() map[string]string { return contextValue })
+}
+
+// stepLoops are the forEach steps of a workflow by name, each with its items
+// and the item each of its passes ran for. The workflow's context is read only
+// where a step loops.
+func stepLoops(steps []wfTypesv1alpha1.WorkflowStep, statuses []v1alpha1.WorkflowStepStatus, contextValue func() map[string]string) map[string]apis.PipelineRunLoop {
+	status := make(map[string]v1alpha1.WorkflowStepStatus, len(statuses))
+	for _, s := range statuses {
 		status[s.Name] = s
 	}
 	loops := make(map[string]apis.PipelineRunLoop)
-	for _, spec := range run.Spec.WorkflowSpec.Steps {
+	var kept map[string]string
+	for _, spec := range steps {
 		if spec.ForEach == nil {
 			continue
 		}
-		loop, passes := loopPasses(spec, status[spec.Name], contextValue)
+		if kept == nil {
+			if kept = contextValue(); kept == nil {
+				kept = map[string]string{}
+			}
+		}
+		loop, passes := loopPasses(spec, status[spec.Name], kept)
 		iterations := make(map[string]int, len(passes))
 		for _, pass := range passes {
 			if pass.Iteration != nil {

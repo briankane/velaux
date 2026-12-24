@@ -1,0 +1,483 @@
+/*
+Copyright 2026 The KubeVela Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+
+	"golang.org/x/sync/errgroup"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/klog/v2"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	workflowv1alpha1 "github.com/kubevela/workflow/api/v1alpha1"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
+	workflowoperation "github.com/oam-dev/kubevela/pkg/workflow/operation"
+
+	"github.com/kubevela/velaux/pkg/server/domain/model"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
+	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
+	"github.com/kubevela/velaux/pkg/server/utils"
+	"github.com/kubevela/velaux/pkg/server/utils/bcode"
+)
+
+// operationCalls is how many calls to KubeVela one request makes at a time.
+const operationCalls = 8
+
+// operationActions are what a person may do to an Operation. Restarts are asked about with force, which the restart
+// itself settles.
+var operationActions = []v2alpha1.OperationAction{
+	v2alpha1.OperationActionApprove, v2alpha1.OperationActionResume, v2alpha1.OperationActionSuspend,
+	v2alpha1.OperationActionTerminate, v2alpha1.OperationActionRestart,
+}
+
+func init() {
+	for _, action := range operationActions {
+		registerResourceAction(resourceOperation, string(action))
+	}
+}
+
+// OperationService is KubeVela's Operations, read and acted on as the person asking.
+type OperationService interface {
+	ListOperations(ctx context.Context, opts apisv1.ListOperationOptions) (*apisv1.ListOperationsResponse, error)
+	ListApplicationOperations(ctx context.Context, app *model.Application, env string) (*apisv1.ListOperationsResponse, error)
+	DetailOperation(ctx context.Context, appName, envName, name string) (*apisv1.OperationBase, error)
+}
+
+type operationServiceImpl struct {
+	Store          datastore.DataStore `inject:"datastore"`
+	KubeClient     client.Client       `inject:"kubeClient"`
+	RBACService    RBACService         `inject:""`
+	ProjectService ProjectService      `inject:""`
+}
+
+// NewOperationService is the Operations.
+func NewOperationService() OperationService {
+	return &operationServiceImpl{}
+}
+
+// ListOperations lists those of a project's environments, or of every project the person is in.
+func (o *operationServiceImpl) ListOperations(ctx context.Context, opts apisv1.ListOperationOptions) (*apisv1.ListOperationsResponse, error) {
+	user, _ := ctx.Value(&apisv1.CtxKeyUser).(string)
+	projects, err := o.ProjectService.ListUserProjects(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+	where, err := o.places(ctx)
+	if err != nil {
+		return nil, err
+	}
+	found := &operationsFound{listed: map[types.NamespacedName]bool{}}
+	known := false
+	for _, project := range projects {
+		if opts.Project != "" && project.Name != opts.Project {
+			continue
+		}
+		in, allowed, err := o.RBACService.ActIn(ctx, project.Name, resourceOperation, "list")
+		if err != nil {
+			return nil, err
+		}
+		if !allowed {
+			continue
+		}
+		known = true
+		if err := o.list(in, where, project.Name, opts, found); err != nil {
+			return nil, err
+		}
+	}
+	if opts.Project != "" && !known {
+		return nil, bcode.ErrForbidden
+	}
+	return found.response(), nil
+}
+
+// ListApplicationOperations lists those that run against app, in env or in each of its environments.
+func (o *operationServiceImpl) ListApplicationOperations(ctx context.Context, app *model.Application, env string) (*apisv1.ListOperationsResponse, error) {
+	where, err := o.places(ctx)
+	if err != nil {
+		return nil, err
+	}
+	found := &operationsFound{app: app.PrimaryKey(), listed: map[types.NamespacedName]bool{}}
+	if err := o.list(ctx, where, app.Project, apisv1.ListOperationOptions{Env: env}, found); err != nil {
+		return nil, err
+	}
+	return found.response(), nil
+}
+
+// DetailOperation is one Operation in full. One that is not there, that the person may not see, or that belongs to
+// another application or project, does not exist to them.
+func (o *operationServiceImpl) DetailOperation(ctx context.Context, appName, envName, name string) (*apisv1.OperationBase, error) {
+	base, err := o.find(ctx, appName, envName, name)
+	if err != nil {
+		return nil, err
+	}
+	o.fillMay(ctx, base)
+	base.Loops = o.loops(ctx, &base.Operation)
+	base.ManagedFields = nil
+	return base, nil
+}
+
+func (o *operationServiceImpl) find(ctx context.Context, appName, envName, name string) (*apisv1.OperationBase, error) {
+	where, err := o.places(ctx)
+	if err != nil {
+		return nil, err
+	}
+	env := where.env(envName)
+	if env == nil {
+		return nil, bcode.ErrOperationNotExist
+	}
+	if err := requireAuthorizedProject(ctx, env.Project); err != nil {
+		return nil, err
+	}
+	op := &v2alpha1.Operation{}
+	if err := o.KubeClient.Get(ctx, types.NamespacedName{Namespace: env.Namespace, Name: name}, op); err != nil {
+		switch {
+		case meta.IsNoMatchError(err):
+			return nil, bcode.ErrOperationsNotServed
+		case apierrors.IsNotFound(err), apierrors.IsForbidden(err):
+			return nil, bcode.ErrOperationNotExist
+		}
+		return nil, err
+	}
+	base := where.place(op, env.Project, envName)
+	if base == nil || (appName != "" && base.AppName != appName) {
+		return nil, bcode.ErrOperationNotExist
+	}
+	return base, nil
+}
+
+// operationsFound gathers Operations from several environments at once.
+type operationsFound struct {
+	mu         sync.Mutex
+	app        string
+	listed     map[types.NamespacedName]bool
+	operations []*apisv1.OperationBase
+	unreadable []string
+}
+
+func (f *operationsFound) add(base *apisv1.OperationBase) {
+	key := client.ObjectKeyFromObject(&base.Operation)
+	if f.listed[key] || (f.app != "" && base.AppName != f.app) {
+		return
+	}
+	f.listed[key] = true
+	f.operations = append(f.operations, base)
+}
+
+// response has the newest first.
+func (f *operationsFound) response() *apisv1.ListOperationsResponse {
+	slices.SortFunc(f.operations, func(a, b *apisv1.OperationBase) int {
+		if c := b.CreationTimestamp.Compare(a.CreationTimestamp.Time); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Namespace+"/"+a.Name, b.Namespace+"/"+b.Name)
+	})
+	slices.Sort(f.unreadable)
+	out := &apisv1.ListOperationsResponse{Operations: f.operations, Unreadable: slices.Compact(f.unreadable)}
+	if out.Operations == nil {
+		out.Operations = []*apisv1.OperationBase{}
+	}
+	return out
+}
+
+// list adds to found what the environments of project hold, reading as whoever ctx acts as.
+func (o *operationServiceImpl) list(ctx context.Context, where *operationPlaces, project string, opts apisv1.ListOperationOptions, found *operationsFound) error {
+	namespaces := map[string]string{}
+	for _, env := range where.envs {
+		if env.Project == project && (opts.Env == "" || env.Name == opts.Env) && namespaces[env.Namespace] == "" {
+			namespaces[env.Namespace] = env.Name
+		}
+	}
+	var added []*apisv1.OperationBase
+	calls := &errgroup.Group{}
+	calls.SetLimit(operationCalls)
+	for ns, envName := range namespaces {
+		calls.Go(func() error {
+			ops := &v2alpha1.OperationList{}
+			err := o.KubeClient.List(ctx, ops, client.InNamespace(ns))
+			if meta.IsNoMatchError(err) {
+				return bcode.ErrOperationsNotServed
+			}
+			found.mu.Lock()
+			defer found.mu.Unlock()
+			if err != nil {
+				klog.Warningf("failed to list the operations of the environment %s: %s", envName, err.Error())
+				found.unreadable = append(found.unreadable, envName)
+				return nil
+			}
+			for i := range ops.Items {
+				op := &ops.Items[i]
+				if opts.Status != "" && string(op.Status.Phase) != opts.Status {
+					continue
+				}
+				if base := where.place(op, project, opts.Env); base != nil {
+					before := len(found.operations)
+					found.add(base)
+					added = append(added, found.operations[before:]...)
+				}
+			}
+			return nil
+		})
+	}
+	if err := calls.Wait(); err != nil {
+		return err
+	}
+	asks := &errgroup.Group{}
+	asks.SetLimit(operationCalls)
+	for _, base := range added {
+		asks.Go(func() error {
+			// Only those that wait for somebody are asked about: each takes calls to KubeVela.
+			if base.Status.Phase == v2alpha1.OperationPhaseSuspended {
+				o.fillMay(ctx, base)
+			}
+			summarise(&base.Operation)
+			return nil
+		})
+	}
+	return asks.Wait()
+}
+
+// summarise leaves out of op what only its own page shows.
+func summarise(op *v2alpha1.Operation) {
+	op.ManagedFields = nil
+	op.Status.Template, op.Status.ChildTemplates, op.Status.Resolved, op.Status.Attempts = nil, nil, nil, nil
+	for i := range op.Status.Workflows {
+		w := &op.Status.Workflows[i]
+		w.Sources, w.Children, w.StepAttempts = nil, nil, nil
+		for j := range w.Steps {
+			w.Steps[j].Attempts, w.Steps[j].SubStepsStatus = nil, nil
+		}
+	}
+}
+
+// operationPlaces are VelaUX's environments and applications, by which an Operation's namespace and target are known.
+type operationPlaces struct {
+	envs []*model.Env
+	// apps are the applications bound to an environment, by their name in the cluster.
+	apps map[string]map[string]string
+}
+
+func (o *operationServiceImpl) places(ctx context.Context) (*operationPlaces, error) {
+	envs, err := o.Store.List(ctx, &model.Env{}, nil)
+	if err != nil {
+		return nil, err
+	}
+	bindings, err := o.Store.List(ctx, &model.EnvBinding{}, nil)
+	if err != nil {
+		return nil, err
+	}
+	p := &operationPlaces{apps: map[string]map[string]string{}}
+	for _, e := range envs {
+		p.envs = append(p.envs, e.(*model.Env))
+	}
+	slices.SortFunc(p.envs, func(a, b *model.Env) int { return strings.Compare(a.Name, b.Name) })
+	for _, e := range bindings {
+		b := e.(*model.EnvBinding)
+		if p.apps[b.Name] == nil {
+			p.apps[b.Name] = map[string]string{}
+		}
+		p.apps[b.Name][b.AppDeployName] = b.AppPrimaryKey
+	}
+	return p, nil
+}
+
+func (p *operationPlaces) env(name string) *model.Env {
+	for _, e := range p.envs {
+		if e.Name == name {
+			return e
+		}
+	}
+	return nil
+}
+
+// place is op with where it is, as project sees it, or nil where it is another project's, or for another environment than
+// envName. Its application says which environment a shared namespace's Operation is for; with none that VelaUX knows, it
+// is shown to each environment there.
+func (p *operationPlaces) place(op *v2alpha1.Operation, project, envName string) *apisv1.OperationBase {
+	base := &apisv1.OperationBase{Operation: *op, Project: project, Env: envName, May: []v2alpha1.OperationAction{}}
+	sharing := 0
+	for _, env := range p.envs {
+		if env.Namespace != op.Namespace {
+			continue
+		}
+		sharing++
+		if op.Spec.Target != nil {
+			if app := p.apps[env.Name][op.Spec.Target.ApplicationName()]; app != "" {
+				if env.Project != project || (envName != "" && envName != env.Name) {
+					return nil
+				}
+				base.Env, base.AppName, base.SharedNamespace = env.Name, app, false
+				return base
+			}
+		}
+		if base.Env == "" && env.Project == project {
+			base.Env = env.Name
+		}
+	}
+	base.SharedNamespace = sharing > 1
+	return base
+}
+
+// fillMay sets what the person may ask of base now: what KubeVela's rules allow as it stands, less what VelaUX's roles leave
+// out, less what a dry run as the person refuses.
+func (o *operationServiceImpl) fillMay(ctx context.Context, base *apisv1.OperationBase) {
+	op := &base.Operation
+	base.You, _ = ctx.Value(&apisv1.CtxKeyUser).(string)
+	var may []v2alpha1.OperationAction
+	for _, action := range operationActions {
+		request := v2alpha1.OperationRequest{Action: action, By: base.You, Force: action == v2alpha1.OperationActionRestart}
+		if op.Status.Request != nil && action != v2alpha1.OperationActionTerminate {
+			continue
+		}
+		if err := workflowoperation.Check(op, &request, nil); err != nil {
+			if action == v2alpha1.OperationActionApprove && op.AwaitsApproval() {
+				base.ApprovalRefused = err.Error()
+			}
+			continue
+		}
+		if o.allows(ctx, base, string(action)) {
+			may = append(may, action)
+		}
+	}
+	// KubeVela decides an approval apart from the other actions, which go together.
+	var refused, asked bool
+	for _, action := range may {
+		request := v2alpha1.OperationRequest{Action: action, Force: action == v2alpha1.OperationActionRestart}
+		if action == v2alpha1.OperationActionApprove {
+			if err := o.ask(ctx, op, request, client.DryRunAll); err != nil {
+				base.ApprovalRefused = refusalOf(err)
+				continue
+			}
+		} else {
+			if !asked {
+				refused, asked = o.ask(ctx, op, request, client.DryRunAll) != nil, true
+			}
+			if refused {
+				continue
+			}
+		}
+		base.May = append(base.May, action)
+	}
+}
+
+// allows is whether VelaUX's own roles let the person take action on base.
+func (o *operationServiceImpl) allows(ctx context.Context, base *apisv1.OperationBase, action string) bool {
+	ok, err := o.RBACService.Allows(ctx, resourceOperation, func(name string) string {
+		switch name {
+		case ResourceMaps["project"].pathName:
+			return base.Project
+		case "appName":
+			return base.AppName
+		case "operationName":
+			return base.Name
+		}
+		return ""
+	}, action)
+	if err != nil {
+		klog.Warningf("failed to check whether %s may %s the operation %s: %s", base.You, action, base.Name, err.Error())
+	}
+	return ok && err == nil
+}
+
+// ask puts request to KubeVela as whoever ctx acts as. KubeVela's webhook writes who asked, and when.
+func (o *operationServiceImpl) ask(ctx context.Context, op *v2alpha1.Operation, request v2alpha1.OperationRequest, opts ...client.SubResourcePatchOption) error {
+	raw, err := requestPatch(request)
+	if err != nil {
+		return err
+	}
+	return o.KubeClient.Status().Patch(ctx, op.DeepCopy(), client.RawPatch(types.MergePatchType, raw), opts...)
+}
+
+// requestPatch is the merge patch that asks for request. A merge patch keeps what it does not name, so every field the
+// request leaves out is cleared by name.
+func requestPatch(request v2alpha1.OperationRequest) ([]byte, error) {
+	set := map[string]interface{}{}
+	for _, field := range []string{"cluster", "step", "force", "failedOnly", "only", "refreshInputs", "stepSession", "by", "time"} {
+		set[field] = nil
+	}
+	request.By, request.Time, request.StepSession = "", nil, ""
+	raw, err := json.Marshal(request)
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(raw, &set); err != nil {
+		return nil, err
+	}
+	return json.Marshal(map[string]interface{}{"status": map[string]interface{}{"request": set}})
+}
+
+// refusalOf is why KubeVela refused something, in its own words, without what the API server puts around them.
+func refusalOf(err error) string {
+	message := err.Error()
+	var status apierrors.APIStatus
+	if errors.As(err, &status) {
+		message = status.Status().Message
+	}
+	if _, after, ok := strings.Cut(message, "denied the request: "); ok {
+		message = after
+	}
+	if _, after, ok := strings.Cut(message, "status.request: Forbidden: "); ok {
+		message = after
+	}
+	return message
+}
+
+// loops are the forEach steps of op's template by cluster, each with its items and the item each of its passes ran for.
+func (o *operationServiceImpl) loops(ctx context.Context, op *v2alpha1.Operation) map[string]map[string]apisv1.PipelineRunLoop {
+	if op.Status.Template == nil {
+		return nil
+	}
+	steps := op.Status.Template.Spec.Workflow.Steps
+	out := map[string]map[string]apisv1.PipelineRunLoop{}
+	for _, w := range op.Status.Workflows {
+		status := make([]workflowv1alpha1.WorkflowStepStatus, 0, len(w.Steps))
+		for _, s := range w.Steps {
+			status = append(status, s.WorkflowStepStatus)
+		}
+		if loops := stepLoops(steps, status, func() map[string]string { return o.workflowContext(ctx, op, w.ContextBackend) }); len(loops) > 0 {
+			out[w.Cluster] = loops
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// workflowContext is what a workflow of op keeps, or nothing once that is gone. It is read as VelaUX, since members may not
+// read it, and only its loops' items and labels are passed on. It is always beside the Operation.
+func (o *operationServiceImpl) workflowContext(ctx context.Context, op *v2alpha1.Operation, backend *corev1.ObjectReference) map[string]string {
+	if backend == nil || backend.Name == "" {
+		return nil
+	}
+	cm := &corev1.ConfigMap{}
+	if err := o.KubeClient.Get(utils.AsVelaUXAdmin(ctx), types.NamespacedName{Namespace: op.Namespace, Name: backend.Name}, cm); err != nil {
+		if !apierrors.IsNotFound(err) {
+			klog.Warningf("failed to read the workflow context of the operation %s: %s", op.Name, err.Error())
+		}
+		return nil
+	}
+	return cm.Data
+}
