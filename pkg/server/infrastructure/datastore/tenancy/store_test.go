@@ -507,6 +507,28 @@ func TestAMemberWhoMayOnlyAssumeIsAMemberAndKeepsIt(t *testing.T) {
 	}, hers, "a VelaUX role change leaves what she may assume")
 }
 
+func TestAMemberOfAnyRoleIsAMember(t *testing.T) {
+	ctx, c, s := migrated(t)
+	shop := theProject(t, c, "shop")
+	person := func(name string) rbacv1.Subject {
+		return rbacv1.Subject{APIGroup: rbacv1.GroupName, Kind: rbacv1.UserKind, Name: name}
+	}
+	shop.Spec.Members = append(shop.Spec.Members,
+		v1alpha1.Member{Subject: person("ops"), Role: v1alpha1.ProjectRoleOperator},
+		v1alpha1.Member{Subject: person("amy"), Role: v1alpha1.ProjectRoleAuthor})
+	require.NoError(t, c.Update(ctx, shop))
+
+	ops, amy := &model.ProjectUser{Username: "ops", ProjectName: "shop"}, &model.ProjectUser{Username: "amy", ProjectName: "shop"}
+	require.NoError(t, s.Get(ctx, ops))
+	require.Equal(t, []string{"project-operator"}, ops.UserRoles)
+	require.NoError(t, s.Get(ctx, amy), "listed though VelaUX has no role for an author")
+	require.Empty(t, amy.UserRoles)
+
+	require.NoError(t, s.Put(ctx, &model.ProjectUser{Username: "amy", ProjectName: "shop", UserRoles: []string{"project-operator"}}))
+	require.Contains(t, theProject(t, c, "shop").Spec.Members, v1alpha1.Member{Subject: person("amy"), Role: v1alpha1.ProjectRoleOperator})
+	require.Contains(t, theProject(t, c, "shop").Spec.Members, v1alpha1.Member{Subject: person("amy"), Role: v1alpha1.ProjectRoleAuthor}, "and keeps the role VelaUX doesn't show")
+}
+
 func TestMigrateTakesOnlyWhatVelaUXMade(t *testing.T) {
 	ctx, c, ds := shop(t)
 	for _, e := range []datastore.Entity{

@@ -831,7 +831,7 @@ func setMember(p *v1alpha1.Project, user string, roles, groupRoles []string) {
 	}
 	var custom []string
 	for _, r := range roles {
-		role, ok := kvtenancy.VelaUXRoles[r]
+		role, ok := builtInRoles[r]
 		if !ok {
 			custom = append(custom, r)
 			continue

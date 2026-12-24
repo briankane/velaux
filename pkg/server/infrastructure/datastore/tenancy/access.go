@@ -18,6 +18,7 @@ package tenancy
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -32,7 +33,7 @@ import (
 )
 
 // roleOrder ranks VelaUX's built-in project roles, highest first.
-var roleOrder = []string{"project-admin", "app-developer", "project-viewer"}
+var roleOrder = []string{"project-admin", "app-developer", roleProjectOperator, "project-viewer"}
 
 // Asker asks the API server what a person may do, as them: KEP-2.37 has VelaUX take a person's project role from
 // Kubernetes, not its datastore.
@@ -127,7 +128,7 @@ func (a *Asker) Role(ctx context.Context, user string, groups []string, namespac
 			return "", err
 		}
 		for i, r := range roleOrder {
-			if r == kvtenancy.VelaUXRoleOf(rules) && i < best {
+			if r == roleOf(rules) && i < best {
 				best = i
 			}
 		}
@@ -143,6 +144,18 @@ func (a *Asker) Role(ctx context.Context, user string, groups []string, namespac
 	a.cache[key] = answer{role: role, at: time.Now()}
 	a.mu.Unlock()
 	return role, nil
+}
+
+// roleOf is the built-in VelaUX role that rules amount to: a viewer who may start Operations is an operator.
+func roleOf(rules []authorizationv1.ResourceRule) string {
+	role := kvtenancy.VelaUXRoleOf(rules)
+	has := func(in []string, want string) bool { return slices.Contains(in, want) || slices.Contains(in, "*") }
+	if role == "project-viewer" && slices.ContainsFunc(rules, func(r authorizationv1.ResourceRule) bool {
+		return len(r.ResourceNames) == 0 && has(r.Verbs, "create") && has(r.APIGroups, "core.oam.dev") && has(r.Resources, "operations")
+	}) {
+		return roleProjectOperator
+	}
+	return role
 }
 
 // ProjectRoles are user's VelaUX roles in the project: the built-in role Kubernetes gives them in its namespaces, and

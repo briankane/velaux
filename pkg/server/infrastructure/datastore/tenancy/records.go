@@ -401,9 +401,19 @@ func rolesByUser(p *v1alpha1.Project, annotation string) map[string][]string {
 	return fromJSON[[]string](p.Annotations, annotation)
 }
 
-// velauxRole is the VelaUX role a project role is.
+// roleProjectOperator is VelaUX's role for who runs Operations and changes nothing else.
+const roleProjectOperator = "project-operator"
+
+// builtInRoles are VelaUX's built-in project roles and the project roles they are.
+var builtInRoles = func() map[string]v1alpha1.ProjectRole {
+	out := maps.Clone(kvtenancy.VelaUXRoles)
+	out[roleProjectOperator] = v1alpha1.ProjectRoleOperator
+	return out
+}()
+
+// velauxRole is the VelaUX role a project role is, or "" where VelaUX has none for it.
 func velauxRole(r v1alpha1.ProjectRole) string {
-	for name, role := range kvtenancy.VelaUXRoles {
+	for name, role := range builtInRoles {
 		if role == r {
 			return name
 		}
@@ -423,7 +433,7 @@ func addMembers(roles map[string][]string, members []v1alpha1.Member) {
 			if !contains(roles[m.Subject.Name], r) {
 				roles[m.Subject.Name] = append(roles[m.Subject.Name], r)
 			}
-		} else if _, ok := roles[m.Subject.Name]; !ok && len(m.Assume) > 0 {
+		} else if _, ok := roles[m.Subject.Name]; !ok {
 			roles[m.Subject.Name] = nil
 		}
 	}
