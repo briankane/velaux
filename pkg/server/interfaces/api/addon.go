@@ -332,7 +332,13 @@ func (s *enabledAddon) list(req *restful.Request, res *restful.Response) {
 		return
 	}
 
-	err = res.WriteEntity(apis.ListEnabledAddonResponse{EnabledAddons: enabledAddons})
+	removing, err := s.AddonService.ListAddonsBeingRemoved(req.Request.Context())
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+
+	err = res.WriteEntity(apis.ListEnabledAddonResponse{EnabledAddons: enabledAddons, RemovingAddons: removing})
 	if err != nil {
 		bcode.ReturnError(req, res, err)
 		return

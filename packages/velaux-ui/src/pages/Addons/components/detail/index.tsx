@@ -42,6 +42,8 @@ import type {
   AddonPlan,
   AddonRenderDrift,
   AddonManager,
+  AddonRemoval,
+  AddonRemovalHook,
   AddonStatus,
   AddonUpgradeCheck,
   EnableAddonRequest,
@@ -63,6 +65,7 @@ import { getLink } from '../../../../utils/utils';
 import { addonLabel, addonTone } from '../card-conten';
 import { AddonDriftCard } from '../drift';
 import { AddonPlanCard, planSummary } from '../plan';
+import { AddonRemovalCard, DisableAddon, removalHeld } from '../removal';
 import { BiCodeBlock, BiLaptop } from 'react-icons/bi';
 
 const { Col, Row } = Grid;
@@ -86,6 +89,8 @@ type State = {
   args?: any;
   addonsStatus?: ApplicationStatus;
   managedBy?: AddonManager;
+  removal?: AddonRemoval;
+  removalHook?: AddonRemovalHook;
   showStatusVisible: boolean;
   mode?: 'new' | 'edit';
   version?: string;
@@ -243,6 +248,8 @@ class AddonDetailDialog extends React.Component<Props, State> {
             clusters: clusters || ['local'],
             addonsStatus: res.appStatus,
             managedBy: res.managedBy,
+            removal: res.removal,
+            removalHook: res.removalHook,
             enabledClusters: enabledClusters,
             renderDrift: res.renderDrift,
             renderDriftError: res.renderDriftError,
@@ -275,7 +282,9 @@ class AddonDetailDialog extends React.Component<Props, State> {
 
   onDisable = () => {
     Dialog.confirm({
-      content: i18n.t('Please make sure this addon is not used anywhere and related applications recycled.'),
+      title: `${i18n.t('Disable')} ${this.props.addonName}?`,
+      content: <DisableAddon name={this.props.addonName} hook={this.state.removalHook} />,
+      okProps: { children: i18n.t('Disable'), warning: true },
       onOk: this.disableAddon,
       locale: locale().Dialog,
     });
@@ -428,6 +437,7 @@ class AddonDetailDialog extends React.Component<Props, State> {
       enableLoading,
       addonsStatus,
       managedBy,
+      removal,
       showStatusVisible,
       version,
       clusters,
@@ -448,7 +458,7 @@ class AddonDetailDialog extends React.Component<Props, State> {
     const showName = (
       <span className="addon-detail-title">
         {addonDetailInfo?.name ? addonDetailInfo.name : <Translation>Addon Detail</Translation>}
-        {status && <StatusBadge tone={addonTone(status)} label={addonLabel(status)} />}
+        {status && <StatusBadge tone={addonTone(status, removal)} label={addonLabel(status, removal)} />}
       </span>
     );
     addonDetailInfo?.uiSchema?.map((item) => {
@@ -485,7 +495,8 @@ class AddonDetailDialog extends React.Component<Props, State> {
       );
     }
 
-    if (status === 'enabled' || status === 'enabling' || status === 'disabling') {
+    const held = removalHeld(removal);
+    if (!held && (status === 'enabled' || status === 'enabling' || status === 'disabling')) {
       buttons.push(
         <Permission
           request={{
@@ -509,7 +520,7 @@ class AddonDetailDialog extends React.Component<Props, State> {
       );
     }
 
-    if (status == 'enabled' || status == 'suspend' || workflowStatus == 'workflowFailed') {
+    if (!held && (status == 'enabled' || status == 'suspend' || workflowStatus == 'workflowFailed')) {
       buttons.push(
         <Permission key={'upgrade'} request={{ resource: `addon:${addonName}`, action: 'update' }} project={''}>
           <Button
@@ -591,7 +602,9 @@ class AddonDetailDialog extends React.Component<Props, State> {
               </Message>
             )}
 
-            {addonsStatus && addonsStatus.status && (
+            {held && <AddonRemovalCard name={addonName} removal={removal!} />}
+
+            {!held && addonsStatus && addonsStatus.status && (
               <Row>
                 <Col span={16}>
                   <Message

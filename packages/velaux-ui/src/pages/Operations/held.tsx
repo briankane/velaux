@@ -301,7 +301,13 @@ const Unremoved = ({ op, acts, onRestart, onSkip }: Props) => {
       }
     >
       <p className="op-error">{messageOf(op)}</p>
-      {!went && (
+      {!went && op.spec.target?.kind === 'Addon' && (
+        <p>
+          <Translation>Nothing it installed has been taken down.</Translation>{' '}
+          <Translation>It goes once this Operation succeeds or is skipped.</Translation>
+        </p>
+      )}
+      {!went && op.spec.target?.kind !== 'Addon' && (
         <p>
           <Translation>Nothing of</Translation> {name} <Translation>has been taken down.</Translation>{' '}
           <Translation>People can still use it until this Operation succeeds or is skipped.</Translation>

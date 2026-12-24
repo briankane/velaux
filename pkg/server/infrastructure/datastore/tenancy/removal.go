@@ -21,20 +21,23 @@ import (
 	"time"
 
 	authorizationv1 "k8s.io/api/authorization/v1"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/klog/v2"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
+	"github.com/oam-dev/kubevela/apis/types"
 	oamoperation "github.com/oam-dev/kubevela/pkg/oam/operation"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 
 	"github.com/kubevela/velaux/pkg/server/utils"
 )
 
-// RemovalState is how the removal of a Tenant or a Project stands.
+// RemovalState is how the removal of a Tenant, a Project or an addon stands.
 type RemovalState string
 
 const (
@@ -48,7 +51,7 @@ const (
 	RemovalFailed RemovalState = "Failed"
 )
 
-// Removal is how the removal of a Tenant or a Project stands. Until it is Going all of it is as it was.
+// Removal is how the removal of a Tenant, a Project or an addon stands. Until it is Going all of it is as it was.
 type Removal struct {
 	State   RemovalState
 	Deleted time.Time
@@ -62,7 +65,7 @@ type Removal struct {
 	RestartRefused bool
 }
 
-// RemovalHook is an OperationTemplate that runs before a Tenant or a Project is removed.
+// RemovalHook is an OperationTemplate that runs before a Tenant, a Project or an addon is removed.
 type RemovalHook struct {
 	Template string
 	// Step is the title of the step in which the target goes.
@@ -75,29 +78,15 @@ func (s *Store) removal(ctx context.Context, c client.Client, o client.Object, t
 	if deleted == nil {
 		return nil
 	}
-	r := &Removal{State: RemovalGoing, Deleted: deleted.Time}
-	held := meta.FindStatusCondition(*kvtenancy.RemovalConditions(o), kvtenancy.ConditionRemovalHeld)
-	if held == nil || held.Status != metav1.ConditionTrue {
+	var reason, message string
+	if held := meta.FindStatusCondition(*kvtenancy.RemovalConditions(o), kvtenancy.ConditionRemovalHeld); held != nil && held.Status == metav1.ConditionTrue {
+		reason, message = held.Reason, held.Message
+	}
+	r := standing(o, target, reason, message)
+	if r.Operation == "" {
 		return r
 	}
-	switch held.Reason {
-	case kvtenancy.RemovalWaitingForOperation:
-		r.State = RemovalRunning
-	case kvtenancy.RemovalOperationFailed:
-		r.State = RemovalFailed
-	case kvtenancy.RemovalRestartRefused:
-		r.State, r.RestartRefused = RemovalFailed, true
-	default:
-		r.State, r.Reason = RemovalWaiting, held.Message
-		return r
-	}
-	if o.GetAnnotations()[kvtenancy.AnnotationRestartRemoval] != "" {
-		// Somebody has asked for it to run again, and KubeVela has yet to take that up.
-		r.State, r.RestartRefused = RemovalRunning, false
-	}
-	op := oamoperation.NewRemoval("", target, v2alpha1.OperationRemoved{UID: o.GetUID()})
-	r.Operation = op.Name
-	r.CanOpen = s.may(ctx, c, "get", "operations", op.Namespace, op.Name)
+	r.CanOpen = s.may(ctx, c, "get", "operations", types.DefaultKubeVelaNS, r.Operation)
 	if r.State == RemovalFailed && !r.RestartRefused {
 		key, resource := oamoperation.TargetKey(&target), "tenants"
 		if target.Kind == v2alpha1.OperationTargetProject {
@@ -106,6 +95,47 @@ func (s *Store) removal(ctx context.Context, c client.Client, o client.Object, t
 		r.CanRestart = s.may(ctx, c, "delete", resource, key.Namespace, key.Name) && s.may(ctx, c, "patch", resource, key.Namespace, key.Name)
 	}
 	return r
+}
+
+// AddonRemoval is how the removal of the addon called name, which app is, stands, or nil if nobody has disabled it. What the
+// person may do about it is not said.
+func AddonRemoval(app *v1beta1.Application, name string) *Removal {
+	if app.DeletionTimestamp == nil {
+		return nil
+	}
+	var reason, message string
+	if held := app.Status.GetCondition(kvtenancy.ConditionRemovalHeld); held.Status == corev1.ConditionTrue {
+		reason, message = string(held.Reason), held.Message
+	}
+	return standing(app, addonTarget(name), reason, message)
+}
+
+// standing is how the removal of o, which is target, stands where KubeVela holds it for reason, or for none.
+func standing(o client.Object, target v2alpha1.OperationTarget, reason, message string) *Removal {
+	r := &Removal{State: RemovalGoing, Deleted: o.GetDeletionTimestamp().Time}
+	switch reason {
+	case "":
+		return r
+	case kvtenancy.RemovalWaitingForOperation:
+		r.State = RemovalRunning
+	case kvtenancy.RemovalOperationFailed:
+		r.State = RemovalFailed
+	case kvtenancy.RemovalRestartRefused:
+		r.State, r.RestartRefused = RemovalFailed, true
+	default:
+		r.State, r.Reason = RemovalWaiting, message
+		return r
+	}
+	if o.GetAnnotations()[kvtenancy.AnnotationRestartRemoval] != "" {
+		// Somebody has asked for it to run again, and KubeVela has yet to take that up.
+		r.State, r.RestartRefused = RemovalRunning, false
+	}
+	r.Operation = oamoperation.NewRemoval("", target, v2alpha1.OperationRemoved{UID: o.GetUID()}).Name
+	return r
+}
+
+func addonTarget(name string) v2alpha1.OperationTarget {
+	return v2alpha1.OperationTarget{Kind: v2alpha1.OperationTargetAddon, Name: name}
 }
 
 func tenantTarget(name string) v2alpha1.OperationTarget {
@@ -126,13 +156,18 @@ func (s *Store) may(ctx context.Context, c client.Client, verb, resource, namesp
 	return c.Create(ctx, r) == nil && r.Status.Allowed
 }
 
-// removalHook is what runs before one of scope is removed, or nil. It is read as VelaUX: whoever may delete one is told what
-// that sets off, and need not be able to read the platform's templates.
-func (s *Store) removalHook(ctx context.Context, scope v2alpha1.OperationAttachScope) *RemovalHook {
-	tmpl, err := oamoperation.FindRemoval(utils.AsVelaUXAdmin(ctx), s.Client, scope)
+// AddonRemovalHook is what runs before the addon called name is removed, or nil.
+func AddonRemovalHook(ctx context.Context, cli client.Client, name string) *RemovalHook {
+	return removalHook(ctx, cli, addonTarget(name))
+}
+
+// removalHook is what runs before target is removed, or nil. It is read as VelaUX: whoever may delete one is told what that
+// sets off, and need not be able to read the platform's templates.
+func removalHook(ctx context.Context, cli client.Client, target v2alpha1.OperationTarget) *RemovalHook {
+	tmpl, err := oamoperation.FindRemoval(utils.AsVelaUXAdmin(ctx), cli, &target)
 	if err != nil {
 		if !meta.IsNoMatchError(err) {
-			klog.Warningf("failed to find what runs before a %s is removed: %s", scope, err.Error())
+			klog.Warningf("failed to find what runs before %s %s is removed: %s", target.Kind, target.Name, err.Error())
 		}
 		return nil
 	}
