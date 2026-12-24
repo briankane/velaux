@@ -8,6 +8,7 @@ import {
   loadTenantSettings,
   removeChild,
   removeProject,
+  restartRemoval,
   setPeople,
   setPolicies,
   setSharing,
@@ -24,6 +25,7 @@ import type {
 import { PageHeader } from '../../components/PageHeader';
 import { DestinationsCell, DestinationsDialog, DestinationsTable } from '../../components/TenantDestinations';
 import { AccessTab } from './Access';
+import { DeleteProject, DeleteTenant, RemovalBanner, RemovalNote, removing } from './Removal';
 import { TenantGraphs } from './Graphs';
 import { SetUp } from './SetUp';
 import { SharingTab } from './Sharing';
@@ -308,6 +310,25 @@ const TenantSettings = (props: Props) => {
       .catch((e: any) => setError(e?.Message || t('This Tenant could not be read')));
   }, [name]);
   useEffect(() => load(), [load]);
+  // A removal goes on by itself, so the page is read again while one is under way.
+  useEffect(() => {
+    if (!s || !removing(s)) {
+      return undefined;
+    }
+    let current = true;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'visible') {
+        return;
+      }
+      loadTenantSettings(name)
+        .then((r) => current && setS(r))
+        .catch((e: any) => current && e?.BusinessCode === 404 && setError(t('This Tenant has been removed')));
+    }, 10 * 1000);
+    return () => {
+      current = false;
+      clearInterval(timer);
+    };
+  }, [s, name]);
 
   const save = (p: Promise<Settings>, done?: string) => {
     setDialog(undefined);
@@ -350,8 +371,21 @@ const TenantSettings = (props: Props) => {
       }),
       'Saved'
     );
-  const confirm = (title: string, content: string, ok: () => void) =>
-    Dialog.confirm({ type: 'confirm', title: t(title), content: t(content), onOk: ok, locale: locale().Dialog });
+  const confirmDelete = (what: string, content: React.ReactNode, ok: () => void) =>
+    Dialog.confirm({
+      type: 'confirm',
+      title: `${t('Delete')} ${what}?`,
+      content,
+      onOk: ok,
+      okProps: { warning: true },
+      locale: { ...locale().Dialog, ok: t('Delete') },
+    });
+  // The one restarted may not be the one on the page, so that is read again.
+  const restart = (tenant: string, project?: string) =>
+    save(
+      restartRemoval(tenant, project).then(() => loadTenantSettings(s.name)),
+      'Restarted'
+    );
 
   return (
     <div className="tenant-settings">
@@ -374,6 +408,10 @@ const TenantSettings = (props: Props) => {
           <PageTab key={x.id} label={x.label} to={`/tenant-settings/${x.id}${query}`} active={tab === x.id} />
         ))}
       </PageTabs>
+
+      {tab === 'overview' && s.removal && (
+        <RemovalBanner alias={s.alias} removal={s.removal} onRestart={() => restart(s.name)} />
+      )}
 
       {tab === 'overview' && (
         <div className="tenant-overview">
@@ -553,7 +591,18 @@ const TenantSettings = (props: Props) => {
             )}
           </div>
           <Table dataSource={(s.projects || []).map((p) => ({ name: p }))} locale={locale().Table}>
-            <Table.Column title={t('Name')} dataIndex="name" />
+            <Table.Column
+              title={t('Name')}
+              cell={(_: any, __: number, p: { name: string }) => {
+                const removal = s.projectRemovals?.[p.name];
+                return (
+                  <>
+                    <span className="tenant-row-name">{p.name}</span>
+                    {removal && <RemovalNote removal={removal} onRestart={() => restart(s.name, p.name)} />}
+                  </>
+                );
+              }}
+            />
             <Table.Column
               title={t('Holds')}
               cell={(_: any, __: number, p: { name: string }) =>
@@ -564,13 +613,14 @@ const TenantSettings = (props: Props) => {
               <Table.Column
                 width={120}
                 cell={(_: any, __: number, p: { name: string }) =>
-                  p.name !== s.homeProject && (
+                  p.name !== s.homeProject &&
+                  !s.projectRemovals?.[p.name] && (
                     <Button
                       text
                       warning
                       onClick={() =>
-                        confirm('Delete Project', 'The Project goes; its namespace and what runs there stay.', () =>
-                          save(removeProject(s.name, p.name), 'Deleted')
+                        confirmDelete(p.name, <DeleteProject name={p.name} hook={s.projectHook} />, () =>
+                          save(removeProject(s.name, p.name), s.projectHook ? 'Being Removed' : 'Deleted')
                         )
                       }
                     >
@@ -612,12 +662,19 @@ const TenantSettings = (props: Props) => {
           <Table dataSource={s.children} locale={locale().Table}>
             <Table.Column
               title={t('Name')}
-              cell={(_: any, __: number, c: { name: string; alias: string }) => (
-                <a
-                  href={`${window.location.pathname.replace(/\/tenant-settings\/.*$/, '')}/tenant-settings/overview?tenant=${c.name}`}
-                >
-                  {c.alias}
-                </a>
+              cell={(_: any, __: number, c: TenantChild) => (
+                <>
+                  <a
+                    className="tenant-row-name"
+                    href={`${window.location.pathname.replace(
+                      /\/tenant-settings\/.*$/,
+                      ''
+                    )}/tenant-settings/overview?tenant=${c.name}`}
+                  >
+                    {c.alias}
+                  </a>
+                  {c.removal && <RemovalNote removal={c.removal} onRestart={() => restart(c.name)} />}
+                </>
               )}
             />
             <Table.Column title={t('Projects')} dataIndex="projects" />
@@ -649,19 +706,23 @@ const TenantSettings = (props: Props) => {
             {s.can.children && (
               <Table.Column
                 width={120}
-                cell={(_: any, __: number, c: { name: string; alias: string }) => (
-                  <Button
-                    text
-                    warning
-                    onClick={() =>
-                      confirm('Delete Child Tenant', 'The Tenant goes; its namespaces and what runs there stay.', () =>
-                        save(removeChild(s.name, c.name), 'Deleted')
-                      )
-                    }
-                  >
-                    <Translation>Delete</Translation>
-                  </Button>
-                )}
+                cell={(_: any, __: number, c: TenantChild) =>
+                  !c.removal && (
+                    <Button
+                      text
+                      warning
+                      onClick={() =>
+                        confirmDelete(
+                          c.alias,
+                          <DeleteTenant alias={c.alias} projects={c.projects} hook={s.childHook} />,
+                          () => save(removeChild(s.name, c.name), s.childHook ? 'Being Removed' : 'Deleted')
+                        )
+                      }
+                    >
+                      <Translation>Delete</Translation>
+                    </Button>
+                  )
+                }
               />
             )}
           </Table>

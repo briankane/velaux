@@ -71,7 +71,7 @@ export const Listed = (props: {
   const { operations, unreadable } = props.listed;
   const [status, setStatus] = useState(everyStatus);
   const [env, setEnv] = useState(everyEnvironment);
-  const envs = [everyEnvironment, ...Array.from(new Set(operations.map((o) => o.env))).sort()];
+  const envs = [everyEnvironment, ...Array.from(new Set(operations.map((o) => o.env).filter(Boolean))).sort()];
   const shown = matching(operations, (o) => matches(o, status, env));
   return (
     <>
