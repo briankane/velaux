@@ -159,6 +159,9 @@ class ApplicationConfig extends Component<Props, State> {
     ) {
       this.openAddIfAsked();
     }
+    if (prevProps.applicationDetail?.project?.name !== this.props.applicationDetail?.project?.name) {
+      this.onGetPolicyScopes();
+    }
     if (deployNamespaces(prevProps.envbinding).join(',') !== deployNamespaces(this.props.envbinding).join(',')) {
       this.onGetComponentDefinitions();
     }
@@ -507,17 +510,20 @@ class ApplicationConfig extends Component<Props, State> {
   // onGetPolicyScopes finds how KubeVela applies each policy type, which the
   // policy list marks.
   onGetPolicyScopes = () => {
-    getPolicyDefinitions(this.props.applicationDetail?.project?.name || '').then(
-      (res: { definitions?: DefinitionBase[] }) => {
-        const scopes: Record<string, string> = {};
-        (res?.definitions || []).forEach((def) => {
-          if (def.policyScope) {
-            scopes[def.name] = def.policyScope;
-          }
-        });
-        this.setState({ policyScopes: scopes });
-      }
-    );
+    const project = this.props.applicationDetail?.project?.name;
+    // Only somebody who may list the global definitions may ask without a project.
+    if (!project) {
+      return;
+    }
+    getPolicyDefinitions(project).then((res: { definitions?: DefinitionBase[] }) => {
+      const scopes: Record<string, string> = {};
+      (res?.definitions || []).forEach((def) => {
+        if (def.policyScope) {
+          scopes[def.name] = def.policyScope;
+        }
+      });
+      this.setState({ policyScopes: scopes });
+    });
   };
 
   // definitionsRequest numbers the component definition requests, so only the
