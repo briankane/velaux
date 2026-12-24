@@ -6,7 +6,7 @@ import React from 'react';
 import { markup, text } from '../../../utils/_test/render';
 import type { Acts } from '../actions';
 import { HeaderActions } from '../actions';
-import { ahead, holding, whyNotApprove } from '../held';
+import { holding, whyNotApprove } from '../held';
 import type { Operation, OperationAction } from '../types';
 import { operation } from './operation';
 
@@ -71,12 +71,11 @@ describe('what an Operation needs from somebody', () => {
   });
 
   it('links to the Operation it is behind', () => {
-    const message = 'waiting for operation dump-1, which has the same target in cluster eu';
-    const op = held({ phase: 'Pending', message }, {}, []);
-    expect(ahead(op)).to.equal('dump-1');
+    const op = held({ phase: 'Pending', waitsFor: { operation: 'dump-1', cluster: 'eu' } }, {}, []);
     expect(card(op)).to.contain('href="/applications/payments/operations/prod/dump-1"');
     expect(text(card(op)))
       .to.contain('Waiting for Another Operation')
+      .and.contain('has the same target in|eu')
       .and.contain('Cancel');
     const other = held({ phase: 'Pending', message: 'the target is gone' }, {}, []);
     expect(text(card(other))).to.equal('Not Started|the target is gone|Cancel');

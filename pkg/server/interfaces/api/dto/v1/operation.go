@@ -76,12 +76,21 @@ type OperationActionRequest struct {
 type RestartCheck struct {
 	// Refused is why it can't be done, whether forced or not.
 	Refused string `json:"refused,omitempty"`
-	// NotAlone is whether it is refused only because the step can't run without those after it.
-	NotAlone bool `json:"notAlone,omitempty"`
 	// NeedsForce is whether it goes ahead only when forced.
 	NeedsForce bool `json:"needsForce,omitempty"`
-	// Reasons are why it needs force, or can't run alone, in KubeVela's words.
-	Reasons []string `json:"reasons,omitempty"`
+	// Reason is why it needs force, in KubeVela's words.
+	Reason string `json:"reason,omitempty"`
+	// Causes are what is in the way, one at a time, where KubeVela says.
+	Causes []OperationCause `json:"causes,omitempty"`
+}
+
+// OperationCause is one thing in the way of what somebody asked of an Operation.
+type OperationCause struct {
+	// Type is one of KubeVela's, such as OperationStepNotRepeatable.
+	Type    string `json:"type"`
+	Cluster string `json:"cluster,omitempty"`
+	Step    string `json:"step,omitempty"`
+	Message string `json:"message,omitempty"`
 }
 
 // ListOperationTemplatesResponse is what a person may run on an application.
@@ -125,6 +134,8 @@ type OperationTemplateDetail struct {
 	OperationTemplateBase `json:",inline"`
 	// UISchema is the form of its parameters.
 	UISchema schema.UISchema `json:"uiSchema,omitempty"`
+	// Parallel is whether the steps run at the same time, but for those that wait for others.
+	Parallel bool `json:"parallel,omitempty"`
 	// Steps are what a run does.
 	Steps []views.OperationTemplateStep `json:"steps"`
 	// Clusters are those the target is in.
@@ -170,7 +181,8 @@ type OperationCheck struct {
 
 // OperationLacks is what the account an Operation's steps run as may not do.
 type OperationLacks struct {
-	RunsAs    string   `json:"runsAs"`
-	Namespace string   `json:"namespace"`
+	// RunsAs and Namespace are empty where KubeVela names neither.
+	RunsAs    string   `json:"runsAs,omitempty"`
+	Namespace string   `json:"namespace,omitempty"`
 	Access    []string `json:"access"`
 }

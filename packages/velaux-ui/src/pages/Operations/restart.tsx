@@ -9,10 +9,10 @@ import { failureOf } from '../../utils/polling';
 import { locale } from '../../utils/locale';
 import type { Choice } from './restarts';
 import {
-  byTitle,
   clusterChoices,
   failedChildren,
   firstChoice,
+  obstaclesOf,
   partsOf,
   requestOf,
   sentence,
@@ -20,6 +20,14 @@ import {
 } from './restarts';
 import { Refused } from './state';
 import type { ActionRequest, Operation, RestartCheck } from './types';
+
+const Listed = ({ items }: { items: string[] }) => (
+  <ul>
+    {items.map((i) => (
+      <li key={i}>{i}</li>
+    ))}
+  </ul>
+);
 
 // Verdict is what KubeVela says to the restart that is picked: why it can't be done, or what has to be agreed to first.
 export const Verdict = (props: {
@@ -29,34 +37,50 @@ export const Verdict = (props: {
   onSure: (sure: boolean) => void;
 }) => {
   const { op, check } = props;
-  const reasons = (
-    <ul>
-      {check.reasons?.map((why) => (
-        <li key={why}>{check.notAlone ? byTitle(op, why) : sentence(why)}</li>
-      ))}
-    </ul>
-  );
-  if (check.notAlone) {
+  const found = obstaclesOf(op, check.causes);
+  if (check.refused) {
     return (
       <div className="op-notice tone-suspended">
-        <Translation>This step can&apos;t run alone:</Translation>
-        {reasons}
-        <Translation>Restart from it instead.</Translation>
+        {found?.alone.length ? (
+          <>
+            <Translation>This step can&apos;t run alone:</Translation>
+            <Listed items={found.alone} />
+            <Translation>Restart from it instead.</Translation>
+          </>
+        ) : (
+          sentence(check.refused)
+        )}
       </div>
     );
   }
-  if (check.refused) {
-    return <div className="op-notice tone-suspended">{sentence(check.refused)}</div>;
+  if (!check.needsForce) {
+    return null;
   }
-  return check.needsForce ? (
+  return (
     <div className="op-notice tone-failed">
-      <Translation>KubeVela asks you to be sure:</Translation>
-      {reasons}
+      {!found && <div>{sentence(check.reason || '')}</div>}
+      {!!found?.done.length && (
+        <div>
+          {op.spec.clusters.length > 1 ? (
+            <>
+              <Translation>It has already succeeded in</Translation> {found.done.join(', ')}.
+            </>
+          ) : (
+            <Translation>It has already succeeded.</Translation>
+          )}
+        </div>
+      )}
+      {!!found?.unsafe.length && (
+        <>
+          <Translation>These steps would run again, and are not marked safe to run twice:</Translation>
+          <Listed items={found.unsafe} />
+        </>
+      )}
       <Checkbox checked={props.sure} onChange={(v: boolean) => props.onSure(v)}>
         <Translation>Run Again Anyway</Translation>
       </Checkbox>
     </div>
-  ) : null;
+  );
 };
 
 // mayGo is whether the restart that is picked can be asked for.

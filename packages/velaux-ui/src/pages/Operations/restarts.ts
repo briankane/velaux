@@ -1,5 +1,5 @@
-import { isOver, itemsOf, stepsOf, stepTitle, templateOf, templateSteps } from './model';
-import type { ActionRequest, Operation, OperationWorkflow } from './types';
+import { isOver, itemsOf, stepsOf, stepTitle, templateOf, templateSteps, titleAt } from './model';
+import type { ActionRequest, Operation, OperationCause, OperationWorkflow } from './types';
 
 export type Scope = 'failed' | 'step' | 'only' | 'all';
 
@@ -111,10 +111,36 @@ export function partsOf(
   };
 }
 
-// byTitle is one of KubeVela's reasons about a step, which begin with its name, with its title in place of that.
-export function byTitle(op: Operation, reason: string): string {
-  const [first, ...rest] = reason.split(' ');
-  return [stepTitle(op, first), ...rest].join(' ');
+// Obstacles are what is in the way of a restart: the clusters it has succeeded in, the steps nothing says are safe to run
+// twice, and why a step can't run alone.
+export interface Obstacles {
+  done: string[];
+  unsafe: string[];
+  alone: string[];
+}
+
+// obstaclesOf is what KubeVela's causes come to, or nothing where it gives none or one that isn't known here: its sentence
+// has it all then.
+export function obstaclesOf(op: Operation, causes: OperationCause[] = []): Obstacles | undefined {
+  const out: Obstacles = { done: [], unsafe: [], alone: [] };
+  const unsafe = new Map<string, string[]>();
+  for (const { type, cluster = '', step, message = '' } of causes) {
+    const title = step && titleAt(op, { cluster, step });
+    if (type === 'OperationSucceeded') {
+      out.done.push(cluster);
+    } else if (type === 'OperationStepNotRepeatable' && title) {
+      unsafe.set(title, [...(unsafe.get(title) || []), cluster]);
+    } else if (type === 'OperationStepNotAlone') {
+      // KubeVela begins it with the step's name.
+      out.alone.push(title && message.startsWith(`${step} `) ? title + message.slice(step.length) : sentence(message));
+    } else {
+      return undefined;
+    }
+  }
+  unsafe.forEach((clusters, title) =>
+    out.unsafe.push(clusters.length < op.spec.clusters.length ? `${title} (${clusters.join(', ')})` : title)
+  );
+  return causes.length ? out : undefined;
 }
 
 export const sentence = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);

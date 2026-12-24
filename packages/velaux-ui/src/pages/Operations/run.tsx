@@ -243,35 +243,54 @@ export const Where = (props: {
 export const Plan = ({ detail }: { detail: OfferDetail }) => {
   const a = approvers(detail.approval);
   return (
-    <ol className="op-plan">
-      {planOf(detail.steps, detail.approval).map((row) =>
-        row.gate ? (
-          <li key="gate" className="op-plan-gate">
-            <Translation>{a?.perhaps ? 'May wait for approval by up to' : 'Waits for approval by'}</Translation>{' '}
-            {a?.people} {people(a?.people || 1)} <Translation>other than you</Translation>
-            {detail.approval?.expiresAfter && (
-              <>
-                , <Translation>and is cancelled without it after</Translation> {howLong(detail.approval.expiresAfter)}
-              </>
-            )}
-          </li>
-        ) : (
-          <li key={`${row.under || ''}/${row.step.name}`} className={row.under && 'op-plan-under'}>
-            <span title={row.step.description}>{titleOf(row.step)}</span> <ImpactTag impact={row.step.impact} />
-            {row.step.loop && (
-              <span className="op-plan-note">
-                <Translation>once for each item</Translation>
-              </span>
-            )}
-            {row.step.if && (
-              <span className="op-plan-note" title={row.step.if}>
-                <Translation>only when its condition holds</Translation>
-              </span>
-            )}
-          </li>
-        )
+    <>
+      {detail.parallel && (
+        <div className="op-help">
+          <Translation>Steps start together unless they wait for another.</Translation>
+        </div>
       )}
-    </ol>
+      <ol className={`op-plan${detail.parallel ? ' op-plan-together' : ''}`}>
+        {planOf(detail.steps, detail.approval, detail.parallel).map((row) =>
+          row.gate ? (
+            <li key="gate" className="op-plan-gate">
+              <Translation>{a?.perhaps ? 'May wait for approval by up to' : 'Waits for approval by'}</Translation>{' '}
+              {a?.people} {people(a?.people || 1)} <Translation>other than you</Translation>
+              {detail.approval?.expiresAfter && (
+                <>
+                  , <Translation>and is cancelled without it after</Translation> {howLong(detail.approval.expiresAfter)}
+                </>
+              )}
+            </li>
+          ) : (
+            <li key={`${row.under || ''}/${row.step.name}`} className={row.under && 'op-plan-under'}>
+              <span title={row.step.description}>{titleOf(row.step)}</span> <ImpactTag impact={row.step.impact} />
+              {row.after.length > 0 && (
+                <span className="op-plan-note">
+                  <Translation>after</Translation> {row.after.join(', ')}
+                </span>
+              )}
+              {row.step.parallel && (
+                <span className="op-plan-note">
+                  <Translation>its steps at the same time</Translation>
+                </span>
+              )}
+              {row.step.loop && (
+                <span className="op-plan-note">
+                  <Translation>
+                    {row.step.parallelPasses ? 'once for each item, all at once' : 'once for each item, one at a time'}
+                  </Translation>
+                </span>
+              )}
+              {row.step.if && (
+                <span className="op-plan-note" title={row.step.if}>
+                  <Translation>only when its condition holds</Translation>
+                </span>
+              )}
+            </li>
+          )
+        )}
+      </ol>
+    </>
   );
 };
 
@@ -282,8 +301,14 @@ const Lacks = ({ lacks }: { lacks: NonNullable<RunCheck['lacks']> }) => (
       <Translation>This can&apos;t run here yet</Translation>
     </strong>
     <div>
-      <Translation>It runs as</Translation> <code>{account(lacks.runsAs)}</code>,{' '}
-      <Translation>which may not do this in</Translation> {lacks.namespace}:
+      {lacks.runsAs ? (
+        <>
+          <Translation>It runs as</Translation> <code>{account(lacks.runsAs)}</code>,{' '}
+          <Translation>which may not do this in</Translation> {lacks.namespace}:
+        </>
+      ) : (
+        <Translation>The account it runs as may not do this:</Translation>
+      )}
     </div>
     <ul>
       {lacks.access.map((l) => (

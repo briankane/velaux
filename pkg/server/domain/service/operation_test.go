@@ -97,9 +97,13 @@ type operationHub struct {
 	repeatable map[string]bool
 }
 
-func denied(why string) error {
-	return &apierrors.StatusError{ErrStatus: metav1.Status{Status: metav1.StatusFailure, Code: 403, Reason: metav1.StatusReasonForbidden,
-		Message: `admission webhook "validating.core.oam.dev.v2alpha1.operations" denied the request: ` + why}}
+func denied(why string, causes ...metav1.StatusCause) error {
+	status := metav1.Status{Status: metav1.StatusFailure, Code: 403, Reason: metav1.StatusReasonForbidden,
+		Message: `admission webhook "validating.core.oam.dev.v2alpha1.operations" denied the request: ` + why}
+	if len(causes) > 0 {
+		status.Details = &metav1.StatusDetails{Causes: causes}
+	}
+	return &apierrors.StatusError{ErrStatus: status}
 }
 
 // requested is the request on op once the merge patch is made to it.
@@ -157,7 +161,7 @@ func operationsHub(t *testing.T, rbac RBACService, projects []string, objs ...cl
 				}
 				made.By = who
 				if err := workflowoperation.Check(was, made, &oamoperation.Assessment{Repeatable: h.repeatable}); err != nil {
-					return denied("status.request: Forbidden: " + err.Error())
+					return denied("status.request: Forbidden: "+err.Error(), oamoperation.Causes(err)...)
 				}
 				return c.SubResource(sub).Patch(ctx, obj, patch, opts...)
 			},
@@ -530,12 +534,17 @@ func TestCheckRestart(t *testing.T) {
 	}{
 		"goes ahead where every step may run twice": {op: failed(), repeatable: []string{"dump", "load"}},
 		"needs force where one may not": {op: failed(), repeatable: []string{"dump"},
-			want: apisv1.RestartCheck{NeedsForce: true, Reasons: []string{"this runs load again, and no definition says that is safe (idempotent: true)"}}},
-		"every reason for force apart": {op: ranOperation(v2alpha1.OperationPhaseSucceeded, phases{"eu": {ok, ok, ok}}), repeatable: []string{"dump", "load"},
-			want: apisv1.RestartCheck{NeedsForce: true, Reasons: []string{"it has Succeeded", "this runs tell again, and no definition says that is safe (idempotent: true)"}}},
+			want: apisv1.RestartCheck{NeedsForce: true, Reason: "restarting operation op needs force: this runs load again, and no definition says that is safe (idempotent: true)",
+				Causes: []apisv1.OperationCause{{Type: "OperationStepNotRepeatable", Cluster: "eu", Step: "load", Message: "no definition says step load is safe to run again"}}}},
+		"every cause of needing force": {op: ranOperation(v2alpha1.OperationPhaseSucceeded, phases{"eu": {ok, ok, ok}}), repeatable: []string{"dump", "load"},
+			want: apisv1.RestartCheck{NeedsForce: true, Reason: "restarting operation op needs force: it has Succeeded; this runs tell again, and no definition says that is safe (idempotent: true)",
+				Causes: []apisv1.OperationCause{
+					{Type: "OperationSucceeded", Cluster: "eu", Message: "it has Succeeded"},
+					{Type: "OperationStepNotRepeatable", Cluster: "eu", Step: "tell", Message: "no definition says step tell is safe to run again"},
+				}}},
 		"a step that can't run alone": {op: failed(), ask: v2alpha1.OperationRequest{Step: "load", Only: true}, repeatable: []string{"dump", "load", "tell"},
-			want: apisv1.RestartCheck{NotAlone: true, Refused: "operation op cannot run step load alone in cluster eu: tell was skipped when it failed. Restart from it instead",
-				Reasons: []string{"tell was skipped when it failed"}}},
+			want: apisv1.RestartCheck{Refused: "operation op cannot run step load alone in cluster eu: tell was skipped when it failed. Restart from it instead",
+				Causes: []apisv1.OperationCause{{Type: "OperationStepNotAlone", Cluster: "eu", Step: "tell", Message: "tell was skipped when it failed"}}}},
 		"a step never reached": {op: failed(), ask: v2alpha1.OperationRequest{Step: "nope"},
 			want: apisv1.RestartCheck{Refused: "operation op has run no step nope"}},
 		"somebody KubeVela won't let": {op: failed(), refuse: "niamh may not invoke rotate", want: apisv1.RestartCheck{Refused: "niamh may not invoke rotate"}},
@@ -558,6 +567,9 @@ func TestCheckRestart(t *testing.T) {
 	}
 }
 
-func TestReasonsInASentenceThatReadsAnotherWay(t *testing.T) {
-	assert.Equal(t, []string{"it says something else"}, reasonsIn("it says something else", " needs force: ", "", "; "))
+func TestCausesOf(t *testing.T) {
+	assert.Empty(t, causesOf(denied("no")), "an older KubeVela gives none")
+	assert.Empty(t, causesOf(errors.New("no")))
+	assert.Equal(t, []apisv1.OperationCause{{Type: "OperationSucceeded", Cluster: "eu-1.dev"}, {Type: "FieldValueInvalid", Message: "it says"}},
+		causesOf(denied("no", oamoperation.ClusterCause(oamoperation.CauseSucceeded, "eu-1.dev", ""), metav1.StatusCause{Type: "FieldValueInvalid", Field: "spec.clusters[0]", Message: "it says"})))
 }

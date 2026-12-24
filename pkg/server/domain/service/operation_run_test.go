@@ -19,6 +19,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"cuelang.org/go/cue/cuecontext"
@@ -39,6 +40,7 @@ import (
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
 	views "github.com/oam-dev/kubevela/pkg/apiserver/apis/v1alpha1"
+	oamoperation "github.com/oam-dev/kubevela/pkg/oam/operation"
 	paramschema "github.com/oam-dev/kubevela/pkg/schema"
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
@@ -227,7 +229,8 @@ func TestDetailOperationTemplate(t *testing.T) {
 	upgrade := offeredTemplate(t, "upgrade", v2alpha1.OperationAttach{Scope: "Component", AllowedComponentTypes: []string{"postgres"}})
 	upgrade.Spec.Schema = &runtime.RawExtension{Raw: raw}
 	upgrade.Spec.Parameters = []views.OperationParameter{{Name: "version", Required: true}, {Name: "keep"}, {Name: "region"}, {Name: "note"}}
-	upgrade.Spec.Steps = []views.OperationTemplateStep{{Name: "snapshot", Impact: "safe"}, {Name: "group", Steps: []views.OperationTemplateStep{{Name: "swap", Impact: "irreversible"}}}}
+	upgrade.Spec.Steps = []views.OperationTemplateStep{{Name: "snapshot", Impact: "safe"}, {Name: "group", Parallel: true, Steps: []views.OperationTemplateStep{{Name: "swap", Impact: "irreversible"}}}}
+	upgrade.Spec.Parallel = true
 	h.templates["shop"] = []views.OperationTemplate{upgrade, offeredTemplate(t, "once", v2alpha1.OperationAttach{Scope: "Application", RunOnce: true})}
 	h.destinations["shop"] = []views.Destination{
 		{Spec: views.DestinationSpec{Cluster: "eu-west-1", Env: "shop", Alias: "Dublin", Labels: map[string]string{"region": "west"}}},
@@ -247,6 +250,8 @@ func TestDetailOperationTemplate(t *testing.T) {
 	}
 	assert.Equal(t, map[string]bool{"version": true, "keep": false, "region": false, "note": false}, required)
 	assert.Equal(t, "swap", got.Steps[1].Steps[0].Name)
+	assert.True(t, got.Parallel)
+	assert.True(t, got.Steps[1].Parallel)
 	assert.Equal(t, []apisv1.OperationCluster{{Name: "eu-central-1"}, {Name: "eu-west-1", Alias: "Dublin", Labels: map[string]string{"region": "west"}}}, got.Clusters,
 		"those the component is in, and only the labels KubeVela shows")
 
@@ -306,6 +311,10 @@ func TestRunOperation(t *testing.T) {
 }
 
 func TestCheckOperation(t *testing.T) {
+	const lacks = "spec.template: Forbidden: OperationTemplate vela-system/upgrade runs as system:serviceaccount:vela-system:db-operator, which may not in shop: patch secrets, create jobs.batch"
+	may := func(access string) metav1.StatusCause {
+		return metav1.StatusCause{Type: oamoperation.CauseLacksAccess, Field: "spec.template", Message: access}
+	}
 	for name, tc := range map[string]struct {
 		refusal error
 		want    apisv1.OperationCheck
@@ -315,10 +324,12 @@ func TestCheckOperation(t *testing.T) {
 			want: apisv1.OperationCheck{Refused: "parameter.version: incomplete value string", OnlyParameters: true}},
 		"more than its parameters": {refusal: denied("[spec.parameters: Invalid value: version is missing, spec.clusters[0]: Forbidden: db is not in cluster x]"),
 			want: apisv1.OperationCheck{Refused: "[version is missing, db is not in cluster x]"}},
-		"what its account may not do": {
-			refusal: denied("spec.template: Forbidden: OperationTemplate vela-system/upgrade runs as system:serviceaccount:vela-system:db-operator, which may not in shop: patch secrets, create jobs.batch"),
-			want: apisv1.OperationCheck{Refused: "OperationTemplate vela-system/upgrade runs as system:serviceaccount:vela-system:db-operator, which may not in shop: patch secrets, create jobs.batch",
+		"what its account may not do": {refusal: denied(lacks, may("patch secrets"), may("create jobs.batch")),
+			want: apisv1.OperationCheck{Refused: strings.TrimPrefix(lacks, "spec.template: Forbidden: "),
 				Lacks: &apisv1.OperationLacks{RunsAs: "system:serviceaccount:vela-system:db-operator", Namespace: "shop", Access: []string{"patch secrets", "create jobs.batch"}}}},
+		"what its account may not do, in a sentence that reads another way": {refusal: denied("it may not", may("patch secrets")),
+			want: apisv1.OperationCheck{Refused: "it may not", Lacks: &apisv1.OperationLacks{Access: []string{"patch secrets"}}}},
+		"what its account may not do, with no causes": {refusal: denied(lacks), want: apisv1.OperationCheck{Refused: strings.TrimPrefix(lacks, "spec.template: Forbidden: ")}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := runnableHub(t, deployedPayments("shop"))

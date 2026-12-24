@@ -157,8 +157,8 @@ describe('what may be picked', () => {
 });
 
 describe("KubeVela's word on a restart", () => {
-  const says = (check: RestartCheck) =>
-    text(markup(React.createElement(Verdict, { op: failed, check, sure: false, onSure: () => undefined })));
+  const says = (check: RestartCheck, op = failed) =>
+    text(markup(React.createElement(Verdict, { op, check, sure: false, onSure: () => undefined })));
 
   it('stops one it refuses, and one that is not agreed to', () => {
     expect(mayGo(undefined, true)).to.equal(false);
@@ -168,16 +168,47 @@ describe("KubeVela's word on a restart", () => {
     expect(mayGo({ needsForce: true }, true)).to.equal(true);
   });
 
-  it('is told with its reasons, and the box only where force would do', () => {
+  const both = operation({
+    template,
+    spec: { clusters: ['eu', 'us'] },
+    workflows: [on('eu', 'succeeded', [ran('dump')]), on('us', 'succeeded', [ran('dump')])],
+    status: { phase: 'Succeeded' },
+  });
+  const unsafe = (step: string, cluster = 'eu') => ({ type: 'OperationStepNotRepeatable', cluster, step });
+  const done = (cluster: string) => ({ type: 'OperationSucceeded', cluster });
+
+  it('is told by step where the step can not run alone', () => {
+    const alone = (step: string, message: string) => ({ type: 'OperationStepNotAlone', cluster: 'eu', step, message });
+    expect(
+      says({
+        refused: 'x',
+        causes: [
+          alone('dump', 'dump has not finished'),
+          alone('tell', 'tell was skipped when it failed'),
+          { type: 'OperationStepNotAlone', cluster: 'eu', message: 'there is no step x' },
+        ],
+      })
+    ).to.equal(
+      "This step can't run alone:|Dump it has not finished|tell was skipped when it failed|There is no step x|Restart from it instead."
+    );
+  });
+
+  it('is told by cluster and step where it needs force, with the box to go ahead', () => {
+    expect(says({ needsForce: true, reason: 'x', causes: [done('eu'), unsafe('dump'), unsafe('check')] })).to.equal(
+      'It has already succeeded.|These steps would run again, and are not marked safe to run twice:|Dump it|Check|Run Again Anyway'
+    );
+    const spread = [done('eu'), done('us'), unsafe('dump'), unsafe('dump', 'us'), unsafe('tell', 'us')];
+    expect(says({ needsForce: true, causes: spread }, both)).to.equal(
+      'It has already succeeded in|eu, us.|These steps would run again, and are not marked safe to run twice:|Dump it|tell (us)|Run Again Anyway'
+    );
+  });
+
+  it("is KubeVela's sentence where it gives no causes, or one not known here", () => {
     expect(says({})).to.equal('');
     expect(says({ refused: 'you may not invoke rotate' })).to.equal('You may not invoke rotate');
-    expect(
-      says({ refused: 'x', notAlone: true, reasons: ['dump has not finished', 'tell was skipped when it failed'] })
-    ).to.equal(
-      "This step can't run alone:|Dump it has not finished|tell was skipped when it failed|Restart from it instead."
-    );
-    expect(says({ needsForce: true, reasons: ['it has Succeeded'] })).to.equal(
-      'KubeVela asks you to be sure:|It has Succeeded|Run Again Anyway'
-    );
+    const reason = 'restarting operation a needs force: it has Succeeded';
+    const told = 'Restarting operation a needs force: it has Succeeded|Run Again Anyway';
+    expect(says({ needsForce: true, reason })).to.equal(told);
+    expect(says({ needsForce: true, reason, causes: [done('eu'), { type: 'SomethingNew' }] })).to.equal(told);
   });
 });

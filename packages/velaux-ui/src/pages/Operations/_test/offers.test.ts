@@ -140,6 +140,28 @@ describe('What a run waits for', () => {
     expect(plan).to.contain('Waits for approval by').and.to.contain('24h').and.not.to.contain('24h0m');
   });
 
+  it('says which steps run at the same time, and what the others wait for', () => {
+    const plan = (more: Partial<OfferDetail>) => read(React.createElement(Plan, { detail: detail(more) }));
+    const together = 'Steps start together unless they wait for another.';
+    const each = { name: 'each', type: 'x', loop: true };
+    const waits = { ...each, alias: 'Tell each', dependsOn: ['pause', 'both'] };
+    expect(plan({})).not.to.contain(together).and.not.to.contain('at the same time');
+    expect(plan({ steps: [waits] })).not.to.contain('after', 'steps in order wait for the one before');
+    expect(plan({ parallel: true, steps: [...steps, waits] }))
+      .to.contain(together)
+      .and.to.contain('Tell each|after|Pause writes, both');
+    const group = {
+      ...steps[1],
+      parallel: true,
+      steps: [...(steps[1].steps || []), { ...waits, dependsOn: ['tell'] }],
+    };
+    expect(plan({ steps: [group] }))
+      .to.contain('both|its steps at the same time')
+      .and.to.contain('after|tell');
+    expect(plan({ steps: [each] })).to.contain('once for each item, one at a time');
+    expect(plan({ steps: [{ ...each, parallelPasses: true }] })).to.contain('once for each item, all at once');
+  });
+
   it('shortens a duration without changing it', () => {
     expect(['24h0m0s', '1h30m0s', '30s', '10m0s', '1m30s', '1h0m5s', '20m0s'].map(howLong)).to.deep.equal([
       '24h',
@@ -276,6 +298,8 @@ describe('What stops a run', () => {
     expect(stops({ refused: 'x', lacks }))
       .to.contain('vela-system/db-operator')
       .and.to.contain('patch secrets');
+    const unnamed = stops({ refused: 'x', lacks: { access: ['patch secrets'] } });
+    expect(unnamed).to.contain('The account it runs as may not do this:|patch secrets');
   });
 
   it('warns of the steps that can not be undone', () => {
