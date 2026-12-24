@@ -179,6 +179,7 @@ hub GET /api/v1/targets/{targetName} target:detail
 hub GET /api/v1/tenant_settings/{tenantName} signed-in
 hub GET /api/v1/tenant_settings/{tenantName}/access signed-in
 hub GET /api/v1/tenant_settings/{tenantName}/graph signed-in
+hub GET /api/v1/tenant_settings/{tenantName}/operators signed-in
 hub GET /api/v1/tenant_settings/{tenantName}/readables signed-in
 hub GET /api/v1/tenant_settings/{tenantName}/resources signed-in
 hub GET /api/v1/tenant_settings/{tenantName}/rules signed-in
@@ -328,6 +329,7 @@ hub PUT /api/v1/system_info/experimental_features/{feature} systemSetting:update
 hub PUT /api/v1/system_info/password_sign_in systemSetting:update
 hub PUT /api/v1/targets/{targetName} target:update
 hub PUT /api/v1/tenant_settings/{tenantName}/access signed-in
+hub PUT /api/v1/tenant_settings/{tenantName}/operators signed-in
 hub PUT /api/v1/tenant_settings/{tenantName}/people signed-in
 hub PUT /api/v1/tenant_settings/{tenantName}/policies signed-in
 hub PUT /api/v1/tenant_settings/{tenantName}/readables signed-in

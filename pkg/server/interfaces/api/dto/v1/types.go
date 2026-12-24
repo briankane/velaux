@@ -1981,7 +1981,7 @@ type TenantCluster struct {
 
 // AccessLevel is what a role selects: everything matching each field set. A single definition or function has a name.
 type AccessLevel struct {
-	// Tree is definition or package
+	// Tree is definition, package, template or operation
 	Tree   string   `json:"tree"`
 	Module string   `json:"module,omitempty"`
 	Type   string   `json:"type,omitempty"`
@@ -2020,6 +2020,36 @@ type TenantAccess struct {
 	Limited  bool           `json:"limited,omitempty"`
 	Can      bool           `json:"can"`
 	CanLimit bool           `json:"canLimit,omitempty"`
+}
+
+// OperatingRole is what a project role runs and approves, by impact: safe, disruptive or irreversible.
+type OperatingRole struct {
+	Role    string   `json:"role"`
+	Run     []string `json:"run"`
+	Approve []string `json:"approve"`
+}
+
+// OperatedCluster is a cluster a project deploys to and the project roles that run operations there.
+type OperatedCluster struct {
+	Name  string   `json:"name"`
+	Roles []string `json:"roles"`
+}
+
+// TenantOperators are who runs and approves the operations a Tenant's projects are given, and for one project, where.
+type TenantOperators struct {
+	Roles       []OperatingRole   `json:"roles"`
+	Clusters    []OperatedCluster `json:"clusters,omitempty"`
+	CanRoles    bool              `json:"canRoles"`
+	CanClusters bool              `json:"canClusters"`
+}
+
+// SetTenantOperators sets the roles for a Tenant or, with a project named, the clusters for it. Was is what the person saw.
+type SetTenantOperators struct {
+	Project     string            `json:"project,omitempty" optional:"true"`
+	WasRoles    []OperatingRole   `json:"wasRoles,omitempty" optional:"true"`
+	Roles       []OperatingRole   `json:"roles,omitempty" optional:"true"`
+	WasClusters []OperatedCluster `json:"wasClusters,omitempty" optional:"true"`
+	Clusters    []OperatedCluster `json:"clusters,omitempty" optional:"true"`
 }
 
 // RuleKind is a kind a rule writes, and the names allowed; none where it does not say.

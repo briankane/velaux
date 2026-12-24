@@ -81,6 +81,10 @@ func (t *tenantSettings) GetWebServiceRoute() *restful.WebService {
 		Param(tenant).Param(ws.QueryParameter("scope", "limit, tenant or project").DataType("string")).Param(ws.QueryParameter("project", "one of the Tenant's projects").DataType("string")).Returns(200, "OK", apis.TenantAccess{}).Writes(apis.TenantAccess{}))
 	ws.Route(ws.PUT("/{tenantName}/access").To(t.setAccess).Doc("tick what a Tenant may use, or what its projects get").Metadata(restfulspec.KeyOpenAPITags, tags).
 		Param(tenant).Reads(apis.SetTenantAccess{}).Returns(200, "OK", apis.TenantAccess{}).Writes(apis.TenantAccess{}))
+	ws.Route(ws.GET("/{tenantName}/operators").To(t.operators).Doc("who runs and approves the operations of a Tenant's projects, and where in one of them").Metadata(restfulspec.KeyOpenAPITags, tags).
+		Param(tenant).Param(ws.QueryParameter("project", "one of the Tenant's projects").DataType("string")).Returns(200, "OK", apis.TenantOperators{}).Writes(apis.TenantOperators{}))
+	ws.Route(ws.PUT("/{tenantName}/operators").To(t.setOperators).Doc("set who runs and approves operations, or on which clusters of one project").Metadata(restfulspec.KeyOpenAPITags, tags).
+		Param(tenant).Reads(apis.SetTenantOperators{}).Returns(200, "OK", apis.TenantOperators{}).Writes(apis.TenantOperators{}))
 	ws.Route(ws.GET("/{tenantName}/rules").To(t.rules).Doc("the Platform's rules given to a Tenant, and those taken for all its projects or one").Metadata(restfulspec.KeyOpenAPITags, tags).
 		Param(tenant).Returns(200, "OK", apis.TenantRules{}).Writes(apis.TenantRules{}))
 	ws.Route(ws.PUT("/{tenantName}/rules").To(t.setRules).Doc("take the Platform's rules for all a Tenant's projects, or one").Metadata(restfulspec.KeyOpenAPITags, tags).
@@ -267,6 +271,75 @@ func (t *tenantSettings) setAccess(req *restful.Request, res *restful.Response) 
 	}
 	t.writeAccess(req, res, ts, u, body.Scope, body.Project, ts.SetAccess(req.Request.Context(), u.Name, u.Groups, req.PathParameter("tenantName"),
 		tenancy.AccessChange{Scope: body.Scope, Project: body.Project, Was: body.Was, Ticked: body.Ticked, Limited: body.Limited}))
+}
+
+func (t *tenantSettings) operators(req *restful.Request, res *restful.Response) {
+	ts, u, err := t.who(req)
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	t.writeOperators(req, res, ts, u, req.QueryParameter("project"), nil)
+}
+
+func (t *tenantSettings) setOperators(req *restful.Request, res *restful.Response) {
+	ts, u, err := t.who(req)
+	var body apis.SetTenantOperators
+	if err == nil {
+		err = req.ReadEntity(&body)
+	}
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	ctx, name := req.Request.Context(), req.PathParameter("tenantName")
+	// A refusal says why, so it is told only to someone who reaches the Tenant.
+	if _, err := ts.TenantSettings(ctx, u.Name, u.Groups, slices.Contains(u.UserRoles, service.AdminRole), name); err != nil {
+		t.settings(req, res, ts, u, name, err)
+		return
+	}
+	if body.Project != "" {
+		clusters := func(of []apis.OperatedCluster) (out []tenancy.OperatedCluster) {
+			for _, c := range of {
+				out = append(out, tenancy.OperatedCluster(c))
+			}
+			return out
+		}
+		err = ts.SetOperatedClusters(ctx, u.Name, u.Groups, name, body.Project, clusters(body.WasClusters), clusters(body.Clusters))
+	} else {
+		roles := func(of []apis.OperatingRole) (out []tenancy.OperatingRole) {
+			for _, r := range of {
+				out = append(out, tenancy.OperatingRole(r))
+			}
+			return out
+		}
+		err = ts.SetOperatingRoles(ctx, u.Name, u.Groups, name, roles(body.WasRoles), roles(body.Roles))
+	}
+	t.writeOperators(req, res, ts, u, body.Project, err)
+}
+
+func (t *tenantSettings) writeOperators(req *restful.Request, res *restful.Response, ts *tenancy.Store, u *model.User, project string, err error) {
+	name := req.PathParameter("tenantName")
+	var o *tenancy.Operators
+	if err == nil {
+		o, err = ts.Operators(req.Request.Context(), u.Name, u.Groups, slices.Contains(u.UserRoles, service.AdminRole), name, project)
+	}
+	if errors.Is(err, tenancy.ErrAccessChanged) {
+		bcode.ReturnError(req, res, refusal(409, err.Error()))
+		return
+	}
+	if err != nil {
+		t.settings(req, res, ts, u, name, err)
+		return
+	}
+	out := apis.TenantOperators{CanRoles: o.CanRoles, CanClusters: o.CanClusters}
+	for _, r := range o.Roles {
+		out.Roles = append(out.Roles, apis.OperatingRole(r))
+	}
+	for _, c := range o.Clusters {
+		out.Clusters = append(out.Clusters, apis.OperatedCluster(c))
+	}
+	write(req, res, out, nil)
 }
 
 func (t *tenantSettings) rules(req *restful.Request, res *restful.Response) {

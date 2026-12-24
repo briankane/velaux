@@ -15,6 +15,7 @@ import { Translation } from '../../components/Translation';
 import i18n from '../../i18n';
 import { locale } from '../../utils/locale';
 import { covers, isLevel, uniq } from './accessTree';
+import { Operators } from './Operators';
 import { Readables } from './Readables';
 import { ruleId, Rules } from './Rules';
 
@@ -61,7 +62,7 @@ const describe = (l: AccessLevel) =>
   ]
     .filter(Boolean)
     .join(' ') ||
-  t({ package: 'All Packages', template: 'All Templates', definition: 'All Definitions' }[l.tree]);
+  t({ package: 'All Packages', template: 'All Templates', operation: 'All Operations', definition: 'All Definitions' }[l.tree]);
 
 /** ruleSections are the Platform's rules, shown to a Tenant that was given some: id, name and kind. */
 const ruleSections: Array<[string, string, 'cluster' | 'namespace']> = [
@@ -308,36 +309,56 @@ export const AccessTab = ({ tenant, alias }: { tenant: string; alias: string }) 
     );
   };
 
-  /** templates are the application templates: categories to tick, then each. */
-  const templates = () => {
+  /** plain is a tree with nothing but categories and modules over its things: application templates, or operations. */
+  const plain = (kind: 'template' | 'operation', title: string) => {
     const q = query.trim().toLowerCase();
-    const all = tree.things.filter((x) => x.tree === 'template');
+    const all = tree.things.filter((x) => x.tree === kind);
     const rows = all
-      .filter((x) => !q || `${x.name} ${(x.groups || []).join(' ')}`.toLowerCase().includes(q))
+      .filter((x) => !q || `${x.name} ${x.module || ''} ${(x.groups || []).join(' ')}`.toLowerCase().includes(q))
       .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-    const root = find({ tree: 'template' });
+    const root = find({ tree: kind });
+    const modules = uniq(rows.map((x) => x.module));
+    if (rows.some((x) => !x.module)) {
+      modules.push(builtIn);
+    }
     return (
       <>
-        <div className="access-row top">
-          {root ? box(root, t('All Templates')) : <span>{t('All Templates')}</span>}
-        </div>
+        <div className="access-row top">{root ? box(root, t(title)) : <span>{t(title)}</span>}</div>
         {!q &&
           facet(
             'Groups',
-            uniq(all.flatMap((x) => x.groups || [])).map((g) => ({ tree: 'template', groups: [g] })),
+            uniq(all.flatMap((x) => x.groups || [])).map((g) => ({ tree: kind, groups: [g] })),
             (l) => say((l.groups || [])[0])
           )}
-        {rows.map((x) => (
-          <div className="access-row thing" key={x.role}>
-            {box(x, x.name)}
-            {(x.groups || []).map((g) => (
-              <span className="access-count" key={g}>
-                {say(g)}
-              </span>
-            ))}
-            {from(x) && <span className="access-from">{`${t('From')} ${from(x)}`}</span>}
-          </div>
-        ))}
+        {modules.map((m) => {
+          const n = m ? find({ tree: kind, module: m }) : undefined;
+          return (
+            <React.Fragment key={m}>
+              {(m || modules.length > 1) && (
+                <div className="access-row heading">
+                  {n ? box(n, m) : <span className="access-plain">{m || t('Other')}</span>}
+                  {n && from(n) && <span className="access-from">{`${t('From')} ${from(n)}`}</span>}
+                </div>
+              )}
+              {rows
+                .filter((x) => (x.module || '') === m)
+                .map((x) => (
+                  <div className="access-row thing" key={x.role}>
+                    {box(x, x.name)}
+                    {kind === 'operation' && x.type && (
+                      <span className={`access-tag impact-${x.type}`}>{say(x.type)}</span>
+                    )}
+                    {(x.groups || []).map((g) => (
+                      <span className="access-count" key={g}>
+                        {say(g)}
+                      </span>
+                    ))}
+                    {from(x) && <span className="access-from">{`${t('From')} ${from(x)}`}</span>}
+                  </div>
+                ))}
+            </React.Fragment>
+          );
+        })}
         {rows.length === 0 && (
           <div className="access-row">
             <Translation>Nothing matches</Translation>
@@ -373,7 +394,7 @@ export const AccessTab = ({ tenant, alias }: { tenant: string; alias: string }) 
       .catch((e: any) => Message.error(e?.Message || t('The hub refused the change')))
       .finally(() => setSaving(false));
   };
-  const has = (type: string) => tree.things.some((x) => x.type === type);
+  const has = (type: string) => tree.things.some((x) => x.tree === 'definition' && x.type === type);
   const item = (id: string, name: string, nested?: boolean) => (
     <button
       key={id}
@@ -432,6 +453,8 @@ export const AccessTab = ({ tenant, alias }: { tenant: string; alias: string }) 
           {item('packages', 'Packages')}
           {(section === 'templates' || tree.things.some((x) => x.tree === 'template')) &&
             item('templates', 'Application Templates')}
+          {(section === 'operations' || tree.things.some((x) => x.tree === 'operation')) &&
+            item('operations', 'Operations')}
           {!limit && item('readables', 'Configs and Secrets')}
           {ruleSections
             .filter(([id, , kind]) => section === id || given?.rules.some((r) => r.kind === kind))
@@ -465,7 +488,8 @@ export const AccessTab = ({ tenant, alias }: { tenant: string; alias: string }) 
               {access && section === 'all' && branch({ tree: 'definition' }, 'All Definitions')}
               {access && type && branch({ tree: 'definition', type: type[0] }, `All ${type[1]}`)}
               {access && section === 'packages' && branch({ tree: 'package' }, 'All Packages')}
-              {access && section === 'templates' && templates()}
+              {access && section === 'templates' && plain('template', 'All Templates')}
+              {access && section === 'operations' && plain('operation', 'All Operations')}
             </div>
           </Loading>
           {ruleKind && given?.can && (
@@ -490,6 +514,7 @@ export const AccessTab = ({ tenant, alias }: { tenant: string; alias: string }) 
               </Button>
             </div>
           )}
+          {access && section === 'operations' && !limit && <Operators tenant={tenant} project={at.project} />}
         </div>
       </div>
     </div>

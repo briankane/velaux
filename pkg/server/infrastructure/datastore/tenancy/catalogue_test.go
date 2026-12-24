@@ -42,6 +42,9 @@ const (
 	apply, del     = kube + "functions:Apply", kube + "functions:Delete"
 )
 
+// operations are the operation templates of a hub that generated makes.
+var operations []roles.OperationTemplate
+
 // templates are the application templates of a hub that generated makes.
 var templates []roles.ApplicationTemplate
 
@@ -71,7 +74,7 @@ func generated(t *testing.T, config roles.Config) (context.Context, *Store) {
 			{Path: "vela/op", Catalog: true, Deprecated: "Use vela/kube", Functions: []roles.Function{fn("#Read", "read", "objects"), fn("#Log", "none")}},
 			{Path: "vela/util", Catalog: true, Functions: []roles.Function{fn("#Log", "none")}},
 			{Path: "ext/pager", Functions: []roles.Function{fn("#Page", "read", "objects")}}},
-		ApplicationTemplates: templates})
+		ApplicationTemplates: templates, OperationTemplates: operations})
 	for i := range out.Roles {
 		r := out.Roles[i].DeepCopy()
 		if r.AggregationRule != nil {

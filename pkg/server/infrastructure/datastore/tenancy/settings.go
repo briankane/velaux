@@ -335,7 +335,7 @@ func (s *Store) SetPolicies(ctx context.Context, user string, groups []string, n
 			}
 		}
 		for r, rs := range roles {
-			if rs.Sessions == nil && len(rs.OperationImpact) == 0 && len(rs.DestinationAccess) == 0 {
+			if unset(rs) {
 				delete(roles, r)
 			}
 		}
@@ -344,6 +344,11 @@ func (s *Store) SetPolicies(ctx context.Context, user string, groups []string, n
 		}
 		t.Spec.ProjectRoles = roles
 	})
+}
+
+// unset reports whether a Tenant says nothing of a project role. An empty list says something: none.
+func unset(rs v1alpha1.ProjectRoleSettings) bool {
+	return rs.Sessions == nil && rs.OperationImpact == nil && rs.ApproveImpact == nil && rs.DestinationAccess == nil
 }
 
 // AddChild creates a Tenant below name, as the person.

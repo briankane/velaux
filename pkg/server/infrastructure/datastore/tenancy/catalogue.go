@@ -31,8 +31,8 @@ import (
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 )
 
-// The Access page is a tree of what can be granted: every definition, package function and application
-// template, and the levels they are in.
+// The Access page is a tree of what can be granted: every definition, package function, application
+// template and operation, and the levels they are in.
 // Each is one generated role, and ticking it grants that role, so a level's later members follow. What a level above
 // does not allow is never sent, nor that anything was left out.
 
@@ -41,6 +41,7 @@ const (
 	TreeDefinitions = "definition"
 	TreePackages    = "package"
 	TreeTemplates   = "template"
+	TreeOperations  = "operation"
 )
 
 // setCatalog marks the packages in the levels that span packages.
@@ -51,7 +52,7 @@ type Level struct {
 	Tree string
 	// Module is a definition's module, or a package.
 	Module string
-	// Type is a definition's type, or what a function does: read, list or write.
+	// Type is a definition's type, what a function does (read, list or write), or an operation's impact.
 	Type string
 	// Groups are a definition's category, or what a function works with.
 	Groups []string
@@ -208,6 +209,10 @@ func (s *Store) catalogue(ctx context.Context) (*catalogue, error) {
 			c.add(Node{Level: l, Role: r.Name})
 			continue
 		}
+		if l, ok := operationLevel(r); ok {
+			c.add(Node{Level: l, Role: r.Name})
+			continue
+		}
 		rest, ok := strings.CutPrefix(r.Name, "vela:packages:")
 		if !ok {
 			continue
@@ -304,6 +309,43 @@ func definitionLevel(parts []string) (Level, bool) {
 	return l, true
 }
 
+// operationLevel reads the role of an operation, or of the operations of a module or a category. Those of an impact are what
+// project roles are bound to, and those that approve or skip are not granted here.
+func operationLevel(r rbacv1.ClusterRole) (Level, bool) {
+	rest, ok := strings.CutPrefix(r.Name, operationsPrefix)
+	l := Level{Tree: TreeOperations}
+	if !ok || r.Name == roles.RoleOperationsAll {
+		return l, ok
+	}
+	kind, value, level := strings.Cut(rest, ":")
+	switch {
+	case !level && r.Annotations[roles.AnnotationName] != "":
+		name, hubs := strings.CutPrefix(r.Annotations[roles.AnnotationName], kvtenancy.PlatformTenant()+"/")
+		l.Name, l.Module, l.Type = name, r.Labels[roles.LabelOperationModule], r.Labels[roles.LabelImpact]
+		if g := r.Labels[roles.LabelOperationCategory]; g != "" {
+			l.Groups = []string{g}
+		}
+		return l, hubs
+	case kind == "module" && !strings.Contains(value, ":"):
+		l.Module = value
+		return l, true
+	case kind == "category" && !strings.Contains(value, ":"):
+		l.Groups = []string{value}
+		return l, true
+	}
+	return l, false
+}
+
+const operationsPrefix = "vela:operations:"
+
+// isOperation tells the roles a Tenant or a project lists as operations from those it lists as grants.
+func isOperation(role string) bool { return strings.HasPrefix(role, operationsPrefix) }
+
+// given are the roles of one list or the other.
+func given(all []string, operations bool) []string {
+	return slices.DeleteFunc(slices.Clone(all), func(r string) bool { return isOperation(r) != operations })
+}
+
 // holds reports whether the roles named allow all that role does.
 func (c *catalogue) holds(names []string, role string) bool {
 	var rules []rbacv1.PolicyRule
@@ -337,7 +379,7 @@ func (c *catalogue) visible(limits [][]string) []Node {
 // levelsOf are what a role gives, as levels of the trees.
 func (c *catalogue) levelsOf(role string) []Level {
 	if role == roles.RoleAll {
-		return []Level{{Tree: TreeDefinitions}, {Tree: TreePackages}, {Tree: TreeTemplates}}
+		return []Level{{Tree: TreeDefinitions}, {Tree: TreePackages}, {Tree: TreeTemplates}, {Tree: TreeOperations}}
 	}
 	if n, ok := c.byID[role]; ok {
 		return []Level{n.Level}
@@ -348,9 +390,11 @@ func (c *catalogue) levelsOf(role string) []Level {
 // untouched are what a first limit leaves as it was: what this page did not show.
 func (c *catalogue) untouched(shown map[string]Node) []string {
 	var out []string
-	hidden := []string{roles.RoleClustersAll, roles.ClusterOperateRole(roles.RoleClustersAll), roles.RoleOperationsAll}
-	if _, ok := shown[roles.RoleTemplatesAll]; !ok {
-		hidden = append(hidden, roles.RoleTemplatesAll)
+	hidden := []string{roles.RoleClustersAll, roles.ClusterOperateRole(roles.RoleClustersAll)}
+	for _, n := range []string{roles.RoleOperationsAll, roles.RoleTemplatesAll} {
+		if _, ok := shown[n]; !ok {
+			hidden = append(hidden, n)
+		}
 	}
 	for _, n := range hidden {
 		if _, ok := c.rules[n]; ok {
@@ -413,9 +457,12 @@ func (s *Store) Access(ctx context.Context, user string, groups []string, platfo
 	if c.def != "" {
 		above(c.def, "the hub")
 	}
+	if o := s.accessRoles(ctx).DefaultOperations; o != "" && o != "none" {
+		above(o, "the hub")
+	}
 	for i := len(level) - 1; i >= 0; i-- {
 		if i > 0 || p != nil {
-			for _, g := range level[i].Spec.Grants {
+			for _, g := range slices.Concat(level[i].Spec.Grants, level[i].Spec.Operations) {
 				above(g, alias(level[i]))
 			}
 		}
@@ -448,9 +495,9 @@ func namedAt(t *v1alpha1.Tenant, p *v1alpha1.Project, scope string) []string {
 	case ScopeLimit:
 		return t.Spec.Ceiling
 	case ScopeProject:
-		return p.Spec.Grants
+		return slices.Concat(p.Spec.Grants, p.Spec.Operations)
 	}
-	return t.Spec.Grants
+	return slices.Concat(t.Spec.Grants, t.Spec.Operations)
 }
 
 // ticked are the nodes names tick, vela:all being every tree.
@@ -537,16 +584,21 @@ func (s *Store) SetAccess(ctx context.Context, user string, groups []string, ten
 		if err := s.Client.Get(ctx, client.ObjectKeyFromObject(p), at); err != nil {
 			return err
 		}
-		if at.Spec.Grants, err = next(at.Spec.Grants); err != nil {
+		all, err := next(namedAt(nil, at, ScopeProject))
+		if err != nil {
 			return err
 		}
+		at.Spec.Grants, at.Spec.Operations = given(all, false), given(all, true)
 		return w.Update(ctx, at)
 	}
 	return s.changeIf(ctx, user, groups, tenant, func(t *v1alpha1.Tenant) error {
 		if ch.Scope == ScopeTenant {
-			grants, err := next(t.Spec.Grants)
-			t.Spec.Grants = grants
-			return err
+			all, err := next(namedAt(t, nil, ScopeTenant))
+			if err != nil {
+				return err
+			}
+			t.Spec.Grants, t.Spec.Operations = given(all, false), given(all, true)
+			return nil
 		}
 		first := len(t.Spec.Ceiling) == 0
 		ceiling, err := next(t.Spec.Ceiling)

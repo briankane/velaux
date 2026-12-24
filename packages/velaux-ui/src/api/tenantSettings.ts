@@ -147,10 +147,10 @@ export const createTopTenant = (child: { name: string; alias?: string }): Promis
 
 /** AccessLevel is what a role selects: everything matching each field set. A single definition or function has a name. */
 export interface AccessLevel {
-  tree: 'definition' | 'package' | 'template';
+  tree: 'definition' | 'package' | 'template' | 'operation';
   /** module is a definition's module, or a package. */
   module?: string;
-  /** type is a definition's type, or what a function does. */
+  /** type is a definition's type, what a function does, or an operation's impact. */
   type?: string;
   groups?: string[];
   set?: string;
@@ -191,6 +191,42 @@ export const setAccess = (
   name: string,
   change: { scope: AccessScope; project?: string; was: string[]; ticked: string[]; limited?: boolean }
 ): Promise<TenantAccess> => put(`${base}/${name}/access`, change, true);
+
+export type Impact = 'safe' | 'disruptive' | 'irreversible';
+
+/** OperatingRole is what a project role runs and approves, by impact. */
+export interface OperatingRole {
+  role: string;
+  run: Impact[];
+  approve: Impact[];
+}
+
+/** OperatedCluster is a cluster a project deploys to and the project roles that run operations there. */
+export interface OperatedCluster {
+  name: string;
+  roles: string[];
+}
+
+export interface TenantOperators {
+  roles: OperatingRole[];
+  clusters?: OperatedCluster[];
+  canRoles: boolean;
+  canClusters: boolean;
+}
+
+export const loadOperators = (name: string, project?: string): Promise<TenantOperators> =>
+  get(`${base}/${name}/operators`, { params: { project }, customError: true });
+
+export const setOperators = (
+  name: string,
+  change: {
+    project?: string;
+    wasRoles?: OperatingRole[];
+    roles?: OperatingRole[];
+    wasClusters?: OperatedCluster[];
+    clusters?: OperatedCluster[];
+  }
+): Promise<TenantOperators> => put(`${base}/${name}/operators`, change, true);
 
 /** Readable is something a Tenant's projects, or one of them, may read from outside their own namespaces. */
 export interface Readable {

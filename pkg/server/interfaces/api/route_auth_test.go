@@ -169,6 +169,8 @@ var signedInRoutes = map[string]string{
 	"PUT /api/v1/tenant_settings/{tenantName}/access":                    "written as the caller; the hub's RBAC and admission decide each change",
 	"GET /api/v1/tenant_settings/{tenantName}/readables":                 "written as the caller; the hub's RBAC and admission decide each change",
 	"PUT /api/v1/tenant_settings/{tenantName}/readables":                 "written as the caller; the hub's RBAC and admission decide each change",
+	"GET /api/v1/tenant_settings/{tenantName}/operators":                 "written as the caller; the hub's RBAC and admission decide each change",
+	"PUT /api/v1/tenant_settings/{tenantName}/operators":                 "written as the caller; the hub's RBAC and admission decide each change",
 	"GET /api/v1/tenant_settings/{tenantName}/rules":                     "written as the caller; the hub's RBAC and admission decide each change",
 	"PUT /api/v1/tenant_settings/{tenantName}/rules":                     "written as the caller; the hub's RBAC and admission decide each change",
 	"GET /api/v1/platform_rules/":                                        "refused to anyone but a platform admin, in the store",

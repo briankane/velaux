@@ -1433,5 +1433,21 @@
   "Hide Advanced": "隐藏高级设置",
   "Learn more": "了解更多",
   "Application Templates": "应用模板",
-  "All Templates": "全部模板"
+  "All Templates": "全部模板",
+  "All Operations": "全部操作",
+  "Safe": "安全",
+  "Disruptive": "有影响",
+  "Irreversible": "不可逆",
+  "Who May Run and Approve Them": "谁可以运行和审批",
+  "Where They May Run Them": "可以在哪里运行",
+  "May Run": "可运行",
+  "May Approve": "可审批",
+  "Project Role": "项目角色",
+  "The Hub": "管控集群",
+  "Admin": "管理员",
+  "Developer": "开发者",
+  "Operator": "运维人员",
+  "At least one role runs operations on a cluster": "每个集群至少需要一个角色可以运行操作",
+  "Nobody approves an operation they started, so a project needs a second person who may approve": "任何人都不能审批自己发起的操作，因此项目需要另一位可审批的人",
+  "Set by whoever is above this Tenant": "由该租户的上级设置"
 }
