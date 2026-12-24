@@ -31,14 +31,16 @@ import (
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 )
 
-// The Access page is a tree of what can be granted: every definition and package function, and the levels they are in.
+// The Access page is a tree of what can be granted: every definition, package function and application
+// template, and the levels they are in.
 // Each is one generated role, and ticking it grants that role, so a level's later members follow. What a level above
 // does not allow is never sent, nor that anything was left out.
 
-// The two trees.
+// The trees.
 const (
 	TreeDefinitions = "definition"
 	TreePackages    = "package"
+	TreeTemplates   = "template"
 )
 
 // setCatalog marks the packages in the levels that span packages.
@@ -188,6 +190,24 @@ func (s *Store) catalogue(ctx context.Context) (*catalogue, error) {
 			}
 			continue
 		}
+		if rest, ok := strings.CutPrefix(r.Name, "vela:templates:"); ok {
+			l := Level{Tree: TreeTemplates}
+			if category, is := strings.CutPrefix(rest, "category:"); is {
+				l.Groups = []string{category}
+			} else if r.Name != roles.RoleTemplatesAll {
+				name, own := strings.CutPrefix(shown, kvtenancy.PlatformTenant()+"/")
+				if !own {
+					// A Tenant's own, which is not granted here.
+					continue
+				}
+				l.Name = name
+				if g := r.Labels[roles.LabelTemplateCategory]; g != "" {
+					l.Groups = []string{g}
+				}
+			}
+			c.add(Node{Level: l, Role: r.Name})
+			continue
+		}
 		rest, ok := strings.CutPrefix(r.Name, "vela:packages:")
 		if !ok {
 			continue
@@ -317,7 +337,7 @@ func (c *catalogue) visible(limits [][]string) []Node {
 // levelsOf are what a role gives, as levels of the trees.
 func (c *catalogue) levelsOf(role string) []Level {
 	if role == roles.RoleAll {
-		return []Level{{Tree: TreeDefinitions}, {Tree: TreePackages}}
+		return []Level{{Tree: TreeDefinitions}, {Tree: TreePackages}, {Tree: TreeTemplates}}
 	}
 	if n, ok := c.byID[role]; ok {
 		return []Level{n.Level}
@@ -325,10 +345,14 @@ func (c *catalogue) levelsOf(role string) []Level {
 	return nil
 }
 
-// untouched are what a first limit leaves as it was: what this page does not show.
-func (c *catalogue) untouched() []string {
+// untouched are what a first limit leaves as it was: what this page did not show.
+func (c *catalogue) untouched(shown map[string]Node) []string {
 	var out []string
-	for _, n := range []string{roles.RoleClustersAll, roles.ClusterOperateRole(roles.RoleClustersAll), roles.RoleOperationsAll} {
+	hidden := []string{roles.RoleClustersAll, roles.ClusterOperateRole(roles.RoleClustersAll), roles.RoleOperationsAll}
+	if _, ok := shown[roles.RoleTemplatesAll]; !ok {
+		hidden = append(hidden, roles.RoleTemplatesAll)
+	}
+	for _, n := range hidden {
 		if _, ok := c.rules[n]; ok {
 			out = append(out, n)
 		}
@@ -429,7 +453,7 @@ func namedAt(t *v1alpha1.Tenant, p *v1alpha1.Project, scope string) []string {
 	return t.Spec.Grants
 }
 
-// ticked are the nodes names tick, vela:all being both trees.
+// ticked are the nodes names tick, vela:all being every tree.
 func ticked(nodes []Node, names []string) []string {
 	out := []string{}
 	all := slices.Contains(names, roles.RoleAll)
@@ -530,7 +554,7 @@ func (s *Store) SetAccess(ctx context.Context, user string, groups []string, ten
 			return err
 		}
 		if first {
-			ceiling = append(c.untouched(), ceiling...)
+			ceiling = append(c.untouched(by), ceiling...)
 		}
 		switch {
 		case !ch.Limited:

@@ -42,6 +42,9 @@ const (
 	apply, del     = kube + "functions:Apply", kube + "functions:Delete"
 )
 
+// templates are the application templates of a hub that generated makes.
+var templates []roles.ApplicationTemplate
+
 // generated is acme's hub with the roles KubeVela writes for a few definitions and packages, as config shapes them.
 func generated(t *testing.T, config roles.Config) (context.Context, *Store) {
 	ctx, s := acme(t)
@@ -67,7 +70,8 @@ func generated(t *testing.T, config roles.Config) (context.Context, *Store) {
 			{Path: "vela/kube", Catalog: true, Functions: []roles.Function{fn("#Get", "read", "objects"), fn("#Apply", "write", "objects"), fn("#Delete", "write", "objects")}},
 			{Path: "vela/op", Catalog: true, Deprecated: "Use vela/kube", Functions: []roles.Function{fn("#Read", "read", "objects"), fn("#Log", "none")}},
 			{Path: "vela/util", Catalog: true, Functions: []roles.Function{fn("#Log", "none")}},
-			{Path: "ext/pager", Functions: []roles.Function{fn("#Page", "read", "objects")}}}})
+			{Path: "ext/pager", Functions: []roles.Function{fn("#Page", "read", "objects")}}},
+		ApplicationTemplates: templates})
 	for i := range out.Roles {
 		r := out.Roles[i].DeepCopy()
 		if r.AggregationRule != nil {
@@ -175,7 +179,7 @@ func TestWhatIsNotAllowedIsNotTold(t *testing.T) {
 	require.False(t, a.Limited)
 	require.ElementsMatch(t, []string{roles.RoleDefinitionsAll, roles.RolePackagesAll}, a.Ticked, "no limit is everything")
 	require.NoError(t, tick(ctx, s, "retail", ScopeLimit, "", a.Ticked, "vela:definitions:components:module:aws", web, kube+"all"))
-	require.Equal(t, []string{roles.RoleClustersAll, "vela:clusters:all:operate", roles.RoleOperationsAll, "vela:definitions:components:module:aws", web, kube + "all"}, tenantOf(t, ctx, s, "retail").Spec.Ceiling)
+	require.Equal(t, []string{roles.RoleClustersAll, "vela:clusters:all:operate", roles.RoleOperationsAll, roles.RoleTemplatesAll, "vela:definitions:components:module:aws", web, kube + "all"}, tenantOf(t, ctx, s, "retail").Spec.Ceiling)
 
 	for _, at := range []struct{ tenant, scope, project string }{{"retail", ScopeTenant, ""}, {"retail", ScopeProject, "store"}, {"shop", ScopeTenant, ""}, {"shop", ScopeLimit, ""}} {
 		a, by := accessAt(t, ctx, s, at.tenant, at.scope, at.project)
@@ -277,4 +281,44 @@ func TestAModuleIsTickedByVersionAndApartFromItsPrereleases(t *testing.T) {
 	require.False(t, level("module:aws").covers(level("module:aws")))
 	_, ok := definitionLevel([]string{"module", "aws", "s3"})
 	require.False(t, ok)
+}
+
+func TestTemplatesAreATreeOfTheirOwn(t *testing.T) {
+	const redis, small, data = "vela:templates:vela-system.redis", "vela:templates:vela-system.redis-small", "vela:templates:category:database"
+	ctx, s := generated(t, roles.FreshInstall())
+	_, by := accessAt(t, ctx, s, "retail", ScopeTenant, "")
+	require.NotContains(t, by, roles.RoleTemplatesAll, "a hub with no templates is not asked about them")
+	require.NoError(t, tick(ctx, s, "retail", ScopeLimit, "", widest(mustNodes(t, ctx, s)), aws))
+	require.Contains(t, tenantOf(t, ctx, s, "retail").Spec.Ceiling, roles.RoleTemplatesAll, "a first limit leaves what the page does not show")
+
+	templates = []roles.ApplicationTemplate{{Namespace: "vela-system", Name: "redis", Category: "Database"}, {Namespace: "vela-system", Name: "redis-small", Category: "database"},
+		{Namespace: "vela-system", Name: "preview"}, {Namespace: "vela-tenant-acme", Name: "secret-plan"}}
+	defer func() { templates = nil }()
+	ctx, s = generated(t, roles.FreshInstall())
+	a, by := accessAt(t, ctx, s, "retail", ScopeTenant, "")
+	require.Equal(t, Node{Level: Level{Tree: TreeTemplates, Groups: []string{"database"}, Name: "redis"}, Role: redis}, by[redis])
+	require.Equal(t, Level{Tree: TreeTemplates}, by[roles.RoleTemplatesAll].Level)
+	require.Equal(t, Level{Tree: TreeTemplates, Groups: []string{"database"}}, by[data].Level)
+	require.True(t, by[data].covers(by[small].Level))
+	require.False(t, by[databases].covers(by[small].Level), "a category of definitions is another thing")
+	for role := range by {
+		require.NotContains(t, role, "secret-plan")
+	}
+	require.NoError(t, tick(ctx, s, "retail", ScopeTenant, "", a.Ticked, append(a.Ticked, data, small)...))
+	require.Contains(t, tenantOf(t, ctx, s, "retail").Spec.Grants, data)
+	require.NotContains(t, tenantOf(t, ctx, s, "retail").Spec.Grants, small, "its category holds it")
+
+	limit, _ := accessAt(t, ctx, s, "retail", ScopeLimit, "")
+	require.NoError(t, tick(ctx, s, "retail", ScopeLimit, "", limit.Ticked, aws, small))
+	require.NotContains(t, tenantOf(t, ctx, s, "retail").Spec.Ceiling, roles.RoleTemplatesAll)
+	_, by = accessAt(t, ctx, s, "retail", ScopeTenant, "")
+	require.Contains(t, by, small)
+	require.NotContains(t, by, redis, "nor told of one it may not have")
+}
+
+func mustNodes(t *testing.T, ctx context.Context, s *Store) []Node {
+	t.Helper()
+	a, err := s.Access(ctx, "eve", nil, true, "retail", ScopeLimit, "")
+	require.NoError(t, err)
+	return a.Nodes
 }

@@ -147,7 +147,7 @@ export const createTopTenant = (child: { name: string; alias?: string }): Promis
 
 /** AccessLevel is what a role selects: everything matching each field set. A single definition or function has a name. */
 export interface AccessLevel {
-  tree: 'definition' | 'package';
+  tree: 'definition' | 'package' | 'template';
   /** module is a definition's module, or a package. */
   module?: string;
   /** type is a definition's type, or what a function does. */

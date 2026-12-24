@@ -61,7 +61,7 @@ const describe = (l: AccessLevel) =>
   ]
     .filter(Boolean)
     .join(' ') ||
-  t(l.tree === 'package' ? 'All Packages' : 'All Definitions');
+  t({ package: 'All Packages', template: 'All Templates', definition: 'All Definitions' }[l.tree]);
 
 /** ruleSections are the Platform's rules, shown to a Tenant that was given some: id, name and kind. */
 const ruleSections: Array<[string, string, 'cluster' | 'namespace']> = [
@@ -308,6 +308,45 @@ export const AccessTab = ({ tenant, alias }: { tenant: string; alias: string }) 
     );
   };
 
+  /** templates are the application templates: categories to tick, then each. */
+  const templates = () => {
+    const q = query.trim().toLowerCase();
+    const all = tree.things.filter((x) => x.tree === 'template');
+    const rows = all
+      .filter((x) => !q || `${x.name} ${(x.groups || []).join(' ')}`.toLowerCase().includes(q))
+      .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    const root = find({ tree: 'template' });
+    return (
+      <>
+        <div className="access-row top">
+          {root ? box(root, t('All Templates')) : <span>{t('All Templates')}</span>}
+        </div>
+        {!q &&
+          facet(
+            'Groups',
+            uniq(all.flatMap((x) => x.groups || [])).map((g) => ({ tree: 'template', groups: [g] })),
+            (l) => say((l.groups || [])[0])
+          )}
+        {rows.map((x) => (
+          <div className="access-row thing" key={x.role}>
+            {box(x, x.name)}
+            {(x.groups || []).map((g) => (
+              <span className="access-count" key={g}>
+                {say(g)}
+              </span>
+            ))}
+            {from(x) && <span className="access-from">{`${t('From')} ${from(x)}`}</span>}
+          </div>
+        ))}
+        {rows.length === 0 && (
+          <div className="access-row">
+            <Translation>Nothing matches</Translation>
+          </div>
+        )}
+      </>
+    );
+  };
+
   if (error) {
     return <div className="tenant-settings-empty">{error}</div>;
   }
@@ -391,6 +430,8 @@ export const AccessTab = ({ tenant, alias }: { tenant: string; alias: string }) 
           {item('all', 'All', true)}
           {definitionTypes.filter(([id]) => has(id)).map(([id, name]) => item(id, name, true))}
           {item('packages', 'Packages')}
+          {(section === 'templates' || tree.things.some((x) => x.tree === 'template')) &&
+            item('templates', 'Application Templates')}
           {!limit && item('readables', 'Configs and Secrets')}
           {ruleSections
             .filter(([id, , kind]) => section === id || given?.rules.some((r) => r.kind === kind))
@@ -424,6 +465,7 @@ export const AccessTab = ({ tenant, alias }: { tenant: string; alias: string }) 
               {access && section === 'all' && branch({ tree: 'definition' }, 'All Definitions')}
               {access && type && branch({ tree: 'definition', type: type[0] }, `All ${type[1]}`)}
               {access && section === 'packages' && branch({ tree: 'package' }, 'All Packages')}
+              {access && section === 'templates' && templates()}
             </div>
           </Loading>
           {ruleKind && given?.can && (
