@@ -175,7 +175,7 @@ func TestWhatIsNotAllowedIsNotTold(t *testing.T) {
 	require.False(t, a.Limited)
 	require.ElementsMatch(t, []string{roles.RoleDefinitionsAll, roles.RolePackagesAll}, a.Ticked, "no limit is everything")
 	require.NoError(t, tick(ctx, s, "retail", ScopeLimit, "", a.Ticked, "vela:definitions:components:module:aws", web, kube+"all"))
-	require.Equal(t, []string{roles.RoleClustersAll, "vela:clusters:all:operate", roles.RoleBlueprintsAll, roles.RoleOperationsAll, "vela:definitions:components:module:aws", web, kube + "all"}, tenantOf(t, ctx, s, "retail").Spec.Ceiling)
+	require.Equal(t, []string{roles.RoleClustersAll, "vela:clusters:all:operate", roles.RoleOperationsAll, "vela:definitions:components:module:aws", web, kube + "all"}, tenantOf(t, ctx, s, "retail").Spec.Ceiling)
 
 	for _, at := range []struct{ tenant, scope, project string }{{"retail", ScopeTenant, ""}, {"retail", ScopeProject, "store"}, {"shop", ScopeTenant, ""}, {"shop", ScopeLimit, ""}} {
 		a, by := accessAt(t, ctx, s, at.tenant, at.scope, at.project)

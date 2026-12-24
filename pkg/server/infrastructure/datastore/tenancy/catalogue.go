@@ -328,7 +328,7 @@ func (c *catalogue) levelsOf(role string) []Level {
 // untouched are what a first limit leaves as it was: what this page does not show.
 func (c *catalogue) untouched() []string {
 	var out []string
-	for _, n := range []string{roles.RoleClustersAll, roles.ClusterOperateRole(roles.RoleClustersAll), roles.RoleBlueprintsAll, roles.RoleOperationsAll} {
+	for _, n := range []string{roles.RoleClustersAll, roles.ClusterOperateRole(roles.RoleClustersAll), roles.RoleOperationsAll} {
 		if _, ok := c.rules[n]; ok {
 			out = append(out, n)
 		}

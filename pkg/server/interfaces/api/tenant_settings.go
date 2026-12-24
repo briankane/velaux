@@ -86,8 +86,28 @@ func (t *tenantSettings) GetWebServiceRoute() *restful.WebService {
 		Param(tenant).Param(ws.QueryParameter("project", "one of the Tenant's projects").DataType("string")).Returns(200, "OK", apis.TenantReadables{}).Writes(apis.TenantReadables{}))
 	ws.Route(ws.PUT("/{tenantName}/readables").To(t.setPrivate).Doc("keep a Config or template the Tenant holds from its projects, or share it with them").Metadata(restfulspec.KeyOpenAPITags, tags).
 		Param(tenant).Reads(apis.SetTenantPrivate{}).Returns(200, "OK", apis.TenantReadables{}).Writes(apis.TenantReadables{}))
+	ws.Route(ws.GET("/{tenantName}/set_up").To(t.setUp).Doc("what the Platform set up for a Tenant").Metadata(restfulspec.KeyOpenAPITags, tags).
+		Param(tenant).Returns(200, "OK", apis.TenantSetUp{}).Writes(apis.TenantSetUp{}))
 	ws.Filter(authCheckFilter)
 	return ws
+}
+
+func (t *tenantSettings) setUp(req *restful.Request, res *restful.Response) {
+	ts, u, err := t.who(req)
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	name := req.PathParameter("tenantName")
+	planes, err := ts.SetUpFor(req.Request.Context(), u.Name, u.Groups, slices.Contains(u.UserRoles, service.AdminRole), name)
+	if errors.Is(err, tenancy.ErrNotReached) {
+		err = refusal(404, "Tenant "+name+" not found")
+	}
+	out := apis.TenantSetUp{Planes: []apis.SetUpPlane{}}
+	for _, x := range planes {
+		out.Planes = append(out.Planes, apis.SetUpPlane{Title: x.Title, Version: x.Version, SharedWith: x.SharedWith, Sets: planeSets(x.Sets), NotReady: x.NotReady})
+	}
+	write(req, res, out, err)
 }
 
 func (t *tenantSettings) who(req *restful.Request) (*tenancy.Store, *model.User, error) {

@@ -24,6 +24,7 @@ import type {
 import { PageHeader } from '../../components/PageHeader';
 import { DestinationsCell, DestinationsDialog, DestinationsTable } from '../../components/TenantDestinations';
 import { AccessTab } from './Access';
+import { SetUp } from './SetUp';
 import { SharingTab } from './Sharing';
 import { PlatformMark } from '../../components/PlatformMark';
 import { PageTab, PageTabs } from '../../components/PageTabs';
@@ -398,6 +399,8 @@ const TenantSettings = (props: Props) => {
           )}
         </Message>
       )}
+
+      {tab === 'overview' && <SetUp tenant={s.name} />}
 
       {tab === 'access' && <AccessTab tenant={s.name} alias={s.alias} />}
 

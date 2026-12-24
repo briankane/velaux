@@ -15,6 +15,7 @@ import {
   AiOutlineGlobal,
   AiOutlineLink,
   AiOutlineSetting,
+  AiOutlineLayout,
   AiOutlineSafety,
 } from 'react-icons/ai';
 import {
@@ -367,6 +368,17 @@ const defaultWorkspaceMenus: Menu[] = [
     name: 'platform-access',
     permission: { resource: 'project:*', action: 'create' },
     relatedRoute: ['^/platform/access$'],
+  },
+  {
+    catalog: 'Admin',
+    workspace: 'admin',
+    type: MenuTypes.Workspace,
+    to: '/platform/blueprints',
+    icon: <AiOutlineLayout></AiOutlineLayout>,
+    label: 'Tenant Blueprints',
+    name: 'tenant-blueprints',
+    permission: { resource: 'project:*', action: 'create' },
+    relatedRoute: ['^/platform/blueprints$'],
   },
   {
     catalog: 'Admin',

@@ -1,3 +1,5 @@
+import type { UIParam } from '@velaux/data';
+
 import { get, post, put, rdelete } from './request';
 
 export interface Subject {
@@ -295,3 +297,111 @@ export const setRuleFor = (change: {
   tenants: string[];
   projects: string[];
 }): Promise<PlatformRules> => put(platformBase, change, true);
+
+/** BlueprintRef names a Tenant blueprint, at a version or with none the newest. */
+export interface BlueprintRef {
+  name: string;
+  namespace?: string;
+  version?: string;
+}
+
+/** PlaneSets are the components a plane sets up once for a Tenant, for each project or for each destination. */
+export interface PlaneSets {
+  scope: 'tenant' | 'project' | 'destination';
+  components: string[];
+}
+
+export interface BlueprintPlane {
+  name: string;
+  title: string;
+  version: string;
+  /** after names the planes that go first. */
+  after?: string[];
+  sets: PlaneSets[];
+}
+
+export interface PlatformBlueprint {
+  name: string;
+  namespace: string;
+  title: string;
+  description?: string;
+  /** revisions are the published versions, the newest first. */
+  revisions: Array<{ version: string; planes: BlueprintPlane[] }>;
+}
+
+export interface PlatformPlane {
+  name: string;
+  namespace: string;
+  title: string;
+  description?: string;
+  version: string;
+  sets: PlaneSets[];
+  usedBy: string[];
+}
+
+/** TenantFollows is the blueprint a Tenant follows and how that is doing. */
+export interface TenantFollows {
+  name: string;
+  alias: string;
+  depth: number;
+  /** own is the blueprint named on the Tenant itself. */
+  own?: BlueprintRef;
+  title?: string;
+  version?: string;
+  /** from is the Tenant above that names it. */
+  from?: string;
+  fromDefault?: boolean;
+  /** values is set where the Tenant differs from the blueprint. */
+  values?: boolean;
+  notReady?: number;
+  problem?: string;
+}
+
+export interface PlatformBlueprints {
+  default?: BlueprintRef;
+  tenants: TenantFollows[];
+  blueprints: PlatformBlueprint[];
+  planes: PlatformPlane[];
+  can: boolean;
+}
+
+export type PlaneValues = Record<string, Record<string, any>>;
+
+/** PlaneForm is what may be set on a plane: inherited is what a Tenant gets with nothing set, values what is set for it. */
+export interface PlaneForm {
+  name: string;
+  title: string;
+  uiSchema?: UIParam[];
+  problem?: string;
+  inherited?: Record<string, any>;
+  values?: Record<string, any>;
+}
+
+const blueprintsBase = '/api/v1/platform_blueprints';
+
+export const loadBlueprints = (): Promise<PlatformBlueprints> => get(blueprintsBase, { customError: true });
+
+export const setDefaultBlueprint = (change: { was?: BlueprintRef; to?: BlueprintRef }): Promise<PlatformBlueprints> =>
+  put(`${blueprintsBase}/default`, change, true);
+
+export const loadBlueprintForm = (tenant: string, ref?: BlueprintRef): Promise<{ planes: PlaneForm[] }> =>
+  get(`${blueprintsBase}/tenants/${tenant}/form`, { params: ref || {}, customError: true });
+
+export const setTenantBlueprint = (
+  tenant: string,
+  change: { was?: BlueprintRef; to?: BlueprintRef; wasValues: PlaneValues; values: PlaneValues }
+): Promise<PlatformBlueprints> => put(`${blueprintsBase}/tenants/${tenant}`, change, true);
+
+/** SetUpPlane is a plane the Platform set up for a Tenant, as the Tenant's own admins see it. */
+export interface SetUpPlane {
+  title: string;
+  version: string;
+  /** sharedWith is the Tenant above it is set up once for. */
+  sharedWith?: string;
+  sets: PlaneSets[];
+  /** notReady are the places it is not set up in yet. */
+  notReady?: string[];
+}
+
+export const loadSetUp = (name: string): Promise<{ planes: SetUpPlane[] }> =>
+  get(`${base}/${name}/set_up`, { customError: true });

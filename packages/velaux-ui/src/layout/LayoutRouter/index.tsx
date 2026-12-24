@@ -1,4 +1,5 @@
 import PlatformAccess from '../../pages/PlatformAccess';
+import TenantBlueprints from '../../pages/TenantBlueprints';
 import PlatformTenants from '../../pages/PlatformTenants';
 import TenantSettings from '../../pages/TenantSettings';
 import { Redirect, Route, Switch } from 'dva/router';
@@ -327,6 +328,7 @@ export default function Router() {
       />
       <Route exact path="/platform/tenants" component={PlatformTenants} />
       <Route exact path="/platform/access" component={PlatformAccess} />
+      <Route exact path="/platform/blueprints" component={TenantBlueprints} />
       <Route exact path="/tenant-settings" render={() => <Redirect to="/tenant-settings/overview" />} />
       <Route exact path="/tenant-settings/:tab" component={TenantSettings} />
       <Route

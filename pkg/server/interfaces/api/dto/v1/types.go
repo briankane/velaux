@@ -2061,6 +2061,128 @@ type PlatformRules struct {
 	Can bool `json:"can"`
 }
 
+// BlueprintRef names a Tenant blueprint, at a version or with none the newest.
+type BlueprintRef struct {
+	Name      string `json:"name"`
+	Namespace string `json:"namespace,omitempty"`
+	Version   string `json:"version,omitempty"`
+}
+
+// PlaneSets are the components a plane sets up once for a Tenant, for each project or for each destination.
+type PlaneSets struct {
+	// Scope is tenant, project or destination
+	Scope      string   `json:"scope"`
+	Components []string `json:"components"`
+}
+
+// BlueprintPlane is a plane in a blueprint. After names those that go first.
+type BlueprintPlane struct {
+	Name    string      `json:"name"`
+	Title   string      `json:"title"`
+	Version string      `json:"version"`
+	After   []string    `json:"after,omitempty"`
+	Sets    []PlaneSets `json:"sets"`
+}
+
+// BlueprintRevision is a published version of a blueprint.
+type BlueprintRevision struct {
+	Version string           `json:"version"`
+	Planes  []BlueprintPlane `json:"planes"`
+}
+
+// PlatformBlueprint is a blueprint Tenants may follow, its newest version first.
+type PlatformBlueprint struct {
+	Name        string              `json:"name"`
+	Namespace   string              `json:"namespace"`
+	Title       string              `json:"title"`
+	Description string              `json:"description,omitempty"`
+	Revisions   []BlueprintRevision `json:"revisions"`
+}
+
+// PlatformPlane is a plane at its newest version, and the blueprints it is in.
+type PlatformPlane struct {
+	Name        string      `json:"name"`
+	Namespace   string      `json:"namespace"`
+	Title       string      `json:"title"`
+	Description string      `json:"description,omitempty"`
+	Version     string      `json:"version"`
+	Sets        []PlaneSets `json:"sets"`
+	UsedBy      []string    `json:"usedBy"`
+}
+
+// TenantFollows is the blueprint a Tenant follows and how that is doing.
+type TenantFollows struct {
+	Name  string `json:"name"`
+	Alias string `json:"alias"`
+	Depth int    `json:"depth"`
+	// Own is the blueprint named on the Tenant itself
+	Own     *BlueprintRef `json:"own,omitempty"`
+	Title   string        `json:"title,omitempty"`
+	Version string        `json:"version,omitempty"`
+	// From is the Tenant above that names it
+	From        string `json:"from,omitempty"`
+	FromDefault bool   `json:"fromDefault,omitempty"`
+	// Values is set where the Tenant differs from the blueprint
+	Values bool `json:"values,omitempty"`
+	// NotReady counts the places something is not set up in
+	NotReady int    `json:"notReady,omitempty"`
+	Problem  string `json:"problem,omitempty"`
+}
+
+// PlatformBlueprints are what the Platform sets up, and which Tenants follow what.
+type PlatformBlueprints struct {
+	Default    *BlueprintRef       `json:"default,omitempty"`
+	Tenants    []TenantFollows     `json:"tenants"`
+	Blueprints []PlatformBlueprint `json:"blueprints"`
+	Planes     []PlatformPlane     `json:"planes"`
+	// Can is whether the hub lets the caller change who follows what
+	Can bool `json:"can"`
+}
+
+// SetDefaultBlueprint is what Tenants that name no blueprint follow from now on, and what it was when the person looked.
+type SetDefaultBlueprint struct {
+	Was *BlueprintRef `json:"was,omitempty"`
+	To  *BlueprintRef `json:"to,omitempty"`
+}
+
+// SetTenantBlueprint is what a Tenant follows from now on and its values by plane, and what they were when the person looked.
+type SetTenantBlueprint struct {
+	Was       *BlueprintRef                     `json:"was,omitempty"`
+	To        *BlueprintRef                     `json:"to,omitempty"`
+	WasValues map[string]map[string]interface{} `json:"wasValues,omitempty"`
+	Values    map[string]map[string]interface{} `json:"values,omitempty"`
+}
+
+// PlaneForm is what may be set on a plane: Inherited is what a Tenant gets with nothing set, and Values what is set for it.
+type PlaneForm struct {
+	Name      string                 `json:"name"`
+	Title     string                 `json:"title"`
+	UISchema  schema.UISchema        `json:"uiSchema"`
+	Problem   string                 `json:"problem,omitempty"`
+	Inherited map[string]interface{} `json:"inherited"`
+	Values    map[string]interface{} `json:"values,omitempty"`
+}
+
+// BlueprintForm is what may be set for a Tenant following a blueprint.
+type BlueprintForm struct {
+	Planes []PlaneForm `json:"planes"`
+}
+
+// SetUpPlane is a plane the Platform set up for a Tenant, as the Tenant's own admins see it.
+type SetUpPlane struct {
+	Title   string `json:"title"`
+	Version string `json:"version"`
+	// SharedWith is the Tenant above it is set up once for
+	SharedWith string      `json:"sharedWith,omitempty"`
+	Sets       []PlaneSets `json:"sets"`
+	NotReady   []string    `json:"notReady,omitempty"`
+}
+
+// TenantSetUp is what the Platform set up for a Tenant.
+type TenantSetUp struct {
+	Planes []SetUpPlane `json:"planes"`
+}
+
 // InUse is an Application using what its project may no longer.
 type InUse struct {
 	Namespace   string    `json:"namespace"`

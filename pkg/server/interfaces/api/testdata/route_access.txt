@@ -122,7 +122,10 @@ hub GET /api/v1/permission_sets/{setName} permissionSet:detail
 hub GET /api/v1/permission_sets/{setName}/grants permissionSet:detail
 hub GET /api/v1/permissions permission:list
 hub GET /api/v1/pipelines/ signed-in
+hub GET /api/v1/platform_blueprints/ signed-in
+hub GET /api/v1/platform_blueprints/tenants/{tenantName}/form signed-in
 hub GET /api/v1/platform_rules/ signed-in
+hub GET /api/v1/platform_rules/in_use signed-in
 hub GET /api/v1/plugins/ signed-in
 hub GET /api/v1/plugins/{pluginId} signed-in
 hub GET /api/v1/portal_trust/ portalTrust:detail
@@ -177,6 +180,7 @@ hub GET /api/v1/tenant_settings/{tenantName} signed-in
 hub GET /api/v1/tenant_settings/{tenantName}/access signed-in
 hub GET /api/v1/tenant_settings/{tenantName}/readables signed-in
 hub GET /api/v1/tenant_settings/{tenantName}/rules signed-in
+hub GET /api/v1/tenant_settings/{tenantName}/set_up signed-in
 hub GET /api/v1/tenants/ signed-in
 hub GET /api/v1/token_integrations/ tokenIntegration:list
 hub GET /api/v1/token_integrations/machine_access tokenIntegration:list
@@ -301,6 +305,8 @@ hub PUT /api/v1/defkit/{name} defkit:update definition:update
 hub PUT /api/v1/envs/{envName} environment:update
 hub PUT /api/v1/group_mappings/ role:update
 hub PUT /api/v1/permission_sets/{setName} permissionSet:update
+hub PUT /api/v1/platform_blueprints/default signed-in
+hub PUT /api/v1/platform_blueprints/tenants/{tenantName} signed-in
 hub PUT /api/v1/platform_rules/ signed-in
 hub PUT /api/v1/portal_trust/ portalTrust:update
 hub PUT /api/v1/projects/{projectName} project:update
