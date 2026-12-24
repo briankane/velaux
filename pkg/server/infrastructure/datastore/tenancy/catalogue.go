@@ -325,7 +325,8 @@ func operationLevel(r rbacv1.ClusterRole) (Level, bool) {
 		if g := r.Labels[roles.LabelOperationCategory]; g != "" {
 			l.Groups = []string{g}
 		}
-		return l, hubs
+		// What KubeVela runs as a Tenant, a project or an addon goes is run in no project, so there is nobody here to give it to.
+		return l, hubs && !slices.Contains([]string{"Tenant", "Project", "Addon"}, r.Labels[labelOperationScope])
 	case kind == "module" && !strings.Contains(value, ":"):
 		l.Module = value
 		return l, true
@@ -337,6 +338,9 @@ func operationLevel(r rbacv1.ClusterRole) (Level, bool) {
 }
 
 const operationsPrefix = "vela:operations:"
+
+// labelOperationScope is, on an operation's role, what its template attaches to. A role without it is listed.
+const labelOperationScope = "access.oam.dev/operation-scope"
 
 // isOperation tells the roles a Tenant or a project lists as operations from those it lists as grants.
 func isOperation(role string) bool { return strings.HasPrefix(role, operationsPrefix) }

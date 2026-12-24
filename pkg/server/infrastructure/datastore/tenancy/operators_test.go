@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	rbacv1 "k8s.io/api/rbac/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
@@ -59,6 +60,22 @@ func TestOperationsAreATreeOfTheirOwn(t *testing.T) {
 	require.NotContains(t, tenantOf(t, ctx, s, "retail").Spec.Ceiling, roles.RoleOperationsAll)
 	_, by = accessAt(t, ctx, s, "retail", ScopeTenant, "")
 	require.NotContains(t, by, failover, "nor told of one it may not have")
+}
+
+func TestWhatRunsInNoProjectIsNotListed(t *testing.T) {
+	operations = []roles.OperationTemplate{{Namespace: "vela-system", Name: "offboard", Module: "platform", Impact: "safe"}, {Namespace: "vela-system", Name: "to-gcp", Module: "storage", Impact: "safe"}}
+	defer func() { operations = nil }()
+	ctx, s := generated(t, roles.FreshInstall())
+	for name, scope := range map[string]string{"offboard": "Tenant", "to-gcp": "Component"} {
+		r := &rbacv1.ClusterRole{}
+		require.NoError(t, s.Client.Get(ctx, client.ObjectKey{Name: "vela:operations:vela-system." + name}, r))
+		r.Labels[labelOperationScope] = scope
+		require.NoError(t, s.Client.Update(ctx, r))
+	}
+	_, by := accessAt(t, ctx, s, "retail", ScopeTenant, "")
+	require.Contains(t, by, "vela:operations:vela-system.to-gcp", "a migration is approved by the project's people")
+	require.NotContains(t, by, "vela:operations:vela-system.offboard")
+	require.NotContains(t, by, "vela:operations:module:platform", "nor a level with nothing else in it")
 }
 
 func projectOf(t *testing.T, s *Store, tenant, name string) *v1alpha1.Project {
