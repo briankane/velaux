@@ -42,6 +42,15 @@ describe('a Tenant that is being removed', () => {
     });
   });
 
+  it('is not offered a restart again once KubeVela could not', () => {
+    const refused = removal({ restartRefused: true });
+    [note(refused), banner(refused)].forEach((html) => {
+      expect(html).not.to.contain('data-action');
+      expect(text(html)).to.contain('It could not be restarted. Ask a hub admin.');
+    });
+    expect(text(note(removal({ restartRefused: true, canOpen: true })))).to.contain('Restart or skip its Operation.');
+  });
+
   it('says what it waits for, and nothing of a restart while it runs', () => {
     const running = removal({ state: 'Running', canOpen: true });
     expect(text(note(running))).to.equal('Removing|It waits for its Operation.|Open Operation');

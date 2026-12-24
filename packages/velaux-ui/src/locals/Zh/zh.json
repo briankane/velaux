@@ -1677,6 +1677,7 @@
   "Removal Failed": "移除失败",
   "Restart or skip its Operation.": "请重启或跳过其 Operation。",
   "Restart it, or ask a hub admin.": "请重启，或联系 Hub 管理员。",
+  "It could not be restarted. Ask a hub admin.": "无法重启。请联系 Hub 管理员。",
   "Ask a hub admin.": "请联系 Hub 管理员。",
   "It waits for its Operation.": "正在等待其 Operation。",
   "Its projects and everybody\u2019s access are going.": "其项目和所有人的访问权限正在移除。",

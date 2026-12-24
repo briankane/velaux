@@ -99,6 +99,8 @@ type operationHub struct {
 	refuseAction map[v2alpha1.OperationAction]string
 	unreadable   map[string]bool
 	repeatable   map[string]bool
+	// refuseTenant is what it says to anybody who changes a Tenant.
+	refuseTenant string
 }
 
 func denied(why string, causes ...metav1.StatusCause) error {

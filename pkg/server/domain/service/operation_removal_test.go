@@ -18,16 +18,17 @@ package service
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	authnv1 "k8s.io/api/authentication/v1"
 	authorizationv1 "k8s.io/api/authorization/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apiserver/pkg/endpoints/request"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -116,7 +117,19 @@ func removalsHub(t *testing.T, objs ...client.Object) *operationHub {
 				r.Status.Allowed = slices.Contains(groups(ctx), tenantLeads) && a.Verb == "delete" && a.Resource == "tenants" && a.Name == "acme"
 				return nil
 			}
+			if who, ok := obj.(*authnv1.SelfSubjectReview); ok {
+				u, _ := request.UserFrom(ctx)
+				require.NotNil(t, u, "it is asked as the person")
+				who.Status.UserInfo.Username = u.GetName()
+				return nil
+			}
 			return c.Create(ctx, obj, opts...)
+		},
+		Patch: func(ctx context.Context, c client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+			if _, ok := obj.(*v1alpha1.Tenant); ok && (h.refuseTenant != "" || !slices.Contains(groups(ctx), tenantLeads)) {
+				return apierrors.NewForbidden(schema.GroupResource{Group: "core.oam.dev", Resource: "tenants"}, obj.GetName(), errors.New(h.refuseTenant))
+			}
+			return c.Patch(ctx, obj, patch, opts...)
 		},
 		SubResourcePatch: func(ctx context.Context, c client.Client, sub string, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {
 			if err := reaches(ctx); err != nil {
@@ -248,31 +261,35 @@ func TestAMigrationIsSkippedByWhoMaySkip(t *testing.T) {
 
 func TestRestartRemoval(t *testing.T) {
 	target := v2alpha1.OperationTarget{Kind: v2alpha1.OperationTargetTenant, Name: "acme"}
-	failed, done := workflowv1alpha1.WorkflowStepPhaseFailed, workflowv1alpha1.WorkflowStepPhaseSucceeded
-	fresh := func(phase v2alpha1.OperationPhase, uid types.UID) *operationHub {
-		acme, op := asAcme(phase, stepIs("export", "x", done), stepIs("check", "x", failed), stepIs("remove", "remove-target", workflowv1alpha1.WorkflowStepPhaseSkipped))
-		op.Spec.Removal.UID = uid
+	restart := func(who, refuse string, target v2alpha1.OperationTarget) (string, []asked, error) {
+		t.Helper()
+		acme, op := asAcme(v2alpha1.OperationPhaseFailed, stepIs("export", "x", workflowv1alpha1.WorkflowStepPhaseFailed))
 		h := removalsHub(t, acme, op)
-		h.repeatable["x"], h.repeatable["remove-target"] = true, true
-		return h
+		h.refuseTenant = refuse
+		err := h.svc.RestartRemoval(signedInAs(who, ""), target)
+		require.NoError(t, h.cli.Get(context.Background(), client.ObjectKeyFromObject(acme), acme))
+		return acme.Annotations[kvtenancy.AnnotationRestartRemoval], h.asked, err
 	}
-	h := fresh(v2alpha1.OperationPhaseFailed, "uid-1")
-	require.NoError(t, h.svc.RestartRemoval(signedInAs("oisin", ""), target), "by who may delete it, though they can't read it")
-	assert.Equal(t, []asked{{by: "oisin", request: v2alpha1.OperationRequest{Action: v2alpha1.OperationActionRestart, Step: "check"}}}, h.asked,
-		"in their name, from the step that failed")
+	mark, asked, err := restart("oisin", "", target)
+	require.NoError(t, err, "by who may delete it, though they can't read the Operation")
+	assert.Equal(t, "oisin", mark, "it is asked of the Tenant, by the person themselves")
+	assert.Empty(t, asked, "and of the Operation by KubeVela alone")
 
-	h = fresh(v2alpha1.OperationPhaseFailed, "uid-1")
-	for _, who := range []string{"conor", "niamh"} {
-		require.ErrorIs(t, h.svc.RestartRemoval(signedInAs(who, ""), target), bcode.ErrRemovalNotYours, who)
+	for name, tc := range map[string]struct {
+		who, refuse string
+		target      v2alpha1.OperationTarget
+		want        error
+	}{
+		"somebody with no rights":           {who: "conor", target: target, want: bcode.ErrRemovalNotYours},
+		"a hub admin who may not delete it": {who: "niamh", target: target, want: bcode.ErrRemovalNotYours},
+		"a disabled user":                   {who: "left", target: target, want: bcode.ErrUserDisabled},
+		"another Tenant":                    {who: "oisin", target: v2alpha1.OperationTarget{Kind: v2alpha1.OperationTargetTenant, Name: "globex"}, want: bcode.ErrRemovalNotYours},
+		"a project of the name":             {who: "oisin", target: v2alpha1.OperationTarget{Kind: v2alpha1.OperationTargetProject, Tenant: "acme", Name: "acme"}, want: bcode.ErrRemovalNotYours},
+		"one the hub refuses":               {who: "oisin", refuse: "there is nothing to restart", target: target, want: bcode.ErrRemovalNotRestarted},
+	} {
+		mark, asked, err := restart(tc.who, tc.refuse, tc.target)
+		require.ErrorIs(t, err, tc.want, name)
+		assert.Empty(t, mark, name)
+		assert.Empty(t, asked, name)
 	}
-	require.ErrorIs(t, h.svc.RestartRemoval(signedInAs("oisin", ""), v2alpha1.OperationTarget{Kind: v2alpha1.OperationTargetTenant, Name: "globex"}), bcode.ErrRemovalNotYours)
-	require.ErrorIs(t, h.svc.RestartRemoval(signedInAs("oisin", ""), v2alpha1.OperationTarget{Kind: v2alpha1.OperationTargetProject, Tenant: "acme", Name: "acme"}), bcode.ErrRemovalNotYours)
-	assert.Empty(t, h.asked, "nothing is asked of KubeVela for somebody who may not")
-
-	h = fresh(v2alpha1.OperationPhaseRunning, "uid-1")
-	require.ErrorIs(t, h.svc.RestartRemoval(signedInAs("oisin", ""), target), bcode.ErrRemovalNotRestarted, "without what KubeVela said, which tells of its steps")
-
-	h = fresh(v2alpha1.OperationPhaseFailed, "uid-9")
-	require.ErrorIs(t, h.svc.RestartRemoval(signedInAs("oisin", ""), target), bcode.ErrRemovalNotRestarted, "one for another Tenant of the name is not theirs")
-	assert.Empty(t, h.asked)
 }

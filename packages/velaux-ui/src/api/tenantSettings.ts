@@ -81,6 +81,7 @@ export interface Removal {
   operation?: string;
   canOpen?: boolean;
   canRestart?: boolean;
+  restartRefused?: boolean;
 }
 
 /** RemovalHook is the OperationTemplate that runs first, and the step in which the Tenant or Project goes. */

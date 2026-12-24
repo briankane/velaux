@@ -58,6 +58,8 @@ type Removal struct {
 	Operation string
 	// CanOpen is whether the person may read the Operation, and CanRestart whether they may have a failed one run again.
 	CanOpen, CanRestart bool
+	// RestartRefused is that KubeVela could not run the failed one again when somebody last asked.
+	RestartRefused bool
 }
 
 // RemovalHook is an OperationTemplate that runs before a Tenant or a Project is removed.
@@ -83,6 +85,8 @@ func (s *Store) removal(ctx context.Context, c client.Client, o client.Object, t
 		r.State = RemovalRunning
 	case kvtenancy.RemovalOperationFailed:
 		r.State = RemovalFailed
+	case kvtenancy.RemovalRestartRefused:
+		r.State, r.RestartRefused = RemovalFailed, true
 	default:
 		r.State, r.Reason = RemovalWaiting, held.Message
 		return r
@@ -90,12 +94,12 @@ func (s *Store) removal(ctx context.Context, c client.Client, o client.Object, t
 	op := oamoperation.NewRemoval("", target, v2alpha1.OperationRemoved{UID: o.GetUID()})
 	r.Operation = op.Name
 	r.CanOpen = s.may(ctx, c, "get", "operations", op.Namespace, op.Name)
-	if r.State == RemovalFailed {
+	if r.State == RemovalFailed && !r.RestartRefused {
 		key, resource := oamoperation.TargetKey(&target), "tenants"
 		if target.Kind == v2alpha1.OperationTargetProject {
 			resource = "projects"
 		}
-		r.CanRestart = s.may(ctx, c, "delete", resource, key.Namespace, key.Name)
+		r.CanRestart = s.may(ctx, c, "delete", resource, key.Namespace, key.Name) && s.may(ctx, c, "patch", resource, key.Namespace, key.Name)
 	}
 	return r
 }

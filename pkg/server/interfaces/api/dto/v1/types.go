@@ -2404,6 +2404,8 @@ type Removal struct {
 	Operation  string `json:"operation,omitempty"`
 	CanOpen    bool   `json:"canOpen,omitempty"`
 	CanRestart bool   `json:"canRestart,omitempty"`
+	// RestartRefused is that KubeVela could not run it again when somebody last asked
+	RestartRefused bool `json:"restartRefused,omitempty"`
 }
 
 // RemovalHook is an OperationTemplate that runs before a Tenant or a Project is removed, with the step in which that goes.
