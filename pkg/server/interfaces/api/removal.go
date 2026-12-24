@@ -26,8 +26,9 @@ import (
 	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 )
 
-// removal is the API for the Operations that remove Tenants, Projects and addons. They are in no project, so VelaUX's own roles say
-// nothing of them: any signed-in person may call it, and the hub decides what they see and do.
+// removal is the API for the Operations that remove Tenants, Projects and addons. They are in no project, so VelaUX's own
+// project roles say nothing of them: any signed-in person may call it, and the hub decides what they see and do. VelaUX's
+// Administrators may also open, restart and skip those that remove addons.
 type removal struct {
 	OperationService service.OperationService `inject:""`
 }
