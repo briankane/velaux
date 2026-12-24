@@ -65,5 +65,5 @@ func removalOf(r *tenancy.Removal) *apis.Removal {
 	if r == nil {
 		return nil
 	}
-	return &apis.Removal{State: string(r.State), Deleted: r.Deleted, Reason: r.Reason, Operation: r.Operation, CanOpen: r.CanOpen, CanRestart: r.CanRestart}
+	return &apis.Removal{State: string(r.State), Deleted: r.Deleted, Reason: r.Reason, Operation: r.Operation, CanOpen: r.CanOpen, CanRestart: r.CanRestart, RestartRefused: r.RestartRefused}
 }

@@ -141,11 +141,10 @@ func reached(phase workflowv1alpha1.WorkflowStepPhase) bool {
 	return phase != "" && phase != workflowv1alpha1.WorkflowStepPhasePending && phase != workflowv1alpha1.WorkflowStepPhaseSkipped
 }
 
-// RestartRemoval runs the failed Operation that removes target again, from the step that failed, for somebody who may delete
-// target. They may not be able to read the Operation, or to write to one in vela-system, so once the hub has said that they
-// may delete target VelaUX asks for them, in their name, and tells them nothing of what the Operation holds.
+// RestartRemoval has KubeVela run the failed Operation that removes target again, for somebody who may delete target. They ask
+// it of target itself, as themselves, since the Operation need not be theirs to read or to write to.
 func (o *operationServiceImpl) RestartRemoval(ctx context.Context, target v2alpha1.OperationTarget) error {
-	as, err := o.themselves(ctx)
+	ctx, err := o.themselves(ctx)
 	if err != nil {
 		return err
 	}
@@ -155,42 +154,20 @@ func (o *operationServiceImpl) RestartRemoval(ctx context.Context, target v2alph
 	if target.Kind == v2alpha1.OperationTargetProject {
 		object, resource = &v1alpha1.Project{}, "projects"
 	}
+	object.SetNamespace(key.Namespace)
+	object.SetName(key.Name)
 	review := &authorizationv1.SelfSubjectAccessReview{Spec: authorizationv1.SelfSubjectAccessReviewSpec{ResourceAttributes: &authorizationv1.ResourceAttributes{
 		Verb: "delete", Group: v1alpha1.Group, Version: v1alpha1.Version, Resource: resource, Namespace: key.Namespace, Name: key.Name}}}
-	if err := o.KubeClient.Create(as, review); err != nil {
+	if err := o.KubeClient.Create(ctx, review); err != nil {
 		return err
 	}
 	if !review.Status.Allowed {
 		return bcode.ErrRemovalNotYours
 	}
-	name, _ := utils.UsernameFrom(as)
-	admin := utils.WithUserInProject(ctx, name, "", []string{model.RoleAdmin})
-	if err := o.KubeClient.Get(admin, key, object); err != nil {
-		return err
-	}
-	op := oamoperation.NewRemoval("", target, v2alpha1.OperationRemoved{UID: object.GetUID()})
-	if err := o.KubeClient.Get(admin, client.ObjectKeyFromObject(op), op); err != nil {
-		return asRefusal(err)
-	}
-	if object.GetDeletionTimestamp() == nil || op.Spec.Removal == nil || op.Spec.Removal.UID != object.GetUID() {
-		return bcode.ErrRemovalNotRestarted
-	}
-	err = o.ask(admin, op, v2alpha1.OperationRequest{Action: v2alpha1.OperationActionRestart, Step: failedStep(op)})
-	if err != nil && isRefusal(err) {
-		klog.Infof("the removal %s was not restarted for %s: %s", op.Name, name, err.Error())
+	err = kvtenancy.RestartRemoval(ctx, o.KubeClient, object)
+	if apierrors.IsForbidden(err) || apierrors.IsInvalid(err) || apierrors.IsNotFound(err) {
+		klog.Infof("the removal of %s %s was not restarted: %s", target.Kind, key, err.Error())
 		return bcode.ErrRemovalNotRestarted
 	}
 	return err
-}
-
-// failedStep is the step op failed at, or "" to start over.
-func failedStep(op *v2alpha1.Operation) string {
-	for _, w := range op.Status.Workflows {
-		for _, s := range w.Steps {
-			if s.Phase == workflowv1alpha1.WorkflowStepPhaseFailed {
-				return s.Name
-			}
-		}
-	}
-	return ""
 }

@@ -25,8 +25,15 @@ const OpenOperation = ({ removal, button }: { removal: Removal; button?: boolean
   ) : null;
 
 // what somebody can do about a removal whose Operation failed.
-const next = (r: Removal) =>
-  r.canOpen ? 'Restart or skip its Operation.' : r.canRestart ? 'Restart it, or ask a hub admin.' : 'Ask a hub admin.';
+const next = (r: Removal) => {
+  if (r.canOpen) {
+    return 'Restart or skip its Operation.';
+  }
+  if (r.restartRefused) {
+    return 'It could not be restarted. Ask a hub admin.';
+  }
+  return r.canRestart ? 'Restart it, or ask a hub admin.' : 'Ask a hub admin.';
+};
 
 // RemovalNote is how the removal of a row's Tenant or Project stands, and what there is to do about it.
 export const RemovalNote = ({ removal, onRestart }: { removal: Removal; onRestart: () => void }) => {
