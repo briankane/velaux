@@ -1,5 +1,7 @@
 // The parts of KubeVela's cluster infrastructure kinds (core.oam.dev/v1beta1) the screens read, as the API has them.
 
+import type { WorkflowStep } from '@velaux/data';
+
 import type { StepStatus, TemplateStep } from '../Operations/types';
 
 export interface Meta {
@@ -106,7 +108,37 @@ export interface Plane {
   metadata: Meta;
   latest?: string;
   revisions: Array<Revision<PlaneSpec>>;
-  usedBy: string[];
+  // usedBy is every published blueprint version that has the plane, the newest first, and the plane's revision in each.
+  usedBy: Array<{ blueprint: string; revision: string; newest?: boolean; plane: string }>;
+  // clusters are those the plane is on, and at which of its revisions.
+  clusters: Array<{ name: string; revision: string }>;
+}
+
+// Strategy is a ClusterRolloutStrategy. Its steps are as the workflow editor has them.
+export interface Strategy {
+  metadata: Meta;
+  description?: string;
+  steps: WorkflowStep[];
+  // rollouts is how many have used it, and running how many are now.
+  rollouts?: number;
+  running?: number;
+  lastUsed?: string;
+  editable?: boolean;
+}
+
+export interface StrategyDraft {
+  name: string;
+  description?: string;
+  steps: WorkflowStep[];
+}
+
+// RolloutDraft is a rollout whose steps are edited before it starts.
+export interface RolloutDraft {
+  blueprint: string;
+  namespace?: string;
+  revision?: string;
+  strategy?: string;
+  steps: WorkflowStep[];
 }
 
 export type MemberPhase = 'Creating' | 'Joining' | 'Ready' | 'NotReady' | 'Leaving';
@@ -150,6 +182,8 @@ export interface Rollout {
   spec: {
     targetBlueprint: BlueprintRef;
     strategyRef?: { name: string };
+    // workflow is set where the steps are the rollout's own.
+    workflow?: { steps: TemplateStep[] };
     paused?: boolean;
     invoker?: { user: string };
   };

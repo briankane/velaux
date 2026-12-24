@@ -134,7 +134,7 @@ const defaultWorkspaceMenus: Menu[] = [
     label: 'Rollouts',
     name: 'cluster-rollouts',
     permission: { resource: 'cluster:*', action: 'list' },
-    relatedRoute: ['^/cluster-rollouts'],
+    relatedRoute: ['^/cluster-rollouts', '^/cluster-strategies'],
   },
   {
     catalog: 'Delivery',

@@ -1,15 +1,15 @@
-import { Dialog, Form, Message, Select } from '@alifd/next';
+import { Button, Dialog, Form, Message, Select } from '@alifd/next';
 import { routerRedux } from 'dva/router';
 import React, { useEffect, useState } from 'react';
 
 import { listStrategies, startRollout } from '../../api/clusterInfra';
+import { Translation } from '../../components/Translation';
 import { locale } from '../../utils/locale';
 import { connect } from 'dva';
 import { namespaceOf, rolloutLink } from './model';
 import { t } from './shared';
-import type { Blueprint } from './types';
-
-type Strategy = { name: string; description?: string; steps: string[] };
+import { PlaneMoves } from './planes';
+import type { Blueprint, RolloutDraft, Strategy } from './types';
 
 const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) => void }) => {
   const { b, onClose, dispatch } = props;
@@ -22,7 +22,7 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
   }, []);
   const moved = b.clusters.filter((c) => !c.pinned && c.revision !== revision);
   const pinned = b.clusters.filter((c) => c.pinned).length;
-  const plan = strategies.find((s) => s.name === strategy);
+  const plan = strategies.find((s) => s.metadata.name === strategy);
   const start = () => {
     setStarting(true);
     startRollout({
@@ -37,6 +37,17 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
       })
       .catch((e: any) => Message.error(e?.Message || t('The hub refused the rollout')))
       .finally(() => setStarting(false));
+  };
+  const editSteps = () => {
+    const draft: RolloutDraft = {
+      blueprint: b.metadata.name,
+      namespace: b.metadata.namespace,
+      revision,
+      strategy: strategy || undefined,
+      steps: plan?.steps || [],
+    };
+    onClose();
+    dispatch?.(routerRedux.push({ pathname: '/cluster-rollouts/new', state: draft }));
   };
   return (
     <Dialog
@@ -68,11 +79,14 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
             style={{ width: '100%' }}
             dataSource={[
               { value: '', label: t('All at Once') },
-              ...strategies.map((s) => ({ value: s.name, label: s.name })),
+              ...strategies.map((s) => ({ value: s.metadata.name, label: s.metadata.name })),
             ]}
             onChange={(v: string) => setStrategy(v)}
             aria-label="Strategy"
           />
+          <Button text type="primary" className="ci-edit-steps" disabled={!moved.length} onClick={editSteps}>
+            <Translation>Edit Steps for This Rollout</Translation>
+          </Button>
           <div className="op-help">
             {plan
               ? plan.description
@@ -83,13 +97,14 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
       {plan && (
         <ol className="op-plan">
           {plan.steps.map((s) => (
-            <li key={s}>{s}</li>
+            <li key={s.name}>{s.alias || s.name}</li>
           ))}
         </ol>
       )}
       <div className="op-notice tone-progressing">
         <strong>{moved.length}</strong> {t(moved.length === 1 ? 'cluster moves' : 'clusters move')}:{' '}
         {moved.map((c) => c.name).join(', ')}
+        <PlaneMoves b={b} from={moved.map((c) => c.revision)} to={revision} />
         {pinned > 0 && (
           <div>
             {pinned} {t(pinned === 1 ? 'pinned cluster stays' : 'pinned clusters stay')}.

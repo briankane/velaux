@@ -29,10 +29,14 @@ import {
   ClusterBlueprintDetail,
   ClusterBlueprints,
   ClusterDetail,
+  ClusterPlaneDetail,
   ClusterPlanes,
   ClusterPools,
   ClusterRolloutDetail,
   ClusterRollouts,
+  ClusterRolloutStudio,
+  ClusterStrategies,
+  ClusterStrategyStudio,
 } from '../../pages/ClusterInfra';
 import SharedWorkflows from '../../pages/SharedWorkflows';
 import SharedWorkflowStudio from '../../pages/SharedWorkflowStudio';
@@ -310,7 +314,12 @@ export default function Router() {
       <Route exact path="/cluster-blueprints" component={ClusterBlueprints} />
       <Route exact path="/cluster-blueprints/:namespace/:name" component={ClusterBlueprintDetail} />
       <Route exact path="/cluster-planes" component={ClusterPlanes} />
+      <Route exact path="/cluster-planes/:namespace/:name" component={ClusterPlaneDetail} />
       <Route exact path="/cluster-rollouts" component={ClusterRollouts} />
+      <Route exact path="/cluster-rollouts/new" component={ClusterRolloutStudio} />
+      <Route exact path="/cluster-strategies" component={ClusterStrategies} />
+      <Route exact path="/cluster-strategies/new" component={ClusterStrategyStudio} />
+      <Route exact path="/cluster-strategies/:namespace/:name" component={ClusterStrategyStudio} />
       <Route exact path="/cluster-rollouts/:namespace/:name" component={ClusterRolloutDetail} />
       <Route
         path="/clusters"

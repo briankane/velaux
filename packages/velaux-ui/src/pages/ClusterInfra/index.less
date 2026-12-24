@@ -16,7 +16,7 @@
   --row-columns: minmax(200px, 1.4fr) 80px minmax(180px, 1.3fr) minmax(220px, 1.4fr) 90px;
 }
 .ci-plane-list {
-  --row-columns: minmax(200px, 1.5fr) 80px minmax(170px, 1.2fr) minmax(110px, 0.9fr) minmax(140px, 1fr) 130px;
+  --row-columns: minmax(200px, 1.5fr) 80px minmax(170px, 1.2fr) minmax(110px, 0.8fr) minmax(200px, 1.3fr);
 }
 .ci-blueprint-planes {
   --row-columns: minmax(140px, 1fr) 90px minmax(140px, 1fr) minmax(240px, 2fr);
@@ -26,6 +26,13 @@
 }
 .ci-rollout-clusters {
   --row-columns: minmax(140px, 1fr) minmax(120px, 0.9fr) 150px 110px 80px minmax(200px, 1.8fr);
+}
+
+.ci-plane-versions {
+  --row-columns: 90px 90px minmax(160px, 1fr) minmax(200px, 1.3fr) minmax(220px, 1.6fr);
+}
+.ci-strategies {
+  --row-columns: minmax(240px, 1.2fr) minmax(320px, 2fr) 80px 90px;
 }
 
 .ci-plain {
@@ -272,4 +279,118 @@
 .ci-scale {
   display: flex;
   gap: 24px;
+}
+
+a.ci-tag:hover {
+  color: var(--primary-color);
+}
+
+.ci-sequence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 0;
+  align-items: center;
+  .ci-tag {
+    margin-left: 0;
+    &:not(:last-child) {
+      position: relative;
+      margin-right: 18px;
+      &::after {
+        position: absolute;
+        right: -15px;
+        color: #94a3b8;
+        content: '→';
+      }
+    }
+  }
+}
+
+.ci-matrix {
+  overflow-x: auto;
+  table {
+    width: 100%;
+    font-size: 13px;
+    border-collapse: collapse;
+  }
+  th,
+  td {
+    padding: 9px 16px;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid @border;
+  }
+  tr:last-child td {
+    border-bottom: none;
+  }
+  thead {
+    background: #f8fafc;
+  }
+  th button {
+    padding: 0;
+    color: @ink;
+    font-weight: 600;
+    background: none;
+    border: none;
+    cursor: pointer;
+    &:hover {
+      color: var(--primary-color);
+    }
+  }
+  small {
+    display: block;
+    color: @muted;
+    font-weight: 400;
+    font-size: 12px;
+  }
+  .at {
+    background: #eff6ff;
+  }
+}
+
+.ci-cell {
+  &.version,
+  &.added,
+  &.settings {
+    color: #1d4ed8;
+    font-weight: 600;
+  }
+  &.removed {
+    color: #b91c1c;
+  }
+}
+
+.ci-moves {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  .op-notice & {
+    margin-top: 10px;
+  }
+  > div {
+    display: grid;
+    grid-template-columns: 120px 1fr;
+    gap: 8px;
+    align-items: baseline;
+  }
+}
+
+.ci-move {
+  padding: 1px 8px;
+  color: #334155;
+  font-size: 12px;
+  background: #fff;
+  border: 1px solid @border;
+  border-radius: 4px;
+  &.removed {
+    color: #b91c1c;
+  }
+}
+
+.next-btn.ci-edit-steps {
+  float: right;
+  margin-top: 6px;
+}
+
+.ci-studio {
+  margin-top: 16px;
 }

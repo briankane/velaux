@@ -3,7 +3,7 @@ import { Link } from 'dva/router';
 import yaml from 'js-yaml';
 import React, { useState } from 'react';
 
-import { getClusterBlueprint, listClusterBlueprints, listPlanes } from '../../api/clusterInfra';
+import { getClusterBlueprint, listClusterBlueprints } from '../../api/clusterInfra';
 import { DiffEditor } from '../../components/DiffEditor';
 import Empty from '../../components/Empty';
 import { ListTitle } from '../../components/ListTitle';
@@ -11,12 +11,13 @@ import { PageHeader } from '../../components/PageHeader';
 import { PageTab, PageTabs } from '../../components/PageTabs';
 import { Translation } from '../../components/Translation';
 import { ago } from '../Operations/model';
-import { blueprintLink, clusterLink, inOrder, namespaceOf, rolloutLink, versionOf } from './model';
+import { blueprintLink, clusterLink, inOrder, planeLink, rolloutLink, versionOf } from './model';
+import { PlaneVersions } from './planes';
 import { Loaded, PlaneGraph, Section, t, Tag } from './shared';
 import { StartRollout } from './start';
-import type { Blueprint, Plane } from './types';
+import type { Blueprint } from './types';
 
-const Head = (props: { active: 'blueprints' | 'planes' }) => (
+export const BlueprintTabs = (props: { active: 'blueprints' | 'planes' }) => (
   <>
     <ListTitle
       title="Cluster Blueprints"
@@ -62,7 +63,7 @@ const Spread = ({ b }: { b: Blueprint }) => {
 
 export const ClusterBlueprints = () => (
   <div>
-    <Head active="blueprints" />
+    <BlueprintTabs active="blueprints" />
     <Loaded of="blueprints" load={listClusterBlueprints}>
       {({ blueprints }) =>
         blueprints.length ? (
@@ -86,10 +87,10 @@ export const ClusterBlueprints = () => (
                       <span className="row-list-type">{newest?.spec.description}</span>
                     </span>
                     <span>{newest?.version || '-'}</span>
-                    <span className="row-list-type">
-                      {inOrder(newest?.spec.planes || [], (p) => p.dependsOn || [])
-                        .map((p) => p.name)
-                        .join(', ')}
+                    <span className="op-chips">
+                      {inOrder(newest?.spec.planes || [], (p) => p.dependsOn || []).map((p) => (
+                        <Tag key={p.name}>{`${p.name} ${versionOf(p.ref.revision)}`}</Tag>
+                      ))}
                     </span>
                     <Spread b={b} />
                     <span className="row-list-muted">{ago(newest?.created)}</span>
@@ -102,51 +103,6 @@ export const ClusterBlueprints = () => (
           <Empty
             message={<Translation>No blueprints yet: the Platform publishes them as ClusterBlueprints</Translation>}
           />
-        )
-      }
-    </Loaded>
-  </div>
-);
-
-export const ClusterPlanes = () => (
-  <div>
-    <Head active="planes" />
-    <Loaded of="planes" load={listPlanes}>
-      {({ planes }: { planes: Plane[] }) =>
-        planes.length ? (
-          <div className="row-list ci-plane-list">
-            <div className="row-list-head">
-              {['Plane', 'Newest', 'Sets Up', 'Outputs', 'Used By', 'Owner'].map((h) => (
-                <span key={h}>
-                  <Translation>{h}</Translation>
-                </span>
-              ))}
-            </div>
-            {planes.map((p) => {
-              const newest = p.revisions[0];
-              return (
-                <div className="row-list-row" key={`${p.metadata.namespace}/${p.metadata.name}`}>
-                  <div className="row-list-main">
-                    <span className="ci-stack">
-                      <span className="row-list-title">{p.metadata.name}</span>
-                      <span className="row-list-type">{newest?.spec.description}</span>
-                    </span>
-                    <span>{newest?.version || '-'}</span>
-                    <span className="row-list-type">{newest?.spec.components.map((c) => c.name).join(', ')}</span>
-                    <span className="row-list-type">{newest?.spec.outputs?.map((o) => o.name).join(', ') || '-'}</span>
-                    <span className="op-chips">
-                      {p.usedBy.map((u) => (
-                        <Tag key={u}>{u}</Tag>
-                      ))}
-                    </span>
-                    <span className="row-list-type">{namespaceOf(p.metadata)}</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <Empty message={<Translation>No planes yet: the Platform publishes them as ClusterPlanes</Translation>} />
         )
       }
     </Loaded>
@@ -231,7 +187,9 @@ const BlueprintView = ({ b }: { b: Blueprint }) => {
               <div className="row-list-row" key={p.name}>
                 <div className="row-list-main">
                   <span className="ci-stack">
-                    <span className="row-list-title">{p.name}</span>
+                    <Link className="row-list-title" to={planeLink(p.ref.name, b.metadata.namespace)}>
+                      {p.name}
+                    </Link>
                     {p.ref.name !== p.name && <span className="row-list-type">{p.ref.name}</span>}
                   </span>
                   <span>{versionOf(p.ref.revision) || t('Newest')}</span>
@@ -250,6 +208,9 @@ const BlueprintView = ({ b }: { b: Blueprint }) => {
             ))}
           </div>
         )}
+      </Section>
+      <Section title="Plane Versions">
+        <PlaneVersions b={b} at={revision?.name} onPick={setAt} />
       </Section>
       <Section title="Clusters">
         {b.clusters.length ? (

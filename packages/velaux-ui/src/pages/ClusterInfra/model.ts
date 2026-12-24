@@ -1,5 +1,17 @@
+import { isEqual } from 'lodash';
+
 import type { Tone } from '../../components/StatusBadge';
-import type { FleetCluster, MemberPhase, PlanePhase, Rollout, RolloutCluster, RolloutPhase } from './types';
+import type { WorkflowStep } from '@velaux/data';
+import type {
+  BlueprintPlane,
+  BlueprintSpec,
+  FleetCluster,
+  MemberPhase,
+  PlanePhase,
+  Rollout,
+  RolloutCluster,
+  RolloutPhase,
+} from './types';
 
 type State = { tone: Tone; label: string };
 
@@ -86,6 +98,8 @@ export const namespaceOf = (m: { namespace?: string }) => m.namespace || system;
 
 export const clusterLink = (name: string) => `/clusters/${name}`;
 export const blueprintLink = (name: string, namespace = system) => `/cluster-blueprints/${namespace}/${name}`;
+export const planeLink = (name: string, namespace = system) => `/cluster-planes/${namespace}/${name}`;
+export const strategyLink = (name: string, namespace = system) => `/cluster-strategies/${namespace}/${name}`;
 export const rolloutLink = (name: string, namespace = system) => `/cluster-rollouts/${namespace}/${name}`;
 
 // inOrder sorts planes so that each comes after those it depends on.
@@ -104,3 +118,42 @@ export function inOrder<T extends { name: string }>(planes: T[], after: (p: T) =
   planes.forEach(visit);
   return out;
 }
+
+export interface PlaneChange {
+  name: string;
+  from?: BlueprintPlane;
+  to?: BlueprintPlane;
+  // what is different: the plane came or went, its revision, or only what the blueprint sets on it.
+  kind: 'added' | 'removed' | 'version' | 'settings' | 'same';
+}
+
+const settings = (p: BlueprintPlane) => ({
+  plane: p.ref.name,
+  after: [...(p.dependsOn || [])].sort(),
+  values: p.values || {},
+});
+
+// planeChanges is what moving from one version of a blueprint to another does to each plane, in the order of the new one.
+export function planeChanges(from: BlueprintSpec | undefined, to: BlueprintSpec | undefined): PlaneChange[] {
+  const before = new Map((from?.planes || []).map((p) => [p.name, p]));
+  const after = inOrder(to?.planes || [], (p) => p.dependsOn || []);
+  const kept = new Set(after.map((p) => p.name));
+  return [
+    ...after.map((p): PlaneChange => {
+      const was = before.get(p.name);
+      if (!was) {
+        return { name: p.name, to: p, kind: 'added' };
+      }
+      const kind =
+        was.ref.revision !== p.ref.revision ? 'version' : isEqual(settings(was), settings(p)) ? 'same' : 'settings';
+      return { name: p.name, from: was, to: p, kind };
+    }),
+    ...(from?.planes || [])
+      .filter((p) => !kept.has(p.name))
+      .map((p): PlaneChange => ({ name: p.name, from: p, kind: 'removed' })),
+  ];
+}
+
+// movesClusters is whether any step, in a group or not, is one that moves clusters.
+export const movesClusters = (steps: WorkflowStep[]): boolean =>
+  steps.some((s) => s.type === 'roll-clusters' || !!s.subSteps?.some((x) => x.type === 'roll-clusters'));

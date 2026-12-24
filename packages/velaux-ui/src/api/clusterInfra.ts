@@ -1,3 +1,4 @@
+import type { DefinitionBase, WorkflowStep } from '@velaux/data';
 import type {
   Blueprint,
   BlueprintRef,
@@ -6,6 +7,8 @@ import type {
   Pool,
   Rollout,
   RolloutAction,
+  Strategy,
+  StrategyDraft,
 } from '../pages/ClusterInfra/types';
 import { getDomain } from '../utils/common';
 import { get, post, put } from './request';
@@ -25,10 +28,16 @@ export const listClusterBlueprints = (): Promise<{ blueprints: Blueprint[] }> =>
 export const getClusterBlueprint = (ns: string, name: string): Promise<Blueprint> =>
   get(`${base}/blueprints/${ns}/${name}`, {});
 export const listPlanes = (): Promise<{ planes: Plane[] }> => get(`${base}/planes`, {});
+export const getPlane = (ns: string, name: string): Promise<Plane> => get(`${base}/planes/${ns}/${name}`, {});
 
-export const listStrategies = (): Promise<{
-  strategies: Array<{ name: string; description?: string; steps: string[] }>;
-}> => get(`${base}/strategies`, {});
+export const listStrategies = (): Promise<{ strategies: Strategy[] }> => get(`${base}/strategies`, {});
+export const getStrategy = (ns: string, name: string): Promise<Strategy> => get(`${base}/strategies/${ns}/${name}`, {});
+export const createStrategy = (strategy: StrategyDraft) => post(`${base}/strategies`, strategy);
+export const updateStrategy = (ns: string, name: string, strategy: Omit<StrategyDraft, 'name'>) =>
+  put(`${base}/strategies/${ns}/${name}`, strategy);
+// listRolloutStepTypes lists the step types a rollout can run: those of any workflow, and those only a rollout has.
+export const listRolloutStepTypes = (): Promise<{ definitions: DefinitionBase[] }> => get(`${base}/step_types`, {});
+
 export const listRollouts = (): Promise<{ rollouts: Rollout[] }> => get(`${base}/rollouts`, {});
 export const getRollout = (ns: string, name: string): Promise<Rollout> => get(`${base}/rollouts/${ns}/${name}`, {});
 export const startRollout = (request: {
@@ -36,6 +45,8 @@ export const startRollout = (request: {
   namespace?: string;
   revision?: string;
   strategy?: string;
+  // steps are the rollout's own, in place of a strategy's.
+  steps?: WorkflowStep[];
 }) => post(`${base}/rollouts`, request);
 export const actOnRollout = (ns: string, name: string, action: RolloutAction) =>
   post(`${base}/rollouts/${ns}/${name}/${action}`, {});

@@ -7,7 +7,9 @@ import { actOnRollout, getRollout, listRollouts } from '../../api/clusterInfra';
 import Empty from '../../components/Empty';
 import { ListTitle } from '../../components/ListTitle';
 import { PageHeader } from '../../components/PageHeader';
+import { PageTab, PageTabs } from '../../components/PageTabs';
 import PipelineGraph from '../../components/PipelineGraph';
+import { stepStatus } from '../../components/PipelineGraph/status';
 import { Translation } from '../../components/Translation';
 import { locale } from '../../utils/locale';
 import { ago, person, took, when } from '../Operations/model';
@@ -19,8 +21,10 @@ import {
   rolloutClusterState,
   rolloutLink,
   rolloutState,
+  strategyLink,
   versionOf,
 } from './model';
+import { RolloutPlanes } from './planes';
 import { Badge, Fact, FitGraph, Loaded, Section, t } from './shared';
 import type { Rollout, RolloutAction } from './types';
 
@@ -48,9 +52,27 @@ const Progress = ({ r }: { r: Rollout }) => {
   );
 };
 
+export const RolloutTabs = (props: { active: 'rollouts' | 'strategies'; extra?: React.ReactNode }) => (
+  <>
+    <ListTitle title="Rollouts" subTitle="Blueprint versions on their way to clusters" extButtons={[props.extra]} />
+    <PageTabs>
+      <PageTab label="Rollouts" to="/cluster-rollouts" active={props.active === 'rollouts'} />
+      <PageTab label="Strategies" to="/cluster-strategies" active={props.active === 'strategies'} />
+    </PageTabs>
+  </>
+);
+
+// strategyOf is what a rollout's steps came from.
+const strategyOf = (r: Rollout) =>
+  r.spec.strategyRef ? (
+    <Link to={strategyLink(r.spec.strategyRef.name, r.metadata.namespace)}>{r.spec.strategyRef.name}</Link>
+  ) : (
+    t(r.spec.workflow ? 'Its Own Steps' : 'All at Once')
+  );
+
 export const ClusterRollouts = () => (
   <div>
-    <ListTitle title="Rollouts" subTitle="Blueprint versions on their way to clusters" />
+    <RolloutTabs active="rollouts" />
     <Loaded of="rollouts" load={listRollouts} going={(l) => l.rollouts.some((r) => !isOver(r))}>
       {({ rollouts }) =>
         rollouts.length ? (
@@ -82,7 +104,7 @@ export const ClusterRollouts = () => (
                     </span>
                   </span>
                   <Progress r={r} />
-                  <span>{r.spec.strategyRef?.name || t('All at Once')}</span>
+                  <span>{strategyOf(r)}</span>
                   <span className="op-time">
                     <span>{ago(r.status.startTime || r.metadata.creationTimestamp)}</span>
                     {r.status.completionTime && (
@@ -190,7 +212,7 @@ const RolloutView = ({ r, reload }: { r: Rollout; reload: () => void }) => {
           <Fact label="Blueprint">
             <Link to={blueprintLink(spec.targetBlueprint.name, metadata.namespace)}>{spec.targetBlueprint.name}</Link>
           </Fact>
-          <Fact label="Strategy">{spec.strategyRef?.name || t('All at Once')}</Fact>
+          <Fact label="Strategy">{strategyOf(r)}</Fact>
           <Fact label="Started">
             {ago(status.startTime || metadata.creationTimestamp)} <Translation>by</Translation>{' '}
             {person(spec.invoker?.user)}
@@ -209,6 +231,7 @@ const RolloutView = ({ r, reload }: { r: Rollout; reload: () => void }) => {
                 mode="StepByStep"
                 zoom={zoom}
                 selected={step}
+                badge={(x) => (x.phase === 'suspending' ? { ...stepStatus(x), tone: 'suspended' } : stepStatus(x))}
                 marks={(x) => {
                   const mine = clusters.filter((c) => c.step === x.name);
                   const there = mine.filter((c) => c.status === 'Moved' && !c.putBack).length;
@@ -227,6 +250,7 @@ const RolloutView = ({ r, reload }: { r: Rollout; reload: () => void }) => {
           </FitGraph>
         </div>
       </Section>
+      <RolloutPlanes r={r} />
       <Section
         title="Clusters"
         aside={
