@@ -47,7 +47,7 @@ type opens struct {
 	asked string
 }
 
-func (o *opens) MayOpenRemoval(_ context.Context, name string) bool {
+func (o *opens) MayOpenAddonRemoval(_ context.Context, name string) bool {
 	o.asked = name
 	return o.may
 }
