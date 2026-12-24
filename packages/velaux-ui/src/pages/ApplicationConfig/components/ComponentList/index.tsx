@@ -29,6 +29,9 @@ import { typeKey } from '../../../../utils/definitionType';
 import { dependencyItems } from '../../../../utils/dependencies';
 import { locale } from '../../../../utils/locale';
 import { redirectsFor } from '../../../../utils/redirects';
+import { RunOperation } from '../../../Operations/drawer';
+import type { Choice } from '../../../Operations/offers';
+import { OperationsMenu, useOffers } from '../../../Operations/run';
 import type { ComponentStatusIn } from './model';
 import { componentDependsOn, componentHealth } from './model';
 import './index.less';
@@ -70,6 +73,8 @@ const ComponentList = (props: Props) => {
   const [open, setOpen] = useState<Record<string, ApplicationComponent | 'loading' | undefined>>({});
   const projectName = application?.project?.name || '';
   const appName = application?.name || '';
+  const listed = useOffers(application?.name);
+  const [picked, setPicked] = useState<Choice>();
   const allDependencies = statuses.flatMap((s) => s.status?.dependencies || []);
 
   const toggle = (name: string) => {
@@ -242,6 +247,7 @@ const ComponentList = (props: Props) => {
                 )}
               </span>
               <span className="row-list-actions">
+                <OperationsMenu offers={listed.offers} component={com.name} onPick={setPicked} />
                 {!application?.readOnly && (
                   <RowAction icon={<AiOutlineEdit />} label="Edit" onClick={() => props.editComponent(com)} />
                 )}
@@ -298,6 +304,9 @@ const ComponentList = (props: Props) => {
           </div>
         );
       })}
+      {picked && (
+        <RunOperation appName={appName} listed={listed} picked={picked} onClose={() => setPicked(undefined)} />
+      )}
     </div>
   );
 };

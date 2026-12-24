@@ -1,5 +1,7 @@
 // The parts of KubeVela's Operation and OperationTemplate (core.oam.dev/v2alpha1) the screens read, as the API has them.
 
+import type { UIParam } from '@velaux/data';
+
 export type Impact = 'Safe' | 'Disruptive' | 'Irreversible';
 export type OperationPhase = 'Pending' | 'Running' | 'Suspended' | 'Succeeded' | 'Failed' | 'Cancelled';
 export type OperationAction = 'restart' | 'resume' | 'suspend' | 'terminate' | 'approve';
@@ -162,4 +164,81 @@ export interface ListedOperations {
   operations: Operation[];
   // unreadable are the environments whose Operations could not be read.
   unreadable: string[];
+}
+
+// Offer is an OperationTemplate the person may run on an application, in one of its environments.
+export interface Offer {
+  // id is the template's name with the namespace it is in.
+  id: string;
+  env: string;
+  name: string;
+  description?: string;
+  impact: Impact;
+  approval?: OfferedApproval;
+  startSuspended?: boolean;
+  startDelay?: string;
+  // runOnce is whether it runs once, on the hub, whichever clusters the application is in.
+  runOnce?: boolean;
+  // targets are the components it may be run on, or the whole application where one names none.
+  targets: Array<{ component?: string; type?: string }>;
+}
+
+export interface OfferedApproval {
+  count?: number;
+  // before is the step a run waits before, or empty for the first.
+  before?: string;
+  rules?: Array<{ when: string; count?: number }>;
+  expiresAfter?: string;
+}
+
+export interface OfferedStep {
+  name: string;
+  type: string;
+  alias?: string;
+  description?: string;
+  impact?: Impact;
+  if?: string;
+  loop?: boolean;
+  steps?: OfferedStep[];
+}
+
+export interface OfferedCluster {
+  name: string;
+  alias?: string;
+  // labels are only those the platform shows to projects: a cluster may have others.
+  labels?: Record<string, string>;
+}
+
+export interface OfferDetail extends Offer {
+  uiSchema?: UIParam[];
+  steps: OfferedStep[];
+  clusters: OfferedCluster[];
+}
+
+export interface ListedOffers {
+  offers: Offer[];
+  // unreadable are the environments whose templates could not be read.
+  unreadable: string[];
+}
+
+export interface RunRequest {
+  env: string;
+  template: string;
+  component?: string;
+  // clusters is left out for each the target is in that the template allows.
+  clusters?: string[];
+  parameters?: Record<string, unknown>;
+  ttlSeconds?: number;
+  deleteFailed?: boolean;
+}
+
+// RunCheck is what KubeVela would say to a run. One with no refused goes ahead.
+export interface RunCheck {
+  refused?: string;
+  // onlyParameters is whether nothing but its parameters is wrong.
+  onlyParameters?: boolean;
+  // lacks is what the account it runs as may not do.
+  lacks?: { runsAs: string; namespace: string; access: string[] };
+  warnings?: string[];
+  clusters?: string[];
 }
