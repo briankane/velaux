@@ -2,9 +2,12 @@
 
 import type { UIParam } from '@velaux/data';
 
+// noEnvironment stands for the environment of an Operation that is in none. No environment can have the name.
+export const noEnvironment = '-';
+
 export type Impact = 'Safe' | 'Disruptive' | 'Irreversible';
 export type OperationPhase = 'Pending' | 'Running' | 'Suspended' | 'Succeeded' | 'Failed' | 'Cancelled';
-export type OperationAction = 'restart' | 'resume' | 'suspend' | 'terminate' | 'approve';
+export type OperationAction = 'restart' | 'resume' | 'suspend' | 'terminate' | 'approve' | 'skip';
 
 // ActionRequest is how far an action goes: which cluster and step, and how a restart is to go about it.
 export interface ActionRequest {
@@ -32,6 +35,8 @@ export interface OperationCause {
   step?: string;
   message?: string;
 }
+
+export type TargetKind = 'Component' | 'Application' | 'Tenant' | 'Project';
 
 export type StepMode = 'StepByStep' | 'DAG';
 
@@ -116,10 +121,12 @@ export interface Operation {
   };
   spec: {
     template: string;
-    target?: { kind: 'Component' | 'Application'; name: string; application?: string };
+    target?: { kind: TargetKind; name: string; application?: string; tenant?: string };
     invoker?: { user: string };
     clusters: string[];
     migration?: { from: string; to: string; revision: string; changedBy?: string };
+    // removal is set where it removes its target.
+    removal?: { uid: string };
   };
   status: {
     // phase is empty until KubeVela has taken the Operation up.
@@ -153,8 +160,11 @@ export interface Operation {
     attempts?: OperationAttempt[];
     droppedAttempts?: number;
     request?: { action: OperationAction; by: string };
+    // skipped is set once what waited for it goes on without it. It has no by where the template's timeout did it.
+    skipped?: { by?: string; time: string };
   };
   // The rest is VelaUX's: where the Operation is, and what the person asking may do to it now.
+  // env is empty for one that removes a Tenant or a Project.
   env: string;
   // sharedNamespace is whether other environments have its namespace too, with nothing to say which it is for.
   sharedNamespace?: boolean;
@@ -166,6 +176,8 @@ export interface Operation {
   approvalRefused?: string;
   // dropped is whether the application has moved on from the migration this did not finish.
   dropped?: boolean;
+  // targetAlias is what people call the Tenant it removes.
+  targetAlias?: string;
   you: string;
   // loops are its forEach steps by cluster, then by step: their items and labels, and the item each pass ran for.
   loops?: Record<string, Record<string, Loop>>;

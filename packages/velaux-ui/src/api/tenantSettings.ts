@@ -72,6 +72,23 @@ export interface Connection {
   rules?: Array<{ kinds: string[]; verbs: string[] }>;
 }
 
+/** Removal is how the removal of a Tenant or a Project stands. Until it is Going, all of it is as it was. */
+export interface Removal {
+  state: 'Going' | 'Waiting' | 'Running' | 'Failed';
+  deleted: string;
+  /** reason is what it waits for, where that is no Operation. */
+  reason?: string;
+  operation?: string;
+  canOpen?: boolean;
+  canRestart?: boolean;
+}
+
+/** RemovalHook is the OperationTemplate that runs first, and the step in which the Tenant or Project goes. */
+export interface RemovalHook {
+  template: string;
+  step: string;
+}
+
 /** TenantChild is a Tenant directly below. */
 export interface TenantChild {
   name: string;
@@ -79,6 +96,7 @@ export interface TenantChild {
   projects: number;
   allowedDestinations?: DestinationSelector[];
   hubOnly?: boolean;
+  removal?: Removal;
 }
 
 /** TenantSettings are a Tenant and what the person may change of it. */
@@ -93,6 +111,11 @@ export interface TenantSettings {
   members?: Member[];
   children: TenantChild[];
   projects?: string[];
+  removal?: Removal;
+  projectRemovals?: Record<string, Removal>;
+  /** childHook and projectHook are what runs before a Tenant below, or a project, is removed. */
+  childHook?: RemovalHook;
+  projectHook?: RemovalHook;
   /** home is the namespace of the Tenant's shared Configs and definitions, homeProject the project sharing it. */
   home: string;
   homeProject?: string;
@@ -135,6 +158,10 @@ export const addChild = (name: string, child: { name: string; alias?: string }):
 
 export const removeChild = (name: string, child: string): Promise<TenantSettings> =>
   rdelete(`${base}/${name}/children/${child}`, {}, true);
+
+/** restartRemoval runs the failed Operation that removes a Tenant, or one of its projects, again. */
+export const restartRemoval = (name: string, project?: string): Promise<TenantSettings> =>
+  post(`${base}/${name}/removal/restart${project ? `?project=${encodeURIComponent(project)}` : ''}`, {}, true);
 
 export const addProject = (name: string, project: string): Promise<TenantSettings> =>
   post(`${base}/${name}/projects`, { name: project }, true);

@@ -14,7 +14,7 @@ const never = { ask: async () => true };
 const none = () => undefined;
 const card = (op: Operation, acts: Acts = never) => {
   const Held = holding(op);
-  return Held ? markup(React.createElement(Held, { op, acts, onRestart: none, onDue: none })) : '';
+  return Held ? markup(React.createElement(Held, { op, acts, onRestart: none, onSkip: none, onDue: none })) : '';
 };
 const header = (op: Operation, acts: Acts = never) =>
   text(markup(React.createElement(HeaderActions, { op, acts, onRestart: none })));

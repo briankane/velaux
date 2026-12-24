@@ -7,7 +7,7 @@ import { Translation } from '../../components/Translation';
 import i18n from '../../i18n';
 import { inside, keyOf, rowsOf } from './fold';
 import type { Folded, Inside } from './fold';
-import { ago, environmentOf, operationLink, person, state, took, workflowState } from './model';
+import { ago, environmentOf, operationLink, person, state, targetName, took, workflowState } from './model';
 import type { Operation } from './types';
 import './index.less';
 
@@ -22,7 +22,7 @@ export const TargetName = (props: { op: Operation }) => {
   }
   return (
     <span className="op-target">
-      <span>{t.name}</span>
+      <span>{targetName(props.op)}</span>
       <span className="row-list-type">
         <Translation>{t.kind}</Translation>
       </span>
@@ -109,7 +109,7 @@ export const OperationList = (props: { rows: Folded[]; showApplication?: boolean
                 {all && <span className={`op-inside tone-${all.tone}`}><span className="status-dot" />{insideOf(all)}</span>}
               </span>
             </span>
-            {props.showApplication && <span>{op.appName || t?.application || t?.name || '-'}</span>}
+            {props.showApplication && <span>{op.appName || t?.application || (op.spec.removal ? '-' : t?.name) || '-'}</span>}
             <TargetName op={op} />
             <span title={op.sharedNamespace ? 'Several environments share its namespace' : undefined}>
               {environmentOf(op)}
@@ -117,6 +117,11 @@ export const OperationList = (props: { rows: Folded[]; showApplication?: boolean
             <ClusterChips op={op} />
             <span>
               <StatusBadge tone={s.tone} label={s.label} title={op.status.message} />
+              {op.status.skipped && (
+                <span className="row-list-type op-hook-skipped">
+                  <Translation>Hook Skipped</Translation>
+                </span>
+              )}
             </span>
             <span className="op-time">
               <span>{ago(op.metadata.creationTimestamp)}</span>
