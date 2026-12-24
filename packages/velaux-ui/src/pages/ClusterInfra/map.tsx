@@ -54,7 +54,7 @@ export const MapOf = (props: { root: TreeNode; nodesep?: number }) => {
 export const FleetMap = () => (
   <div>
     <ListTitle title="Clusters" subTitle="The clusters joined to this hub, and which of them need which" />
-    <ClusterTabs active="map" />
+    <ClusterTabs active="graph" />
     <Loaded of="fleet-map" load={getFleetMap}>
       {(map) =>
         map.clusters.length > 1 ? (
@@ -68,7 +68,7 @@ export const FleetMap = () => (
 );
 
 export const ClusterMapOf = ({ c }: { c: FleetCluster }) => (
-  <Loaded of={`${c.metadata.name}/map`} load={() => getClusterMap(c.metadata.name)}>
+  <Loaded of={`${c.metadata.name}/graph`} load={() => getClusterMap(c.metadata.name)}>
     {(map) => {
       const root = clusterTree(map, c.metadata.name);
       return root ? <MapOf root={root} nodesep={36} /> : <Loading visible className="op-loading" />;

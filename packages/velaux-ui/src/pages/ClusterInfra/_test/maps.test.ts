@@ -63,7 +63,7 @@ const lines = (root: TreeNode) =>
     .sort();
 const names = (nodes?: TreeNode[]) => (nodes || []).filter((n) => !n.flow).map((n) => n.resource.name);
 
-describe('the cluster map', () => {
+describe('the cluster graph', () => {
   it('puts a cluster after those it requires, and those that others require first under the hub', () => {
     const root = fleetTree(map);
     expect(names(root.leafNodes)).to.eql(['data', 'alone']);
@@ -94,7 +94,7 @@ describe('the cluster map', () => {
   });
 });
 
-describe('the resource map', () => {
+describe('the resource graph', () => {
   it('keeps each resource under the plane that made it, and a plane that made none', () => {
     const tree = { kind: 'Deployment', name: 'api', apiVersion: 'apps/v1' } as any;
     const root = resourceTree(map.clusters[1], [{ plane: 'postgres', component: 'c', resourceTree: tree } as any]);

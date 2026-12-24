@@ -345,7 +345,7 @@ function renderPlaneNode(node: GraphNode) {
   );
 }
 
-// renderSpokeNode is a cluster on the cluster map, or a blueprint, drawn like a component: its name and how it is, then its
+// renderSpokeNode is a cluster on the cluster graph, or a blueprint, drawn like a component: its name and how it is, then its
 // blueprint version.
 function renderSpokeNode(node: GraphNode) {
   const spoke = node.spoke;

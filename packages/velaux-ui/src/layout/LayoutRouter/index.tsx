@@ -310,8 +310,8 @@ export default function Router() {
           return <TargetList {...props} />;
         }}
       />
-      <Route exact path="/cluster-map" component={FleetMap} />
-      <Route exact path="/clusters/:clusterName/:view(map|resources)?" component={ClusterDetail} />
+      <Route exact path="/cluster-graph" component={FleetMap} />
+      <Route exact path="/clusters/:clusterName/:view(graph|resources)?" component={ClusterDetail} />
       <Route exact path="/cluster-pools" component={ClusterPools} />
       <Route exact path="/cluster-blueprints" component={ClusterBlueprints} />
       <Route exact path="/cluster-blueprints/:namespace/:name" component={ClusterBlueprintDetail} />

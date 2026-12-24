@@ -23,8 +23,8 @@ export const setClusterBlueprint = (name: string, ref?: BlueprintRef) =>
   put(`${base}/clusters/${name}/blueprint`, { ref });
 
 // getFleetMap is every cluster with what passes between them; getClusterMap one, with those it requires or is required by.
-export const getFleetMap = (): Promise<ClusterMap> => get(`${base}/map`, {});
-export const getClusterMap = (name: string): Promise<ClusterMap> => get(`${base}/clusters/${name}/map`, {});
+export const getFleetMap = (): Promise<ClusterMap> => get(`${base}/graph`, {});
+export const getClusterMap = (name: string): Promise<ClusterMap> => get(`${base}/clusters/${name}/graph`, {});
 export const listClusterResources = (name: string): Promise<{ resources: PlaneResource[] }> =>
   get(`${base}/clusters/${name}/resources`, {});
 

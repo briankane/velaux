@@ -168,7 +168,7 @@ const Requirements = ({ requires }: { requires: RequirementStatus[] }) => (
   </Section>
 );
 
-type ClusterView = 'overview' | 'map' | 'resources';
+type ClusterView = 'overview' | 'graph' | 'resources';
 
 const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload: () => void }) => {
   const [editing, setEditing] = useState(false);
@@ -196,8 +196,8 @@ const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload:
       </PageHeader>
       <PageTabs>
         <PageTab label="Overview" to={link} active={view === 'overview'} />
-        <PageTab label="Cluster Map" to={`${link}/map`} active={view === 'map'} />
-        <PageTab label="Resource Map" to={`${link}/resources`} active={view === 'resources'} />
+        <PageTab label="Cluster Graph" to={`${link}/graph`} active={view === 'graph'} />
+        <PageTab label="Resource Graph" to={`${link}/resources`} active={view === 'resources'} />
       </PageTabs>
       {waits.map((r) => (
         <div key={r.name} className="op-line tone-suspended">
@@ -219,7 +219,7 @@ const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload:
       {health?.message && health.status === 'Degraded' && (
         <div className="op-line tone-unhealthy">{health.message}</div>
       )}
-      {view === 'map' && <ClusterMapOf c={c} />}
+      {view === 'graph' && <ClusterMapOf c={c} />}
       {view === 'resources' && <ResourceMapOf c={c} />}
       {view === 'overview' && (
         <>
@@ -305,7 +305,7 @@ const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload:
 };
 
 // ClusterDetail is one cluster: what its blueprint set up there, plane by plane.
-export const ClusterDetail = (props: { match: { params: { clusterName: string; view?: 'map' | 'resources' } } }) => {
+export const ClusterDetail = (props: { match: { params: { clusterName: string; view?: 'graph' | 'resources' } } }) => {
   const { clusterName, view } = props.match.params;
   return (
     <Loaded key={clusterName} of={clusterName} load={() => getFleetCluster(clusterName)}>

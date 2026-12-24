@@ -35,7 +35,7 @@ export function spokeOf(c: FleetCluster, here = false): TreeNode {
     spoke: {
       ...clusterState(c),
       line: c.spec.blueprintRef ? `${c.spec.blueprintRef.name} ${versionOf(at)}` : '',
-      to: here || c.unmanaged ? undefined : `${clusterLink(c.metadata.name)}/map`,
+      to: here || c.unmanaged ? undefined : `${clusterLink(c.metadata.name)}/graph`,
       message: waits[0]?.message || c.status.health?.message,
       here,
     },

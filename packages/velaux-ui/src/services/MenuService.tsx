@@ -112,7 +112,7 @@ const defaultWorkspaceMenus: Menu[] = [
     allHubs: '/all/clusters',
     name: 'cluster-list',
     permission: { resource: 'cluster:*', action: 'list' },
-    relatedRoute: ['^/clusters', '^/cluster-pools', '^/cluster-map'],
+    relatedRoute: ['^/clusters', '^/cluster-pools', '^/cluster-graph'],
   },
   {
     catalog: 'Provisioning',

@@ -41,7 +41,7 @@ export interface TreeNode {
   to?: string;
   // For a plane node: its version and how it is there.
   plane?: { version: string; health: 'healthy' | 'progressing' | 'notReady' | 'waiting' | 'unknown'; message?: string };
-  // For a spoke node, a cluster or a blueprint on the cluster map: how it is, the line under its name, and where it leads.
+  // For a spoke node, a cluster or a blueprint on the cluster graph: how it is, the line under its name, and where it leads.
   spoke?: { tone: Tone; label?: string; line?: string; to?: string; blueprint?: boolean; message?: string; here?: boolean };
 }
 
