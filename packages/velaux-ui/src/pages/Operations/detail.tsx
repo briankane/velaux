@@ -86,7 +86,9 @@ export const History = ({ op }: { op: Operation }) => {
       more: m?.changedBy
         ? `because ${m.changedBy} changed the type`
         : op.spec.removal
-          ? `because the ${op.spec.target?.kind} was deleted`
+          ? op.spec.target?.kind === 'Addon'
+            ? 'because the addon was disabled'
+            : `because the ${op.spec.target?.kind} was deleted`
           : '',
       refused: undefined,
     },

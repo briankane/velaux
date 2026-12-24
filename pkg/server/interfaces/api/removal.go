@@ -26,13 +26,13 @@ import (
 	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 )
 
-// removal is the API for the Operations that remove Tenants and Projects. They are in no project, so VelaUX's own roles say
+// removal is the API for the Operations that remove Tenants, Projects and addons. They are in no project, so VelaUX's own roles say
 // nothing of them: any signed-in person may call it, and the hub decides what they see and do.
 type removal struct {
 	OperationService service.OperationService `inject:""`
 }
 
-// NewRemoval is the API for the Operations that remove Tenants and Projects.
+// NewRemoval is the API for the Operations that remove Tenants, Projects and addons.
 func NewRemoval() Interface {
 	return &removal{}
 }
@@ -42,7 +42,7 @@ func (r *removal) GetWebServiceRoute() *restful.WebService {
 	ws.Path(versionPrefix+"/removals").
 		Consumes(restful.MIME_XML, restful.MIME_JSON).
 		Produces(restful.MIME_JSON, restful.MIME_XML).
-		Doc("api for the Operations that remove Tenants and Projects")
+		Doc("api for the Operations that remove Tenants, Projects and addons")
 	operationRoutes(ws, "", []string{"operation"}, func(b *restful.RouteBuilder, _ string) {}, func() service.OperationService { return r.OperationService })
 	ws.Filter(authCheckFilter)
 	return ws
@@ -64,8 +64,5 @@ func (t *tenantSettings) restartRemoval(req *restful.Request, res *restful.Respo
 }
 
 func removalOf(r *tenancy.Removal) *apis.Removal {
-	if r == nil {
-		return nil
-	}
-	return &apis.Removal{State: string(r.State), Deleted: r.Deleted, Reason: r.Reason, Operation: r.Operation, CanOpen: r.CanOpen, CanRestart: r.CanRestart, RestartRefused: r.RestartRefused}
+	return service.RemovalOf(r)
 }

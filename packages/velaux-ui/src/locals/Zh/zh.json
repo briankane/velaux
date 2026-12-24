@@ -669,7 +669,6 @@
   "Project are used for users and applications isolation": "项目用于隔离用户和应用",
   "Infrastructure": "基础设施",
   "Offering templated and extensible configuration management capabilities.": "提供模版化、可扩展的配置管理能力",
-  "Please make sure this addon is not used anywhere and related applications recycled.": "卸载前请确认插件不再使用且相关应用已回收。",
   "Admin Dashboard": "管理面板",
   "Click me to open the dex login page": "点击我打开 Dex 登录页面",
   "Setting the default projects for the dex login user": "设置 Dex 登录用户的默认项目",
@@ -1677,5 +1676,11 @@
   "Everybody loses their access. Its namespace and what runs there stay.": "所有人都将失去访问权限，其命名空间及其中运行的内容会保留。",
   "This Tenant has been removed": "该 Tenant 已被移除",
   "Being Removed": "正在移除",
-  "Restarted": "已重启"
+  "Restarted": "已重启",
+  "Everything it installed goes, in every cluster. It is refused while an application still uses it.": "它在所有集群中安装的内容都会被移除。仍有应用使用时会被拒绝。",
+  "stays installed.": "将保持已安装状态。",
+  "Nothing it installed has been taken down.": "它安装的内容尚未移除。",
+  "Nothing it installed is taken down until its Operation lets it go.": "在其 Operation 放行之前，不会移除它安装的任何内容。",
+  "Nothing it installed has been taken down. It goes once the Operation succeeds, or somebody skips it.": "它安装的内容尚未移除。Operation 成功或有人跳过后才会移除。",
+  "It goes once this Operation succeeds or is skipped.": "在此 Operation 成功或被跳过后移除。"
 }
