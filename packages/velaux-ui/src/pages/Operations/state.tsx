@@ -1,0 +1,40 @@
+import { Button } from '@alifd/next';
+import React from 'react';
+
+import Empty from '../../components/Empty';
+import { Translation } from '../../components/Translation';
+import type { Failure } from '../../utils/polling';
+
+// notExist is the server's code for an Operation that is not there, or that the person may not see.
+export const notExist = 33001;
+
+export const Unavailable = () => (
+  <Empty
+    message={<Translation>This hub doesn&apos;t run Operations. A hub admin can turn them on in KubeVela.</Translation>}
+  />
+);
+
+// Unread is a page whose first read failed.
+export const Unread = (props: { failure: Failure; onRetry: () => void }) =>
+  props.failure.code === notExist ? (
+    <Empty message={<Translation>There is no such Operation, or you may not see it</Translation>} />
+  ) : (
+    <Empty
+      message={
+        <div className="op-empty">
+          <span>{props.failure.message || <Translation>VelaUX couldn&apos;t be reached.</Translation>}</span>
+          <Button onClick={props.onRetry}>
+            <Translation>Try Again</Translation>
+          </Button>
+        </div>
+      }
+    />
+  );
+
+// OutOfDate says that what is on the page is from before the latest read failed.
+export const OutOfDate = (props: { failure?: Failure }) =>
+  props.failure ? (
+    <div className="op-line tone-suspended" title={props.failure.message}>
+      <Translation>This may be out of date. Trying again.</Translation>
+    </div>
+  ) : null;

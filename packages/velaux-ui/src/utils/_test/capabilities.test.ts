@@ -10,6 +10,7 @@ describe('controller capabilities', () => {
       workflowRestart: false,
       workflowLoops: false,
       globalSharedWorkflows: false,
+      operations: true,
     };
     expect(capabilitiesOf({ capabilities: caps })).to.deep.equal(caps);
   });
@@ -20,11 +21,16 @@ describe('controller capabilities', () => {
       ...caps,
       workflowLoops: true,
       globalSharedWorkflows: true,
+      operations: false,
     });
   });
 
-  it('are all assumed from a server that reports none', () => {
-    expect(capabilitiesOf({})).to.deep.equal(allCapabilities);
-    expect(capabilitiesOf(undefined)).to.deep.equal(allCapabilities);
+  it('are all assumed from a server that reports none, but for Operations', () => {
+    expect(capabilitiesOf({})).to.deep.equal({ ...allCapabilities, operations: false });
+    expect(capabilitiesOf(undefined)).to.deep.equal({ ...allCapabilities, operations: false });
+  });
+
+  it('leave Operations unknown until it is reported', () => {
+    expect(allCapabilities.operations).to.equal(undefined);
   });
 });

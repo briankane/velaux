@@ -228,18 +228,18 @@ const defaultWorkspaceMenus: Menu[] = [
     label: 'Reports',
     permission: { resource: 'project:?/report:*', action: 'list' },
   },
-  // Items not built yet show what is coming.
   {
     catalog: 'Operations',
     workspace: 'continuous-delivery',
     type: MenuTypes.Workspace,
-    name: 'operations-coming',
-    to: '',
-    relatedRoute: [],
+    name: 'operations',
+    to: '/operations',
+    relatedRoute: ['^/operations'],
     icon: <BsGear />,
     label: 'Operations',
-    comingSoon: true,
+    permission: { resource: 'project:?/application:*', action: 'list' },
   },
+  // Items not built yet show what is coming.
   {
     catalog: 'Operations',
     workspace: 'continuous-delivery',

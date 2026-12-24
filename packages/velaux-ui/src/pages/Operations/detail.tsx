@@ -1,0 +1,235 @@
+import { Loading, Radio } from '@alifd/next';
+import { Link } from 'dva/router';
+import React, { useState } from 'react';
+import { AiOutlineArrowLeft } from 'react-icons/ai';
+
+import { getOperation } from '../../api/operation';
+import { PropertyList } from '../../components/RowList';
+import { StatusBadge } from '../../components/StatusBadge';
+import { Translation } from '../../components/Translation';
+import { usePolled } from '../../utils/polling';
+import { useCapabilities } from '../../utils/useCapabilities';
+import { StepGraph } from './graph';
+import { ago, begun, environmentOf, going, person, state, stepTitle, took, when, workflowState } from './model';
+import { notExist, OutOfDate, Unavailable, Unread } from './state';
+import { StepList } from './steps';
+import type { Operation, OperationWorkflow } from './types';
+import './index.less';
+
+const refreshEvery = 5 * 1000;
+
+const verbs: Record<string, string> = {
+  approve: 'approved it',
+  restart: 'restarted it',
+  resume: 'resumed it',
+  suspend: 'suspended it',
+  terminate: 'terminated it',
+};
+
+// History is who did what to the run, the latest first, down to who started it.
+export const History = ({ op }: { op: Operation }) => {
+  const m = op.spec.migration;
+  const dropped = op.status.droppedAttempts || 0;
+  const rows = [
+    ...[...(op.status.attempts || [])].reverse().map((a) => ({
+      time: a.startTime,
+      who: person(a.by),
+      what: a.refused ? `asked to ${a.action} it` : verbs[a.action],
+      more: [
+        a.step && (a.only ? `just ${stepTitle(op, a.step)}` : `from ${stepTitle(op, a.step)}`),
+        a.refreshInputs && 'with its sources read again',
+        a.failedOnly && 'only what failed',
+        a.cluster && `in ${a.cluster}`,
+      ]
+        .filter(Boolean)
+        .join(', '),
+      refused: a.refused,
+    })),
+    {
+      time: op.metadata.creationTimestamp,
+      who: person(op.spec.invoker?.user),
+      what: begun(op) ? 'started it' : 'created it',
+      more: m?.changedBy ? `because ${m.changedBy} changed the type` : '',
+      refused: undefined,
+    },
+  ];
+  return (
+    <div className="op-history">
+      {rows.map((r, i) => (
+        <div key={i}>
+          <span className="row-list-muted">{when(r.time)}</span>
+          <span>
+            <strong>{r.who}</strong> <Translation>{r.what}</Translation>
+            {r.more && <span className="op-history-more">{r.more}</span>}
+            {r.refused && (
+              <span className="op-history-more op-error">
+                <Translation>Refused</Translation>: {r.refused}
+              </span>
+            )}
+          </span>
+        </div>
+      ))}
+      {dropped > 0 && (
+        <div>
+          <span />
+          <span className="op-history-more">
+            {dropped} <Translation>earlier not kept</Translation>
+          </span>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const Fact = (props: { label: string; children: React.ReactNode }) => (
+  <div>
+    <dt>
+      <Translation>{props.label}</Translation>
+    </dt>
+    <dd>{props.children}</dd>
+  </div>
+);
+
+const Facts = ({ op }: { op: Operation }) => (
+  <dl className="op-facts">
+    <Fact label="Target">{op.spec.target?.name || '-'}</Fact>
+    <Fact label="Environment">{environmentOf(op)}</Fact>
+    {op.spec.migration && (
+      <Fact label="Migration">
+        {op.spec.migration.from} → {op.spec.migration.to}
+      </Fact>
+    )}
+    <Fact label={begun(op) ? 'Started' : 'Created'}>
+      {ago((begun(op) && op.status.startTime) || op.metadata.creationTimestamp)} <Translation>by</Translation>{' '}
+      {person(op.spec.invoker?.user)}
+    </Fact>
+    {op.status.completionTime && <Fact label="Took">{took(op.status.startTime, op.status.completionTime)}</Fact>}
+    {op.status.resolved?.runAs && <Fact label="Runs As">{op.status.resolved.runAs}</Fact>}
+  </dl>
+);
+
+const ClusterCard = ({
+  op,
+  w,
+  graph,
+  onGraph,
+}: {
+  op: Operation;
+  w: OperationWorkflow;
+  graph: boolean;
+  onGraph: (graph: boolean) => void;
+}) => (
+  <div className="row-list op-cluster-card">
+    <div className="op-cluster-head">
+      <span>{w.cluster}</span>
+      <StatusBadge {...workflowState(op, w)} />
+      <Radio.Group
+        shape="button"
+        size="small"
+        value={graph ? 'graph' : 'list'}
+        onChange={(v: any) => onGraph(v === 'graph')}
+        data-view={w.cluster}
+      >
+        <Radio value="list">
+          <Translation>List</Translation>
+        </Radio>
+        <Radio value="graph">
+          <Translation>Graph</Translation>
+        </Radio>
+      </Radio.Group>
+    </div>
+    {graph ? <StepGraph op={op} w={w} /> : <StepList op={op} w={w} />}
+  </div>
+);
+
+// OperationView is one Operation: how each cluster stands step by step, and who did what.
+export const OperationView = ({ op, appName }: { op: Operation; appName?: string }) => {
+  // graphs are the clusters shown as a graph.
+  const [graphs, setGraphs] = useState<Record<string, boolean>>({});
+  const s = state(op);
+  const parameters = op.status.resolved?.parameters;
+  const workflows: OperationWorkflow[] = op.status.workflows?.length
+    ? op.status.workflows
+    : op.spec.clusters.map((cluster) => ({ cluster, status: '', steps: [] }));
+  return (
+    <>
+      <div className="environment-bar">
+        <div className="environment-bar-head">
+          <Link className="environment-bar-back" to={appName ? `/applications/${appName}/operations` : '/operations'}>
+            <AiOutlineArrowLeft />
+            <Translation>All Operations</Translation>
+          </Link>
+          <span className="environment-bar-name">{op.spec.template}</span>
+          <StatusBadge tone={s.tone} label={s.label} />
+          <span className="op-name">{op.metadata.name}</span>
+        </div>
+        <Facts op={op} />
+      </div>
+      {op.status.message && <div className={`op-line tone-${s.tone}`}>{op.status.message}</div>}
+      <div className={`op-body ${Object.values(graphs).some(Boolean) ? 'wide' : ''}`}>
+        <div>
+          {workflows.map((w) => (
+            <ClusterCard
+              key={w.cluster}
+              op={op}
+              w={w}
+              graph={!!graphs[w.cluster]}
+              onGraph={(graph) => setGraphs({ ...graphs, [w.cluster]: graph })}
+            />
+          ))}
+        </div>
+        <div className="op-aside">
+          <div className="op-panel">
+            <div className="row-list-detail-title">
+              <Translation>Parameters</Translation>
+            </div>
+            {parameters && Object.keys(parameters).length > 0 ? (
+              <PropertyList properties={parameters} />
+            ) : (
+              <span className="row-list-muted">
+                <Translation>None</Translation>
+              </span>
+            )}
+          </div>
+          <div className="op-panel">
+            <div className="row-list-detail-title">
+              <Translation>History</Translation>
+            </div>
+            <History op={op} />
+          </div>
+        </div>
+      </div>
+    </>
+  );
+};
+
+type DetailProps = { match: { params: { appName?: string; operationEnv: string; operationName: string } } };
+
+const Polling = (props: DetailProps) => {
+  const { appName, operationEnv, operationName } = props.match.params;
+  const { operations } = useCapabilities();
+  const { data, failure, reload } = usePolled(operations ? `${appName}/${operationEnv}/${operationName}` : undefined, {
+    load: () => getOperation(operationEnv, operationName, appName),
+    every: refreshEvery,
+    going,
+    gone: (f) => f.code === notExist,
+  });
+  if (operations === false) {
+    return <Unavailable />;
+  }
+  if (!data) {
+    return failure ? <Unread failure={failure} onRetry={reload} /> : <Loading visible className="op-loading" />;
+  }
+  return (
+    <div className="op-detail">
+      <OutOfDate failure={failure} />
+      <OperationView op={data} appName={appName} />
+    </div>
+  );
+};
+
+// OperationDetail is an Operation's page, kept up to date until the Operation is over. What is open on it is its own.
+export const OperationDetail = (props: DetailProps) => {
+  const { appName, operationEnv, operationName } = props.match.params;
+  return <Polling key={`${appName}/${operationEnv}/${operationName}`} {...props} />;
+};

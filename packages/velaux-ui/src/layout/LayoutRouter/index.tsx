@@ -28,6 +28,7 @@ import Clusters from '../../pages/Cluster/index';
 import SharedWorkflows from '../../pages/SharedWorkflows';
 import SharedWorkflowStudio from '../../pages/SharedWorkflowStudio';
 import Reports from '../../pages/Reports';
+import { AllOperations, ApplicationOperations, OperationDetail } from '../../pages/Operations';
 import Configs from '../../pages/Configs';
 import Definitions from '../../pages/Definitions';
 import EnvPage from '../../pages/EnvPage';
@@ -72,16 +73,14 @@ import { isPortalRoot } from '../../utils/hubBase';
 
 // RootPage is a portal's hubs, or a hub's applications, once the server has
 // said which it is.
-const RootPage = connect((store: any) => ({ systemInfo: store.user.systemInfo }))(({
-  systemInfo,
-}: {
-  systemInfo?: SystemInfo;
-}) => {
-  if (!systemInfo?.platformID) {
-    return null;
+const RootPage = connect((store: any) => ({ systemInfo: store.user.systemInfo }))(
+  ({ systemInfo }: { systemInfo?: SystemInfo }) => {
+    if (!systemInfo?.platformID) {
+      return null;
+    }
+    return isPortalRoot(systemInfo.mode) ? <PortalHubs /> : <Redirect to="/applications" />;
   }
-  return isPortalRoot(systemInfo.mode) ? <PortalHubs /> : <Redirect to="/applications" />;
-});
+);
 import { AppConfigPage, AppRootPage } from '../AppRootPage';
 
 export default function Router() {
@@ -436,6 +435,42 @@ export default function Router() {
         path={['/shared-workflows/new', '/shared-workflows/:scope/:name']}
         render={(props: any) => {
           return <SharedWorkflowStudio {...props} />;
+        }}
+      />
+      <Route
+        exact
+        path="/applications/:appName/operations"
+        render={(props: any) => {
+          return (
+            <ApplicationLayout {...props}>
+              <ApplicationOperations {...props} />
+            </ApplicationLayout>
+          );
+        }}
+      />
+      <Route
+        exact
+        path="/applications/:appName/operations/:operationEnv/:operationName"
+        render={(props: any) => {
+          return (
+            <ApplicationLayout {...props}>
+              <OperationDetail {...props} />
+            </ApplicationLayout>
+          );
+        }}
+      />
+      <Route
+        exact
+        path="/operations"
+        render={(props: any) => {
+          return <AllOperations {...props} />;
+        }}
+      />
+      <Route
+        exact
+        path="/operations/:operationEnv/:operationName"
+        render={(props: any) => {
+          return <OperationDetail {...props} />;
         }}
       />
       <Route
