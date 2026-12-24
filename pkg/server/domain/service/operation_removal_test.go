@@ -51,6 +51,7 @@ import (
 
 const (
 	hubAdmins   = "platform-team"
+	hubReaders  = "auditors"
 	tenantLeads = "acme-leads"
 	uxAdmin     = "kubevela:ux:admin"
 )
@@ -76,7 +77,7 @@ func stepIs(name, kind string, phase workflowv1alpha1.WorkflowStepPhase) workflo
 }
 
 // removalsHub is a hub with Tenants. Its RBAC lets the platform's people, and VelaUX's admins, do anything in vela-system,
-// and the Tenant's leads delete acme.
+// its auditors read what is there, and the Tenant's leads delete acme.
 func removalsHub(t *testing.T, objs ...client.Object) *operationHub {
 	t.Helper()
 	h := operationsHub(t, personMay{denied: map[string]bool{"restart": true, "skip": true, "terminate": true}}, nil, objs...)
@@ -88,6 +89,7 @@ func removalsHub(t *testing.T, objs ...client.Object) *operationHub {
 		}
 		return u.GetGroups()
 	}
+	reads := func(ctx context.Context) bool { return slices.Contains(groups(ctx), hubReaders) }
 	reaches := func(ctx context.Context) error {
 		if g := groups(ctx); !slices.Contains(g, hubAdmins) && !slices.Contains(g, uxAdmin) {
 			return apierrors.NewForbidden(schema.GroupResource{Group: "core.oam.dev", Resource: "operations"}, "", nil)
@@ -96,7 +98,7 @@ func removalsHub(t *testing.T, objs ...client.Object) *operationHub {
 	}
 	h.svc.KubeClient = utils.NewAuthClient(interceptor.NewClient(h.cli, interceptor.Funcs{
 		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-			if key.Namespace == "vela-system" {
+			if key.Namespace == "vela-system" && !reads(ctx) {
 				if err := reaches(ctx); err != nil {
 					return err
 				}
@@ -104,7 +106,7 @@ func removalsHub(t *testing.T, objs ...client.Object) *operationHub {
 			return c.Get(ctx, key, obj, opts...)
 		},
 		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
-			if (&client.ListOptions{}).ApplyOptions(opts).Namespace == "vela-system" {
+			if (&client.ListOptions{}).ApplyOptions(opts).Namespace == "vela-system" && !reads(ctx) {
 				if err := reaches(ctx); err != nil {
 					return err
 				}
@@ -140,7 +142,8 @@ func removalsHub(t *testing.T, objs ...client.Object) *operationHub {
 		},
 	}))
 	store := &tenancy.Store{DataStore: h.svc.Store, Client: h.cli}
-	for _, u := range []*model.User{{Name: "niamh", Groups: []string{hubAdmins}}, {Name: "oisin", Groups: []string{tenantLeads}}, {Name: "conor"}, {Name: "left", Groups: []string{hubAdmins}, Disabled: true}} {
+	for _, u := range []*model.User{{Name: "niamh", Groups: []string{hubAdmins}}, {Name: "oisin", Groups: []string{tenantLeads}}, {Name: "conor"}, {Name: "left", Groups: []string{hubAdmins}, Disabled: true},
+		{Name: "maeve", UserRoles: []string{model.RoleAdmin}}, {Name: "una", Groups: []string{hubReaders}, UserRoles: []string{model.RoleAdmin}}, {Name: "retired", UserRoles: []string{model.RoleAdmin}, Disabled: true}} {
 		require.NoError(t, store.Add(context.Background(), u))
 	}
 	h.svc.Store = store
@@ -296,12 +299,138 @@ func TestRestartRemoval(t *testing.T) {
 }
 
 func TestMayOpenARemoval(t *testing.T) {
-	_, op := asAcme(v2alpha1.OperationPhaseFailed)
+	op := kafkaGoing(v2alpha1.OperationPhaseFailed)
 	h := removalsHub(t, op)
-	for who, want := range map[string]bool{"niamh": true, "oisin": false, "conor": false, "left": false, "": false} {
-		assert.Equal(t, want, h.svc.MayOpenRemoval(signedInAs(who, ""), op.Name), "as %q", who)
+	for who, want := range map[string]bool{"niamh": true, "maeve": true, "oisin": false, "conor": false, "left": false, "retired": false, "": false} {
+		assert.Equal(t, want, h.svc.MayOpenAddonRemoval(signedInAs(who, ""), op.Name), "as %q", who)
 	}
 	require.NoError(t, features.APIServerMutableFeatureGate.Set("EnableImpersonation=false"))
 	defer func() { require.NoError(t, features.APIServerMutableFeatureGate.Set("EnableImpersonation=true")) }()
-	assert.False(t, h.svc.MayOpenRemoval(signedInAs("niamh", ""), op.Name), "the hub could not tell who asks")
+	assert.False(t, h.svc.MayOpenAddonRemoval(signedInAs("niamh", ""), op.Name), "the hub could not tell who asks")
+}
+
+// kafkaGoing is the Operation that removes the addon kafka.
+func kafkaGoing(phase v2alpha1.OperationPhase) *v2alpha1.Operation {
+	op := oamoperation.NewRemoval("drain-kafka", v2alpha1.OperationTarget{Kind: v2alpha1.OperationTargetAddon, Name: "kafka"}, v2alpha1.OperationRemoved{UID: "uid-2"})
+	op.Spec.Invoker = &v2alpha1.OperationInvoker{User: "kubevela"}
+	op.Status = v2alpha1.OperationStatus{Phase: phase, Template: &v2alpha1.OperationTemplateSnapshot{Name: "drain-kafka", Namespace: "vela-system"},
+		Workflows: []v2alpha1.OperationWorkflowStatus{{Cluster: "local"}}}
+	return op
+}
+
+// maeve is an Administrator of VelaUX, with no rights of their own on the hub.
+func TestAnAdministratorSeesToTheRemovalOfAnAddon(t *testing.T) {
+	const restart, skip = v2alpha1.OperationActionRestart, v2alpha1.OperationActionSkip
+	for name, tenants := range map[string]bool{"with Tenants": true, "without": false} {
+		t.Run(name, func(t *testing.T) {
+			acme, tenant := asAcme(v2alpha1.OperationPhaseFailed)
+			op := kafkaGoing(v2alpha1.OperationPhaseFailed)
+			h := removalsHub(t, acme, tenant, op)
+			if !tenants {
+				h.svc.Store = h.svc.Store.(*tenancy.Store).DataStore
+			}
+			maeve := signedInAs("maeve", "")
+
+			listed, err := h.svc.ListOperations(maeve, apisv1.ListOperationOptions{})
+			require.NoError(t, err)
+			assert.Equal(t, []string{op.Name}, operationNames(listed.Operations), "and not the Tenant's")
+			listed, err = h.svc.ListOperations(maeve, apisv1.ListOperationOptions{Status: "Running"})
+			require.NoError(t, err)
+			assert.Empty(t, listed.Operations)
+
+			got, err := h.svc.DetailOperation(maeve, "", "", op.Name)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, []v2alpha1.OperationAction{restart, skip}, got.May)
+			assert.True(t, h.svc.MayOpenAddonRemoval(maeve, op.Name))
+			_, err = h.svc.CheckRestart(maeve, "", "", op.Name, v2alpha1.OperationRequest{})
+			require.NoError(t, err)
+			_, err = h.svc.ActOnOperation(maeve, "", "", op.Name, v2alpha1.OperationRequest{Action: restart})
+			require.NoError(t, err)
+			assert.Contains(t, h.asked, asked{by: "maeve", request: v2alpha1.OperationRequest{Action: restart}}, "under their own name")
+
+			before := len(h.asked)
+			_, err = h.svc.DetailOperation(maeve, "", "", tenant.Name)
+			require.ErrorIs(t, err, bcode.ErrOperationNotExist)
+			_, err = h.svc.ActOnOperation(maeve, "", "", tenant.Name, v2alpha1.OperationRequest{Action: skip})
+			require.ErrorIs(t, err, bcode.ErrOperationNotExist)
+			assert.Len(t, h.asked, before, "a Tenant's is the hub's own business")
+
+			held := WithKeyLimit(maeve, nil, nil)
+			for how, ctx := range map[string]context.Context{"nobody": context.Background(), "no Administrator": signedInAs("conor", ""), "a disabled one": signedInAs("retired", ""),
+				"a key": held, "the Global Portal, at less than their role": WithPortalCeiling(maeve, PortalCeilingView)} {
+				_, err := h.svc.DetailOperation(ctx, "", "", op.Name)
+				require.Error(t, err, how)
+				_, err = h.svc.ActOnOperation(ctx, "", "", op.Name, v2alpha1.OperationRequest{Action: skip})
+				require.Error(t, err, how)
+				assert.False(t, h.svc.MayOpenAddonRemoval(ctx, op.Name), how)
+				listed, err := h.svc.ListOperations(ctx, apisv1.ListOperationOptions{})
+				require.NoError(t, err, how)
+				assert.Empty(t, listed.Operations, how)
+			}
+			assert.Len(t, h.asked, before)
+
+			require.NoError(t, features.APIServerMutableFeatureGate.Set("EnableImpersonation=false"))
+			defer func() { require.NoError(t, features.APIServerMutableFeatureGate.Set("EnableImpersonation=true")) }()
+			_, err = h.svc.DetailOperation(maeve, "", "", op.Name)
+			require.ErrorIs(t, err, bcode.ErrOperationNotExist, "the hub could not tell who asks")
+		})
+	}
+}
+
+// What an Administrator may do for being one is to restart and skip. The rest is for whoever the hub lets.
+func TestAnAdministratorApprovesNothingByTheirRole(t *testing.T) {
+	const approve, terminate = v2alpha1.OperationActionApprove, v2alpha1.OperationActionTerminate
+	for name, tenants := range map[string]bool{"with Tenants": true, "without": false} {
+		t.Run(name, func(t *testing.T) {
+			op := awaitingApproval(kafkaGoing(v2alpha1.OperationPhaseSuspended))
+			h := removalsHub(t, op)
+			if !tenants {
+				h.svc.Store = h.svc.Store.(*tenancy.Store).DataStore
+			}
+			got, err := h.svc.DetailOperation(signedInAs("maeve", ""), "", "", op.Name)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, []v2alpha1.OperationAction{v2alpha1.OperationActionRestart, v2alpha1.OperationActionSkip}, got.May)
+			assert.NotEmpty(t, got.ApprovalRefused)
+			h.asked = nil
+			for _, action := range []v2alpha1.OperationAction{approve, terminate} {
+				_, err = h.svc.ActOnOperation(signedInAs("maeve", ""), "", "", op.Name, v2alpha1.OperationRequest{Action: action})
+				var refused *bcode.Bcode
+				require.ErrorAs(t, err, &refused, action)
+				assert.Equal(t, bcode.ErrOperationRefused.BusinessCode, refused.BusinessCode, action)
+			}
+			assert.Empty(t, h.asked)
+		})
+	}
+	op := awaitingApproval(kafkaGoing(v2alpha1.OperationPhaseSuspended))
+	h := removalsHub(t, op)
+	listed, err := h.svc.ListOperations(signedInAs("maeve", ""), apisv1.ListOperationOptions{})
+	require.NoError(t, err)
+	require.Len(t, listed.Operations, 1)
+	assert.ElementsMatch(t, []v2alpha1.OperationAction{v2alpha1.OperationActionRestart, v2alpha1.OperationActionSkip}, listed.Operations[0].May)
+	require.NoError(t, h.svc.Store.Put(context.Background(), &model.User{Name: "niamh", Groups: []string{hubAdmins}, UserRoles: []string{model.RoleAdmin}}))
+	got, err := h.svc.DetailOperation(signedInAs("niamh", ""), "", "", op.Name)
+	require.NoError(t, err)
+	assert.Contains(t, got.May, approve, "being an Administrator takes nothing from what the hub lets them do")
+	listed, err = h.svc.ListOperations(signedInAs("niamh", ""), apisv1.ListOperationOptions{})
+	require.NoError(t, err)
+	require.Len(t, listed.Operations, 1, "it is listed once")
+	assert.Contains(t, listed.Operations[0].May, approve)
+}
+
+// una is an Administrator of VelaUX whom the hub lets read every removal, and change none.
+func TestAnAdministratorWhoReadsATenantsRemovalMayNotRestartIt(t *testing.T) {
+	const restart, skip = v2alpha1.OperationActionRestart, v2alpha1.OperationActionSkip
+	acme, tenant := asAcme(v2alpha1.OperationPhaseFailed)
+	addon := kafkaGoing(v2alpha1.OperationPhaseFailed)
+	h := removalsHub(t, acme, tenant, addon)
+	una := signedInAs("una", "")
+	got, err := h.svc.DetailOperation(una, "", "", tenant.Name)
+	require.NoError(t, err)
+	assert.Empty(t, got.May)
+	_, err = h.svc.ActOnOperation(una, "", "", tenant.Name, v2alpha1.OperationRequest{Action: restart})
+	require.Error(t, err)
+	assert.Empty(t, h.asked)
+	got, err = h.svc.DetailOperation(una, "", "", addon.Name)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []v2alpha1.OperationAction{restart, skip}, got.May)
 }

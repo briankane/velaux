@@ -48,7 +48,7 @@ func (u *addonServiceImpl) addRemoval(ctx context.Context, app *v1beta1.Applicat
 	// KubeVela may have yet to say so in the Application's own phase.
 	res.Phase = apis.AddonPhaseDisabling
 	if res.Removal.Operation != "" {
-		res.Removal.CanOpen = u.OperationService.MayOpenRemoval(ctx, res.Removal.Operation)
+		res.Removal.CanOpen = u.OperationService.MayOpenAddonRemoval(ctx, res.Removal.Operation)
 	}
 }
 

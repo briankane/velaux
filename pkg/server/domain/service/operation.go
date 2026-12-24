@@ -70,7 +70,7 @@ type OperationService interface {
 	ActOnOperation(ctx context.Context, appName, envName, name string, request v2alpha1.OperationRequest) (*apisv1.OperationBase, error)
 	CheckRestart(ctx context.Context, appName, envName, name string, request v2alpha1.OperationRequest) (*apisv1.RestartCheck, error)
 	RestartRemoval(ctx context.Context, target v2alpha1.OperationTarget) error
-	MayOpenRemoval(ctx context.Context, name string) bool
+	MayOpenAddonRemoval(ctx context.Context, name string) bool
 	ListOperationTemplates(ctx context.Context, app *model.Application) (*apisv1.ListOperationTemplatesResponse, error)
 	DetailOperationTemplate(ctx context.Context, app *model.Application, envName, id, component string) (*apisv1.OperationTemplateDetail, error)
 	RunOperation(ctx context.Context, app *model.Application, request apisv1.RunOperationRequest) (*apisv1.OperationBase, error)
@@ -254,7 +254,7 @@ func asRefusal(err error) error {
 	return err
 }
 
-// find is one Operation, with ctx acting on it as the person: in its project, or as themselves on one with no environment.
+// find is one Operation, with ctx acting on it as the person: in its project, or on one with no environment as removalAccess has it.
 func (o *operationServiceImpl) find(ctx context.Context, appName, envName, name string) (context.Context, *apisv1.OperationBase, error) {
 	if envName == "" {
 		return o.findRemoval(ctx, name)
@@ -497,7 +497,8 @@ func (o *operationServiceImpl) fillMay(ctx context.Context, base *apisv1.Operati
 			may = append(may, action)
 		}
 	}
-	// KubeVela decides an approval and a skip each apart from the other actions, which go together.
+	// KubeVela decides an approval and a skip each apart from the other actions, which go together, save that an Administrator
+	// may restart the removal of an addon, whatever else they may do.
 	var refused, asked bool
 	for _, action := range may {
 		request := v2alpha1.OperationRequest{Action: action, Force: action == v2alpha1.OperationActionRestart}
@@ -507,7 +508,7 @@ func (o *operationServiceImpl) fillMay(ctx context.Context, base *apisv1.Operati
 				base.ApprovalRefused = refusalOf(err)
 				continue
 			}
-		case v2alpha1.OperationActionSkip:
+		case v2alpha1.OperationActionSkip, v2alpha1.OperationActionRestart:
 			if o.ask(ctx, op, request, client.DryRunAll) != nil {
 				continue
 			}
@@ -524,7 +525,7 @@ func (o *operationServiceImpl) fillMay(ctx context.Context, base *apisv1.Operati
 }
 
 // allows is whether VelaUX's own roles let the person take action on base. They say nothing of a removal, which is in no
-// project: the hub alone decides that.
+// project: the hub decides that, by whoever it is asked as.
 func (o *operationServiceImpl) allows(ctx context.Context, base *apisv1.OperationBase, action string) bool {
 	if base.Spec.Removal != nil {
 		return true
@@ -548,6 +549,9 @@ func (o *operationServiceImpl) allows(ctx context.Context, base *apisv1.Operatio
 
 // ask puts request to KubeVela as whoever ctx acts as. KubeVela's webhook writes who asked, and when.
 func (o *operationServiceImpl) ask(ctx context.Context, op *v2alpha1.Operation, request v2alpha1.OperationRequest, opts ...client.SubResourcePatchOption) error {
+	if by, ok := ctx.Value(addonRemovalKey{}).(removalAccess); ok {
+		return o.askOfAddonRemoval(by, op, request, opts...)
+	}
 	return workflowoperation.Ask(ctx, o.KubeClient, op.DeepCopy(), request, opts...)
 }
 
