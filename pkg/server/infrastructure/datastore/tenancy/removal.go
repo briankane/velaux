@@ -91,6 +91,10 @@ func (s *Store) removal(ctx context.Context, c client.Client, o client.Object, t
 		r.State, r.Reason = RemovalWaiting, held.Message
 		return r
 	}
+	if o.GetAnnotations()[kvtenancy.AnnotationRestartRemoval] != "" {
+		// Somebody has asked for it to run again, and KubeVela has yet to take that up.
+		r.State, r.RestartRefused = RemovalRunning, false
+	}
 	op := oamoperation.NewRemoval("", target, v2alpha1.OperationRemoved{UID: o.GetUID()})
 	r.Operation = op.Name
 	r.CanOpen = s.may(ctx, c, "get", "operations", op.Namespace, op.Name)

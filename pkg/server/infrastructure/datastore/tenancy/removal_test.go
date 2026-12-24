@@ -53,6 +53,7 @@ func TestSettingsSayHowARemovalStands(t *testing.T) {
 	for name, tc := range map[string]struct {
 		reason, message string
 		may             map[string]bool
+		asked           bool
 		want            Removal
 	}{
 		"one KubeVela has yet to look at":            {want: Removal{State: RemovalGoing}},
@@ -66,6 +67,8 @@ func TestSettingsSayHowARemovalStands(t *testing.T) {
 		"one that failed, to who may only delete it": {reason: kvtenancy.RemovalOperationFailed, may: map[string]bool{"delete": true}, want: Removal{State: RemovalFailed, Operation: "op"}},
 		"one that failed, to who may only change it": {reason: kvtenancy.RemovalOperationFailed, may: map[string]bool{"patch": true}, want: Removal{State: RemovalFailed, Operation: "op"}},
 		"one KubeVela could not restart":             {reason: kvtenancy.RemovalRestartRefused, message: "Operation x could not be restarted", may: map[string]bool{"delete": true, "patch": true}, want: Removal{State: RemovalFailed, Operation: "op", RestartRefused: true}},
+		"one somebody has just asked to restart":     {reason: kvtenancy.RemovalOperationFailed, asked: true, may: map[string]bool{"delete": true, "patch": true}, want: Removal{State: RemovalRunning, Operation: "op"}},
+		"one asked again after it was refused":       {reason: kvtenancy.RemovalRestartRefused, asked: true, may: map[string]bool{"delete": true, "patch": true}, want: Removal{State: RemovalRunning, Operation: "op"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, s := acme(t)
@@ -79,6 +82,13 @@ func TestSettingsSayHowARemovalStands(t *testing.T) {
 			}
 			shop := &v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "shop"}}
 			store := &v1alpha1.Project{ObjectMeta: metav1.ObjectMeta{Namespace: kvtenancy.TenantNamespace("retail"), Name: "store"}}
+			if tc.asked {
+				for _, o := range []client.Object{shop, store} {
+					require.NoError(t, s.Client.Get(ctx, client.ObjectKeyFromObject(o), o))
+					o.SetAnnotations(map[string]string{kvtenancy.AnnotationRestartRemoval: "cat"})
+					require.NoError(t, s.Client.Update(ctx, o))
+				}
+			}
 			removed(t, ctx, s.Client, shop, tc.reason, tc.message)
 			removed(t, ctx, s.Client, store, tc.reason, tc.message)
 			check := func(got *Removal, target v2alpha1.OperationTarget, uid string) {
