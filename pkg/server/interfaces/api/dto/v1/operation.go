@@ -39,13 +39,15 @@ type ListOperationsResponse struct {
 // OperationBase is an Operation as KubeVela has it, with where it is in VelaUX and what the person asking may do to it.
 type OperationBase struct {
 	v2alpha1.Operation `json:",inline"`
-	// Env is the environment whose namespace it is in.
+	// Env is the environment whose namespace it is in, or empty for one that removes a Tenant or a Project.
 	Env string `json:"env"`
 	// SharedNamespace is whether other environments have that namespace too, with nothing to say which it is for.
 	SharedNamespace bool `json:"sharedNamespace,omitempty"`
 	// AppName is VelaUX's name for the application it runs against, where that is one of VelaUX's.
 	AppName string `json:"appName,omitempty"`
 	Project string `json:"project"`
+	// TargetAlias is what people call the Tenant it removes, while that is there.
+	TargetAlias string `json:"targetAlias,omitempty"`
 	// May are the actions the person may ask for now.
 	May []v2alpha1.OperationAction `json:"may"`
 	// ApprovalRefused is why the person may not give the approval it waits for.

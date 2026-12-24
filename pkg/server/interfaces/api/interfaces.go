@@ -111,6 +111,7 @@ func InitAPIBean(mode string) []interface{} {
 	RegisterAPI(NewPipeline())
 	RegisterAPI(NewSharedWorkflow())
 	RegisterAPI(NewOperation())
+	RegisterAPI(NewRemoval())
 
 	// Extension
 	RegisterAPI(NewDefinition())

@@ -76,6 +76,10 @@ func ContextWithUserInfo(ctx context.Context) context.Context {
 		return request.WithUser(ctx, nil)
 	}
 	userInfo := &user.DefaultInfo{Name: username}
+	if own, ok := ctx.Value(asThemselvesKey).([]string); ok {
+		userInfo.Groups = append(append([]string{}, own...), user.AllAuthenticated)
+		return request.WithUser(ctx, userInfo)
+	}
 	roles, _ := UserRoleFrom(ctx)
 	admin := false
 	for _, role := range roles {

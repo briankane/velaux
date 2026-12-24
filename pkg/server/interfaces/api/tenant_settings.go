@@ -43,7 +43,8 @@ import (
 // tenantSettings administers Tenants. Any signed-in person may call it: it shows only Tenants they are in, and every
 // change is written as them, so the hub's RBAC and admission decide it.
 type tenantSettings struct {
-	Store datastore.DataStore `inject:"datastore"`
+	Store            datastore.DataStore      `inject:"datastore"`
+	OperationService service.OperationService `inject:""`
 }
 
 // NewTenantSettings is the Tenant settings API.
@@ -77,6 +78,9 @@ func (t *tenantSettings) GetWebServiceRoute() *restful.WebService {
 	ws.Route(ws.DELETE("/{tenantName}/projects/{projectName}").To(t.removeProject).Doc("delete a Project of the Tenant; its namespace stays").
 		Metadata(restfulspec.KeyOpenAPITags, tags).Param(tenant).Param(ws.PathParameter("projectName", "the Project").DataType("string")).
 		Returns(200, "OK", apis.TenantSettings{}).Writes(apis.TenantSettings{}))
+	ws.Route(ws.POST("/{tenantName}/removal/restart").To(t.restartRemoval).Doc("run the failed Operation that removes a Tenant, or one of its Projects, again").
+		Metadata(restfulspec.KeyOpenAPITags, tags).Param(tenant).Param(ws.QueryParameter("project", "one of the Tenant's Projects, instead of the Tenant").DataType("string")).
+		Returns(200, "OK", apis.TenantSettings{}).Returns(403, "They may not delete it", bcode.Bcode{}).Writes(apis.TenantSettings{}))
 	ws.Route(ws.GET("/{tenantName}/access").To(t.access).Doc("what there is to tick for a Tenant, all its projects or one of them").Metadata(restfulspec.KeyOpenAPITags, tags).
 		Param(tenant).Param(ws.QueryParameter("scope", "limit, tenant or project").DataType("string")).Param(ws.QueryParameter("project", "one of the Tenant's projects").DataType("string")).Returns(200, "OK", apis.TenantAccess{}).Writes(apis.TenantAccess{}))
 	ws.Route(ws.PUT("/{tenantName}/access").To(t.setAccess).Doc("tick what a Tenant may use, or what its projects get").Metadata(restfulspec.KeyOpenAPITags, tags).
@@ -210,6 +214,13 @@ func (t *tenantSettings) settings(req *restful.Request, res *restful.Response, t
 	out := apis.TenantSettings{Platform: s.Platform, Name: s.Name, Alias: s.Alias, Parent: s.Parent, Path: s.Path, Admins: s.Admins, Members: s.Members,
 		Projects: s.Projects, Home: s.Home, HomeProject: s.HomeProject, Sessions: s.Sessions, AllowedDestinations: s.AllowedDestinations, HubOnly: s.HubOnly, Attributes: s.Attributes, Children: []apis.TenantChild{},
 		Can: apis.TenantCan{People: s.Can.People, Children: s.Can.Children, Projects: s.Can.Projects, Policies: s.Can.Policies}}
+	out.Removal, out.ChildHook, out.ProjectHook = removalOf(s.Removal), (*apis.RemovalHook)(s.ChildHook), (*apis.RemovalHook)(s.ProjectHook)
+	for project, r := range s.ProjectRemovals {
+		if out.ProjectRemovals == nil {
+			out.ProjectRemovals = map[string]*apis.Removal{}
+		}
+		out.ProjectRemovals[project] = removalOf(r)
+	}
 	out.Sharing, out.Connections = []apis.TenantSharing{}, append([]accessrules.Connection{}, s.Connections...)
 	for _, x := range s.Sharing {
 		out.Sharing = append(out.Sharing, apis.TenantSharing{Project: x.Project, Rule: x.Rule, Closed: x.Closed})
@@ -219,7 +230,7 @@ func (t *tenantSettings) settings(req *restful.Request, res *restful.Response, t
 		out.Clusters = append(out.Clusters, apis.TenantCluster{Name: c.Name, Alias: c.Alias, Labels: c.Labels})
 	}
 	for _, c := range s.Children {
-		out.Children = append(out.Children, apis.TenantChild{Name: c.Name, Alias: c.Alias, Projects: c.Projects, AllowedDestinations: c.AllowedDestinations, HubOnly: c.HubOnly})
+		out.Children = append(out.Children, apis.TenantChild{Name: c.Name, Alias: c.Alias, Projects: c.Projects, AllowedDestinations: c.AllowedDestinations, HubOnly: c.HubOnly, Removal: removalOf(c.Removal)})
 	}
 	write(req, res, out, nil)
 }
