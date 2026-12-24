@@ -6,6 +6,7 @@ import { listApplicationOperations, listOperations } from '../../api/operation';
 import Empty from '../../components/Empty';
 import { ListTitle } from '../../components/ListTitle';
 import { Translation } from '../../components/Translation';
+import i18n from '../../i18n';
 import { usePolled } from '../../utils/polling';
 import { useCapabilities } from '../../utils/useCapabilities';
 import { OperationList } from './list';
@@ -21,6 +22,8 @@ const refreshEvery = 10 * 1000;
 const everyStatus = 'All Statuses';
 const everyEnvironment = 'All Environments';
 const statuses = [everyStatus, 'Needs You', 'Not Finished', 'Failed', 'Succeeded', 'Cancelled'];
+
+const named = (value: string) => ({ value, label: i18n.t(value) });
 
 // needsYou is whether o is held for something the signed-in person may do.
 export const needsYou = (o: Operation) =>
@@ -88,8 +91,18 @@ export const Listed = (props: { listed: ListedOperations; showApplication?: bool
         <>
           <NeedsYou operations={operations} onShow={() => setStatus('Needs You')} />
           <div className="app-tab-toolbar op-toolbar">
-            <Select dataSource={statuses} value={status} onChange={(v: string) => setStatus(v)} aria-label="Status" />
-            <Select dataSource={envs} value={env} onChange={(v: string) => setEnv(v)} aria-label="Environment" />
+            <Select
+              dataSource={statuses.map(named)}
+              value={status}
+              onChange={(v: string) => setStatus(v)}
+              aria-label="Status"
+            />
+            <Select
+              dataSource={envs.map(named)}
+              value={env}
+              onChange={(v: string) => setEnv(v)}
+              aria-label="Environment"
+            />
           </div>
           {shown.length > 0 ? (
             <OperationList operations={shown} showApplication={props.showApplication} />

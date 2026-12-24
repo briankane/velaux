@@ -14,6 +14,7 @@ import { HeaderActions, useActs } from './actions';
 import { StepGraph } from './graph';
 import { holding } from './held';
 import { ago, begun, environmentOf, going, person, state, stepTitle, took, when, workflowState } from './model';
+import { RestartDialog } from './restart';
 import { notExist, OutOfDate, Refused, Unavailable, Unread } from './state';
 import { StepList } from './steps';
 import type { Operation, OperationWorkflow } from './types';
@@ -150,7 +151,7 @@ export const OperationView = (props: {
   op: Operation;
   appName?: string;
   acts: Acts;
-  onRestart?: () => void;
+  onRestart: () => void;
   onDue: () => void;
 }) => {
   const { op, appName, acts, onRestart } = props;
@@ -221,10 +222,19 @@ export const OperationView = (props: {
 
 const Acting = ({ op, appName, reload }: { op: Operation; appName?: string; reload: () => Promise<void> }) => {
   const { failure, ...acts } = useActs(op, reload);
+  const [restarting, setRestarting] = useState(false);
   return (
     <>
-      <Refused failure={failure} />
-      <OperationView op={op} appName={appName} acts={acts} onDue={reload} />
+      <Refused failure={restarting ? undefined : failure} />
+      <OperationView op={op} appName={appName} acts={acts} onRestart={() => setRestarting(true)} onDue={reload} />
+      {restarting && (
+        <RestartDialog
+          op={op}
+          failure={failure}
+          onRestart={(request) => acts.ask('restart', request)}
+          onClose={() => setRestarting(false)}
+        />
+      )}
     </>
   );
 };
