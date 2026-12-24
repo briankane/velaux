@@ -143,12 +143,12 @@ func operationTemplateOf(item unstructured.Unstructured) (*views.OperationTempla
 	return view, attach, nil
 }
 
-// templateBase is a template with what of app it fits. One that migrates a component is nobody's to run, and one with no
+// templateBase is a template with what of app it fits. One that a change waits for is nobody's to run, and one with no
 // target is not about an application.
 func templateBase(view *views.OperationTemplate, attach *v2alpha1.OperationAttach, envName string, app *v1beta1.Application) *apisv1.OperationTemplateBase {
 	base := &apisv1.OperationTemplateBase{ID: view.Name, Env: envName, Name: view.Spec.Name, Description: view.Spec.Description,
 		Impact: view.Spec.Impact, StartSuspended: view.Spec.StartSuspended, StartDelay: view.Spec.StartDelay, RunOnce: attach.RunOnce}
-	if attach.Migration != nil {
+	if attach.Hook != nil {
 		return base
 	}
 	switch oamoperation.Scope(attach) {

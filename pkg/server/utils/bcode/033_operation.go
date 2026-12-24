@@ -31,4 +31,8 @@ var (
 	ErrOperationAccessChanged = NewBcode(409, 33006, "this has changed since you looked. Look at it again")
 	// ErrOperationNoAccount is a template with no account of its own to give access to
 	ErrOperationNoAccount = NewBcode(404, 33007, "this Operation has no account of its own")
+	// ErrRemovalNotRestarted is a removal whose Operation can't be restarted by somebody who may not see why
+	ErrRemovalNotRestarted = NewBcode(400, 33008, "it can't be restarted from here. Ask a hub admin to look at its Operation")
+	// ErrRemovalNotYours is a removal that is not the person's to restart
+	ErrRemovalNotYours = NewBcode(403, 33009, "only somebody who may delete it can restart its removal")
 )

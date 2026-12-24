@@ -225,7 +225,8 @@ func TestListOperationTemplates(t *testing.T) {
 		offeredTemplate(t, "rotate", v2alpha1.OperationAttach{Scope: "Component", AllowedComponentTypes: []string{"postgres"}}),
 		two,
 		offeredTemplate(t, "silver", v2alpha1.OperationAttach{Scope: "Application", Selector: &metav1.LabelSelector{MatchLabels: map[string]string{"tier": "silver"}}}),
-		offeredTemplate(t, "move", v2alpha1.OperationAttach{Scope: "Component", Migration: &v2alpha1.OperationMigration{From: "a", To: "b"}}),
+		offeredTemplate(t, "move", v2alpha1.OperationAttach{Scope: "Component", Hook: &v2alpha1.OperationHook{Migrate: &v2alpha1.OperationMigration{From: "a", To: "b"}}}),
+		offeredTemplate(t, "leave", v2alpha1.OperationAttach{Scope: "Tenant", Hook: &v2alpha1.OperationHook{Remove: &v2alpha1.OperationRemoval{}}}),
 		offeredTemplate(t, "tidy", v2alpha1.OperationAttach{Scope: "None"}),
 	}
 	h.templates["shop-dev"] = []views.OperationTemplate{offeredTemplate(t, "any", v2alpha1.OperationAttach{Scope: "Component"})}

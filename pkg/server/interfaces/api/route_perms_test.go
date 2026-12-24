@@ -298,7 +298,7 @@ func TestOperationRoutesAskForTheirAction(t *testing.T) {
 	assert.Equal(t, "operation:detail", permOf(t, ops, http.MethodGet, "/api/v1/operations/prod/rotate-1"))
 	assert.Equal(t, "operation:list", permOf(t, apps, http.MethodGet, "/api/v1/applications/shop/operations"))
 	assert.Equal(t, "operation:detail", permOf(t, apps, http.MethodGet, "/api/v1/applications/shop/operations/prod/rotate-1"))
-	for _, action := range []string{"approve", "resume", "suspend", "terminate", "restart"} {
+	for _, action := range []string{"approve", "resume", "suspend", "terminate", "restart", "skip"} {
 		assert.Equal(t, "operation:"+action, permOf(t, ops, http.MethodPost, "/api/v1/operations/prod/rotate-1/"+action))
 		assert.Equal(t, "operation:"+action, permOf(t, apps, http.MethodPost, "/api/v1/applications/shop/operations/prod/rotate-1/"+action))
 	}

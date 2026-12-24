@@ -27,8 +27,8 @@ import (
 )
 
 func TestInitAPIBean(t *testing.T) {
-	assert.Equal(t, len(InitAPIBean(servercfg.ModeHub)), 48)
-	assert.Equal(t, len(InitAPIBean(servercfg.ModeHub)), 48, "registering twice does not register twice")
+	assert.Equal(t, len(InitAPIBean(servercfg.ModeHub)), 49)
+	assert.Equal(t, len(InitAPIBean(servercfg.ModeHub)), 49, "registering twice does not register twice")
 }
 
 func TestPortalRegistersOnlyItsOwnAPIs(t *testing.T) {

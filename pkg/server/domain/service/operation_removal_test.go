@@ -1,0 +1,278 @@
+/*
+Copyright 2026 The KubeVela Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package service
+
+import (
+	"context"
+	"slices"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	authorizationv1 "k8s.io/api/authorization/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apiserver/pkg/endpoints/request"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+
+	wfTypesv1alpha1 "github.com/kubevela/pkg/apis/oam/v1alpha1"
+	workflowv1alpha1 "github.com/kubevela/workflow/api/v1alpha1"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/common"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
+	oamoperation "github.com/oam-dev/kubevela/pkg/oam/operation"
+	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
+
+	"github.com/kubevela/velaux/pkg/features"
+	"github.com/kubevela/velaux/pkg/server/domain/model"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
+	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
+	"github.com/kubevela/velaux/pkg/server/utils"
+	"github.com/kubevela/velaux/pkg/server/utils/bcode"
+)
+
+const (
+	hubAdmins   = "platform-team"
+	tenantLeads = "acme-leads"
+	uxAdmin     = "kubevela:ux:admin"
+)
+
+// asAcme is acme being deleted, and the Operation that removes it as phase and steps have it.
+func asAcme(phase v2alpha1.OperationPhase, steps ...workflowv1alpha1.WorkflowStepStatus) (*v1alpha1.Tenant, *v2alpha1.Operation) {
+	acme := &v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "acme", UID: "uid-1", Annotations: map[string]string{kvtenancy.AnnotationAlias: "Acme"},
+		Finalizers: []string{"test/held"}, DeletionTimestamp: &metav1.Time{Time: metav1.Now().Time}}}
+	op := oamoperation.NewRemoval("offboard-tenant", v2alpha1.OperationTarget{Kind: v2alpha1.OperationTargetTenant, Name: "acme"}, v2alpha1.OperationRemoved{UID: "uid-1"})
+	op.Status = v2alpha1.OperationStatus{Phase: phase, Template: &v2alpha1.OperationTemplateSnapshot{Name: "offboard-tenant", Namespace: "vela-system"}}
+	w := v2alpha1.OperationWorkflowStatus{Cluster: "local"}
+	for _, s := range steps {
+		w.Steps = append(w.Steps, v2alpha1.OperationWorkflowStepStatus{WorkflowStepStatus: s})
+		op.Status.Template.Spec.Workflow.Steps = append(op.Status.Template.Spec.Workflow.Steps,
+			wfTypesv1alpha1.WorkflowStep{WorkflowStepBase: wfTypesv1alpha1.WorkflowStepBase{Name: s.Name, Type: s.Type}})
+	}
+	op.Status.Workflows = []v2alpha1.OperationWorkflowStatus{w}
+	return acme, op
+}
+
+func stepIs(name, kind string, phase workflowv1alpha1.WorkflowStepPhase) workflowv1alpha1.WorkflowStepStatus {
+	return workflowv1alpha1.WorkflowStepStatus{StepStatus: workflowv1alpha1.StepStatus{Name: name, Type: kind, Phase: phase}}
+}
+
+// removalsHub is a hub with Tenants. Its RBAC lets the platform's people, and VelaUX's admins, do anything in vela-system,
+// and the Tenant's leads delete acme.
+func removalsHub(t *testing.T, objs ...client.Object) *operationHub {
+	t.Helper()
+	h := operationsHub(t, personMay{denied: map[string]bool{"restart": true, "skip": true, "terminate": true}}, nil, objs...)
+	groups := func(ctx context.Context) []string {
+		u, _ := request.UserFrom(ctx)
+		if u == nil {
+			// It is VelaUX's own account, which may do what its admins may.
+			return []string{uxAdmin}
+		}
+		return u.GetGroups()
+	}
+	reaches := func(ctx context.Context) error {
+		if g := groups(ctx); !slices.Contains(g, hubAdmins) && !slices.Contains(g, uxAdmin) {
+			return apierrors.NewForbidden(schema.GroupResource{Group: "core.oam.dev", Resource: "operations"}, "", nil)
+		}
+		return nil
+	}
+	h.svc.KubeClient = utils.NewAuthClient(interceptor.NewClient(h.cli, interceptor.Funcs{
+		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			if key.Namespace == "vela-system" {
+				if err := reaches(ctx); err != nil {
+					return err
+				}
+			}
+			return c.Get(ctx, key, obj, opts...)
+		},
+		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			if (&client.ListOptions{}).ApplyOptions(opts).Namespace == "vela-system" {
+				if err := reaches(ctx); err != nil {
+					return err
+				}
+			}
+			return c.List(ctx, list, opts...)
+		},
+		Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+			if r, ok := obj.(*authorizationv1.SelfSubjectAccessReview); ok {
+				a := r.Spec.ResourceAttributes
+				r.Status.Allowed = slices.Contains(groups(ctx), tenantLeads) && a.Verb == "delete" && a.Resource == "tenants" && a.Name == "acme"
+				return nil
+			}
+			return c.Create(ctx, obj, opts...)
+		},
+		SubResourcePatch: func(ctx context.Context, c client.Client, sub string, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {
+			if err := reaches(ctx); err != nil {
+				return err
+			}
+			return c.SubResource(sub).Patch(ctx, obj, patch, opts...)
+		},
+	}))
+	store := &tenancy.Store{DataStore: h.svc.Store, Client: h.cli}
+	for _, u := range []*model.User{{Name: "niamh", Groups: []string{hubAdmins}}, {Name: "oisin", Groups: []string{tenantLeads}}, {Name: "conor"}, {Name: "left", Groups: []string{hubAdmins}, Disabled: true}} {
+		require.NoError(t, store.Add(context.Background(), u))
+	}
+	h.svc.Store = store
+	return h
+}
+
+func TestListRemovals(t *testing.T) {
+	acme, op := asAcme(v2alpha1.OperationPhaseFailed)
+	other := anOperation("vela-system", "upgrade", nil, v2alpha1.OperationPhaseRunning)
+	list := func(h *operationHub, who string, opts apisv1.ListOperationOptions) []string {
+		t.Helper()
+		got, err := h.svc.ListOperations(signedInAs(who, ""), opts)
+		require.NoError(t, err)
+		require.Empty(t, got.Unreadable)
+		for _, o := range got.Operations {
+			assert.Empty(t, o.Env)
+			assert.Nil(t, o.Status.Template, "a list leaves the template out")
+		}
+		return operationNames(got.Operations)
+	}
+	h := removalsHub(t, acme, op, other)
+	assert.Equal(t, []string{op.Name}, list(h, "niamh", apisv1.ListOperationOptions{}), "and nothing else that vela-system holds")
+	assert.Equal(t, []string{op.Name}, list(h, "niamh", apisv1.ListOperationOptions{Status: "Failed"}))
+	assert.Empty(t, list(h, "niamh", apisv1.ListOperationOptions{Status: "Running"}))
+	assert.Empty(t, list(h, "oisin", apisv1.ListOperationOptions{}), "who may not read them is not told of any")
+	assert.Empty(t, list(h, "left", apisv1.ListOperationOptions{}))
+
+	got, err := h.svc.ListOperations(WithKeyLimit(signedInAs("niamh", ""), nil, nil), apisv1.ListOperationOptions{})
+	require.NoError(t, err)
+	assert.Empty(t, got.Operations, "a key is for what its permission sets say, which is nothing of these")
+
+	h.svc.Store = h.svc.Store.(*tenancy.Store).DataStore
+	assert.Empty(t, list(h, "niamh", apisv1.ListOperationOptions{}), "a hub without Tenants removes none")
+}
+
+func TestARemovalIsInNoEnvironment(t *testing.T) {
+	_, op := asAcme(v2alpha1.OperationPhaseFailed)
+	h := operationsHub(t, personMay{}, []string{"platform"}, op)
+	require.NoError(t, h.svc.Store.Add(context.Background(), &model.Env{Name: "system", Project: "platform", Namespace: "vela-system"}))
+	got, err := h.svc.ListOperations(signedInAs("niamh", ""), apisv1.ListOperationOptions{Project: "platform"})
+	require.NoError(t, err)
+	assert.Empty(t, got.Operations)
+	_, err = h.svc.DetailOperation(signedInAs("niamh", "platform"), "", "system", op.Name)
+	require.ErrorIs(t, err, bcode.ErrOperationNotExist)
+}
+
+func TestDetailRemoval(t *testing.T) {
+	const restart, skip = v2alpha1.OperationActionRestart, v2alpha1.OperationActionSkip
+	failed, done := workflowv1alpha1.WorkflowStepPhaseFailed, workflowv1alpha1.WorkflowStepPhaseSucceeded
+	acme, op := asAcme(v2alpha1.OperationPhaseFailed, stepIs("export", "x", failed), stepIs("remove", "remove-target", workflowv1alpha1.WorkflowStepPhaseSkipped))
+	other := anOperation("vela-system", "upgrade", nil, v2alpha1.OperationPhaseRunning)
+	h := removalsHub(t, acme, op, other)
+	got, err := h.svc.DetailOperation(signedInAs("niamh", ""), "", "", op.Name)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"", "", "Acme", "niamh"}, []string{got.Env, got.Project, got.TargetAlias, got.You})
+	assert.ElementsMatch(t, []v2alpha1.OperationAction{restart, skip}, got.May, "the hub alone decides: VelaUX's roles say nothing of vela-system")
+
+	for name, tc := range map[string]struct {
+		who, op string
+		want    error
+	}{
+		"who may not read it":      {"oisin", op.Name, bcode.ErrOperationNotExist},
+		"one that is not there":    {"niamh", "gone", bcode.ErrOperationNotExist},
+		"one that removes nothing": {"niamh", "upgrade", bcode.ErrOperationNotExist},
+		"a disabled user":          {"left", op.Name, bcode.ErrUserDisabled},
+	} {
+		_, err := h.svc.DetailOperation(signedInAs(tc.who, ""), "", "", tc.op)
+		require.ErrorIs(t, err, tc.want, name)
+	}
+
+	require.NoError(t, features.APIServerMutableFeatureGate.Set("EnableImpersonation=false"))
+	_, err = h.svc.DetailOperation(signedInAs("niamh", ""), "", "", op.Name)
+	require.NoError(t, features.APIServerMutableFeatureGate.Set("EnableImpersonation=true"))
+	require.ErrorIs(t, err, bcode.ErrOperationNotExist, "the hub could not tell who asks")
+
+	t.Run("another Tenant that took the name lends it no alias, and one that went is not skipped", func(t *testing.T) {
+		acme, op := asAcme(v2alpha1.OperationPhaseFailed, stepIs("remove", "remove-target", done), stepIs("tell", "x", failed))
+		acme.UID = "uid-2"
+		h := removalsHub(t, acme, op)
+		got, err := h.svc.DetailOperation(signedInAs("niamh", ""), "", "", op.Name)
+		require.NoError(t, err)
+		assert.Empty(t, got.TargetAlias)
+		assert.Equal(t, []v2alpha1.OperationAction{restart}, got.May)
+	})
+}
+
+func TestSkipARemoval(t *testing.T) {
+	acme, op := asAcme(v2alpha1.OperationPhaseFailed)
+	h := removalsHub(t, acme, op)
+	_, err := h.svc.ActOnOperation(signedInAs("oisin", ""), "", "", op.Name, v2alpha1.OperationRequest{Action: v2alpha1.OperationActionSkip})
+	require.ErrorIs(t, err, bcode.ErrOperationNotExist)
+	_, err = h.svc.ActOnOperation(signedInAs("niamh", ""), "", "", op.Name, v2alpha1.OperationRequest{Action: v2alpha1.OperationActionSkip})
+	require.NoError(t, err)
+	assert.Contains(t, h.asked, asked{by: "niamh", request: v2alpha1.OperationRequest{Action: v2alpha1.OperationActionSkip}})
+}
+
+// To be let run a migration is not to be let do without it.
+func TestAMigrationIsSkippedByWhoMaySkip(t *testing.T) {
+	op := anOperation("shop", "move", databaseOf("payments"), v2alpha1.OperationPhaseFailed)
+	op.Spec.Migration = &v2alpha1.OperationMove{From: "a", To: "b"}
+	may := func(refuse string, migrating bool) []v2alpha1.OperationAction {
+		t.Helper()
+		app := deployedPayments("shop")
+		if migrating {
+			app.Status.Services[0].Migration = &common.ComponentMigrationStatus{Operation: op.Name}
+		}
+		h := operationsHub(t, personMay{}, []string{"shop"}, op.DeepCopy(), app)
+		h.refuseAction = map[v2alpha1.OperationAction]string{v2alpha1.OperationAction(refuse): "no"}
+		got, err := h.svc.DetailOperation(signedInAs("niamh", "shop"), "", "prod", "move")
+		require.NoError(t, err)
+		return got.May
+	}
+	const restart, skip = v2alpha1.OperationActionRestart, v2alpha1.OperationActionSkip
+	assert.ElementsMatch(t, []v2alpha1.OperationAction{restart, skip}, may("", true))
+	assert.Equal(t, []v2alpha1.OperationAction{restart}, may("skip", true))
+	assert.Equal(t, []v2alpha1.OperationAction{skip}, may("restart", true))
+	assert.Equal(t, []v2alpha1.OperationAction{restart}, may("", false), "nothing waits for one its application dropped")
+}
+
+func TestRestartRemoval(t *testing.T) {
+	target := v2alpha1.OperationTarget{Kind: v2alpha1.OperationTargetTenant, Name: "acme"}
+	failed, done := workflowv1alpha1.WorkflowStepPhaseFailed, workflowv1alpha1.WorkflowStepPhaseSucceeded
+	fresh := func(phase v2alpha1.OperationPhase, uid types.UID) *operationHub {
+		acme, op := asAcme(phase, stepIs("export", "x", done), stepIs("check", "x", failed), stepIs("remove", "remove-target", workflowv1alpha1.WorkflowStepPhaseSkipped))
+		op.Spec.Removal.UID = uid
+		h := removalsHub(t, acme, op)
+		h.repeatable["x"], h.repeatable["remove-target"] = true, true
+		return h
+	}
+	h := fresh(v2alpha1.OperationPhaseFailed, "uid-1")
+	require.NoError(t, h.svc.RestartRemoval(signedInAs("oisin", ""), target), "by who may delete it, though they can't read it")
+	assert.Equal(t, []asked{{by: "oisin", request: v2alpha1.OperationRequest{Action: v2alpha1.OperationActionRestart, Step: "check"}}}, h.asked,
+		"in their name, from the step that failed")
+
+	h = fresh(v2alpha1.OperationPhaseFailed, "uid-1")
+	for _, who := range []string{"conor", "niamh"} {
+		require.ErrorIs(t, h.svc.RestartRemoval(signedInAs(who, ""), target), bcode.ErrRemovalNotYours, who)
+	}
+	require.ErrorIs(t, h.svc.RestartRemoval(signedInAs("oisin", ""), v2alpha1.OperationTarget{Kind: v2alpha1.OperationTargetTenant, Name: "globex"}), bcode.ErrRemovalNotYours)
+	require.ErrorIs(t, h.svc.RestartRemoval(signedInAs("oisin", ""), v2alpha1.OperationTarget{Kind: v2alpha1.OperationTargetProject, Tenant: "acme", Name: "acme"}), bcode.ErrRemovalNotYours)
+	assert.Empty(t, h.asked, "nothing is asked of KubeVela for somebody who may not")
+
+	h = fresh(v2alpha1.OperationPhaseRunning, "uid-1")
+	require.ErrorIs(t, h.svc.RestartRemoval(signedInAs("oisin", ""), target), bcode.ErrRemovalNotRestarted, "without what KubeVela said, which tells of its steps")
+
+	h = fresh(v2alpha1.OperationPhaseFailed, "uid-9")
+	require.ErrorIs(t, h.svc.RestartRemoval(signedInAs("oisin", ""), target), bcode.ErrRemovalNotRestarted, "one for another Tenant of the name is not theirs")
+	assert.Empty(t, h.asked)
+}

@@ -1950,15 +1950,21 @@ type TenantBase struct {
 
 // TenantSettings are a Tenant as its settings page shows it, with what the person may change.
 type TenantSettings struct {
-	Platform            bool                                                     `json:"platform,omitempty"`
-	Name                string                                                   `json:"name"`
-	Alias               string                                                   `json:"alias"`
-	Parent              string                                                   `json:"parent,omitempty"`
-	Path                []string                                                 `json:"path"`
-	Admins              []corev1alpha1.TenantAdmin                               `json:"admins"`
-	Members             []corev1alpha1.Member                                    `json:"members"`
-	Children            []TenantChild                                            `json:"children"`
-	Projects            []string                                                 `json:"projects"`
+	Platform bool                       `json:"platform,omitempty"`
+	Name     string                     `json:"name"`
+	Alias    string                     `json:"alias"`
+	Parent   string                     `json:"parent,omitempty"`
+	Path     []string                   `json:"path"`
+	Admins   []corev1alpha1.TenantAdmin `json:"admins"`
+	Members  []corev1alpha1.Member      `json:"members"`
+	Children []TenantChild              `json:"children"`
+	Projects []string                   `json:"projects"`
+	Removal  *Removal                   `json:"removal,omitempty"`
+	// ProjectRemovals are how the removals of its Projects stand, by name.
+	ProjectRemovals map[string]*Removal `json:"projectRemovals,omitempty"`
+	// ChildHook and ProjectHook are what runs before a Tenant below it, or one of its Projects, is removed.
+	ChildHook           *RemovalHook                                             `json:"childHook,omitempty"`
+	ProjectHook         *RemovalHook                                             `json:"projectHook,omitempty"`
 	Home                string                                                   `json:"home"`
 	HomeProject         string                                                   `json:"homeProject,omitempty"`
 	Sharing             []TenantSharing                                          `json:"sharing"`
@@ -2384,6 +2390,26 @@ type TenantChild struct {
 	Projects            int                                `json:"projects"`
 	AllowedDestinations []corev1alpha1.DestinationSelector `json:"allowedDestinations,omitempty"`
 	HubOnly             bool                               `json:"hubOnly,omitempty"`
+	Removal             *Removal                           `json:"removal,omitempty"`
+}
+
+// Removal is how the removal of a Tenant or a Project that somebody deleted stands. Until it is Going, all of it is as it was.
+type Removal struct {
+	// State is Going, Waiting, Running or Failed.
+	State   string    `json:"state"`
+	Deleted time.Time `json:"deleted"`
+	// Reason is what it is Waiting for.
+	Reason string `json:"reason,omitempty"`
+	// Operation is the Operation it waits for, by name.
+	Operation  string `json:"operation,omitempty"`
+	CanOpen    bool   `json:"canOpen,omitempty"`
+	CanRestart bool   `json:"canRestart,omitempty"`
+}
+
+// RemovalHook is an OperationTemplate that runs before a Tenant or a Project is removed, with the step in which that goes.
+type RemovalHook struct {
+	Template string `json:"template"`
+	Step     string `json:"step"`
 }
 
 // TenantCan is what the person may change: People and what sits below are the Tenant's admins', Policies the level above's.
