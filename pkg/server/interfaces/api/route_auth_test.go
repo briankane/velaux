@@ -173,7 +173,7 @@ var signedInRoutes = map[string]string{
 	"PUT /api/v1/tenant_settings/{tenantName}/rules":                     "written as the caller; the hub's RBAC and admission decide each change",
 	"GET /api/v1/platform_rules/":                                        "refused to anyone but a platform admin, in the store",
 	"PUT /api/v1/platform_rules/":                                        "refused to anyone but a platform admin, and written as the caller",
-	"GET /api/v1/platform_rules/in_use": "refused to anyone but a platform admin, in the store",
+	"GET /api/v1/platform_rules/in_use":                                  "refused to anyone but a platform admin, in the store",
 	"GET /api/v1/platform_blueprints/":                                   "refused to anyone but a platform admin, in the store",
 	"GET /api/v1/platform_blueprints/tenants/{tenantName}/form":          "refused to anyone but a platform admin, in the store",
 	"PUT /api/v1/platform_blueprints/default":                            "refused to anyone but a platform admin, and written as the caller",

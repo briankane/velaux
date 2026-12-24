@@ -128,10 +128,11 @@ const TenantDialog = (props: {
           return;
         }
         const set = Object.fromEntries(r.planes.filter((p) => p.values).map((p) => [p.name, p.values || {}]));
-        // Worked out once: the form starts again whenever it is handed another schema.
-        setForms(r.planes.map((p) => ({ ...p, uiSchema: hinted(p) })));
         setValues(Object.fromEntries(r.planes.map((p) => [p.name, { ...p.inherited, ...p.values }])));
         setWas((w) => w || set);
+        // Last, as a form reads its values once, when it is first drawn, and its schema is worked out here so it is not
+        // drawn again.
+        setForms(r.planes.map((p) => ({ ...p, uiSchema: hinted(p) })));
       })
       .catch((e: any) => !left && setError(e?.Message || t('This could not be read')));
     return () => {
