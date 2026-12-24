@@ -1,4 +1,17 @@
-import type { ActionRequest, ListedOperations, Operation, OperationAction, RestartCheck } from '../pages/Operations/types';
+import type {
+  ActionRequest,
+  Impact,
+  ListedOffers,
+  ListedOperations,
+  Offer,
+  OfferDetail,
+  OfferedStep,
+  Operation,
+  OperationAction,
+  RestartCheck,
+  RunCheck,
+  RunRequest,
+} from '../pages/Operations/types';
 import { getDomain } from '../utils/common';
 import { application, operations } from './productionLink';
 import { get, post } from './request';
@@ -46,4 +59,43 @@ export function act(op: Operation, action: OperationAction, request: ActionReque
 // checkRestart is what KubeVela would say to a restart, which nothing comes of.
 export function checkRestart(op: Operation, request: ActionRequest): Promise<RestartCheck> {
   return post(`${at(op.env, op.metadata.name, op.appName)}/check_restart`, request, true);
+}
+
+const impactOf = (impact?: string) => (impact ? impact.charAt(0).toUpperCase() + impact.slice(1) : 'Safe') as Impact;
+
+const offer = <T extends Offer>(o: T): T => ({ ...o, impact: impactOf(o.impact), targets: o.targets || [] });
+
+const offeredStep = (s: OfferedStep): OfferedStep => ({
+  ...s,
+  impact: impactOf(s.impact),
+  steps: s.steps?.map(offeredStep),
+});
+
+// listOffers lists what the person may run on an application, in each of its environments.
+export function listOffers(appName: string): Promise<ListedOffers> {
+  return get(`${base}${application}/${appName}/operation_templates`, { customError: true }).then((res) => ({
+    offers: (res?.templates || []).map(offer),
+    unreadable: res?.unreadable || [],
+  }));
+}
+
+// getOffer is what running a template takes, on one component or on the whole application.
+export function getOffer(appName: string, envName: string, id: string, component?: string): Promise<OfferDetail> {
+  return get(`${base}${application}/${appName}/operation_templates/${envName}/${id}`, {
+    params: { component },
+    customError: true,
+  }).then((res) => ({
+    ...offer(res),
+    steps: (res.steps || []).map(offeredStep),
+    clusters: res.clusters || [],
+  }));
+}
+
+export function runOperation(appName: string, request: RunRequest): Promise<Operation> {
+  return post(`${base}${application}/${appName}/operations`, request, true);
+}
+
+// checkRun is what KubeVela would say to a run, which is not started.
+export function checkRun(appName: string, request: RunRequest): Promise<RunCheck> {
+  return post(`${base}${application}/${appName}/operations/check`, request, true);
 }

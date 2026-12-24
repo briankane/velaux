@@ -4,7 +4,7 @@ import { expect } from 'chai';
 import React from 'react';
 
 import { History, OperationView } from '../detail';
-import { Listed, matches, needsYou } from '../index';
+import { Listed, matches, needsYou } from '../listed';
 import { Unread } from '../state';
 import type { Operation } from '../types';
 import { markup, text } from '../../../utils/_test/render';

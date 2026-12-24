@@ -553,3 +553,188 @@
   color: @muted;
   font-size: 12px;
 }
+
+// Choosing and running one.
+.op-menu {
+  width: 420px;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid @border;
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+}
+
+.op-menu-head {
+  padding: 8px 10px 6px;
+  color: @muted;
+  font-size: 12px;
+  strong {
+    color: @ink;
+  }
+}
+
+.op-offer {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  &:hover {
+    background: #f8fafc;
+    border-color: @border;
+  }
+}
+
+.op-offer-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.op-offer-name {
+  color: @ink;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.op-offer-description {
+  color: #475569;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.op-offer-waits {
+  color: #b45309;
+  font-size: 12px;
+}
+
+.op-picker > .next-input {
+  width: 100%;
+}
+
+.op-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.op-picker-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  .op-offer {
+    border-color: @border;
+  }
+}
+
+.op-picker-title {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  color: @ink;
+}
+
+.op-run {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  h4 {
+    margin: 0 0 10px;
+    color: @ink;
+    font-weight: 600;
+    font-size: 14px;
+  }
+}
+
+.op-run-description {
+  margin: 0;
+  color: #475569;
+}
+
+.op-where {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  > label {
+    color: #475569;
+    font-size: 13px;
+  }
+  .next-select {
+    width: 240px;
+  }
+}
+
+.op-plan {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: plan;
+  li {
+    position: relative;
+    padding: 5px 0 5px 32px;
+    color: #334155;
+    font-size: 13px;
+    line-height: 20px;
+    counter-increment: plan;
+    &::before {
+      position: absolute;
+      left: 0;
+      width: 20px;
+      height: 20px;
+      color: @muted;
+      font-size: 11px;
+      text-align: center;
+      background: #f1f5f9;
+      border-radius: 50%;
+      content: counter(plan);
+    }
+  }
+  .op-plan-under {
+    margin-left: 32px;
+    counter-increment: none;
+    &::before {
+      background: none;
+      content: '•';
+    }
+  }
+  .op-plan-gate {
+    color: #b45309;
+    font-weight: 500;
+    counter-increment: none;
+    &::before {
+      color: #b45309;
+      background: #fef3c7;
+      content: '‖';
+    }
+  }
+}
+
+.op-advanced {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  align-self: flex-start;
+  padding: 0;
+  color: @muted;
+  font-size: 13px;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.op-where-none {
+  color: #b91c1c;
+  font-size: 13px;
+}
+
+.op-plan-note {
+  margin-left: 6px;
+  color: @muted;
+  font-size: 12px;
+}
