@@ -239,6 +239,36 @@ export interface OfferDetail extends Offer {
   parallel?: boolean;
   steps: OfferedStep[];
   clusters: OfferedCluster[];
+  // account is the template's own ServiceAccount, where its steps run as one.
+  account?: string;
+}
+
+// AccessRule is access to Kubernetes resources, as RBAC writes it.
+export interface AccessRule {
+  apiGroups: string[];
+  resources: string[];
+  verbs: string[];
+  resourceNames?: string[];
+}
+
+// Access is what gives a template's account its access in an environment's namespace.
+export interface Access {
+  account: string;
+  namespace: string;
+  // application is the one that gives it, or empty where VelaUX leaves what is there alone.
+  application?: string;
+  // rules are all the account may do there afterwards.
+  rules: AccessRule[];
+  // added are the rules the application doesn't have yet, which the namespaces in alsoIn get too.
+  added?: AccessRule[];
+  alsoIn?: string[];
+  mayGrant: boolean;
+  why?: string;
+  yaml: string;
+  revision: string;
+  // state is empty until it has been granted.
+  state?: 'Applying' | 'Ready' | 'Failed';
+  message?: string;
 }
 
 export interface ListedOffers {

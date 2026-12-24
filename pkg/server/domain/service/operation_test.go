@@ -422,7 +422,11 @@ func TestAMigrationItsApplicationHasDropped(t *testing.T) {
 			if tc.app != nil {
 				objs = append(objs, tc.app)
 			}
-			got, err := operationsHub(t, personMay{}, []string{"shop"}, objs...).svc.DetailOperation(signedInAs("niamh", "shop"), "payments", "prod", "op")
+			h := operationsHub(t, personMay{}, []string{"shop"}, objs...)
+			if tc.want {
+				h.refuse["niamh"] = "status.request: Forbidden: db is no longer to be migrated to gcp/bucket: Application payments has it as aws/bucket"
+			}
+			got, err := h.svc.DetailOperation(signedInAs("niamh", "shop"), "payments", "prod", "op")
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, got.Dropped)
 			if tc.want {

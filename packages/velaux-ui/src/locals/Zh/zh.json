@@ -1581,7 +1581,6 @@
   "It runs as": "运行身份为",
   "which may not do this in": "该身份缺少以下权限，命名空间：",
   "Set Up Access": "设置访问权限",
-  "Coming soon. Until then, ask a hub admin.": "即将推出。在此之前，请联系管控集群管理员。",
   "It will wait for": "它将等待",
   "which has the same target.": "其目标相同。",
   "Nothing runs until somebody starts it.": "在有人启动之前不会执行任何步骤。",
@@ -1632,5 +1631,18 @@
   "run inside": "个内部运行",
   "runs inside": "个内部运行",
   "Runs Inside": "内部运行",
-  "all": "全部"
+  "all": "全部",
+  "Account": "账户",
+  "Grant": "授予",
+  "named": "名为",
+  "The account may then do this in": "该账户随后可在以下命名空间执行这些操作：",
+  "It has the same rules in each namespace, so these include what other Operations need.": "它在每个命名空间中的规则相同，因此其中包括其他 Operation 所需的规则。",
+  "It already has access in": "它已可访问",
+  "These rules are new, and count there too:": "以下规则是新增的，在那里同样生效：",
+  "Who may run this Operation doesn't change.": "谁可以运行此 Operation 不会改变。",
+  "Give this to a hub admin:": "请将以下内容交给 Hub 管理员：",
+  "KubeVela is setting up the access.": "KubeVela 正在设置访问权限。",
+  "The access is set up. Checking again.": "访问权限已设置，正在重新检查。",
+  "The access is set up, but the account still can't do this. A hub admin can look at": "访问权限已设置，但该账户仍无法执行这些操作。Hub 管理员可查看",
+  "KubeVela couldn't set up the access. A hub admin can look at": "KubeVela 无法设置访问权限。Hub 管理员可查看"
 }

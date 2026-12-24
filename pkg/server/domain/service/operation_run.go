@@ -175,9 +175,17 @@ func templateBase(view *views.OperationTemplate, attach *v2alpha1.OperationAttac
 	return base
 }
 
-// DetailOperationTemplate is what running a template on app, or on one of its components, takes. One the person may not run
-// does not exist to them.
-func (o *operationServiceImpl) DetailOperationTemplate(ctx context.Context, app *model.Application, envName, id, component string) (*apisv1.OperationTemplateDetail, error) {
+// runnable is a template that may be run on an application, or on one of its components, in an environment.
+type runnable struct {
+	env      *model.Env
+	deployed *v1beta1.Application
+	view     *views.OperationTemplate
+	attach   *v2alpha1.OperationAttach
+	base     *apisv1.OperationTemplateBase
+}
+
+// runnable reads a template as the person. One they may not run does not exist to them.
+func (o *operationServiceImpl) runnable(ctx context.Context, app *model.Application, envName, id, component string) (*runnable, error) {
 	env, name, err := o.placeOf(ctx, app, envName)
 	if err != nil {
 		return nil, err
@@ -199,7 +207,24 @@ func (o *operationServiceImpl) DetailOperationTemplate(ctx context.Context, app 
 	if !slices.ContainsFunc(base.Targets, func(t apisv1.OperationTemplateTarget) bool { return t.Component == component }) {
 		return nil, bcode.ErrOperationTemplateNotExist
 	}
-	out := &apisv1.OperationTemplateDetail{OperationTemplateBase: *base, Parallel: view.Spec.Parallel, Steps: view.Spec.Steps, Clusters: []apisv1.OperationCluster{}}
+	return &runnable{env: env, deployed: deployed, view: view, attach: attach, base: base}, nil
+}
+
+// DetailOperationTemplate is what running a template on app, or on one of its components, takes.
+func (o *operationServiceImpl) DetailOperationTemplate(ctx context.Context, app *model.Application, envName, id, component string) (*apisv1.OperationTemplateDetail, error) {
+	found, err := o.runnable(ctx, app, envName, id, component)
+	if err != nil {
+		return nil, err
+	}
+	view := found.view
+	account, _, err := accountOf(view)
+	if err != nil {
+		return nil, err
+	}
+	out := &apisv1.OperationTemplateDetail{OperationTemplateBase: *found.base, Parallel: view.Spec.Parallel, Steps: view.Spec.Steps, Clusters: []apisv1.OperationCluster{}}
+	if account.Name != "" {
+		out.Account = account.String()
+	}
 	if out.Steps == nil {
 		out.Steps = []views.OperationTemplateStep{}
 	}
@@ -217,8 +242,8 @@ func (o *operationServiceImpl) DetailOperationTemplate(ctx context.Context, app 
 		}
 		out.UISchema = renderDefaultUISchema(form)
 	}
-	if !attach.RunOnce {
-		out.Clusters = o.clustersOf(ctx, deployed, component)
+	if !found.attach.RunOnce {
+		out.Clusters = o.clustersOf(ctx, found.deployed, component)
 	}
 	return out, nil
 }

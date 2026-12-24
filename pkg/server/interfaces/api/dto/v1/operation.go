@@ -143,6 +143,49 @@ type OperationTemplateDetail struct {
 	Steps []views.OperationTemplateStep `json:"steps"`
 	// Clusters are those the target is in.
 	Clusters []OperationCluster `json:"clusters"`
+	// Account is the template's own ServiceAccount, as <namespace>/<name>, or empty where its steps run as the project or as
+	// whoever starts it.
+	Account string `json:"account,omitempty"`
+}
+
+// OperationAccessState is how far access that was granted has got.
+type OperationAccessState string
+
+const (
+	// OperationAccessApplying is access KubeVela has yet to give
+	OperationAccessApplying OperationAccessState = "Applying"
+	// OperationAccessReady is access KubeVela has given
+	OperationAccessReady OperationAccessState = "Ready"
+	// OperationAccessFailed is access KubeVela couldn't give
+	OperationAccessFailed OperationAccessState = "Failed"
+)
+
+// OperationAccess is what gives a template's account its access in an environment's namespace.
+type OperationAccess struct {
+	// Account is the ServiceAccount, as <namespace>/<name>.
+	Account   string `json:"account"`
+	Namespace string `json:"namespace"`
+	// Application is the one that gives the access, as <namespace>/<name>.
+	Application string `json:"application"`
+	// Rules are all the account may do in Namespace afterwards.
+	Rules []v2alpha1.OperationAccess `json:"rules"`
+	// Added are those of Rules the Application doesn't have yet. It gives AlsoIn the same rules, so they get these too.
+	Added  []v2alpha1.OperationAccess `json:"added,omitempty"`
+	AlsoIn []string                   `json:"alsoIn,omitempty"`
+	// MayGrant is whether the person may have VelaUX do it. Otherwise YAML is for somebody who may, and Why is why not.
+	MayGrant bool   `json:"mayGrant"`
+	Why      string `json:"why,omitempty"`
+	YAML     string `json:"yaml"`
+	// Revision stands for all of the above, for a grant to be of what the person saw.
+	Revision string `json:"revision"`
+	// State is empty until the Application gives all of Rules in Namespace.
+	State   OperationAccessState `json:"state,omitempty"`
+	Message string               `json:"message,omitempty"`
+}
+
+// GrantOperationAccessRequest asks for the access the person was shown.
+type GrantOperationAccessRequest struct {
+	Revision string `json:"revision" validate:"required"`
 }
 
 // OperationCluster is a cluster an Operation may run in.

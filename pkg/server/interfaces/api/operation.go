@@ -109,6 +109,39 @@ func runRoutes(ws *restful.WebService, c *application, tags []string, ofApp func
 		Returns(404, "Not Found", bcode.Bcode{}).
 		Writes(apis.OperationTemplateDetail{}).Do(mayCreate, ofApp))
 
+	access := func(b *restful.RouteBuilder) {
+		b.Param(ws.PathParameter("envName", "the environment").DataType("string")).
+			Param(ws.PathParameter("templateName", "the template's id").DataType("string")).
+			Param(ws.QueryParameter("component", "the component to run it on, or none for the whole application").DataType("string")).
+			Returns(200, "OK", apis.OperationAccess{}).
+			Returns(404, "Not Found", bcode.Bcode{}).
+			Writes(apis.OperationAccess{})
+	}
+	ws.Route(ws.GET("/{appName}/operation_templates/{envName}/{templateName}/access").To(func(req *restful.Request, res *restful.Response) {
+		found, err := c.OperationService.DetailOperationAccess(req.Request.Context(), appOf(req), req.PathParameter("envName"), req.PathParameter("templateName"), req.QueryParameter("component"))
+		answer(req, res, found, err)
+	}).
+		Doc("what gives the template's own account the access it needs in the environment, and whether the user may grant it").
+		Do(mayCreate, ofApp, access))
+	ws.Route(ws.POST("/{appName}/operation_templates/{envName}/{templateName}/access").To(func(req *restful.Request, res *restful.Response) {
+		var body apis.GrantOperationAccessRequest
+		if err := req.ReadEntity(&body); err != nil {
+			bcode.ReturnError(req, res, err)
+			return
+		}
+		if err := validate.Struct(&body); err != nil {
+			bcode.ReturnError(req, res, err)
+			return
+		}
+		granted, err := c.OperationService.GrantOperationAccess(req.Request.Context(), appOf(req), req.PathParameter("envName"), req.PathParameter("templateName"), req.QueryParameter("component"), body.Revision)
+		answer(req, res, granted, err)
+	}).
+		Doc("grant the template's own account that access, as the user").
+		Reads(apis.GrantOperationAccessRequest{}).
+		Returns(403, "The user may not grant it", bcode.Bcode{}).
+		Returns(409, "It is no longer what the user was shown", bcode.Bcode{}).
+		Do(mayCreate, ofApp, access))
+
 	running := func(do func(*restful.Request, apis.RunOperationRequest) (interface{}, error)) restful.RouteFunction {
 		return func(req *restful.Request, res *restful.Response) {
 			var body apis.RunOperationRequest
