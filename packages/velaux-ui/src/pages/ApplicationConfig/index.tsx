@@ -854,6 +854,9 @@ class ApplicationConfig extends Component<Props, State> {
                 changeTraitStats={this.changeTraitStats}
                 onUseComponentType={this.onUseComponentType}
                 onUseTraitType={this.onUseTraitType}
+                onRefresh={() =>
+                  this.props.dispatch({ type: 'application/getApplicationAllStatus', payload: { appName } })
+                }
               />
             </Col>
           )}
