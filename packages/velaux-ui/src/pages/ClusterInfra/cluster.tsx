@@ -4,15 +4,17 @@ import React, { useEffect, useState } from 'react';
 
 import { getFleetCluster, listClusterBlueprints, setClusterBlueprint } from '../../api/clusterInfra';
 import { PageHeader } from '../../components/PageHeader';
+import { PageTab, PageTabs } from '../../components/PageTabs';
 import { PropertyList } from '../../components/RowList';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Translation } from '../../components/Translation';
 import { locale } from '../../utils/locale';
 import { ago } from '../Operations/model';
 import { OnBlueprint } from './clusters';
-import { clusterState, inOrder, planeTone, rolloutLink, versionOf } from './model';
+import { ClusterMapOf, ResourceMapOf } from './map';
+import { blueprintLink, clusterLink, clusterState, inOrder, planeTone, rolloutLink, unmet, versionOf } from './model';
 import { Badge, Fact, Loaded, PlaneGraph, Section, t, Tag } from './shared';
-import type { Blueprint, ClusterPlaneStatus, FleetCluster } from './types';
+import type { Blueprint, ClusterPlaneStatus, FleetCluster, RequirementStatus } from './types';
 
 // BlueprintDialog chooses a cluster's blueprint, and whether rollouts may move it.
 const BlueprintDialog = (props: { c: FleetCluster; onClose: () => void; onSaved: () => void }) => {
@@ -129,7 +131,46 @@ const PlaneRow = (props: { p: ClusterPlaneStatus; after: string[]; selected: boo
   );
 };
 
-const View = ({ c, reload }: { c: FleetCluster; reload: () => void }) => {
+// Requirements are the clusters this one needs, and whether each is as it has to be.
+const Requirements = ({ requires }: { requires: RequirementStatus[] }) => (
+  <Section title="Requires">
+    <div className="row-list ci-requires">
+      <div className="row-list-head">
+        {['Name', 'Blueprint', 'Version', 'Status', 'Clusters', 'Message'].map((h) => (
+          <span key={h}>
+            <Translation>{h}</Translation>
+          </span>
+        ))}
+      </div>
+      {requires.map((r) => (
+        <div className="row-list-row" key={r.name} data-requires={r.name}>
+          <div className="row-list-main">
+            <span className="row-list-title">{r.name}</span>
+            <Link to={blueprintLink(r.blueprint)}>{r.blueprint}</Link>
+            <span className="row-list-code">{r.version}</span>
+            <span>
+              <StatusBadge tone={r.met ? 'healthy' : 'suspended'} label={t(r.met ? 'Met' : 'Waiting')} />
+            </span>
+            <span className="ci-stack">
+              {(r.clusters || []).map((x) => (
+                <span key={x.name}>
+                  <Link to={clusterLink(x.name)}>{x.name}</Link>{' '}
+                  <span className="row-list-muted">{versionOf(x.revision)}</span>
+                </span>
+              ))}
+              {!r.clusters?.length && <span className="row-list-muted">-</span>}
+            </span>
+            <span className="row-list-type">{r.message}</span>
+          </div>
+        </div>
+      ))}
+    </div>
+  </Section>
+);
+
+type ClusterView = 'overview' | 'map' | 'resources';
+
+const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload: () => void }) => {
   const [editing, setEditing] = useState(false);
   const [picked, setPicked] = useState<string>();
   const { clusterInfo: info, health, cloud, conditions, rollout } = c.status;
@@ -137,6 +178,8 @@ const View = ({ c, reload }: { c: FleetCluster; reload: () => void }) => {
   const after = (name: string) => planes.find((p) => p.name === name)?.dependsOn || [];
   const status = inOrder(c.status.planes || [], (p) => after(p.name));
   const failing = (conditions || []).filter((x) => x.status !== 'True');
+  const waits = unmet(c);
+  const link = clusterLink(c.metadata.name);
   return (
     <>
       <PageHeader
@@ -151,6 +194,16 @@ const View = ({ c, reload }: { c: FleetCluster; reload: () => void }) => {
         <Badge state={clusterState(c)} title={health?.message} />
         {c.pool && <Tag>{`${t('Pool')}: ${c.pool.name}`}</Tag>}
       </PageHeader>
+      <PageTabs>
+        <PageTab label="Overview" to={link} active={view === 'overview'} />
+        <PageTab label="Cluster Map" to={`${link}/map`} active={view === 'map'} />
+        <PageTab label="Resource Map" to={`${link}/resources`} active={view === 'resources'} />
+      </PageTabs>
+      {waits.map((r) => (
+        <div key={r.name} className="op-line tone-suspended">
+          <Translation>Waiting for</Translation> <strong>{r.blueprint}</strong> {r.version}: {r.message}
+        </div>
+      ))}
       {rollout && (
         <div className="op-line tone-progressing">
           <Translation>Moving to</Translation> <strong>{versionOf(rollout.to)}</strong>{' '}
@@ -166,70 +219,77 @@ const View = ({ c, reload }: { c: FleetCluster; reload: () => void }) => {
       {health?.message && health.status === 'Degraded' && (
         <div className="op-line tone-unhealthy">{health.message}</div>
       )}
-      <div className="environment-bar">
-        <dl className="op-facts ci-facts">
-          <Fact label="Blueprint">
-            <OnBlueprint c={c} />
-          </Fact>
-          <Fact label="Kubernetes">{info?.kubernetesVersion || '-'}</Fact>
-          <Fact label="Platform">{[info?.platform, info?.region].filter(Boolean).join(' · ') || '-'}</Fact>
-          <Fact label="Nodes Ready">
-            {info?.nodes ? `${info.nodes.ready || 0} ${t('of')} ${info.nodes.total || 0}` : '-'}
-          </Fact>
-          {cloud && <Fact label="Cloud">{[cloud.phase, cloud.version].filter(Boolean).join(' · ')}</Fact>}
-          <Fact label="Last Checked">{ago(c.status.lastProbeTime)}</Fact>
-        </dl>
-      </div>
-      <Section title="Planes">
-        {planes.length ? (
-          <div className="row-list ci-planes">
-            <PlaneGraph
-              planes={planes}
-              status={c.status.planes}
-              selected={picked}
-              onPick={(n) => setPicked(n === picked ? undefined : n)}
-            />
-            <div className="row-list-head">
-              {['Plane', 'Version', 'Status', 'After', 'Message'].map((h) => (
-                <span key={h}>
-                  <Translation>{h}</Translation>
-                </span>
+      {view === 'map' && <ClusterMapOf c={c} />}
+      {view === 'resources' && <ResourceMapOf c={c} />}
+      {view === 'overview' && (
+        <>
+          <div className="environment-bar">
+            <dl className="op-facts ci-facts">
+              <Fact label="Blueprint">
+                <OnBlueprint c={c} />
+              </Fact>
+              <Fact label="Kubernetes">{info?.kubernetesVersion || '-'}</Fact>
+              <Fact label="Platform">{[info?.platform, info?.region].filter(Boolean).join(' · ') || '-'}</Fact>
+              <Fact label="Nodes Ready">
+                {info?.nodes ? `${info.nodes.ready || 0} ${t('of')} ${info.nodes.total || 0}` : '-'}
+              </Fact>
+              {cloud && <Fact label="Cloud">{[cloud.phase, cloud.version].filter(Boolean).join(' · ')}</Fact>}
+              <Fact label="Last Checked">{ago(c.status.lastProbeTime)}</Fact>
+            </dl>
+          </div>
+          <Section title="Planes">
+            {planes.length ? (
+              <div className="row-list ci-planes">
+                <PlaneGraph
+                  planes={planes}
+                  status={c.status.planes}
+                  selected={picked}
+                  onPick={(n) => setPicked(n === picked ? undefined : n)}
+                />
+                <div className="row-list-head">
+                  {['Plane', 'Version', 'Status', 'After', 'Message'].map((h) => (
+                    <span key={h}>
+                      <Translation>{h}</Translation>
+                    </span>
+                  ))}
+                </div>
+                {status.map((p) => (
+                  <PlaneRow key={p.name} p={p} after={after(p.name)} selected={p.name === picked} />
+                ))}
+              </div>
+            ) : (
+              <div className="ci-none">
+                <Translation>No blueprint sets this cluster up yet.</Translation>
+              </div>
+            )}
+          </Section>
+          {!!c.status.requires?.length && <Requirements requires={c.status.requires} />}
+          <Section title="Checks">
+            <div className="op-panel ci-checks">
+              {(conditions || []).map((x) => (
+                <div
+                  key={x.type}
+                  className={`tone-${x.status === 'True' ? 'healthy' : x.status === 'False' ? 'failed' : 'neutral'}`}
+                >
+                  <span className="status-dot" />
+                  <strong>{x.type.replace(/([a-z])([A-Z])/g, '$1 $2')}</strong>
+                  <span>{x.message}</span>
+                  <span className="row-list-muted">{ago(x.lastTransitionTime)}</span>
+                </div>
+              ))}
+              {!failing.length && !conditions?.length && <span className="row-list-muted">-</span>}
+              {(cloud?.issues || []).map((i) => (
+                <div key={i.code} className="tone-unhealthy">
+                  <span className="status-dot" />
+                  <strong>{i.code}</strong>
+                  <span>{i.message}</span>
+                  <span className="row-list-muted">{t('Cloud')}</span>
+                </div>
               ))}
             </div>
-            {status.map((p) => (
-              <PlaneRow key={p.name} p={p} after={after(p.name)} selected={p.name === picked} />
-            ))}
-          </div>
-        ) : (
-          <div className="ci-none">
-            <Translation>No blueprint sets this cluster up yet.</Translation>
-          </div>
-        )}
-      </Section>
-      <Section title="Checks">
-        <div className="op-panel ci-checks">
-          {(conditions || []).map((x) => (
-            <div
-              key={x.type}
-              className={`tone-${x.status === 'True' ? 'healthy' : x.status === 'False' ? 'failed' : 'neutral'}`}
-            >
-              <span className="status-dot" />
-              <strong>{x.type.replace(/([a-z])([A-Z])/g, '$1 $2')}</strong>
-              <span>{x.message}</span>
-              <span className="row-list-muted">{ago(x.lastTransitionTime)}</span>
-            </div>
-          ))}
-          {!failing.length && !conditions?.length && <span className="row-list-muted">-</span>}
-          {(cloud?.issues || []).map((i) => (
-            <div key={i.code} className="tone-unhealthy">
-              <span className="status-dot" />
-              <strong>{i.code}</strong>
-              <span>{i.message}</span>
-              <span className="row-list-muted">{t('Cloud')}</span>
-            </div>
-          ))}
-        </div>
-      </Section>
+          </Section>
+        </>
+      )}
       {editing && (
         <BlueprintDialog
           c={c}
@@ -245,11 +305,11 @@ const View = ({ c, reload }: { c: FleetCluster; reload: () => void }) => {
 };
 
 // ClusterDetail is one cluster: what its blueprint set up there, plane by plane.
-export const ClusterDetail = (props: { match: { params: { clusterName: string } } }) => {
-  const { clusterName } = props.match.params;
+export const ClusterDetail = (props: { match: { params: { clusterName: string; view?: 'map' | 'resources' } } }) => {
+  const { clusterName, view } = props.match.params;
   return (
     <Loaded key={clusterName} of={clusterName} load={() => getFleetCluster(clusterName)}>
-      {(c, reload) => <View c={c} reload={reload} />}
+      {(c, reload) => <View c={c} view={view || 'overview'} reload={reload} />}
     </Loaded>
   );
 };

@@ -1,4 +1,4 @@
-import { Button, Dialog, Form, Message, Select } from '@alifd/next';
+import { Button, Checkbox, Dialog, Form, Message, Select } from '@alifd/next';
 import { routerRedux } from 'dva/router';
 import React, { useEffect, useState } from 'react';
 
@@ -17,9 +17,11 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
   const [strategies, setStrategies] = useState<Strategy[]>([]);
   const [strategy, setStrategy] = useState('');
   const [starting, setStarting] = useState(false);
+  const [anyway, setAnyway] = useState(false);
   useEffect(() => {
     listStrategies().then((r) => setStrategies(r?.strategies || []));
   }, []);
+  const breaks = b.revisions.find((r) => r.name === revision)?.breaks || [];
   const moved = b.clusters.filter((c) => !c.pinned && c.revision !== revision);
   const pinned = b.clusters.filter((c) => c.pinned).length;
   const plan = strategies.find((s) => s.metadata.name === strategy);
@@ -30,6 +32,7 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
       namespace: b.metadata.namespace,
       revision,
       strategy: strategy || undefined,
+      breakRequirements: (breaks.length > 0 && anyway) || undefined,
     })
       .then((r: any) => {
         onClose();
@@ -59,7 +62,11 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
       onClose={onClose}
       onCancel={onClose}
       onOk={start}
-      okProps={{ children: t('Start Rollout'), loading: starting, disabled: !moved.length }}
+      okProps={{
+        children: t('Start Rollout'),
+        loading: starting,
+        disabled: !moved.length || (breaks.length > 0 && !anyway),
+      }}
     >
       <Form labelAlign="top" className="ci-dialog">
         <Form.Item label={t('Version')}>
@@ -70,7 +77,10 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
               value: r.name,
               label: r.name === b.latest ? `${r.version} (${t('Newest')})` : r.version,
             }))}
-            onChange={(v: string) => setRevision(v)}
+            onChange={(v: string) => {
+              setRevision(v);
+              setAnyway(false);
+            }}
           />
         </Form.Item>
         <Form.Item label={t('Strategy')}>
@@ -111,6 +121,24 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
           </div>
         )}
       </div>
+      {breaks.length > 0 && (
+        <div className="op-notice tone-failed ci-breaks">
+          <strong>
+            <Translation>Other clusters rely on the version these are on</Translation>
+          </strong>
+          <ul>
+            {breaks.map((x) => (
+              <li key={x.cluster}>
+                <strong>{x.cluster}</strong> ({x.blueprint}) <Translation>needs</Translation> {b.metadata.name}{' '}
+                {x.version}
+              </li>
+            ))}
+          </ul>
+          <Checkbox checked={anyway} onChange={(v: boolean) => setAnyway(v)}>
+            <Translation>Move them anyway. This is recorded on the rollout.</Translation>
+          </Checkbox>
+        </div>
+      )}
     </Dialog>
   );
 };

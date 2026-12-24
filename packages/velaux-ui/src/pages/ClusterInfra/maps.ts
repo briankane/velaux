@@ -1,0 +1,228 @@
+import { sortBy } from 'lodash';
+
+import type { DataFlow, ResourceTreeNode } from '@velaux/data';
+
+import type { TreeNode } from '../../components/TreeGraph/interface';
+import { nodeKey } from '../../components/TreeGraph/keys';
+import { blueprintLink, clusterLink, clusterState, unmet, versionOf } from './model';
+import type {
+  Blueprint,
+  BlueprintRevision,
+  ClusterMap,
+  FleetCluster,
+  PlaneFlow,
+  PlanePhase,
+  PlaneResource,
+} from './types';
+
+const health: Record<PlanePhase, NonNullable<TreeNode['plane']>['health']> = {
+  Healthy: 'healthy',
+  Progressing: 'progressing',
+  Degraded: 'notReady',
+  Failed: 'notReady',
+  Waiting: 'waiting',
+  Held: 'waiting',
+  Removing: 'waiting',
+};
+
+// spokeOf is a cluster on a map. here marks the one the map is of.
+export function spokeOf(c: FleetCluster, here = false): TreeNode {
+  const at = c.spec.blueprintRef?.revision || c.status.assignedBlueprint?.revision;
+  const waits = unmet(c);
+  return {
+    nodeType: 'spoke',
+    resource: { name: c.metadata.name, kind: 'SpokeCluster' },
+    spoke: {
+      ...clusterState(c),
+      line: c.spec.blueprintRef ? `${c.spec.blueprintRef.name} ${versionOf(at)}` : '',
+      to: here || c.unmanaged ? undefined : `${clusterLink(c.metadata.name)}/map`,
+      message: waits[0]?.message || c.status.health?.message,
+      here,
+    },
+  };
+}
+
+const planeNode = (cluster: string, name: string, version: string, phase?: PlanePhase, message?: string): TreeNode => ({
+  nodeType: 'plane',
+  resource: { name, kind: 'Plane', namespace: cluster },
+  plane: { version, health: phase ? health[phase] : 'unknown', message },
+});
+
+// passing is what moves from one node to another, as a label on the line between them. With no items it is order alone.
+function passing(from: TreeNode, to: TreeNode, items: DataFlow['items']): TreeNode {
+  const ends = [from, to].map((n) => nodeKey(n));
+  return {
+    nodeType: 'flow',
+    resource: { name: ends.join('->'), kind: 'DataFlow' },
+    flow: {
+      from: { kind: 'component', name: from.resource.name },
+      to: { kind: 'component', name: to.resource.name },
+      via: items.length ? 'expression' : 'dependsOn',
+      items,
+    },
+    linksFrom: [ends[0]],
+    links: [ends[1]],
+  };
+}
+
+// inPlane says which plane reads each value, where the line ends at a whole cluster or blueprint.
+const inPlane = (flows: PlaneFlow[]) =>
+  flows.flatMap((f) => f.items.map((i) => ({ ...i, property: [f.to.plane, i.property].filter(Boolean).join('.') })));
+
+// pairs are the lines between whole clusters: one from each a cluster requires, with all that its planes read there.
+const pairs = (c: FleetCluster) =>
+  Array.from(new Set((c.status.requires || []).flatMap((r) => (r.clusters || []).map((x) => x.name))));
+
+// fleetTree is every cluster joined to the hub: those that require none under it, the rest after those they require.
+export function fleetTree({ clusters, flows }: ClusterMap): TreeNode {
+  const nodes = new Map(clusters.map((c) => [c.metadata.name, spokeOf(c)]));
+  const first: TreeNode[] = [];
+  const later: TreeNode[] = [];
+  clusters.forEach((c) => {
+    const name = c.metadata.name;
+    if (c.alias === 'local' || name === 'local') {
+      return;
+    }
+    const node = nodes.get(name)!;
+    const needs = pairs(c).filter((x) => nodes.has(x));
+    (needs.length ? later : first).push(node);
+    needs.forEach((x) =>
+      later.push(passing(nodes.get(x)!, node, inPlane(flows.filter((f) => f.from.of === x && f.to.of === name))))
+    );
+  });
+  // Those that others require come first, next to what they feed.
+  const feeds = new Set(clusters.flatMap(pairs));
+  return {
+    nodeType: 'target',
+    resource: { name: 'local', kind: 'Hub' },
+    caption: 'Hub',
+    leafNodes: sortBy(first, (n) => (feeds.has(n.resource.name) ? 0 : 1)),
+    detached: later,
+  };
+}
+
+// clusterTree is one cluster's planes and what passes between them, and the clusters it requires or is required by.
+export function clusterTree({ clusters, flows }: ClusterMap, name: string): TreeNode | undefined {
+  const c = clusters.find((x) => x.metadata.name === name);
+  if (!c) {
+    return undefined;
+  }
+  const root = spokeOf(c, true);
+  const planes = c.blueprint?.planes || [];
+  const nodes = new Map(
+    planes.map((p) => {
+      const s = c.status.planes?.find((x) => x.name === p.name);
+      return [p.name, planeNode(name, p.name, versionOf(s?.revision || p.ref.revision), s?.phase, s?.message)];
+    })
+  );
+  const detached: TreeNode[] = [];
+  planes.forEach((p) =>
+    (p.dependsOn || []).forEach((d) => {
+      const from = nodes.get(d);
+      const reads = flows.filter(
+        (f) => f.from.of === name && f.to.of === name && f.from.plane === d && f.to.plane === p.name
+      );
+      from &&
+        detached.push(
+          passing(
+            from,
+            nodes.get(p.name)!,
+            reads.flatMap((f) => f.items)
+          )
+        );
+    })
+  );
+  const others = new Map(clusters.filter((x) => x !== c).map((x) => [x.metadata.name, spokeOf(x)]));
+  const shown = new Set<TreeNode>();
+  pairs(c).forEach((x) => {
+    const from = others.get(x);
+    if (!from) {
+      return;
+    }
+    shown.add(from);
+    const reads = flows.filter((f) => f.from.of === x && f.to.of === name && nodes.has(f.to.plane));
+    reads.forEach((f) => detached.push(passing(from, nodes.get(f.to.plane)!, f.items)));
+    !reads.length && detached.push(passing(from, root, []));
+  });
+  unmet(c)
+    .filter((r) => !r.clusters?.length)
+    .forEach((r) => {
+      const from: TreeNode = {
+        nodeType: 'spoke',
+        resource: { name: r.blueprint, kind: 'Requirement', namespace: r.name },
+        spoke: { tone: 'suspended', label: 'Not There', line: r.version, blueprint: true, message: r.message },
+      };
+      detached.push(from, passing(from, root, []));
+    });
+  others.forEach((to, x) => {
+    if (!pairs(clusters.find((y) => y.metadata.name === x)!).includes(name)) {
+      return;
+    }
+    shown.add(to);
+    const reads = flows.filter((f) => f.from.of === name && f.to.of === x && nodes.has(f.from.plane));
+    new Set(reads.map((f) => f.from.plane)).forEach((p) =>
+      detached.push(passing(nodes.get(p)!, to, inPlane(reads.filter((f) => f.from.plane === p))))
+    );
+    !reads.length && detached.push(passing(root, to, []));
+  });
+  root.leafNodes = planes.filter((p) => !p.dependsOn?.length).map((p) => nodes.get(p.name)!);
+  root.detached = [
+    ...planes.filter((p) => p.dependsOn?.length).map((p) => nodes.get(p.name)!),
+    ...Array.from(shown),
+    ...detached,
+  ];
+  return root;
+}
+
+// blueprintTree is a version of a blueprint between those it requires and those that require it.
+export function blueprintTree(b: Blueprint, r: BlueprintRevision): TreeNode {
+  const node = (name: string, line: string, here = false): TreeNode => ({
+    nodeType: 'spoke',
+    resource: { name, kind: 'ClusterBlueprint' },
+    spoke: {
+      tone: 'neutral',
+      line,
+      blueprint: true,
+      here,
+      to: here ? undefined : blueprintLink(name, b.metadata.namespace),
+    },
+  });
+  const own = b.metadata.name;
+  const flows = (from: string, to: string) =>
+    inPlane((r.flows || []).filter((f) => f.from.of === from && f.to.of === to));
+  const root = node(own, r.version, true);
+  root.detached = [
+    ...(r.spec.requires || []).flatMap((q) => {
+      const from = node(q.blueprint, q.version);
+      return [from, passing(from, root, flows(q.blueprint, own))];
+    }),
+    ...(b.requiredBy || []).flatMap((q) => {
+      const to = node(q.blueprint, `${q.version} of ${own}`);
+      return [to, passing(root, to, flows(own, q.blueprint))];
+    }),
+  ];
+  return root;
+}
+
+// resourceTree is what each plane made in a cluster, and what came of that.
+export function resourceTree(c: FleetCluster, resources: PlaneResource[]): TreeNode {
+  const node = (r: ResourceTreeNode): TreeNode => ({
+    nodeType: r.kind === 'Pod' ? 'pod' : 'resource',
+    resource: r,
+    leafNodes: (r.leafNodes || []).map(node),
+  });
+  const planes = c.status.planes || [];
+  const names = Array.from(new Set([...planes.map((p) => p.name), ...resources.map((r) => r.plane)]));
+  return {
+    ...spokeOf(c, true),
+    leafNodes: names.map((name) => {
+      const p = planes.find((x) => x.name === name);
+      return {
+        ...planeNode(c.metadata.name, name, versionOf(p?.revision), p?.phase, p?.message),
+        leafNodes: resources
+          .filter((r) => r.plane === name && r.resourceTree)
+          .map((r) => ({ ...node(r.resourceTree!), origin: { component: r.component } })),
+      };
+    }),
+  };
+}

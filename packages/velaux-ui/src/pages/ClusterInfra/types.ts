@@ -1,6 +1,6 @@
 // The parts of KubeVela's cluster infrastructure kinds (core.oam.dev/v1beta1) the screens read, as the API has them.
 
-import type { WorkflowStep } from '@velaux/data';
+import type { AppliedResource, DataFlowItem, WorkflowStep } from '@velaux/data';
 
 import type { StepStatus, TemplateStep } from '../Operations/types';
 
@@ -55,6 +55,7 @@ export interface FleetCluster {
     assignedBlueprint?: BlueprintRef;
     health?: { status?: string; message?: string; planesHealthy?: number; planesTotal?: number };
     planes?: ClusterPlaneStatus[];
+    requires?: RequirementStatus[];
     rollout?: { name: string; step?: string; from?: string; to: string; putBack?: boolean };
   };
   // The rest is VelaUX's.
@@ -75,8 +76,51 @@ export interface BlueprintPlane {
   values?: Record<string, unknown>;
 }
 
+// Requirement is a cluster of another blueprint that has to be there, and at which versions of it.
+export interface Requirement {
+  // name is what the planes read its outputs by.
+  name: string;
+  blueprint: string;
+  version: string;
+  // sameLabels are the labels both clusters have to have the same value of.
+  sameLabels?: string[];
+  use?: 'one' | 'all';
+}
+
+export interface RequirementStatus {
+  name: string;
+  blueprint: string;
+  version: string;
+  clusters?: Array<{ name: string; revision?: string }>;
+  met: boolean;
+  message?: string;
+}
+
+// FlowEnd is a plane of a cluster or, between blueprints, of a blueprint.
+export interface FlowEnd {
+  of: string;
+  plane: string;
+}
+
+// PlaneFlow is what one plane reads of another. With no items it only waits for it.
+export interface PlaneFlow {
+  from: FlowEnd;
+  to: FlowEnd;
+  items: DataFlowItem[];
+}
+
+// ClusterMap is clusters and what passes between their planes.
+export interface ClusterMap {
+  clusters: FleetCluster[];
+  flows: PlaneFlow[];
+}
+
+// PlaneResource is an object a plane made in a cluster.
+export type PlaneResource = AppliedResource & { plane: string };
+
 export interface BlueprintSpec {
   description?: string;
+  requires?: Requirement[];
   planes: BlueprintPlane[];
 }
 
@@ -87,14 +131,23 @@ export interface Revision<T> {
   spec: T;
 }
 
+export interface BlueprintRevision extends Revision<BlueprintSpec> {
+  // flows are what its planes read of the blueprints it requires, and what those that require it read of its own.
+  flows?: PlaneFlow[];
+  // breaks are the clusters that would lose what they require if this blueprint's clusters moved to this version.
+  breaks?: Array<{ cluster: string; blueprint: string; version: string }>;
+}
+
 export interface Blueprint {
   metadata: Meta;
   latest?: string;
-  revisions: Array<Revision<BlueprintSpec>>;
+  revisions: BlueprintRevision[];
   // clusters are those that name the blueprint, with the revision each is on.
   clusters: Array<{ name: string; revision?: string; pinned?: boolean; health?: string }>;
   // rollout is the one moving its clusters now.
   rollout?: string;
+  // requiredBy is every blueprint whose newest version requires this one.
+  requiredBy?: Array<{ blueprint: string; version: string; clusters: number }>;
 }
 
 export interface PlaneSpec {
@@ -134,7 +187,8 @@ export interface StrategyDraft {
 
 // RolloutDraft is a rollout whose steps are edited before it starts.
 export interface RolloutDraft {
-  blueprint: string;
+  // blueprint is left out where the steps start a rollout for each of several.
+  blueprint?: string;
   namespace?: string;
   revision?: string;
   strategy?: string;
@@ -180,7 +234,8 @@ export interface RolloutCluster {
 export interface Rollout {
   metadata: Meta;
   spec: {
-    targetBlueprint: BlueprintRef;
+    // targetBlueprint is left out where the rollout's steps start others.
+    targetBlueprint?: BlueprintRef;
     strategyRef?: { name: string };
     // workflow is set where the steps are the rollout's own.
     workflow?: { steps: TemplateStep[] };
@@ -199,6 +254,10 @@ export interface Rollout {
     startTime?: string;
     completionTime?: string;
   };
+  // rollouts are those its steps start, in the order of the steps. One not started has no status.phase.
+  rollouts?: Rollout[];
+  // step is the step of parent that starts it.
+  parent?: { name: string; step: string };
   // may is what the person asking may do to it now.
   may?: RolloutAction[];
 }

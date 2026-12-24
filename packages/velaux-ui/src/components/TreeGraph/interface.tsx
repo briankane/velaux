@@ -1,5 +1,6 @@
 import type { ApplicationSourceStatus, DataFlow, SourceConsumer, TraitStatus, ResourceTreeNode } from '@velaux/data';
 
+import type { Tone } from '../StatusBadge';
 import type { DependencyItem } from '../../utils/dependencies';
 
 export interface TreeNode {
@@ -16,7 +17,8 @@ export interface TreeNode {
     | 'source'
     | 'flow'
     | 'tenant'
-    | 'plane';
+    | 'plane'
+    | 'spoke';
   leafNodes?: TreeNode[];
   // For a component node: what it depends on and what depends on it.
   dependencies?: DependencyItem[];
@@ -38,7 +40,9 @@ export interface TreeNode {
   caption?: string;
   to?: string;
   // For a plane node: its version and how it is there.
-  plane?: { version: string; health: 'healthy' | 'notReady' | 'unknown'; message?: string };
+  plane?: { version: string; health: 'healthy' | 'progressing' | 'notReady' | 'waiting' | 'unknown'; message?: string };
+  // For a spoke node, a cluster or a blueprint on the cluster map: how it is, the line under its name, and where it leads.
+  spoke?: { tone: Tone; label?: string; line?: string; to?: string; blueprint?: boolean; message?: string; here?: boolean };
 }
 
 // ResourceOrigin is the component that applied a resource, its type, and the

@@ -37,6 +37,8 @@ type StepGraphProps = {
   // badge replaces a step's status, and marks are drawn under it, where given.
   badge?: (step: WorkflowStepStatus) => { tone: Tone; label: string };
   marks?: (step: WorkflowStepStatus) => React.ReactNode;
+  // groupLabel is what a group is, in place of a step group. Its marks are then drawn too.
+  groupLabel?: string;
   // selectGroups makes a click on a group or a loop select it, as on a step.
   selectGroups?: boolean;
   // startClosed draws every group and loop as a summary until someone opens it.
@@ -54,7 +56,7 @@ type PipelineGraphProps = StepGraphProps & { zoom: number };
 // open loop draws each item's passes the same way, a lane per item.
 const StepGraph = (props: StepGraphProps) => {
   const { steps = [], spec, mode, subMode = 'DAG', name, selected, actions, onNodeClick, onResize } = props;
-  const { badge, marks, selectGroups, startClosed } = props;
+  const { badge, marks, selectGroups, startClosed, groupLabel } = props;
   // opened holds the groups someone opened or closed; the rest follow
   // groupOpensItself.
   const [opened, setOpened] = React.useState<Record<string, boolean>>({});
@@ -140,6 +142,7 @@ const StepGraph = (props: StepGraphProps) => {
                 actions={actions}
                 badge={badge}
                 marks={marks}
+                groupLabel={groupLabel}
                 selectGroups={selectGroups}
                 onNodeClick={onNodeClick}
               >

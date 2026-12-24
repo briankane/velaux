@@ -240,7 +240,7 @@ const StepsStudio = (props: {
       {props.notice}
       {!!steps?.length && !movesClusters(steps) && (
         <div className="op-line tone-suspended">
-          <Translation>No step moves any clusters. Add a roll-clusters step.</Translation>
+          <Translation>No step moves any clusters. Add a roll-clusters or start-cluster-rollout step.</Translation>
         </div>
       )}
       <div className="run-layout ci-studio">
@@ -342,14 +342,14 @@ export const ClusterStrategyStudio = connect()((props: StudioProps) => {
 // ClusterRolloutStudio edits the steps of one rollout before it starts. No strategy changes.
 export const ClusterRolloutStudio = connect()((props: StudioProps) => {
   const draft = props.location.state as RolloutDraft | undefined;
-  if (!draft?.blueprint) {
+  if (!draft) {
     return <Redirect to="/cluster-rollouts" />;
   }
   return (
     <StepsStudio
-      name={draft.blueprint}
+      name={draft.blueprint || t('New Rollout')}
       breadcrumb={[crumbs[0], { title: 'New' }]}
-      title={`${draft.blueprint} ${versionOf(draft.revision)}`}
+      title={draft.blueprint ? `${draft.blueprint} ${versionOf(draft.revision)}` : t('New Rollout')}
       steps={draft.steps}
       fresh
       action="Start Rollout"

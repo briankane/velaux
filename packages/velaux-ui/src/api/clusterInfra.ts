@@ -2,8 +2,10 @@ import type { DefinitionBase, WorkflowStep } from '@velaux/data';
 import type {
   Blueprint,
   BlueprintRef,
+  ClusterMap,
   FleetCluster,
   Plane,
+  PlaneResource,
   Pool,
   Rollout,
   RolloutAction,
@@ -19,6 +21,12 @@ export const listFleet = (): Promise<{ clusters: FleetCluster[] }> => get(`${bas
 export const getFleetCluster = (name: string): Promise<FleetCluster> => get(`${base}/clusters/${name}`, {});
 export const setClusterBlueprint = (name: string, ref?: BlueprintRef) =>
   put(`${base}/clusters/${name}/blueprint`, { ref });
+
+// getFleetMap is every cluster with what passes between them; getClusterMap one, with those it requires or is required by.
+export const getFleetMap = (): Promise<ClusterMap> => get(`${base}/map`, {});
+export const getClusterMap = (name: string): Promise<ClusterMap> => get(`${base}/clusters/${name}/map`, {});
+export const listClusterResources = (name: string): Promise<{ resources: PlaneResource[] }> =>
+  get(`${base}/clusters/${name}/resources`, {});
 
 export const listPools = (): Promise<{ pools: Pool[] }> => get(`${base}/pools`, {});
 export const scalePool = (ns: string, name: string, size: { replicas?: number; min?: number; max?: number }) =>
@@ -41,10 +49,12 @@ export const listRolloutStepTypes = (): Promise<{ definitions: DefinitionBase[] 
 export const listRollouts = (): Promise<{ rollouts: Rollout[] }> => get(`${base}/rollouts`, {});
 export const getRollout = (ns: string, name: string): Promise<Rollout> => get(`${base}/rollouts/${ns}/${name}`, {});
 export const startRollout = (request: {
-  blueprint: string;
+  blueprint?: string;
   namespace?: string;
   revision?: string;
   strategy?: string;
+  // breakRequirements moves the clusters though others require what they are on.
+  breakRequirements?: boolean;
   // steps are the rollout's own, in place of a strategy's.
   steps?: WorkflowStep[];
 }) => post(`${base}/rollouts`, request);

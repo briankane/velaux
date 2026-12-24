@@ -1,8 +1,9 @@
 import { isEqual } from 'lodash';
 
 import type { Tone } from '../../components/StatusBadge';
-import type { WorkflowStep } from '@velaux/data';
+import type { WorkflowStep, WorkflowStepStatus } from '@velaux/data';
 import type {
+  Blueprint,
   BlueprintPlane,
   BlueprintSpec,
   FleetCluster,
@@ -37,6 +38,9 @@ export function clusterState(c: FleetCluster): State {
       tone: c.status.connection === 'Disconnected' ? 'failed' : 'neutral',
       label: c.status.connection || 'Unknown',
     };
+  }
+  if (unmet(c).length) {
+    return { tone: 'suspended', label: 'Waiting' };
   }
   const health = c.status.health?.status;
   return health ? { tone: healthTone[health] || 'neutral', label: health } : { tone: 'healthy', label: 'Connected' };
@@ -154,6 +158,50 @@ export function planeChanges(from: BlueprintSpec | undefined, to: BlueprintSpec 
   ];
 }
 
+const moves = (type: string) => ['roll-clusters', 'start-cluster-rollout'].includes(type);
+
 // movesClusters is whether any step, in a group or not, is one that moves clusters.
 export const movesClusters = (steps: WorkflowStep[]): boolean =>
-  steps.some((s) => s.type === 'roll-clusters' || !!s.subSteps?.some((x) => x.type === 'roll-clusters'));
+  steps.some((s) => moves(s.type) || !!s.subSteps?.some((x) => moves(x.type)));
+
+// unmet is what a cluster still waits for in others before its blueprint, or a new version of it, is set up.
+export const unmet = (c: FleetCluster) => (c.status.requires || []).filter((r) => !r.met);
+
+// chainOf is the steps that roll out several blueprints, each after those it requires.
+export function chainOf(picked: Array<{ b: Blueprint; revision?: string; strategy?: string }>): WorkflowStep[] {
+  const requires = (x: { b: Blueprint; revision?: string }) =>
+    (x.b.revisions.find((r) => r.name === (x.revision || x.b.latest))?.spec.requires || []).map((r) => r.blueprint);
+  return inOrder(
+    picked.map((x) => ({ ...x, name: x.b.metadata.name })),
+    requires
+  ).map(({ name, revision, strategy }) => ({
+    name,
+    type: 'start-cluster-rollout',
+    properties: { blueprint: name, ...(revision && { revision }), ...(strategy && { strategy }) },
+  })) as WorkflowStep[];
+}
+
+// nested is a rollout's steps as the workflow graph draws them: one that starts a rollout is a group of that one's steps.
+// The id of a step inside is prefixed with the rollout it is in, since two may name their steps alike.
+export function nested(r: Rollout): WorkflowStepStatus[] {
+  const at = new Map((r.status.workflow?.steps || []).map((x) => [x.name, x]));
+  return (r.status.steps || []).map((x) => {
+    const step = { ...x, id: x.name, alias: x.meta?.alias, ...at.get(x.name) };
+    const child = r.rollouts?.find((c) => c.parent?.step === x.name);
+    return child
+      ? {
+          ...step,
+          type: 'step-group',
+          alias: step.alias || child.spec.targetBlueprint?.name,
+          subSteps: nested(child).map((s) => ({ ...s, id: `${child.metadata.name}/${s.name}` })),
+        }
+      : step;
+  }) as unknown as WorkflowStepStatus[];
+}
+
+// nestedSpec is the same steps as they are written, which the graph's lines come from.
+export const nestedSpec = (r: Rollout): any[] =>
+  (r.status.steps || []).map((x) => {
+    const child = r.rollouts?.find((c) => c.parent?.step === x.name);
+    return child ? { ...x, type: 'step-group', mode: 'StepByStep', subSteps: child.status.steps } : x;
+  });

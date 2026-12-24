@@ -309,7 +309,9 @@ function renderTenantNode(node: GraphNode) {
 
 const planeTones: Record<string, [Tone, string]> = {
   healthy: ['healthy', 'Healthy'],
+  progressing: ['progressing', 'Progressing'],
   notReady: ['unhealthy', 'Not Ready'],
+  waiting: ['neutral', 'Waiting'],
   unknown: ['neutral', 'Unknown'],
 };
 
@@ -340,6 +342,46 @@ function renderPlaneNode(node: GraphNode) {
       </div>
     </div>,
     planeTooltip(node.resource.name, node.resource.namespace || '', node.plane)
+  );
+}
+
+// renderSpokeNode is a cluster on the cluster map, or a blueprint, drawn like a component: its name and how it is, then its
+// blueprint version.
+function renderSpokeNode(node: GraphNode) {
+  const spoke = node.spoke;
+  if (!spoke) {
+    return null;
+  }
+  return hoverCard(
+    <div
+      className={classNames('graph-node', 'graph-node-source', 'graph-node-edge', `tone-${spoke.tone}`, {
+        'graph-node-here': spoke.here,
+      })}
+      style={{ ...placeAt(node, true) }}
+    >
+      <div className="icon">{spoke.blueprint ? <BsLayers /> : <img src={kubernetes} />}</div>
+      <div className="component-node-body">
+        <div className="name">
+          <div className="component-node-title">
+            <span className="component-node-name">
+              {spoke.to ? <Link to={spoke.to}>{node.resource.name}</Link> : node.resource.name}
+            </span>
+            {spoke.label && <StatusBadge tone={spoke.tone} label={i18n.t(spoke.label)} />}
+          </div>
+          <div className="definition-line">
+            <span className="definition-version">{spoke.line}</span>
+          </div>
+        </div>
+      </div>
+    </div>,
+    {
+      title: node.resource.name,
+      summary: [
+        { key: 'Kind', value: spoke.blueprint ? 'Blueprint' : 'Cluster' },
+        { key: spoke.blueprint ? 'Version' : 'Blueprint', value: spoke.line || '-' },
+      ],
+      message: spoke.message,
+    }
   );
 }
 
@@ -607,6 +649,8 @@ export const TreeGraph = (props: TreeGraphProps) => {
         return <React.Fragment key={key}>{renderTenantNode(node)}</React.Fragment>;
       case 'plane':
         return <React.Fragment key={key}>{renderPlaneNode(node)}</React.Fragment>;
+      case 'spoke':
+        return <React.Fragment key={key}>{renderSpokeNode(node)}</React.Fragment>;
       case 'pod':
         return <React.Fragment key={key}>{renderPodNode(props, key, node)}</React.Fragment>;
       case 'component':

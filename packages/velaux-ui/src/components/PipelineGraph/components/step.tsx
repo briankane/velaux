@@ -25,6 +25,7 @@ export interface StepProps {
   onNodeClick: (step: WorkflowStepStatus) => void;
   badge?: (step: WorkflowStepStatus) => { tone: Tone; label: string };
   marks?: (step: WorkflowStepStatus) => React.ReactNode;
+  groupLabel?: string;
   selectGroups?: boolean;
   children?: React.ReactNode;
 }
@@ -69,7 +70,7 @@ export const Step = (props: StepProps) => {
         <div className="step-group-head">
           <span className="step-group-tag">
             <BsCollection />
-            <Translation>Group</Translation>
+            <Translation>{props.groupLabel || 'Group'}</Translation>
           </span>
           <button
             type="button"
@@ -92,6 +93,7 @@ export const Step = (props: StepProps) => {
           </span>
           <StatusBadge tone={status.tone} label={status.label} />
         </div>
+        {props.groupLabel && marks && <div className="step-marks">{marks}</div>}
         {open ? (
           <div className="step-group-body">{children}</div>
         ) : (

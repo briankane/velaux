@@ -8,14 +8,15 @@ import Empty from '../../components/Empty';
 import { PageTab, PageTabs } from '../../components/PageTabs';
 import { Translation } from '../../components/Translation';
 import { ago } from '../Operations/model';
-import { clusterLink, clusterState, blueprintLink, rolloutLink, versionOf } from './model';
+import { clusterLink, clusterState, blueprintLink, rolloutLink, unmet, versionOf } from './model';
 import { Badge, Loaded, t, Tag } from './shared';
 import type { FleetCluster } from './types';
 
-export const ClusterTabs = (props: { active: 'clusters' | 'pools' }) => (
+export const ClusterTabs = (props: { active: 'clusters' | 'pools' | 'map' }) => (
   <PageTabs>
     <PageTab label="Clusters" to="/clusters" active={props.active === 'clusters'} />
     <PageTab label="Pools" to="/cluster-pools" active={props.active === 'pools'} />
+    <PageTab label="Cluster Map" to="/cluster-map" active={props.active === 'map'} />
   </PageTabs>
 );
 
@@ -64,6 +65,7 @@ const Row = ({ c }: { c: FleetCluster }) => {
         <span className="ci-stack">
           <span>
             <Badge state={s} title={health?.message} />
+            {unmet(c).length > 0 && <Tag title={unmet(c)[0].message}>{`${t('Needs')} ${unmet(c)[0].blueprint}`}</Tag>}
           </span>
         </span>
         <OnBlueprint c={c} />

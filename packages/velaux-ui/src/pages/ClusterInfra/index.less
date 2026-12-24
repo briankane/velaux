@@ -394,3 +394,58 @@ a.ci-tag:hover {
 .ci-studio {
   margin-top: 16px;
 }
+
+.ci-requires {
+  --row-columns: minmax(90px, 0.6fr) minmax(110px, 0.8fr) minmax(130px, 0.9fr) 110px minmax(150px, 1fr) minmax(200px, 1.8fr);
+}
+.ci-blueprint-requires {
+  --row-columns: minmax(140px, 1fr) minmax(160px, 1fr) minmax(150px, 1fr) minmax(100px, 0.7fr) minmax(170px, 1fr);
+  margin-top: 12px;
+}
+.ci-works-with .graph-container {
+  min-height: 0;
+  padding: 16px;
+  > .graph-tree {
+    margin-bottom: -100px;
+  }
+}
+
+.ci-child {
+  background: #f8fafc;
+  .row-list-title {
+    padding-left: 24px;
+  }
+}
+
+.ci-child-rollouts {
+  --row-columns: minmax(150px, 1.1fr) 150px 120px minmax(150px, 1fr) minmax(110px, 0.8fr) minmax(200px, 1.6fr);
+}
+
+.ci-child-detail {
+  padding: 4px 16px 16px;
+  border-top: 1px solid @border;
+  .row-list {
+    margin-top: 12px;
+  }
+}
+
+.ci-chain {
+  --row-columns: 28px minmax(130px, 1fr) 130px minmax(150px, 1fr);
+}
+
+.ci-order {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+  margin-top: 12px;
+}
+
+.ci-breaks {
+  margin-top: 12px;
+  ul {
+    margin: 6px 0;
+    padding-left: 18px;
+    list-style: disc;
+  }
+}

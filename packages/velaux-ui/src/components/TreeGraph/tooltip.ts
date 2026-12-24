@@ -54,7 +54,8 @@ export function planeTooltip(name: string, place: string, plane: NonNullable<Tre
   const [cluster, namespace] = place.split('/');
   return {
     title: name,
-    healthy: plane.health === 'unknown' ? undefined : plane.health === 'healthy',
+    healthy: plane.health === 'healthy' ? true : plane.health === 'notReady' ? false : undefined,
+    progressing: plane.health === 'progressing',
     summary: summaryEntries([
       ['Kind', 'Plane'],
       ['Version', plane.version],

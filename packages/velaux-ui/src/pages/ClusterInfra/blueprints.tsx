@@ -11,6 +11,8 @@ import { PageHeader } from '../../components/PageHeader';
 import { PageTab, PageTabs } from '../../components/PageTabs';
 import { Translation } from '../../components/Translation';
 import { ago } from '../Operations/model';
+import { MapOf } from './map';
+import { blueprintTree } from './maps';
 import { blueprintLink, clusterLink, inOrder, planeLink, rolloutLink, versionOf } from './model';
 import { PlaneVersions } from './planes';
 import { Loaded, PlaneGraph, Section, t, Tag } from './shared';
@@ -139,11 +141,11 @@ const BlueprintView = ({ b }: { b: Blueprint }) => {
           {versionOf(b.latest)}{' '}
           {b.rollout ? (
             <>
-              <Translation>yet. They are being moved by</Translation>{' '}
+              {t(behind === 1 ? 'yet. It is being moved by' : 'yet. They are being moved by')}{' '}
               <Link to={rolloutLink(b.rollout, b.metadata.namespace)}>{b.rollout}</Link>.
             </>
           ) : (
-            <Translation>yet. A rollout moves them.</Translation>
+            t(behind === 1 ? 'yet. A rollout moves it.' : 'yet. A rollout moves them.')
           )}
         </div>
       )}
@@ -209,6 +211,54 @@ const BlueprintView = ({ b }: { b: Blueprint }) => {
           </div>
         )}
       </Section>
+      {revision && !!(revision.spec.requires?.length || b.requiredBy?.length) && (
+        <Section title="Works With">
+          <div className="ci-works-with">
+            <MapOf root={blueprintTree(b, revision)} nodesep={36} />
+          </div>
+          <div className="row-list ci-blueprint-requires">
+            <div className="row-list-head">
+              {['Blueprint', 'Direction', 'Version', 'Same Labels', 'Clusters'].map((h) => (
+                <span key={h}>
+                  <Translation>{h}</Translation>
+                </span>
+              ))}
+            </div>
+            {(revision.spec.requires || []).map((q) => (
+              <div className="row-list-row" key={q.name}>
+                <div className="row-list-main">
+                  <Link className="row-list-title" to={blueprintLink(q.blueprint, b.metadata.namespace)}>
+                    {q.blueprint}
+                  </Link>
+                  <span>
+                    <Translation>Required, as</Translation> <strong>{q.name}</strong>
+                  </span>
+                  <span className="row-list-code">{q.version}</span>
+                  <span>{q.sameLabels?.join(', ') || <span className="row-list-muted">-</span>}</span>
+                  <span>{t(q.use === 'all' ? 'Every one that matches' : 'The one that matches')}</span>
+                </div>
+              </div>
+            ))}
+            {(b.requiredBy || []).map((q) => (
+              <div className="row-list-row" key={q.blueprint}>
+                <div className="row-list-main">
+                  <Link className="row-list-title" to={blueprintLink(q.blueprint, b.metadata.namespace)}>
+                    {q.blueprint}
+                  </Link>
+                  <span>
+                    <Translation>Requires this one</Translation>
+                  </span>
+                  <span className="row-list-code">{q.version}</span>
+                  <span className="row-list-muted">-</span>
+                  <span>
+                    {q.clusters} {t(q.clusters === 1 ? 'cluster relies on it' : 'clusters rely on it')}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
       <Section title="Plane Versions">
         <PlaneVersions b={b} at={revision?.name} onPick={setAt} />
       </Section>

@@ -67,9 +67,9 @@ export const PlaneMoves = (props: { b: Blueprint; from: Array<string | undefined
 export const RolloutPlanes = ({ r }: { r: Rollout }) => {
   const [b, setB] = useState<Blueprint>();
   const { namespace } = r.metadata;
-  const { name } = r.spec.targetBlueprint;
+  const name = r.spec.targetBlueprint?.name;
   useEffect(() => {
-    getClusterBlueprint(namespaceOf({ namespace }), name).then(setB, () => setB(undefined));
+    name && getClusterBlueprint(namespaceOf({ namespace }), name).then(setB, () => setB(undefined));
   }, [namespace, name]);
   const from = (r.status.clusters || []).map((c) => c.from);
   const known = (rev?: string) => b?.revisions.some((x) => x.name === rev);
