@@ -5,6 +5,7 @@ import { BsCollection, BsDashSquare, BsPlusSquare } from 'react-icons/bs';
 import type { WorkflowStepStatus } from '@velaux/data';
 import { timeDiff } from '../../../utils/common';
 import i18n from '../../../i18n';
+import type { Tone } from '../../StatusBadge';
 import { StatusBadge } from '../../StatusBadge';
 import { Translation } from '../../Translation';
 
@@ -22,6 +23,9 @@ export interface StepProps {
   // actions, where given, are drawn under a step waiting for approval.
   actions?: (step: WorkflowStepStatus) => React.ReactNode;
   onNodeClick: (step: WorkflowStepStatus) => void;
+  badge?: (step: WorkflowStepStatus) => { tone: Tone; label: string };
+  marks?: (step: WorkflowStepStatus) => React.ReactNode;
+  selectGroups?: boolean;
   children?: React.ReactNode;
 }
 
@@ -40,14 +44,26 @@ export const Step = (props: StepProps) => {
         {actions(target)}
       </div>
     ) : null;
-  const status = stepStatus(step);
+  const status = props.badge ? props.badge(step) : stepStatus(step);
+  const marks = props.marks?.(step);
   const caption = stepCaption(step);
 
   if (group) {
     const count = step.subSteps?.length || 0;
     return (
       <div
-        className={classNames('step', 'group', `tone-${status.tone}`, { open: open, pending: !step.phase })}
+        className={classNames('step', 'group', `tone-${status.tone}`, {
+          open: open,
+          pending: !step.phase || step.phase === 'skipped',
+          selectable: props.selectGroups,
+          selected: props.selectGroups && !!step.id && selected === step.id,
+        })}
+        onClick={(event) => {
+          if (props.selectGroups) {
+            onNodeClick(step);
+            event.stopPropagation();
+          }
+        }}
         style={open ? undefined : { width: width + 'px' }}
       >
         <div className="step-group-head">
@@ -109,7 +125,7 @@ export const Step = (props: StepProps) => {
     <div
       className={classNames('step', `tone-${status.tone}`, {
         selected: !!step.id && selected === step.id,
-        pending: !step.phase,
+        pending: !step.phase || step.phase === 'skipped',
       })}
       style={{ width: width + 'px' }}
       onClick={(event) => {
@@ -124,6 +140,7 @@ export const Step = (props: StepProps) => {
         <span className="step-type">{step.type}</span>
         <StatusBadge tone={status.tone} label={status.label} />
       </div>
+      {marks && <div className="step-marks">{marks}</div>}
       {caption.text && (
         <div className={classNames('step-caption', { error: caption.error })} title={caption.text}>
           {caption.text}
