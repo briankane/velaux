@@ -55,14 +55,17 @@ func TestSettingsSayHowARemovalStands(t *testing.T) {
 		may             map[string]bool
 		want            Removal
 	}{
-		"one KubeVela has yet to look at":     {want: Removal{State: RemovalGoing}},
-		"one that nothing holds":              {reason: kvtenancy.RemovalReleased, want: Removal{State: RemovalGoing}},
-		"one behind another":                  {reason: kvtenancy.RemovalWaitingForOthers, message: "waits for Tenant x", want: Removal{State: RemovalWaiting, Reason: "waits for Tenant x"}},
-		"one whose Operation can't be made":   {reason: kvtenancy.RemovalOperationRefused, message: "two templates", want: Removal{State: RemovalWaiting, Reason: "two templates"}},
-		"one whose Operation is not over":     {reason: kvtenancy.RemovalWaitingForOperation, message: "waits for Operation x", may: map[string]bool{"delete": true}, want: Removal{State: RemovalRunning, Operation: "op"}},
-		"one that failed":                     {reason: kvtenancy.RemovalOperationFailed, want: Removal{State: RemovalFailed, Operation: "op"}},
-		"one that failed, to who may open it": {reason: kvtenancy.RemovalOperationFailed, may: map[string]bool{"get": true}, want: Removal{State: RemovalFailed, Operation: "op", CanOpen: true}},
-		"one that failed, to who deleted it":  {reason: kvtenancy.RemovalOperationFailed, may: map[string]bool{"delete": true}, want: Removal{State: RemovalFailed, Operation: "op", CanRestart: true}},
+		"one KubeVela has yet to look at":            {want: Removal{State: RemovalGoing}},
+		"one that nothing holds":                     {reason: kvtenancy.RemovalReleased, want: Removal{State: RemovalGoing}},
+		"one behind another":                         {reason: kvtenancy.RemovalWaitingForOthers, message: "waits for Tenant x", want: Removal{State: RemovalWaiting, Reason: "waits for Tenant x"}},
+		"one whose Operation can't be made":          {reason: kvtenancy.RemovalOperationRefused, message: "two templates", want: Removal{State: RemovalWaiting, Reason: "two templates"}},
+		"one whose Operation is not over":            {reason: kvtenancy.RemovalWaitingForOperation, message: "waits for Operation x", may: map[string]bool{"delete": true}, want: Removal{State: RemovalRunning, Operation: "op"}},
+		"one that failed":                            {reason: kvtenancy.RemovalOperationFailed, want: Removal{State: RemovalFailed, Operation: "op"}},
+		"one that failed, to who may open it":        {reason: kvtenancy.RemovalOperationFailed, may: map[string]bool{"get": true}, want: Removal{State: RemovalFailed, Operation: "op", CanOpen: true}},
+		"one that failed, to who deleted it":         {reason: kvtenancy.RemovalOperationFailed, may: map[string]bool{"delete": true, "patch": true}, want: Removal{State: RemovalFailed, Operation: "op", CanRestart: true}},
+		"one that failed, to who may only delete it": {reason: kvtenancy.RemovalOperationFailed, may: map[string]bool{"delete": true}, want: Removal{State: RemovalFailed, Operation: "op"}},
+		"one that failed, to who may only change it": {reason: kvtenancy.RemovalOperationFailed, may: map[string]bool{"patch": true}, want: Removal{State: RemovalFailed, Operation: "op"}},
+		"one KubeVela could not restart":             {reason: kvtenancy.RemovalRestartRefused, message: "Operation x could not be restarted", may: map[string]bool{"delete": true, "patch": true}, want: Removal{State: RemovalFailed, Operation: "op", RestartRefused: true}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, s := acme(t)
@@ -98,7 +101,7 @@ func TestSettingsSayHowARemovalStands(t *testing.T) {
 			check(above.Children[0].Removal, tenant, "uid-shop")
 			check(above.ProjectRemovals["store"], project, "uid-store")
 			if tc.want.CanRestart {
-				require.Subset(t, asked, []string{"delete tenants shop", "delete projects store"})
+				require.Subset(t, asked, []string{"delete tenants shop", "delete projects store", "patch tenants shop", "patch projects store"})
 			}
 
 			own, err := s.TenantSettings(ctx, "cat", nil, true, "shop")
