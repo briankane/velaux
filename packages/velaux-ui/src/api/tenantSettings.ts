@@ -309,6 +309,8 @@ export interface BlueprintRef {
 export interface PlaneSets {
   scope: 'tenant' | 'project' | 'destination';
   components: string[];
+  /** exposed says of a component whether a Tenant's people are shown nothing of it or may read it. */
+  exposed?: Record<string, 'Hidden' | 'Detail'>;
 }
 
 export interface BlueprintPlane {
@@ -401,6 +403,11 @@ export interface SetUpPlane {
   sets: PlaneSets[];
   /** notReady are the places it is not set up in yet. */
   notReady?: string[];
+  /** hidden is set, for the Platform's admins, where the Tenant's own people are shown nothing of it. */
+  hidden?: boolean;
+  /** settings are those marked for showing, and values what they came to. */
+  settings?: UIParam[];
+  values?: Record<string, any>;
 }
 
 export const loadSetUp = (name: string): Promise<{ planes: SetUpPlane[] }> =>
@@ -434,6 +441,9 @@ export interface TenantResource {
   component?: string;
   /** project is the project it was made for. */
   project?: string;
+  /** exposed is how much of it the Tenant's own people are shown, and readAs the project it is read in. */
+  exposed?: 'Hidden' | 'Name' | 'Detail';
+  readAs?: string;
   missing?: boolean;
   unread?: boolean;
   tree: ResourceTreeNode;

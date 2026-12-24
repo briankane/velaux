@@ -67,6 +67,8 @@ func refOf(b *v1alpha1.BlueprintRef) *Ref {
 type PlaneSets struct {
 	Scope      string
 	Components []string
+	// Exposed says of a component whether a Tenant's people are shown nothing of it (Hidden) or may read it (Detail).
+	Exposed map[string]string
 }
 
 // BlueprintPlane is a plane in a blueprint. After names those that go first.
@@ -123,15 +125,38 @@ func titled(o client.Object) string {
 	return cmp.Or(o.GetAnnotations()[kvtenancy.AnnotationAlias], o.GetName())
 }
 
-func setsOf(s v1alpha1.PlaneScopes) []PlaneSets {
+func setsOf(s v1alpha1.TenantPlaneSpec) []PlaneSets {
 	out := []PlaneSets{}
 	for _, name := range []v1alpha1.PlaneScopeName{v1alpha1.PlaneScopeTenant, v1alpha1.PlaneScopeProject, v1alpha1.PlaneScopeDestination} {
-		if at := s.Get(name); at != nil && len(at.Components) > 0 {
+		if at := s.Scopes.Get(name); at != nil && len(at.Components) > 0 {
 			sets := PlaneSets{Scope: string(name)}
 			for _, c := range at.Components {
 				sets.Components = append(sets.Components, c.Name)
+				if e := s.Exposure(c.Name); e != v1alpha1.PlaneName {
+					if sets.Exposed == nil {
+						sets.Exposed = map[string]string{}
+					}
+					sets.Exposed[c.Name] = string(e)
+				}
 			}
 			out = append(out, sets)
+		}
+	}
+	return out
+}
+
+// shown are sets as a Tenant's own people see them: what is hidden is left out, and nothing says that it was.
+func shown(sets []PlaneSets) []PlaneSets {
+	out := []PlaneSets{}
+	for _, s := range sets {
+		at := PlaneSets{Scope: s.Scope}
+		for _, c := range s.Components {
+			if s.Exposed[c] != string(v1alpha1.PlaneHidden) {
+				at.Components = append(at.Components, c)
+			}
+		}
+		if len(at.Components) > 0 {
+			out = append(out, at)
 		}
 	}
 	return out
@@ -195,7 +220,7 @@ func (p *published) revision(rev *v1alpha1.TenantBlueprintRevision) BlueprintRev
 		x := BlueprintPlane{Name: bp.Name, Title: p.planeTitle(home, bp.Ref.Name, bp.Name), After: bp.DependsOn,
 			Version: strings.TrimPrefix(bp.Ref.Revision, kvtenancy.RevisionName(bp.Ref.Name, ""))}
 		if r := p.Planes[home+"/"+bp.Ref.Revision]; r != nil {
-			x.Sets = setsOf(r.Spec.Plane.Scopes)
+			x.Sets = setsOf(r.Spec.Plane)
 		}
 		out.Planes = append(out.Planes, x)
 	}
@@ -265,7 +290,7 @@ func (s *Store) Blueprints(ctx context.Context, platformAdmin bool) (*Blueprints
 		used := append([]string{}, uses[pl.Namespace+"/"+pl.Name]...)
 		slices.Sort(used)
 		out.Planes = append(out.Planes, PublishedPlane{Name: pl.Name, Namespace: pl.Namespace, Title: titled(pl), Description: r.Spec.Plane.Description,
-			Version: r.Spec.Version, Sets: setsOf(r.Spec.Plane.Scopes), UsedBy: used})
+			Version: r.Spec.Version, Sets: setsOf(r.Spec.Plane), UsedBy: used})
 	}
 	places, err := s.RulePlaces(ctx)
 	if err != nil {
@@ -541,6 +566,11 @@ type SetUpPlane struct {
 	Sets       []PlaneSets
 	// NotReady are places it is not set up in yet.
 	NotReady []string
+	// Hidden is set, for the Platform's admins alone, where the Tenant's own people are shown nothing of it.
+	Hidden bool
+	// Parameter is CUE and Params what it came to. Only what is marked in it is for showing.
+	Parameter string
+	Params    map[string]any
 }
 
 // SetUpFor is what the Platform set up for a Tenant the person reaches.
@@ -569,8 +599,23 @@ func (s *Store) SetUpFor(ctx context.Context, user string, groups []string, plat
 	if f := kvtenancy.Follow(h.rootFirst(tenant), p.def); f != nil && f.Top != tenant {
 		top = f.Top
 	}
+	params := map[string]kvtenancy.Plane{}
+	if f := kvtenancy.Follow(h.rootFirst(tenant), p.def); f != nil {
+		for _, pl := range p.For(rev, f) {
+			params[pl.Name] = pl
+		}
+	}
 	for _, x := range p.revision(rev).Planes {
-		at := SetUpPlane{Title: x.Title, Version: x.Version, Sets: x.Sets}
+		at := SetUpPlane{Title: x.Title, Version: x.Version, Sets: x.Sets, Hidden: len(shown(x.Sets)) == 0 && len(x.Sets) > 0}
+		if !platformAdmin {
+			if at.Hidden {
+				continue
+			}
+			at.Sets = shown(x.Sets)
+		}
+		if pl := params[x.Name]; pl.Revision != nil && pl.Err == nil {
+			at.Parameter, at.Params = pl.Revision.Spec.Plane.Parameter, pl.Params
+		}
 		status := now.Planes
 		if top != "" && slices.ContainsFunc(x.Sets, func(s PlaneSets) bool { return s.Scope == string(v1alpha1.PlaneScopeTenant) }) {
 			at.SharedWith = alias(h.by[top])
@@ -583,7 +628,7 @@ func (s *Store) SetUpFor(ctx context.Context, user string, groups []string, plat
 			}
 		}
 		for _, pl := range status {
-			if pl.Name != x.Name {
+			if pl.Name != x.Name || pl.Hidden && !platformAdmin {
 				continue
 			}
 			for _, u := range pl.Unhealthy {

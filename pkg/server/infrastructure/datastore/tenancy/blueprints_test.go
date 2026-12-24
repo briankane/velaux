@@ -50,7 +50,8 @@ func planned(t *testing.T) (context.Context, *Store) {
 		return metav1.ObjectMeta{Namespace: "vela-system", Name: name, Annotations: notes}
 	}
 	quotas := v1alpha1.TenantPlaneSpec{Description: "How much a project may use", Parameter: `cpu: *"20" | string, pods?: int`,
-		Scopes: v1alpha1.PlaneScopes{Project: scope("limits"), Destination: scope("quota")}}
+		Scopes: v1alpha1.PlaneScopes{Project: scope("limits", "hook"), Destination: scope("quota")},
+		Expose: map[string]v1alpha1.PlaneExposure{"quota": v1alpha1.PlaneDetail, "hook": v1alpha1.PlaneHidden}}
 	logs := v1alpha1.TenantPlaneSpec{Scopes: v1alpha1.PlaneScopes{Tenant: scope("index")}}
 	planes := func(cpu string) []v1alpha1.BlueprintPlane {
 		return []v1alpha1.BlueprintPlane{{Name: "logs", Ref: v1alpha1.PlaneRef{Name: "logs", Revision: "logs-v1.0.0"}},
@@ -107,7 +108,7 @@ func TestBlueprintsAreThePlatformsToSee(t *testing.T) {
 	std := b.Blueprints[1]
 	require.Equal(t, []string{"1.10.0", "1.9.0"}, []string{std.Revisions[0].Version, std.Revisions[1].Version}, "the newest first")
 	require.Equal(t, BlueprintPlane{Name: "quotas", Title: "Quotas", Version: "2.0.0", After: []string{"logs"},
-		Sets: []PlaneSets{{Scope: "project", Components: []string{"limits"}}, {Scope: "destination", Components: []string{"quota"}}}}, std.Revisions[0].Planes[1])
+		Sets: []PlaneSets{{Scope: "project", Components: []string{"limits", "hook"}, Exposed: map[string]string{"hook": "Hidden"}}, {Scope: "destination", Components: []string{"quota"}, Exposed: map[string]string{"quota": "Detail"}}}}, std.Revisions[0].Planes[1])
 	require.Len(t, b.Planes, 2)
 	require.Equal(t, []string{"Standard Team", "pci"}, b.Planes[1].UsedBy)
 }
@@ -188,10 +189,34 @@ func TestATenantSeesWhatWasSetUpForIt(t *testing.T) {
 		v1alpha1.PlaneStatus{Name: "quotas", Scope: "destination", Revision: "quotas-v2.0.0", Places: 3, Healthy: 2, Unhealthy: []v1alpha1.UnhealthyPlace{{Place: "eu/shop-web", Message: "definition secret-type not found"}}})
 	got, err = s.SetUpFor(ctx, "u", nil, true, "shop")
 	require.NoError(t, err)
-	require.Equal(t, []SetUpPlane{
-		{Title: "logs", Version: "1.0.0", SharedWith: "Acme", Sets: []PlaneSets{{Scope: "tenant", Components: []string{"index"}}}},
-		{Title: "Quotas", Version: "2.0.0", NotReady: []string{"eu/shop-web"}, Sets: []PlaneSets{{Scope: "project", Components: []string{"limits"}}, {Scope: "destination", Components: []string{"quota"}}}},
-	}, got, "places, and never why: that may name a definition they are not told of")
+	require.Len(t, got, 2)
+	require.Equal(t, "Acme", got[0].SharedWith)
+	require.Equal(t, []string{"eu/shop-web"}, got[1].NotReady)
+	require.Equal(t, "30", got[1].Params["cpu"], "what the blueprint's values came to")
+	require.Equal(t, []string{"limits", "hook"}, got[1].Sets[0].Components)
+
+	mine, err := s.SetUpFor(ctx, "cat", nil, false, "shop")
+	require.NoError(t, err)
+	require.Equal(t, []PlaneSets{{Scope: "project", Components: []string{"limits"}}, {Scope: "destination", Components: []string{"quota"}}}, mine[1].Sets, "what is hidden is not told of")
+
+	var logs v1alpha1.TenantPlaneRevision
+	require.NoError(t, s.Client.Get(ctx, client.ObjectKey{Namespace: "vela-system", Name: "logs-v1.0.0"}, &logs))
+	logs.Spec.Plane.Expose = map[string]v1alpha1.PlaneExposure{"index": v1alpha1.PlaneHidden}
+	require.NoError(t, s.Client.Update(ctx, &logs))
+	mine, err = s.SetUpFor(ctx, "cat", nil, false, "shop")
+	require.NoError(t, err)
+	require.Len(t, mine, 1, "nor a plane that shows nothing")
+	all, err := s.SetUpFor(ctx, "u", nil, true, "shop")
+	require.NoError(t, err)
+	require.True(t, all[0].Hidden, "which the Platform is told")
+	g, err := s.TenantGraph(ctx, "cat", nil, false, "shop")
+	require.NoError(t, err)
+	for _, pl := range g.Places {
+		for _, x := range pl.Planes {
+			require.NotEqual(t, "logs", x.Name)
+			require.NotContains(t, x.After, "logs", "nor that another waits for it")
+		}
+	}
 	_, err = s.SetUpFor(ctx, "nobody", nil, false, "shop")
 	require.ErrorIs(t, err, ErrNotReached)
 	b, err := s.Blueprints(ctx, true)

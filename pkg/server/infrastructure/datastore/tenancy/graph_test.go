@@ -85,7 +85,11 @@ func TestATenantsResources(t *testing.T) {
 	ctx, s := planned(t)
 	labels := map[string]string{kvtenancy.LabelPlane: "vela-system.quotas", kvtenancy.LabelScope: "project", kvtenancy.LabelProject: "shop-web"}
 	made := func(name string) *corev1.ConfigMap {
-		return &corev1.ConfigMap{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "ConfigMap"}, ObjectMeta: metav1.ObjectMeta{Namespace: "shop-web", Name: name, Labels: labels}}
+		notes := map[string]string{}
+		if name == "limits" || name == "private" {
+			notes[kvtenancy.AnnotationExpose] = map[string]string{"limits": "Detail", "private": "Hidden"}[name]
+		}
+		return &corev1.ConfigMap{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "ConfigMap"}, ObjectMeta: metav1.ObjectMeta{Namespace: "shop-web", Name: name, Labels: labels, Annotations: notes}}
 	}
 	require.NoError(t, s.Client.Create(ctx, made("limits")))
 	record := func(name string) v1beta1.ManagedResource {
@@ -93,13 +97,18 @@ func TestATenantsResources(t *testing.T) {
 			OAMObjectReference: common.OAMObjectReference{Component: "limits"}, Data: &runtime.RawExtension{Object: made(name)}}
 	}
 	require.NoError(t, s.Client.Create(ctx, &v1beta1.ResourceTracker{ObjectMeta: metav1.ObjectMeta{Name: "rt", Labels: map[string]string{"owner.oam.dev/kind": "Tenant", "owner.oam.dev/name": "shop"}},
-		Spec: v1beta1.ResourceTrackerSpec{ManagedResources: []v1beta1.ManagedResource{record("limits"), record("gone")}}}))
+		Spec: v1beta1.ResourceTrackerSpec{ManagedResources: []v1beta1.ManagedResource{record("limits"), record("gone"), record("private")}}}))
 	require.NoError(t, s.Client.Create(ctx, &v1beta1.ResourceTracker{ObjectMeta: metav1.ObjectMeta{Name: "theirs", Labels: map[string]string{"owner.oam.dev/kind": "Tenant", "owner.oam.dev/name": "blog"}},
 		Spec: v1beta1.ResourceTrackerSpec{ManagedResources: []v1beta1.ManagedResource{record("limits")}}}))
 
 	got, err := s.TenantResources(ctx, "u", nil, true, "shop")
 	require.NoError(t, err)
-	require.Len(t, got, 2)
+	require.Len(t, got, 3)
+	require.Equal(t, []string{"Name", "Detail", "Hidden"}, []string{got[0].Exposed, got[1].Exposed, got[2].Exposed})
+	require.Equal(t, "web", got[1].ReadAs)
+	mine, err := s.TenantResources(ctx, "cat", nil, false, "shop")
+	require.NoError(t, err)
+	require.Len(t, mine, 2, "what is hidden is not told of")
 	require.Equal(t, "Quotas", got[0].Plane)
 	require.Equal(t, "limits", got[0].Component)
 	require.Equal(t, "web", got[0].Project, "whose it is, for reading it as them")

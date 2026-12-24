@@ -44,7 +44,26 @@ const Sets = ({ sets }: { sets: PlaneSets[] }) => (
     {sets.map((s) => (
       <div key={s.scope}>
         <span>{t(scopeLabels[s.scope])}</span>
-        {s.components.join(', ')}
+        <div>
+          {s.components.map((c, i) => (
+            <React.Fragment key={c}>
+              {i > 0 && ', '}
+              {c}
+              {s.exposed?.[c] && (
+                <span
+                  className="access-tag blueprint-exposed"
+                  title={t(
+                    s.exposed[c] === 'Hidden'
+                      ? "The Tenant's people are not shown this"
+                      : "The Tenant's people may open this"
+                  )}
+                >
+                  {t(s.exposed[c])}
+                </span>
+              )}
+            </React.Fragment>
+          ))}
+        </div>
       </div>
     ))}
   </div>

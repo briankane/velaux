@@ -34,8 +34,8 @@ describe('planeTree', () => {
 
 describe('resourceTree', () => {
   const tree = resourceTree('Shop', [
-    { plane: 'Quotas', project: 'web', tree: { cluster: 'eu', kind: 'Deployment', name: 'a', namespace: 'web-prod', leafNodes: [{ kind: 'Pod', name: 'a-1' }] } },
-    { missing: true, tree: { cluster: 'eu', kind: 'ConfigMap', name: 'b' } },
+    { plane: 'Quotas', project: 'web', exposed: 'Detail', readAs: 'web', tree: { cluster: 'eu', kind: 'Deployment', name: 'a', namespace: 'web-prod', leafNodes: [{ kind: 'Pod', name: 'a-1' }] } },
+    { plane: 'Bills', exposed: 'Hidden', missing: true, tree: { cluster: 'eu', kind: 'ConfigMap', name: 'b' } },
     { tree: { kind: 'ConfigMap', name: 'c' } },
   ]);
   it('groups by cluster, then namespace', () => {
@@ -48,11 +48,15 @@ describe('resourceTree', () => {
     const ns = tree.leafNodes?.[0].leafNodes?.[0];
     expect([ns?.nodeType, ns?.resource.name, ns?.caption]).to.deep.equal(['target', 'eu/web-prod', 'Project web']);
   });
-  it('says the plane, and reads what is below as the same project', () => {
+  it('reads what the plane shows in detail, and not what that made', () => {
     const top = tree.leafNodes?.[0].leafNodes?.[0].leafNodes?.[0];
     expect(top?.origin).to.deep.equal({ component: 'Quotas' });
     expect(top?.leafNodes?.[0].nodeType).to.equal('pod');
-    expect((top?.leafNodes?.[0].resource as any).project).to.equal('web');
+    expect((top?.resource as any).project).to.equal('web');
+    expect((top?.leafNodes?.[0].resource as any).project).to.equal(undefined);
+  });
+  it('says to the Platform what is hidden from the Tenant', () => {
+    expect(tree.leafNodes?.[0].leafNodes?.[1].origin?.component).to.equal('Bills (Hidden)');
   });
   it('shows one that is gone as unhealthy', () => {
     expect(tree.leafNodes?.[0].leafNodes?.[1].resource.healthStatus?.statusCode).to.equal('UnHealthy');

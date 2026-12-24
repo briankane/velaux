@@ -1425,5 +1425,11 @@
   "This plane's settings could not be read": "无法读取此平面的设置",
   "Tenant Graph": "租户拓扑图",
   "The Platform has set nothing up for this Tenant": "平台没有为此租户设置任何内容",
-  "The resource could not be read": "无法读取该资源"
+  "The resource could not be read": "无法读取该资源",
+  "The Tenant's people are not shown this": "不向租户成员显示",
+  "The Tenant's people may open this": "租户成员可以查看",
+  "Hidden": "隐藏",
+  "Show Advanced": "显示高级设置",
+  "Hide Advanced": "隐藏高级设置",
+  "Learn more": "了解更多"
 }

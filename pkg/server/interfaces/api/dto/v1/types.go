@@ -2074,6 +2074,8 @@ type PlaneSets struct {
 	// Scope is tenant, project or destination
 	Scope      string   `json:"scope"`
 	Components []string `json:"components"`
+	// Exposed says of a component whether a Tenant's people are shown nothing of it (Hidden) or may read it (Detail)
+	Exposed map[string]string `json:"exposed,omitempty"`
 }
 
 // BlueprintPlane is a plane in a blueprint. After names those that go first.
@@ -2177,6 +2179,11 @@ type SetUpPlane struct {
 	SharedWith string      `json:"sharedWith,omitempty"`
 	Sets       []PlaneSets `json:"sets"`
 	NotReady   []string    `json:"notReady,omitempty"`
+	// Hidden is set, for the Platform's admins, where the Tenant's own people are shown nothing of it
+	Hidden bool `json:"hidden,omitempty"`
+	// Settings are the plane's parameters marked for showing, and Values what they came to
+	Settings schema.UISchema        `json:"settings,omitempty"`
+	Values   map[string]interface{} `json:"values,omitempty"`
 }
 
 // GraphPlane is a plane in one place: healthy, notReady or, where KubeVela does not say, unknown.
@@ -2218,6 +2225,9 @@ type TenantResource struct {
 	Component string `json:"component,omitempty"`
 	// Project is the project it was made for
 	Project string `json:"project,omitempty"`
+	// Exposed is Hidden, Name or Detail, as its plane says, and ReadAs the project it is read in
+	Exposed string `json:"exposed"`
+	ReadAs  string `json:"readAs,omitempty"`
 	// Missing is set for one that is recorded and not there, and Unread for one that could not be read
 	Missing bool                         `json:"missing,omitempty"`
 	Unread  bool                         `json:"unread,omitempty"`

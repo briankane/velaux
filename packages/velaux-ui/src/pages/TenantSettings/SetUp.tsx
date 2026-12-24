@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 
 import { loadSetUp } from '../../api/tenantSettings';
 import type { SetUpPlane } from '../../api/tenantSettings';
+import { ShownValues } from '../../components/ShownValues';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Translation } from '../../components/Translation';
 import i18n from '../../i18n';
@@ -30,9 +31,23 @@ export const SetUp = ({ tenant }: { tenant: string }) => {
         </h3>
       </div>
       <Table dataSource={planes} primaryKey="title" locale={locale().Table}>
-        <Table.Column title={t('Name')} dataIndex="title" width={220} />
+        <Table.Column
+          title={t('Name')}
+          width={220}
+          cell={(_: any, __: number, p: SetUpPlane) => (
+            <>
+              {p.title}
+              {p.hidden && (
+                <span className="access-tag" style={{ marginLeft: 8 }} title={t("The Tenant's people are not shown this")}>
+                  {t('Hidden')}
+                </span>
+              )}
+            </>
+          )}
+        />
         <Table.Column
           title={t('Where')}
+          width={220}
           cell={(_: any, __: number, p: SetUpPlane) =>
             p.sets
               .map((s) =>
@@ -41,10 +56,16 @@ export const SetUp = ({ tenant }: { tenant: string }) => {
               .join(', ')
           }
         />
-        <Table.Column title={t('Version')} dataIndex="version" width={120} />
+        <Table.Column
+          title={t('Settings')}
+          cell={(_: any, __: number, p: SetUpPlane) =>
+            p.settings?.length ? <ShownValues params={p.settings} values={p.values || {}} /> : null
+          }
+        />
+        <Table.Column title={t('Version')} dataIndex="version" width={100} />
         <Table.Column
           title={t('Status')}
-          width={300}
+          width={200}
           cell={(_: any, __: number, p: SetUpPlane) =>
             p.notReady?.length ? (
               <>

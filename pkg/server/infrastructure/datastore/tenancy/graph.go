@@ -132,6 +132,17 @@ func (s *Store) TenantGraph(ctx context.Context, user string, groups []string, p
 		return out, nil
 	}
 	planes := p.revision(rev).Planes
+	if !platformAdmin {
+		for i := range planes {
+			planes[i].Sets = shown(planes[i].Sets)
+		}
+		// Nor is one that is shown said to wait for one that is not.
+		for i := range planes {
+			planes[i].After = slices.DeleteFunc(slices.Clone(planes[i].After), func(name string) bool {
+				return slices.ContainsFunc(planes, func(x BlueprintPlane) bool { return x.Name == name && len(x.Sets) == 0 })
+			})
+		}
+	}
 	add := func(place kvtenancy.PlanePlace, status *v1alpha1.BlueprintStatus, sharedWith, project string) {
 		at := slices.IndexFunc(out.Places, func(g GraphPlace) bool { return g.Place == place.String() && g.Project == project })
 		for _, pl := range planes {
@@ -186,6 +197,8 @@ type TenantResource struct {
 	Plane, Component string
 	// Project is what VelaUX calls the project it was made for, or empty for the Tenant's own.
 	Project string
+	// Exposed is Hidden, Name or Detail, as the plane says of it, and ReadAs the project someone of the Tenant reads it in.
+	Exposed, ReadAs string
 	// Missing is set for one that is recorded and not there, and Unread for one that could not be read.
 	Missing, Unread bool
 	Tree            *querytypes.ResourceTreeNode
@@ -208,9 +221,13 @@ func (s *Store) TenantResources(ctx context.Context, user string, groups []strin
 	if err := s.Client.List(ctx, &trackers, client.MatchingLabels{oam.LabelOwnerKind: "Tenant", oam.LabelOwnerName: tenant}); err != nil {
 		return nil, err
 	}
-	names := map[string]string{}
+	names, first := map[string]string{}, ""
 	for i := range h.projects {
-		names[kvtenancy.ProjectNamespace(&h.projects[i])] = h.projectName(&h.projects[i])
+		name := h.projectName(&h.projects[i])
+		names[kvtenancy.ProjectNamespace(&h.projects[i])] = name
+		if kvtenancy.ProjectTenant(&h.projects[i]) == tenant && (first == "" || name < first) {
+			first = name
+		}
 	}
 	out := []TenantResource{}
 	for _, rt := range trackers.Items {
@@ -223,7 +240,14 @@ func (s *Store) TenantResources(ctx context.Context, user string, groups []strin
 			if o, err := mr.ToUnstructuredWithData(); err == nil {
 				home, name, _ := strings.Cut(o.GetLabels()[kvtenancy.LabelPlane], ".")
 				r.Plane, r.Project = p.planeTitle(home, name, name), names[o.GetLabels()[kvtenancy.LabelProject]]
+				r.Exposed = o.GetAnnotations()[kvtenancy.AnnotationExpose]
 			}
+			// One that does not say is not known to be for showing in detail.
+			r.Exposed = cmp.Or(r.Exposed, string(v1alpha1.PlaneName))
+			if r.Exposed == string(v1alpha1.PlaneHidden) && !platformAdmin {
+				continue
+			}
+			r.ReadAs = cmp.Or(r.Project, first)
 			out = append(out, r)
 		}
 	}

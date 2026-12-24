@@ -19,15 +19,18 @@ package api
 import (
 	"errors"
 	"slices"
+	"strings"
 
 	restfulspec "github.com/emicklei/go-restful-openapi/v2"
 	"github.com/emicklei/go-restful/v3"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/klog/v2"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/pkg/accessrules"
+	"github.com/oam-dev/kubevela/pkg/schema"
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/domain/service"
@@ -156,7 +159,15 @@ func (t *tenantSettings) setUp(req *restful.Request, res *restful.Response) {
 	}
 	out := apis.TenantSetUp{Planes: []apis.SetUpPlane{}}
 	for _, x := range planes {
-		out.Planes = append(out.Planes, apis.SetUpPlane{Title: x.Title, Version: x.Version, SharedWith: x.SharedWith, Sets: planeSets(x.Sets), NotReady: x.NotReady})
+		at := apis.SetUpPlane{Title: x.Title, Version: x.Version, SharedWith: x.SharedWith, Sets: planeSets(x.Sets), NotReady: x.NotReady, Hidden: x.Hidden}
+		if strings.Contains(x.Parameter, schema.ExposeMarker) {
+			if ps, err := schema.GenerateParameterSchemas(req.Request.Context(), "parameter: {\n"+x.Parameter+"\n}"); err != nil {
+				klog.Warningf("the settings of plane %s: %s", x.Title, err.Error())
+			} else {
+				at.Settings, at.Values = exposedValues(ps.UI, x.Params)
+			}
+		}
+		out.Planes = append(out.Planes, at)
 	}
 	write(req, res, out, err)
 }

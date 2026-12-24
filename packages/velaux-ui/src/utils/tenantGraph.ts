@@ -3,7 +3,7 @@ import type { ResourceTreeNode } from '@velaux/data';
 import type { TenantGraph, TenantResource } from '../api/tenantSettings';
 import type { TreeNode } from '../components/TreeGraph/interface';
 
-/** ProjectResource is a resource with the project it is read as. */
+/** ProjectResource is a resource with the project it is read in, where someone of the Tenant may read it. */
 export type ProjectResource = ResourceTreeNode & { project?: string };
 
 /** keyOf is how the graph names a node with no uid. */
@@ -57,7 +57,7 @@ export function resourceTree(alias: string, resources: TenantResource[]): TreeNo
   const node = (r: ResourceTreeNode, project?: string): TreeNode => ({
     nodeType: r.kind === 'Pod' ? 'pod' : 'resource',
     resource: { ...r, project } as ProjectResource,
-    leafNodes: (r.leafNodes || []).map((l) => node(l, project)),
+    leafNodes: (r.leafNodes || []).map((l) => node(l)),
   });
   const clusters = new Map<string, TreeNode>();
   const namespaces = new Map<string, TreeNode>();
@@ -78,7 +78,8 @@ export function resourceTree(alias: string, resources: TenantResource[]): TreeNo
       }
       at = ns;
     }
-    const top = node(r.tree, r.project);
+    // What an object made is not what the plane says may be read.
+    const top = node(r.tree, r.exposed === 'Detail' ? r.readAs : undefined);
     if (r.missing || r.unread) {
       top.resource = {
         ...top.resource,
@@ -88,7 +89,7 @@ export function resourceTree(alias: string, resources: TenantResource[]): TreeNo
       } as ResourceTreeNode;
     }
     if (r.plane) {
-      top.origin = { component: r.plane };
+      top.origin = { component: r.plane + (r.exposed === 'Hidden' ? ' (Hidden)' : '') };
     }
     at.leafNodes?.push(top);
   });
