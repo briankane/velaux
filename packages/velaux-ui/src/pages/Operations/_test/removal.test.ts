@@ -69,6 +69,17 @@ describe('the Operation that removes a Tenant', () => {
     expect(view(project)).to.contain('Project|shop|Tenant|acme');
   });
 
+  it('says of an addon what is true of one', () => {
+    const op = removal();
+    op.spec.target = { kind: 'Addon', name: 'kafka' };
+    op.targetAlias = undefined;
+    expect(view(op)).to.contain('Addon|kafka').and.contain('because the addon was disabled');
+    expect(text(card(op)))
+      .to.contain('kafka|has not been removed')
+      .and.contain('Nothing it installed has been taken down.|It goes once this Operation succeeds or is skipped.')
+      .and.not.contain('People can still use it');
+  });
+
   it('is listed with what it removes, and no environment to filter by', () => {
     const listed = { operations: [removal({ skipped })], unreadable: [] };
     const html = text(markup(React.createElement(Listed, { listed, showApplication: true, empty: '' })));

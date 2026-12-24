@@ -114,7 +114,8 @@ func removalsHub(t *testing.T, objs ...client.Object) *operationHub {
 		Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
 			if r, ok := obj.(*authorizationv1.SelfSubjectAccessReview); ok {
 				a := r.Spec.ResourceAttributes
-				r.Status.Allowed = slices.Contains(groups(ctx), tenantLeads) && a.Verb == "delete" && a.Resource == "tenants" && a.Name == "acme"
+				r.Status.Allowed = slices.Contains(groups(ctx), tenantLeads) && a.Verb == "delete" && a.Resource == "tenants" && a.Name == "acme" ||
+					reaches(ctx) == nil && a.Verb == "get" && a.Resource == "operations" && a.Namespace == "vela-system"
 				return nil
 			}
 			if who, ok := obj.(*authnv1.SelfSubjectReview); ok {
@@ -292,4 +293,15 @@ func TestRestartRemoval(t *testing.T) {
 		assert.Empty(t, mark, name)
 		assert.Empty(t, asked, name)
 	}
+}
+
+func TestMayOpenARemoval(t *testing.T) {
+	_, op := asAcme(v2alpha1.OperationPhaseFailed)
+	h := removalsHub(t, op)
+	for who, want := range map[string]bool{"niamh": true, "oisin": false, "conor": false, "left": false, "": false} {
+		assert.Equal(t, want, h.svc.MayOpenRemoval(signedInAs(who, ""), op.Name), "as %q", who)
+	}
+	require.NoError(t, features.APIServerMutableFeatureGate.Set("EnableImpersonation=false"))
+	defer func() { require.NoError(t, features.APIServerMutableFeatureGate.Set("EnableImpersonation=true")) }()
+	assert.False(t, h.svc.MayOpenRemoval(signedInAs("niamh", ""), op.Name), "the hub could not tell who asks")
 }

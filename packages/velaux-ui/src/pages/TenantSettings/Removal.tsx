@@ -14,7 +14,14 @@ import '../Operations/index.less';
 export const removing = (s: TenantSettings) =>
   !!s.removal || s.children.some((c) => c.removal) || Object.keys(s.projectRemovals || {}).length > 0;
 
-const OpenOperation = ({ removal, button }: { removal: Removal; button?: boolean }) =>
+// OpenOperation leads to the Operation a removal waits for, for whoever may read it.
+export const OpenOperation = ({
+  removal,
+  button,
+}: {
+  removal: Pick<Removal, 'operation' | 'canOpen'>;
+  button?: boolean;
+}) =>
   removal.operation && removal.canOpen ? (
     <Link
       className={button ? 'next-btn next-medium next-btn-primary' : undefined}
@@ -118,14 +125,15 @@ export const RemovalBanner = (props: { alias: string; removal: Removal; onRestar
   );
 };
 
-const HookFirst = ({ name, hook }: { name: string; hook?: RemovalHook }) =>
+// HookFirst says what runs before name is removed, and how name stays if that fails.
+export const HookFirst = ({ name, hook, stays }: { name: string; hook?: RemovalHook; stays?: string }) =>
   hook ? (
     <div className="op-notice tone-progressing tenant-hook">
       <strong>
         {hook.template} <Translation>runs first.</Translation>
       </strong>{' '}
       <Translation>Nothing is taken down until it reaches</Translation> <strong>{hook.step}</strong>.{' '}
-      <Translation>If it fails,</Translation> {name} <Translation>stays as it is.</Translation>
+      <Translation>If it fails,</Translation> {name} <Translation>{stays || 'stays as it is.'}</Translation>
     </div>
   ) : null;
 

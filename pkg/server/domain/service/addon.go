@@ -69,6 +69,7 @@ type AddonService interface {
 	PlanAddon(ctx context.Context, name string, args apis.EnableAddonRequest) (*apis.AddonPlanResponse, error)
 	DisableAddon(ctx context.Context, name string, force bool) error
 	ListEnabledAddon(ctx context.Context) ([]*apis.AddonBaseStatus, error)
+	ListAddonsBeingRemoved(ctx context.Context) ([]*apis.AddonBaseStatus, error)
 	UpdateAddon(ctx context.Context, name string, args apis.EnableAddonRequest) error
 	Init(ctx context.Context) error
 }
@@ -140,6 +141,7 @@ type addonServiceImpl struct {
 	KubeClient         client.Client              `inject:"kubeClient"`
 	KubeConfig         *rest.Config               `inject:"kubeConfig"`
 	Apply              apply.Applicator           `inject:"apply"`
+	OperationService   OperationService           `inject:""`
 	discoveryClient    *discovery.DiscoveryClient
 	mutex              *sync.RWMutex
 }
@@ -283,6 +285,7 @@ func (u *addonServiceImpl) StatusAddon(ctx context.Context, name string) (*apis.
 		RenderDrift:      status.RenderDrift,
 		RenderDriftError: status.RenderDriftError,
 	}
+	u.addRemoval(ctx, &app, &res)
 
 	var sec v1.Secret
 	err = u.KubeClient.Get(ctx, client.ObjectKey{
@@ -522,7 +525,7 @@ func (u *addonServiceImpl) DisableAddon(ctx context.Context, name string, force 
 	return nil
 }
 
-// ListEnabledAddon lists the addons whose Application is running. Other
+// ListEnabledAddon lists the addons whose Application is running and stays. Other
 // Applications an addon installs, such as its crates', carry its name too, so
 // only the one named for the addon counts.
 func (u *addonServiceImpl) ListEnabledAddon(ctx context.Context) ([]*apis.AddonBaseStatus, error) {
@@ -533,7 +536,7 @@ func (u *addonServiceImpl) ListEnabledAddon(ctx context.Context) ([]*apis.AddonB
 	var response []*apis.AddonBaseStatus
 	for _, application := range apps.Items {
 		if addonName := application.Labels[oam.LabelAddonName]; addonName != "" && application.Name == addonutil.Addon2AppName(addonName) {
-			if application.Status.Phase != common2.ApplicationRunning {
+			if application.Status.Phase != common2.ApplicationRunning || application.DeletionTimestamp != nil {
 				continue
 			}
 			response = append(response, &apis.AddonBaseStatus{

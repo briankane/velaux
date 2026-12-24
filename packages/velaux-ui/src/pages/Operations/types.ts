@@ -36,7 +36,7 @@ export interface OperationCause {
   message?: string;
 }
 
-export type TargetKind = 'Component' | 'Application' | 'Tenant' | 'Project';
+export type TargetKind = 'Component' | 'Application' | 'Tenant' | 'Project' | 'Addon';
 
 export type StepMode = 'StepByStep' | 'DAG';
 
@@ -164,7 +164,7 @@ export interface Operation {
     skipped?: { by?: string; time: string };
   };
   // The rest is VelaUX's: where the Operation is, and what the person asking may do to it now.
-  // env is empty for one that removes a Tenant or a Project.
+  // env is empty for one that removes a Tenant, a Project or an addon.
   env: string;
   // sharedNamespace is whether other environments have its namespace too, with nothing to say which it is for.
   sharedNamespace?: boolean;

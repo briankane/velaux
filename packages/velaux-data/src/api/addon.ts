@@ -25,6 +25,22 @@ export interface Addon {
   conditions?: { scenarios?: Record<string, AddonScenario> };
 }
 
+/** AddonRemoval is how the removal of an addon somebody disabled stands. Until it is Going, all it installed is there. */
+export interface AddonRemoval {
+  state: 'Going' | 'Waiting' | 'Running' | 'Failed';
+  deleted: string;
+  /** reason is what it waits for, where that is no Operation. */
+  reason?: string;
+  operation?: string;
+  canOpen?: boolean;
+}
+
+/** AddonRemovalHook is the OperationTemplate that runs before an addon is removed, and the step in which the addon goes. */
+export interface AddonRemovalHook {
+  template: string;
+  step: string;
+}
+
 export interface AddonStatus {
   args: any;
   phase: 'disabled' | 'enabled' | 'enabling' | 'suspend' | 'disabling' | '';
@@ -36,6 +52,8 @@ export interface AddonStatus {
   renderDrift?: AddonRenderDrift;
   renderDriftError?: string;
   managedBy?: AddonManager;
+  removal?: AddonRemoval;
+  removalHook?: AddonRemovalHook;
 }
 
 // AddonManager is the Application whose addon component installed an addon; the
@@ -86,6 +104,7 @@ export interface AddonBaseStatus {
   name: string;
   phase: 'disabled' | 'enabled' | 'enabling' | 'suspend' | 'disabling';
   managedBy?: AddonManager;
+  removal?: AddonRemoval;
   /** The version installed. */
   version?: string;
 }

@@ -168,6 +168,8 @@ type AddonInfo struct {
 // ListEnabledAddonResponse defines the format for enabled addon list response
 type ListEnabledAddonResponse struct {
 	EnabledAddons []*AddonBaseStatus `json:"enabledAddons"`
+	// RemovingAddons are being removed. What they installed may all be there still, but nothing new is to rely on it.
+	RemovingAddons []*AddonBaseStatus `json:"removingAddons,omitempty"`
 }
 
 // AddonBaseStatus addon base status
@@ -179,6 +181,8 @@ type AddonBaseStatus struct {
 	// ManagedBy is the Application whose addon component installed the addon;
 	// the addon is enabled, upgraded and disabled there, not here.
 	ManagedBy *AddonManager `json:"managedBy,omitempty"`
+	// Removal is how its removal stands, once somebody has disabled it. A list of addons leaves out canOpen.
+	Removal *Removal `json:"removal,omitempty"`
 }
 
 // AddonManager names the Application that manages an addon
@@ -293,6 +297,8 @@ type AddonDefinition struct {
 // AddonStatusResponse defines the format of addon status response
 type AddonStatusResponse struct {
 	AddonBaseStatus
+	// RemovalHook is what runs before it is removed.
+	RemovalHook      *RemovalHook           `json:"removalHook,omitempty"`
 	Args             map[string]interface{} `json:"args"`
 	EnablingProgress *EnablingProgress      `json:"enabling_progress,omitempty"`
 	AppStatus        common.AppStatus       `json:"appStatus,omitempty"`
@@ -2393,7 +2399,7 @@ type TenantChild struct {
 	Removal             *Removal                           `json:"removal,omitempty"`
 }
 
-// Removal is how the removal of a Tenant or a Project that somebody deleted stands. Until it is Going, all of it is as it was.
+// Removal is how the removal of a Tenant, a Project or an addon that somebody deleted stands. Until it is Going, all of it is as it was.
 type Removal struct {
 	// State is Going, Waiting, Running or Failed.
 	State   string    `json:"state"`
@@ -2408,7 +2414,7 @@ type Removal struct {
 	RestartRefused bool `json:"restartRefused,omitempty"`
 }
 
-// RemovalHook is an OperationTemplate that runs before a Tenant or a Project is removed, with the step in which that goes.
+// RemovalHook is an OperationTemplate that runs before a Tenant, a Project or an addon is removed, with the step in which that goes.
 type RemovalHook struct {
 	Template string `json:"template"`
 	Step     string `json:"step"`

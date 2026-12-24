@@ -40,7 +40,7 @@ import (
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
 
-// The Operation that removes a Tenant or a Project is in vela-system, in no environment and no project, so VelaUX's own
+// The Operation that removes a Tenant, a Project or an addon is in vela-system, in no environment and no project, so VelaUX's own
 // roles say nothing of it. It is read and acted on as the person themselves, and the hub decides.
 
 // themselves is ctx acting as the person signed in, with their own groups. Without Tenants or impersonation the hub can't
@@ -76,7 +76,7 @@ func (o *operationServiceImpl) listRemovals(ctx context.Context, opts apisv1.Lis
 	case meta.IsNoMatchError(err):
 		return bcode.ErrOperationsNotServed
 	case err != nil:
-		klog.Warningf("failed to list the operations that remove Tenants and Projects: %s", err.Error())
+		klog.Warningf("failed to list the operations that remove Tenants, Projects and addons: %s", err.Error())
 		found.unreadable = append(found.unreadable, types.DefaultKubeVelaNS)
 		return nil
 	}
@@ -111,6 +111,17 @@ func (o *operationServiceImpl) findRemoval(ctx context.Context, name string) (co
 		return nil, nil, bcode.ErrOperationNotExist
 	}
 	return ctx, removalBase(op), nil
+}
+
+// MayOpenRemoval is whether the person may read the Operation called name, which removes something.
+func (o *operationServiceImpl) MayOpenRemoval(ctx context.Context, name string) bool {
+	ctx, err := o.themselves(ctx)
+	if err != nil {
+		return false
+	}
+	r := &authorizationv1.SelfSubjectAccessReview{Spec: authorizationv1.SelfSubjectAccessReviewSpec{ResourceAttributes: &authorizationv1.ResourceAttributes{
+		Verb: "get", Group: v2alpha1.Group, Version: v2alpha1.Version, Resource: "operations", Namespace: types.DefaultKubeVelaNS, Name: name}}}
+	return o.KubeClient.Create(ctx, r) == nil && r.Status.Allowed
 }
 
 // tenantAlias is what people call the Tenant that op removes, or "" once it is gone or where the person may not read it.

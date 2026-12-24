@@ -211,10 +211,10 @@ func (s *Store) TenantSettings(ctx context.Context, user string, groups []string
 	own := s.allowed(ctx, c, "update", "tenants", name)
 	out.Can = Can{People: own, Children: own, Projects: own && s.allowedIn(ctx, c, "create", v1alpha1.Group, "projects", kvtenancy.TenantNamespace(name))}
 	if out.Can.Children {
-		out.ChildHook = s.removalHook(ctx, v2alpha1.OperationAttachScopeTenant)
+		out.ChildHook = removalHook(ctx, s.Client, v2alpha1.OperationTarget{Kind: v2alpha1.OperationTargetTenant})
 	}
 	if out.Can.Projects {
-		out.ProjectHook = s.removalHook(ctx, v2alpha1.OperationAttachScopeProject)
+		out.ProjectHook = removalHook(ctx, s.Client, v2alpha1.OperationTarget{Kind: v2alpha1.OperationTargetProject})
 	}
 	if t.Spec.Parent == "" {
 		out.Can.Policies = s.allowed(ctx, c, "update", "tenants", "")

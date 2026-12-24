@@ -61,8 +61,8 @@ func init() {
 	registerResourceAction(resourceOperation, "create")
 }
 
-// OperationService is KubeVela's Operations, read and acted on as the person asking. One that removes a Tenant or a Project
-// is in no environment, so it is asked for with none.
+// OperationService is KubeVela's Operations, read and acted on as the person asking. One that removes a Tenant, a Project or
+// an addon is in no environment, so it is asked for with none.
 type OperationService interface {
 	ListOperations(ctx context.Context, opts apisv1.ListOperationOptions) (*apisv1.ListOperationsResponse, error)
 	ListApplicationOperations(ctx context.Context, app *model.Application, env string) (*apisv1.ListOperationsResponse, error)
@@ -70,6 +70,7 @@ type OperationService interface {
 	ActOnOperation(ctx context.Context, appName, envName, name string, request v2alpha1.OperationRequest) (*apisv1.OperationBase, error)
 	CheckRestart(ctx context.Context, appName, envName, name string, request v2alpha1.OperationRequest) (*apisv1.RestartCheck, error)
 	RestartRemoval(ctx context.Context, target v2alpha1.OperationTarget) error
+	MayOpenRemoval(ctx context.Context, name string) bool
 	ListOperationTemplates(ctx context.Context, app *model.Application) (*apisv1.ListOperationTemplatesResponse, error)
 	DetailOperationTemplate(ctx context.Context, app *model.Application, envName, id, component string) (*apisv1.OperationTemplateDetail, error)
 	RunOperation(ctx context.Context, app *model.Application, request apisv1.RunOperationRequest) (*apisv1.OperationBase, error)
