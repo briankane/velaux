@@ -103,12 +103,16 @@ func ContextWithUserInfo(ctx context.Context) context.Context {
 // SetUsernameAndProjectInRequestContext records the requesting user on the request context, as
 // the user to impersonate, so clients built from the raw kubeConfig act as that user too.
 func SetUsernameAndProjectInRequestContext(req *http.Request, userName string, projectName string, userRole []string) {
-	ctx := req.Context()
+	*req = *req.WithContext(WithUserInProject(req.Context(), userName, projectName, userRole))
+}
+
+// WithUserInProject is ctx acting as userName in projectName, for calls made with VelaUX's client and with ones built
+// from the raw kubeConfig alike.
+func WithUserInProject(ctx context.Context, userName string, projectName string, userRole []string) context.Context {
 	ctx = WithUsername(ctx, userName)
 	ctx = WithProject(ctx, projectName)
 	ctx = WithUserRole(ctx, userRole)
-	ctx = ContextWithUserInfo(ctx)
-	*req = *req.WithContext(ctx)
+	return ContextWithUserInfo(ctx)
 }
 
 // NewAuthClient will carry UserInfo for mutating requests automatically

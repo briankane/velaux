@@ -1,0 +1,26 @@
+/*
+Copyright 2026 The KubeVela Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package bcode
+
+var (
+	// ErrOperationNotExist is an Operation that is not there, or that the person may not see
+	ErrOperationNotExist = NewBcode(404, 33001, "there is no such Operation, or you may not see it")
+	// ErrOperationsNotServed is a hub whose KubeVela has no Operations
+	ErrOperationsNotServed = NewBcode(404, 33002, "this hub doesn't run Operations")
+	// ErrOperationRefused is something KubeVela would not do to an Operation, with its reason
+	ErrOperationRefused = NewBcode(400, 33003, "KubeVela refused this")
+)

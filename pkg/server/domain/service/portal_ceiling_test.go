@@ -26,6 +26,7 @@ import (
 	"github.com/emicklei/go-restful/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"k8s.io/apiserver/pkg/endpoints/request"
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
@@ -133,4 +134,37 @@ func TestAllowsChecksTheSignedInUserInsideAHandler(t *testing.T) {
 	assert.False(t, allows("rita", "cache", "properties"), "properties is held on db alone")
 	assert.False(t, allows("gone", "db", "properties"), "a disabled user is refused")
 	assert.False(t, allows("", "db", "detail"), "no one is signed in")
+}
+
+// A list over several projects acts in each as a route's own check would leave it.
+func TestActInActsAsTheSignedInUserInTheProject(t *testing.T) {
+	ctx := context.Background()
+	_, store := serviceKeys(t)
+	for _, e := range []datastore.Entity{
+		&model.Project{Name: "shop"},
+		&model.Permission{Project: "shop", Name: "app-view", Resources: []string{"project:shop/application:*/*"}, Actions: []string{"list"}, Effect: "Allow"},
+		&model.Role{Project: "shop", Name: "viewer", Permissions: []string{"app-view"}},
+		&model.User{Name: "vic"},
+		&model.ProjectUser{ProjectName: "shop", Username: "vic", UserRoles: []string{"viewer"}},
+	} {
+		require.NoError(t, store.Add(ctx, e))
+	}
+	rbac := &rbacServiceImpl{Store: store}
+	ctx = context.WithValue(ctx, &apisv1.CtxKeyUser, "vic")
+
+	in, allowed, err := rbac.ActIn(ctx, "shop", "operation", "list")
+	require.NoError(t, err)
+	assert.True(t, allowed)
+	user, ok := request.UserFrom(in)
+	require.True(t, ok)
+	assert.Equal(t, "vic", user.GetName())
+	assert.Contains(t, user.GetGroups(), "kubevela:project:shop")
+
+	for project, action := range map[string]string{"shop": "restart", "bank": "list"} {
+		in, allowed, err = rbac.ActIn(ctx, project, "operation", action)
+		require.NoError(t, err)
+		assert.False(t, allowed, "%s in %s", action, project)
+		_, ok = request.UserFrom(in)
+		assert.False(t, ok, "nobody is acted as where nothing is allowed")
+	}
 }

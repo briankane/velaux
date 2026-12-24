@@ -58,6 +58,8 @@ hub GET /api/v1/applications/{appName}/envs/{envName}/resource-tree envBinding:r
 hub GET /api/v1/applications/{appName}/envs/{envName}/resources envBinding:resources
 hub GET /api/v1/applications/{appName}/envs/{envName}/status envBinding:status
 hub GET /api/v1/applications/{appName}/expressions/env application:detail
+hub GET /api/v1/applications/{appName}/operations operation:list
+hub GET /api/v1/applications/{appName}/operations/{envName}/{operationName} operation:detail
 hub GET /api/v1/applications/{appName}/policies policy:list
 hub GET /api/v1/applications/{appName}/policies/{policyName} policy:detail
 hub GET /api/v1/applications/{appName}/records application/workflow/record:list
@@ -112,6 +114,8 @@ hub GET /api/v1/expressions/env signed-in
 hub GET /api/v1/group_mappings/ role:list
 hub GET /api/v1/manage/plugins/ managePlugin:list
 hub GET /api/v1/manage/plugins/{pluginId} managePlugin:detail
+hub GET /api/v1/operations/ signed-in
+hub GET /api/v1/operations/{envName}/{operationName} operation:detail
 hub GET /api/v1/packages/ package:list
 hub GET /api/v1/packages/builtin package:detail
 hub GET /api/v1/packages/{namespace}/{name} package:detail
