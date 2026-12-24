@@ -40,6 +40,7 @@ import (
 	"github.com/oam-dev/kubevela/pkg/config"
 	velacommon "github.com/oam-dev/kubevela/pkg/utils/common"
 	"github.com/oam-dev/kubevela/pkg/utils/schema"
+	querytypes "github.com/oam-dev/kubevela/pkg/utils/types"
 
 	pluginTypes "github.com/kubevela/velaux/pkg/plugin/types"
 	"github.com/kubevela/velaux/pkg/server/domain/model"
@@ -2176,6 +2177,58 @@ type SetUpPlane struct {
 	SharedWith string      `json:"sharedWith,omitempty"`
 	Sets       []PlaneSets `json:"sets"`
 	NotReady   []string    `json:"notReady,omitempty"`
+}
+
+// GraphPlane is a plane in one place: healthy, notReady or, where KubeVela does not say, unknown.
+type GraphPlane struct {
+	Name    string   `json:"name"`
+	Title   string   `json:"title"`
+	Version string   `json:"version"`
+	After   []string `json:"after,omitempty"`
+	Health  string   `json:"health"`
+	Message string   `json:"message,omitempty"`
+}
+
+// GraphPlace is a cluster and namespace the Platform set planes up in.
+type GraphPlace struct {
+	// Place is <cluster>/<namespace>
+	Place string `json:"place"`
+	// Project is the project's it is, and SharedWith the Tenant above it is set up once for
+	Project    string       `json:"project,omitempty"`
+	SharedWith string       `json:"sharedWith,omitempty"`
+	Planes     []GraphPlane `json:"planes"`
+}
+
+// TenantName is a Tenant and what it is called.
+type TenantName struct {
+	Name  string `json:"name"`
+	Alias string `json:"alias"`
+}
+
+// TenantGraph is a Tenant, the Tenants directly below, and what the Platform set up in each place.
+type TenantGraph struct {
+	TenantName
+	Children []TenantName `json:"children"`
+	Places   []GraphPlace `json:"places"`
+}
+
+// TenantResource is an object the Platform set up for a Tenant, with what was made for it below.
+type TenantResource struct {
+	Plane     string `json:"plane,omitempty"`
+	Component string `json:"component,omitempty"`
+	// Project is the project it was made for
+	Project string `json:"project,omitempty"`
+	// Missing is set for one that is recorded and not there, and Unread for one that could not be read
+	Missing bool                         `json:"missing,omitempty"`
+	Unread  bool                         `json:"unread,omitempty"`
+	Tree    *querytypes.ResourceTreeNode `json:"tree"`
+}
+
+// TenantResources are the objects the Platform set up for a Tenant.
+type TenantResources struct {
+	Resources []TenantResource `json:"resources"`
+	// All is whether the caller may look into every one, and not only those of their projects
+	All bool `json:"all,omitempty"`
 }
 
 // TenantSetUp is what the Platform set up for a Tenant.

@@ -21,6 +21,7 @@ import type { StatusTooltipProps } from '../StatusTooltip';
 import {
   clusterTooltip,
   componentOriginTooltip,
+  planeTooltip,
   resourceTooltip,
   traitOriginTooltip,
   sourceTooltip,
@@ -36,7 +37,7 @@ import { lanesNeeded, orthoPath, routeDefaults, routeEdges } from './orthogonal'
 import { Link } from 'dva/router';
 import { Dropdown, Menu, Tag, Balloon } from '@alifd/next';
 import { FaEllipsisV } from 'react-icons/fa';
-import { BsArrowReturnRight, BsBox, BsDatabase, BsGearWideConnected } from 'react-icons/bs';
+import { BsArrowReturnRight, BsBox, BsDatabase, BsGearWideConnected, BsLayers } from 'react-icons/bs';
 
 import { StatusBadge } from '../StatusBadge';
 import type { Tone } from '../StatusBadge';
@@ -55,6 +56,8 @@ type TreeGraphProps = {
   envName: string;
   nodesep: 50 | number;
   onResourceDetailClick: (resource: ResourceTreeNode) => void;
+  // showsDetail says which resources can be looked into: every one, unless set.
+  showsDetail?: (resource: ResourceTreeNode) => boolean;
 };
 
 // hoverCard shows a tooltip over the element it wraps.
@@ -109,6 +112,18 @@ const toneCircle: Partial<Record<Tone, string>> = {
   neutral: 'circle-pending',
 };
 
+// renderDetail is a resource's menu, where it can be looked into.
+const renderDetail = (props: TreeGraphProps, node: GraphNode) =>
+  props.showsDetail && !props.showsDetail(node.resource) ? null : (
+    <div className={classNames('actions')}>
+      <Dropdown trigger={<FaEllipsisV />}>
+        <Menu>
+          <Menu.Item onClick={() => props.onResourceDetailClick(node.resource)}>Detail</Menu.Item>
+        </Menu>
+      </Dropdown>
+    </div>
+  );
+
 // renderResourceNode is a resource: its icon, name and kind, and the component
 // that applied it. With a component named, the resource's hover card is on its
 // icon and name, so the component and trait lines can have their own.
@@ -142,13 +157,7 @@ function renderResourceNode(props: TreeGraphProps, id: string, node: GraphNode) 
         )}
         {node.origin && <ResourceOriginLine origin={node.origin} />}
       </div>
-      <div className={classNames('actions')}>
-        <Dropdown trigger={<FaEllipsisV />}>
-          <Menu>
-            <Menu.Item onClick={() => props.onResourceDetailClick(node.resource)}>Detail</Menu.Item>
-          </Menu>
-        </Dropdown>
-      </div>
+      {renderDetail(props, node)}
       <If condition={node.resource.kind === 'Service' && node.resource.additionalInfo?.EIP}>
         <div className={classNames('additional')}>
           <Tag size="small" color="orange">
@@ -209,23 +218,23 @@ function renderPodNode(props: TreeGraphProps, id: string, node: GraphNode) {
         <span>Pod</span>
       </div>
       <div className={classNames('name')}>
-        <Link to={`/applications/${appName}/envbinding/${envName}/instances?pod=${node.resource.name}`}>
-          {node.resource.name}
-        </Link>
-        <div className={classNames('actions', 'pod-status')}>
-          <Link to={`/applications/${appName}/envbinding/${envName}/logs?pod=${node.resource.name}`}>
-            <HiOutlineNewspaper title={i18n.t('Logger')} />
+        {appName ? (
+          <Link to={`/applications/${appName}/envbinding/${envName}/instances?pod=${node.resource.name}`}>
+            {node.resource.name}
           </Link>
+        ) : (
+          <span>{node.resource.name}</span>
+        )}
+        <div className={classNames('actions', 'pod-status')}>
+          {appName && (
+            <Link to={`/applications/${appName}/envbinding/${envName}/logs?pod=${node.resource.name}`}>
+              <HiOutlineNewspaper title={i18n.t('Logger')} />
+            </Link>
+          )}
           {ready && <StatusBadge tone={tone} label={i18n.t('Ready {{ready}}', { ready })} />}
         </div>
       </div>
-      <div className={classNames('actions')}>
-        <Dropdown trigger={<FaEllipsisV />}>
-          <Menu>
-            <Menu.Item onClick={() => props.onResourceDetailClick(node.resource)}>Detail</Menu.Item>
-          </Menu>
-        </Dropdown>
-      </div>
+      {renderDetail(props, node)}
     </div>
   );
   return (
@@ -272,7 +281,7 @@ function renderTargetNode(props: TreeGraphProps, id: string, node: GraphNode) {
       </div>
       <div className={classNames('name')}>
         <div>{node.resource.name}</div>
-        <div className="kind">Target</div>
+        <div className="kind">{node.caption || 'Target'}</div>
       </div>
     </div>
   );
@@ -280,6 +289,57 @@ function renderTargetNode(props: TreeGraphProps, id: string, node: GraphNode) {
     <Balloon trigger={graphNode} closable={false} popupClassName={statusTooltipPopupClass}>
       <StatusTooltip {...targetTooltip(node.resource.name)} />
     </Balloon>
+  );
+}
+
+// renderTenantNode is a Tenant: the graph's own, or one directly below, which leads to its graph.
+function renderTenantNode(node: GraphNode) {
+  return (
+    <div className={classNames('graph-node', 'graph-node-app', 'graph-node-tenant')} style={{ ...placeAt(node) }}>
+      <div className={classNames('icon')}>
+        <img src={kubevela} />
+      </div>
+      <div className={classNames('name')}>
+        <div>{node.to ? <a href={node.to}>{node.resource.name}</a> : node.resource.name}</div>
+        <div className="kind">{node.caption}</div>
+      </div>
+    </div>
+  );
+}
+
+const planeTones: Record<string, [Tone, string]> = {
+  healthy: ['healthy', 'Healthy'],
+  notReady: ['unhealthy', 'Not Ready'],
+  unknown: ['neutral', 'Unknown'],
+};
+
+// renderPlaneNode is a plane the Platform set up in a place, drawn like a component: its name and health, then its version.
+function renderPlaneNode(node: GraphNode) {
+  if (!node.plane) {
+    return null;
+  }
+  const [tone, label] = planeTones[node.plane.health] || planeTones.unknown;
+  return hoverCard(
+    <div
+      className={classNames('graph-node', 'graph-node-source', 'graph-node-edge', `tone-${tone}`)}
+      style={{ ...placeAt(node, true) }}
+    >
+      <div className="icon">
+        <BsLayers />
+      </div>
+      <div className="component-node-body">
+        <div className="name">
+          <div className="component-node-title">
+            <span className="component-node-name">{node.resource.name}</span>
+            <StatusBadge tone={tone} label={i18n.t(label)} />
+          </div>
+          <div className="definition-line">
+            <span className="definition-version">{node.plane.version}</span>
+          </div>
+        </div>
+      </div>
+    </div>,
+    planeTooltip(node.resource.name, node.resource.namespace || '', node.plane)
   );
 }
 
@@ -543,6 +603,10 @@ export const TreeGraph = (props: TreeGraphProps) => {
         return <React.Fragment key={key}>{renderClusterNode(props, key, node)}</React.Fragment>;
       case 'target':
         return <React.Fragment key={key}>{renderTargetNode(props, key, node)}</React.Fragment>;
+      case 'tenant':
+        return <React.Fragment key={key}>{renderTenantNode(node)}</React.Fragment>;
+      case 'plane':
+        return <React.Fragment key={key}>{renderPlaneNode(node)}</React.Fragment>;
       case 'pod':
         return <React.Fragment key={key}>{renderPodNode(props, key, node)}</React.Fragment>;
       case 'component':

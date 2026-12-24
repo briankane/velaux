@@ -1422,5 +1422,8 @@
   "Sets nothing up": "不设置任何内容",
   "Set Up by the Platform": "由平台设置",
   "Shared With": "共享自",
-  "This plane's settings could not be read": "无法读取此平面的设置"
+  "This plane's settings could not be read": "无法读取此平面的设置",
+  "Tenant Graph": "租户拓扑图",
+  "The Platform has set nothing up for this Tenant": "平台没有为此租户设置任何内容",
+  "The resource could not be read": "无法读取该资源"
 }

@@ -88,8 +88,59 @@ func (t *tenantSettings) GetWebServiceRoute() *restful.WebService {
 		Param(tenant).Reads(apis.SetTenantPrivate{}).Returns(200, "OK", apis.TenantReadables{}).Writes(apis.TenantReadables{}))
 	ws.Route(ws.GET("/{tenantName}/set_up").To(t.setUp).Doc("what the Platform set up for a Tenant").Metadata(restfulspec.KeyOpenAPITags, tags).
 		Param(tenant).Returns(200, "OK", apis.TenantSetUp{}).Writes(apis.TenantSetUp{}))
+	ws.Route(ws.GET("/{tenantName}/graph").To(t.graph).Doc("what the Platform set up for a Tenant, place by place").Metadata(restfulspec.KeyOpenAPITags, tags).
+		Param(tenant).Returns(200, "OK", apis.TenantGraph{}).Writes(apis.TenantGraph{}))
+	ws.Route(ws.GET("/{tenantName}/resources").To(t.resources).Doc("the objects the Platform set up for a Tenant, and what was made for them").Metadata(restfulspec.KeyOpenAPITags, tags).
+		Param(tenant).Returns(200, "OK", apis.TenantResources{}).Writes(apis.TenantResources{}))
 	ws.Filter(authCheckFilter)
 	return ws
+}
+
+func (t *tenantSettings) graph(req *restful.Request, res *restful.Response) {
+	ts, u, err := t.who(req)
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	name := req.PathParameter("tenantName")
+	g, err := ts.TenantGraph(req.Request.Context(), u.Name, u.Groups, slices.Contains(u.UserRoles, service.AdminRole), name)
+	if errors.Is(err, tenancy.ErrNotReached) {
+		err = refusal(404, "Tenant "+name+" not found")
+	}
+	out := apis.TenantGraph{Children: []apis.TenantName{}, Places: []apis.GraphPlace{}}
+	if g != nil {
+		out.TenantName = apis.TenantName(g.TenantName)
+		for _, c := range g.Children {
+			out.Children = append(out.Children, apis.TenantName(c))
+		}
+		for _, p := range g.Places {
+			at := apis.GraphPlace{Place: p.Place, Project: p.Project, SharedWith: p.SharedWith}
+			for _, x := range p.Planes {
+				at.Planes = append(at.Planes, apis.GraphPlane(x))
+			}
+			out.Places = append(out.Places, at)
+		}
+	}
+	write(req, res, out, err)
+}
+
+func (t *tenantSettings) resources(req *restful.Request, res *restful.Response) {
+	ts, u, err := t.who(req)
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	name, admin := req.PathParameter("tenantName"), slices.Contains(u.UserRoles, service.AdminRole)
+	list, err := ts.TenantResources(req.Request.Context(), u.Name, u.Groups, admin, name)
+	if errors.Is(err, tenancy.ErrNotReached) {
+		err = refusal(404, "Tenant "+name+" not found")
+	}
+	out := apis.TenantResources{Resources: []apis.TenantResource{}, All: admin}
+	for _, r := range list {
+		service.WithKStatus(r.Tree)
+		out.Resources = append(out.Resources, apis.TenantResource(r))
+	}
+	write(req, res, out, err)
 }
 
 func (t *tenantSettings) setUp(req *restful.Request, res *restful.Response) {

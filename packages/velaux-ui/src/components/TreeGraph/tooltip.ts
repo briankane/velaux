@@ -1,7 +1,7 @@
 import { splitType } from '../../utils/definitionVersion';
 import type { ApplicationSourceStatus, ResourceTreeNode, SourceConsumer } from '@velaux/data';
 import type { StatusTooltipProps } from '../StatusTooltip';
-import type { ResourceOrigin } from './interface';
+import type { ResourceOrigin, TreeNode } from './interface';
 import { summaryEntries } from '../../utils/status';
 
 // resourceTooltip summarises a resource on the graph: what and where it is, its
@@ -46,6 +46,22 @@ export function targetTooltip(name: string): StatusTooltipProps {
       ['Cluster', cluster],
       ['Namespace', namespace],
     ]),
+  };
+}
+
+// planeTooltip summarises a plane the Platform set up in a place, named cluster/namespace, on a Tenant's graph.
+export function planeTooltip(name: string, place: string, plane: NonNullable<TreeNode['plane']>): StatusTooltipProps {
+  const [cluster, namespace] = place.split('/');
+  return {
+    title: name,
+    healthy: plane.health === 'unknown' ? undefined : plane.health === 'healthy',
+    summary: summaryEntries([
+      ['Kind', 'Plane'],
+      ['Version', plane.version],
+      ['Cluster', cluster],
+      ['Namespace', namespace],
+    ]),
+    message: plane.message,
   };
 }
 

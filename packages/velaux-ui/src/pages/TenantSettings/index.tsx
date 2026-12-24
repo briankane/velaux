@@ -24,6 +24,7 @@ import type {
 import { PageHeader } from '../../components/PageHeader';
 import { DestinationsCell, DestinationsDialog, DestinationsTable } from '../../components/TenantDestinations';
 import { AccessTab } from './Access';
+import { TenantGraphs } from './Graphs';
 import { SetUp } from './SetUp';
 import { SharingTab } from './Sharing';
 import { PlatformMark } from '../../components/PlatformMark';
@@ -44,6 +45,8 @@ const tabs = [
   { id: 'access', label: 'Access' },
   { id: 'sharing', label: 'Sharing' },
   { id: 'policies', label: 'Policies' },
+  { id: 'tenant-graph', label: 'Tenant Graph' },
+  { id: 'resource-graph', label: 'Resource Graph' },
 ];
 
 type Props = { match: { params: { tab?: string } }; location: { search: string } };
@@ -401,6 +404,9 @@ const TenantSettings = (props: Props) => {
       )}
 
       {tab === 'overview' && <SetUp tenant={s.name} />}
+
+      {tab === 'tenant-graph' && <TenantGraphs tenant={s.name} alias={s.alias} type="planes" />}
+      {tab === 'resource-graph' && <TenantGraphs tenant={s.name} alias={s.alias} type="resources" />}
 
       {tab === 'access' && <AccessTab tenant={s.name} alias={s.alias} />}
 

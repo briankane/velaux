@@ -1,4 +1,4 @@
-import type { UIParam } from '@velaux/data';
+import type { ResourceTreeNode, UIParam } from '@velaux/data';
 
 import { get, post, put, rdelete } from './request';
 
@@ -405,3 +405,39 @@ export interface SetUpPlane {
 
 export const loadSetUp = (name: string): Promise<{ planes: SetUpPlane[] }> =>
   get(`${base}/${name}/set_up`, { customError: true });
+
+export interface GraphPlane {
+  name: string;
+  title: string;
+  version: string;
+  /** after names the planes there that go first. */
+  after?: string[];
+  health: 'healthy' | 'notReady' | 'unknown';
+  message?: string;
+}
+
+/** TenantGraph is a Tenant, the Tenants directly below, and what the Platform set up in each place. */
+export interface TenantGraph {
+  name: string;
+  alias: string;
+  children: Array<{ name: string; alias: string }>;
+  /** place is <cluster>/<namespace>; sharedWith is the Tenant above it is set up once for. */
+  places: Array<{ place: string; project?: string; sharedWith?: string; planes: GraphPlane[] }>;
+}
+
+export const loadTenantGraph = (name: string): Promise<TenantGraph> =>
+  get(`${base}/${name}/graph`, { customError: true });
+
+/** TenantResource is an object the Platform set up for a Tenant, with what was made for it below. */
+export interface TenantResource {
+  plane?: string;
+  component?: string;
+  /** project is the project it was made for. */
+  project?: string;
+  missing?: boolean;
+  unread?: boolean;
+  tree: ResourceTreeNode;
+}
+
+export const loadTenantResources = (name: string): Promise<{ resources: TenantResource[]; all?: boolean }> =>
+  get(`${base}/${name}/resources`, { customError: true });

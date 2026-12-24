@@ -23,6 +23,7 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { Translation } from '../../components/Translation';
 import UISchema from '../../components/UISchema';
 import i18n from '../../i18n';
+import { hubBase } from '../../utils/hubBase';
 import { locale } from '../../utils/locale';
 import { scopeLabels } from '../../utils/planeSets';
 import '../TenantSettings/index.less';
@@ -332,7 +333,7 @@ const TenantBlueprints = () => {
               title={t('Tenant')}
               cell={(_: any, __: number, x: TenantFollows) => (
                 <span className="access-name" style={{ paddingLeft: 20 * x.depth }}>
-                  {x.alias}
+                  <a href={`${hubBase()}/tenants/${encodeURIComponent(x.name)}/tenant-settings/tenant-graph`}>{x.alias}</a>
                 </span>
               )}
             />

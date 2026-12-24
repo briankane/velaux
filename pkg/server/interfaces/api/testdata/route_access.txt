@@ -178,7 +178,9 @@ hub GET /api/v1/targets/ target:list
 hub GET /api/v1/targets/{targetName} target:detail
 hub GET /api/v1/tenant_settings/{tenantName} signed-in
 hub GET /api/v1/tenant_settings/{tenantName}/access signed-in
+hub GET /api/v1/tenant_settings/{tenantName}/graph signed-in
 hub GET /api/v1/tenant_settings/{tenantName}/readables signed-in
+hub GET /api/v1/tenant_settings/{tenantName}/resources signed-in
 hub GET /api/v1/tenant_settings/{tenantName}/rules signed-in
 hub GET /api/v1/tenant_settings/{tenantName}/set_up signed-in
 hub GET /api/v1/tenants/ signed-in

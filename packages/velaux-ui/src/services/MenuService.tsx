@@ -1,9 +1,4 @@
-import { AiOutlineApartment } from 'react-icons/ai';
-import { Project, ApplicationBase, EnvBinding, Menu, MenuTypes, Workspace, LoginUserInfo } from '@velaux/data';
-import * as React from 'react';
-import _ from 'lodash';
-import { FaLayerGroup } from 'react-icons/fa';
-import {
+import { AiOutlineApartment ,
   AiFillCodeSandboxCircle,
   AiFillEnvironment,
   AiFillProject,
@@ -18,6 +13,10 @@ import {
   AiOutlineLayout,
   AiOutlineSafety,
 } from 'react-icons/ai';
+import { Project, ApplicationBase, EnvBinding, Menu, MenuTypes, Workspace, LoginUserInfo } from '@velaux/data';
+import * as React from 'react';
+import _ from 'lodash';
+import { FaLayerGroup } from 'react-icons/fa';
 import {
   BsCollection,
   BsGrid,

@@ -118,8 +118,17 @@ export function getNodeSize(node: TreeNode): { width: number; height: number } {
     height = 40;
   }
   if (node.nodeType == 'target') {
-    width = 200;
+    // One with a caption may be a longer name than a target's, and has room for it.
+    width = node.caption ? Math.min(340, Math.max(200, 64 + 7.5 * node.resource.name.length)) : 200;
     height = 40;
+  }
+  if (node.nodeType == 'tenant') {
+    width = 200;
+    height = 48;
+  }
+  if (node.nodeType == 'plane') {
+    width = 280;
+    height = 64;
   }
   if (node.nodeType == 'app') {
     width = 180;
