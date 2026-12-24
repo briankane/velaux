@@ -141,6 +141,9 @@ const (
 // permRoleManagement manages roles and their members, in a project and on the platform.
 const permRoleManagement = "role-management"
 
+// permOperationManagement runs Operations on a project's applications and acts on them.
+const permOperationManagement = "operation-management"
+
 // defaultProjectPermissionTemplate are the permissions each project is given:
 // a View (list, detail) and a Management (everything) for each feature, and
 // Project View for the project itself, its members and roles.
@@ -165,6 +168,14 @@ var defaultProjectPermissionTemplate = []*model.PermissionTemplate{
 		Name:      "app-management",
 		Alias:     "App Management",
 		Resources: []string{"project:{projectName}/application:*/*"},
+		Actions:   []string{"*"},
+		Effect:    permissionAllow,
+		Scope:     permissionScopeProject,
+	},
+	{
+		Name:      permOperationManagement,
+		Alias:     "Operation Management",
+		Resources: []string{"project:{projectName}/application:*/operation:*"},
 		Actions:   []string{"*"},
 		Effect:    permissionAllow,
 		Scope:     permissionScopeProject,
@@ -2097,13 +2108,19 @@ func (p *rbacServiceImpl) ensureProjectRoles(ctx context.Context, projectName st
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
-	if len(held) == 0 {
-		var perms []datastore.Entity
-		for _, perm := range builtInProjectPermissions(projectName) {
+	named := map[string]bool{}
+	for _, r := range missing {
+		for _, name := range r.(*model.Role).Permissions {
+			named[name] = true
+		}
+	}
+	var perms []datastore.Entity
+	for _, perm := range builtInProjectPermissions(projectName) {
+		if len(held) == 0 || named[perm.Name] {
 			perms = append(perms, perm)
 		}
-		missing = append(perms, missing...)
 	}
+	missing = append(perms, missing...)
 	for _, e := range missing {
 		if err := p.Store.Add(ctx, e); err != nil && !errors.Is(err, datastore.ErrRecordExist) {
 			return err
@@ -2143,6 +2160,11 @@ func builtInProjectRoles(project string) []*model.Role {
 		Name:        "project-admin",
 		Alias:       "Project Admin",
 		Permissions: []string{permProjectView, permAppView, permEnvView, permWorkflowView, permDefinitionView, permConfigView, permPipelineView, permReportView, "app-management", permWorkflowManagement, permDefinitionManagement, "env-management", "config-management", "pipeline-management", permRoleManagement},
+		Project:     project,
+	}, {
+		Name:        "project-operator",
+		Alias:       "Project Operator",
+		Permissions: []string{permProjectView, permAppView, permEnvView, permWorkflowView, permDefinitionView, permConfigView, permPipelineView, permReportView, permOperationManagement},
 		Project:     project,
 	}, {
 		Name:        "project-viewer",

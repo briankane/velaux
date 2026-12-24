@@ -46,6 +46,8 @@ func TestProjectRolesAreAskedOfKubernetes(t *testing.T) {
 			return write, nil
 		case len(groups) == 1 && groups[0] == "shop-devs" && ns == "shop-dev":
 			return write, nil
+		case user == "ops" && ns == "shop-prod":
+			return append(read, authorizationv1.ResourceRule{Verbs: []string{"create"}, APIGroups: []string{"core.oam.dev"}, Resources: []string{"operations"}}), nil
 		}
 		return nil, nil
 	}}
@@ -65,6 +67,10 @@ func TestProjectRolesAreAskedOfKubernetes(t *testing.T) {
 	roles, err = s.ProjectRoles(ctx, "ann", nil, "shop")
 	require.NoError(t, err)
 	require.Empty(t, roles, "a member Kubernetes allows nothing has no role, whatever the project lists")
+
+	roles, err = s.ProjectRoles(ctx, "ops", nil, "shop")
+	require.NoError(t, err)
+	require.Equal(t, []string{"project-operator"}, roles, "who may run Operations and change nothing else")
 
 	roles, err = s.ProjectRoles(ctx, "bob", nil, "nowhere")
 	require.NoError(t, err)

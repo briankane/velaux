@@ -70,6 +70,37 @@ func TestAProjectsBuiltInRolesComeBackBesideACustomOne(t *testing.T) {
 	require.NotEmpty(t, viewer.Permissions)
 }
 
+// A project VelaUX gave its roles before there was an operator's has neither that role nor its permission.
+func TestAProjectGetsTheOperatorsRole(t *testing.T) {
+	ctx := context.Background()
+	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, fake.NewClientBuilder().WithScheme(common.Scheme).Build())
+	require.NoError(t, err)
+	p := &rbacServiceImpl{Store: ds}
+	require.NoError(t, p.SyncDefaultRoleAndUsersForProject(ctx, &model.Project{Name: "shop"}))
+	require.NoError(t, ds.Delete(ctx, &model.Role{Name: "project-operator", Project: "shop"}))
+	require.NoError(t, ds.Delete(ctx, &model.Permission{Name: permOperationManagement, Project: "shop"}))
+
+	require.NoError(t, p.ensureProjectRoles(ctx, "shop"))
+	operator := &model.Role{Name: "project-operator", Project: "shop"}
+	require.NoError(t, ds.Get(ctx, operator))
+	perms, err := p.listPermPolices(ctx, "shop", operator.Permissions)
+	require.NoError(t, err)
+	require.Len(t, perms, len(operator.Permissions), "every permission its role names")
+
+	may := func(resource string, action string) bool {
+		ra := &RequestResourceAction{}
+		ra.SetResourceWithName(resource, func(string) string { return "shop" })
+		ra.SetActions([]string{action})
+		return ra.Match(perms)
+	}
+	for _, action := range []string{"create", "approve", "restart", "detail"} {
+		require.True(t, may("project:{projectName}/application:{appName}/operation:{operationName}", action), action)
+	}
+	require.True(t, may("project:{projectName}/application:{appName}", "detail"))
+	require.False(t, may("project:{projectName}/application:{appName}", "deploy"))
+	require.False(t, may("project:{projectName}/application:{appName}/component:{compName}", "update"))
+}
+
 // A first write cut short leaves permissions and no roles, or some of each.
 func TestAProjectsRolesAreFinishedWhenTheFirstWriteWasCutShort(t *testing.T) {
 	ctx := context.Background()
@@ -82,7 +113,7 @@ func TestAProjectsRolesAreFinishedWhenTheFirstWriteWasCutShort(t *testing.T) {
 	require.NoError(t, p.ensureProjectRoles(ctx, "shop"))
 	n, err := ds.Count(ctx, &model.Role{Project: "shop"}, nil)
 	require.NoError(t, err)
-	require.Equal(t, int64(3), n)
+	require.Equal(t, int64(4), n)
 	perms, err := p.listPermPolices(ctx, "shop", builtInProjectRoles("shop")[0].Permissions)
 	require.NoError(t, err)
 	require.Len(t, perms, len(builtInProjectRoles("shop")[0].Permissions), "every permission its role names")
@@ -103,5 +134,5 @@ func TestAProjectsRolesAreWrittenThoughTheRequestIsGone(t *testing.T) {
 	require.NoError(t, (&rbacServiceImpl{Store: ds}).ensureProjectRoles(gone, "shop"))
 	n, err := ds.Count(context.Background(), &model.Role{Project: "shop"}, nil)
 	require.NoError(t, err)
-	require.Equal(t, int64(3), n)
+	require.Equal(t, int64(4), n)
 }
