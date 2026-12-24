@@ -161,7 +161,7 @@ export const removeChild = (name: string, child: string): Promise<TenantSettings
   rdelete(`${base}/${name}/children/${child}`, {}, true);
 
 /** restartRemoval runs the failed Operation that removes a Tenant, or one of its projects, again. */
-export const restartRemoval = (name: string, project?: string): Promise<TenantSettings> =>
+export const restartRemoval = (name: string, project?: string): Promise<unknown> =>
   post(`${base}/${name}/removal/restart${project ? `?project=${encodeURIComponent(project)}` : ''}`, {}, true);
 
 export const addProject = (name: string, project: string): Promise<TenantSettings> =>

@@ -21,7 +21,6 @@ import (
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
 
-	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/domain/service"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
 	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
@@ -49,16 +48,19 @@ func (r *removal) GetWebServiceRoute() *restful.WebService {
 	return ws
 }
 
-// restartRemoval runs the failed Operation that removes the Tenant, or with project, the Tenant's Project, again.
+// restartRemoval runs the failed Operation that removes the Tenant, or with project, the Tenant's Project, again. It answers
+// with nothing: whoever leads the Tenant above may ask for it, and need not be let open this one.
 func (t *tenantSettings) restartRemoval(req *restful.Request, res *restful.Response) {
-	t.handle(req, res, func(*tenancy.Store, *model.User) (string, error) {
+	_, _, err := t.who(req)
+	if err == nil {
 		name := req.PathParameter("tenantName")
 		target := v2alpha1.OperationTarget{Kind: v2alpha1.OperationTargetTenant, Name: name}
 		if project := req.QueryParameter("project"); project != "" {
 			target = v2alpha1.OperationTarget{Kind: v2alpha1.OperationTargetProject, Tenant: name, Name: project}
 		}
-		return name, t.OperationService.RestartRemoval(req.Request.Context(), target)
-	})
+		err = t.OperationService.RestartRemoval(req.Request.Context(), target)
+	}
+	write(req, res, apis.EmptyResponse{}, err)
 }
 
 func removalOf(r *tenancy.Removal) *apis.Removal {
