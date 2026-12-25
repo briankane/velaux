@@ -577,3 +577,225 @@ a.ci-tag:hover {
 .ci-notice {
   margin-top: 12px;
 }
+
+.ci-dialog.ci-edit {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 24px;
+  > .ci-wide,
+  > .awaiting-type {
+    grid-column: 1 / -1;
+  }
+  > .awaiting-type {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 24px;
+    > .ci-wide {
+      grid-column: 1 / -1;
+    }
+  }
+}
+
+.ci-edit-group {
+  margin-bottom: 16px;
+}
+
+.ci-edit-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  margin-bottom: 8px;
+  h4 {
+    margin: 0;
+    color: @ink;
+    font-weight: 600;
+    font-size: 14px;
+  }
+}
+
+.ci-edit-traits {
+  --row-columns: minmax(120px, 1fr) minmax(160px, 2fr) 80px;
+}
+
+.ci-code {
+  height: 260px;
+  overflow: hidden;
+  border: 1px solid @border;
+  border-radius: 6px;
+}
+
+.ci-delete-part.next-btn {
+  margin-right: auto;
+}
+
+.ci-row-edit {
+  justify-content: flex-end;
+}
+
+.ci-part-components {
+  --row-columns: minmax(190px, 1.2fr) minmax(150px, 1fr) minmax(130px, 0.9fr) minmax(200px, 1.4fr);
+  &.editable {
+    --row-columns: minmax(190px, 1.2fr) minmax(150px, 1fr) minmax(130px, 0.9fr) minmax(200px, 1.4fr) 80px;
+  }
+}
+
+.ci-part-three {
+  --row-columns: minmax(190px, 1.2fr) minmax(160px, 1fr) minmax(220px, 1.8fr);
+  &.editable {
+    --row-columns: minmax(190px, 1.2fr) minmax(160px, 1fr) minmax(220px, 1.8fr) 80px;
+  }
+}
+
+.ci-part-two {
+  --row-columns: minmax(190px, 1.2fr) minmax(160px, 2.8fr);
+  &.editable {
+    --row-columns: minmax(190px, 1.2fr) minmax(160px, 2.8fr) 80px;
+  }
+}
+
+.ci-part-parameters {
+  --row-columns: minmax(190px, 1.2fr) 100px 90px minmax(20px, 0.8fr) minmax(200px, 2fr);
+  &.editable {
+    --row-columns: minmax(190px, 1.2fr) 100px 90px minmax(100px, 0.8fr) minmax(200px, 2fr) 80px;
+  }
+}
+
+.ci-blueprint-planes.editable {
+  --row-columns: minmax(170px, 1fr) minmax(300px, 1.3fr) minmax(130px, 0.8fr) minmax(180px, 1.5fr) 80px;
+}
+
+.ci-blueprint-requires.editable {
+  --row-columns: minmax(170px, 1fr) minmax(150px, 1fr) minmax(130px, 0.8fr) minmax(100px, 0.7fr) minmax(160px, 1fr) 80px;
+}
+
+.ci-pick {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  white-space: nowrap;
+  .next-select {
+    flex-shrink: 0;
+    width: 170px;
+  }
+}
+
+.ci-tag-button {
+  border: none;
+  cursor: pointer;
+  &:hover,
+  &:focus-visible {
+    color: #1d4ed8;
+    background: #dbeafe;
+  }
+  svg {
+    vertical-align: -1px;
+  }
+}
+
+.ci-tag.ci-changed {
+  color: #1d4ed8;
+  background: #eff6ff;
+}
+
+.ci-tag.ci-mark {
+  align-self: flex-start;
+  margin: 2px 0;
+}
+
+.ci-tag.ci-moved {
+  margin-left: 0;
+}
+
+.ci-unpublished-head {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ci-unpublished-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.ci-changes {
+  margin: 8px 0 0;
+  > div {
+    display: grid;
+    grid-template-columns: 120px 1fr;
+    gap: 8px;
+    padding: 4px 0;
+  }
+  dt {
+    color: @ink;
+    font-weight: 600;
+    line-height: 24px;
+  }
+  dd {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    > span {
+      max-width: 100%;
+      padding: 0 8px;
+      overflow: hidden;
+      color: @ink;
+      font-size: 12px;
+      line-height: 24px;
+      text-overflow: ellipsis;
+      background: #fff;
+      border-radius: 4px;
+    }
+  }
+}
+
+.ci-publish-title {
+  margin: 16px 0 8px;
+  color: @ink;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.ci-publish-changes {
+  padding: 4px 16px;
+  background: #f8fafc;
+  border: 1px solid @border;
+  border-radius: 8px;
+  .ci-changes {
+    margin: 0;
+  }
+  .ci-changes dd > span {
+    border: 1px solid @border;
+  }
+}
+
+.ci-definitions {
+  --row-columns: minmax(160px, 1.2fr) 110px minmax(180px, 1.6fr) 90px;
+}
+
+.ci-definitions-note {
+  margin-top: 6px;
+}
+
+.ci-planes-to-publish {
+  --row-columns: minmax(130px, 1fr) 150px minmax(240px, 2.4fr);
+}
+
+.ci-version.next-input {
+  width: 220px;
+}
+
+.ci-behind {
+  --row-columns: 20px minmax(130px, 1fr) minmax(150px, 1fr) 90px;
+  margin: 12px 0;
+  label.row-list-row {
+    display: block;
+    cursor: pointer;
+    + label.row-list-row {
+      border-top: 1px solid @border;
+    }
+  }
+}

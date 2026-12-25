@@ -5,7 +5,7 @@ import _ from 'lodash';
 import React, { useEffect, useRef, useState } from 'react';
 import type { Dispatch } from 'redux';
 
-import type { DefinitionBase, WorkflowStep } from '@velaux/data';
+import type { DefinitionBase, WorkflowMode, WorkflowStep } from '@velaux/data';
 import {
   createStrategy,
   deleteStrategy,
@@ -21,6 +21,7 @@ import Empty from '../../components/Empty';
 import { PageHeader } from '../../components/PageHeader';
 import Permission from '../../components/Permission';
 import { Translation } from '../../components/Translation';
+import type { ExpressionContext } from '../../components/UISchema';
 import { WorkflowPrompt } from '../../components/WorkflowPrompt';
 import WorkflowStudio from '../../components/WorkflowStudio';
 import { confirmOrderedSave } from '../../components/WorkflowStudio/confirm';
@@ -156,7 +157,7 @@ export const ClusterStrategies = () => {
 };
 
 // StepsStudio edits the steps of a rollout with the workflow editor: those of a strategy, or of one rollout alone.
-const StepsStudio = (props: {
+export const StepsStudio = (props: {
   name: string;
   breadcrumb: Array<{ to?: string; title: string }>;
   title: React.ReactNode;
@@ -164,6 +165,14 @@ const StepsStudio = (props: {
   steps: WorkflowStep[];
   notice?: React.ReactNode;
   readOnly?: boolean;
+  // mode is how steps, and those of a group, run: one after the other unless it says.
+  mode?: { steps?: WorkflowMode; subSteps?: WorkflowMode };
+  // stepTypes lists what a step can be, where that is not what a rollout can run.
+  stepTypes?: () => Promise<{ definitions: DefinitionBase[] }>;
+  expressions?: ExpressionContext;
+  tags?: React.ReactNode;
+  // optional is that there may be no steps at all.
+  optional?: boolean;
   // fresh is steps that are saved nowhere yet, so there is something to save before any is changed.
   fresh?: boolean;
   action: string;
@@ -172,17 +181,20 @@ const StepsStudio = (props: {
   onSave: (steps: WorkflowStep[]) => Promise<unknown>;
   dispatch?: Dispatch<any>;
 }) => {
+  const mode = props.mode?.steps || 'StepByStep';
+  const subMode = props.mode?.subSteps || 'DAG';
   const [steps, setSteps] = useState(props.steps);
   const [saved, setSaved] = useState(props.steps);
   const [fresh, setFresh] = useState(!!props.fresh);
   const [saving, setSaving] = useState(false);
   const [yaml, setYaml] = useState(false);
   const [definitions, setDefinitions] = useState<DefinitionBase[]>();
+  const listTypes = props.stepTypes || listRolloutStepTypes;
   useEffect(() => {
-    listRolloutStepTypes()
+    listTypes()
       .then((r) => setDefinitions(r?.definitions || []))
       .catch(unread);
-  }, []);
+  }, [listTypes]);
   const changed = !props.readOnly && (fresh || !_.isEqual(steps, saved));
   const save = () => {
     setSaving(true);
@@ -236,8 +248,8 @@ const StepsStudio = (props: {
               <Button
                 type="primary"
                 loading={saving}
-                disabled={!changed || !steps?.length}
-                onClick={() => confirmOrderedSave(steps, 'StepByStep', 'DAG', save)}
+                disabled={!changed || (!steps?.length && !props.optional)}
+                onClick={() => confirmOrderedSave(steps, mode, subMode, save)}
               >
                 <Translation>{props.action}</Translation>
               </Button>
@@ -245,6 +257,7 @@ const StepsStudio = (props: {
           </>
         }
       >
+        {props.tags}
         {changed && !fresh && <Tag>{t('Unsaved changes')}</Tag>}
         {props.readOnly && <Tag>{t('Read-only')}</Tag>}
       </PageHeader>
@@ -254,11 +267,15 @@ const StepsStudio = (props: {
           <WorkflowYAML name={props.name} steps={_.cloneDeep(steps)} onChange={(s) => setSteps(s || [])} />
         ) : (
           <WorkflowContext.Provider
-            value={{ projectName: '', workflow: { name: props.name, steps, mode: 'StepByStep', subMode: 'DAG' } }}
+            value={{
+              projectName: '',
+              workflow: { name: props.name, steps, mode, subMode },
+              expressions: props.expressions,
+            }}
           >
             <WorkflowStudio
-              mode="StepByStep"
-              subMode="DAG"
+              mode={mode}
+              subMode={subMode}
               loops={false}
               definitions={definitions}
               steps={steps}

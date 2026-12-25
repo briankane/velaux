@@ -1,6 +1,6 @@
 // The parts of KubeVela's cluster infrastructure kinds (core.oam.dev/v1beta1) the screens read, as the API has them.
 
-import type { DataFlowItem, ResourceTreeNode, WorkflowStep, WorkflowStepStatus } from '@velaux/data';
+import type { DataFlowItem, ResourceTreeNode, WorkflowMode, WorkflowStep, WorkflowStepStatus } from '@velaux/data';
 
 import type { OperationPhase, StepStatus, TemplateStep } from '../Operations/types';
 
@@ -267,6 +267,105 @@ export interface Blueprint {
   rollout?: string;
   // requiredBy is every blueprint whose newest version requires this one.
   requiredBy?: Array<{ blueprint: string; version: string; clusters: number }>;
+  unpublished: Publication & { spec: BlueprintSpec };
+}
+
+// SpecChange is a part of a plane or a blueprint that differs from the newest version.
+export interface SpecChange {
+  // section is the list it is in, or details for what is about the whole.
+  section: string;
+  name?: string;
+  kind: 'added' | 'removed' | 'changed' | 'moved';
+  // A value that can be a password is left out of from and to.
+  fields?: Array<{ path: string; kind: 'added' | 'removed' | 'changed'; from?: unknown; to?: unknown }>;
+}
+
+// Publication is how what is written now stands to what is published.
+export interface Publication {
+  changed?: boolean;
+  changes?: SpecChange[];
+  // publishing is a version that was asked for and is not there yet, and problem is why.
+  publishing?: string;
+  problem?: string;
+  // What the person asking may do. A list does not say.
+  editable?: boolean;
+  publishable?: boolean;
+}
+
+export type ParameterType = 'string' | 'int' | 'number' | 'bool';
+
+export interface Parameter {
+  name: string;
+  // type is left out for anything but a plain value.
+  type?: ParameterType;
+  required?: boolean;
+  description?: string;
+  default?: string | number | boolean;
+}
+
+// SpecToEdit is all that a plane or a blueprint is written as, for whoever may change it.
+export interface SpecToEdit<T> {
+  spec: T;
+  published?: T;
+  steps?: WorkflowStep[];
+  // parameters is null where a plane's are more than plain values.
+  parameters: Parameter[] | null;
+  definitions?: Array<{ name: string; kind: string; usedBy: string[]; version?: string; latest?: boolean }>;
+  changes?: SpecChange[];
+  version: string;
+}
+
+export interface WrittenTrait {
+  type: string;
+  properties?: any;
+}
+
+export interface WrittenComponent {
+  name: string;
+  type: string;
+  properties?: any;
+  dependsOn?: string[];
+  traits?: WrittenTrait[];
+}
+
+export interface WrittenTrigger {
+  name: string;
+  source: { type: 'cronjob' | 'resource-watcher'; properties?: Record<string, any> };
+  filter?: string;
+  cooldown?: string;
+  operation: { template: string; serviceAccountName: string; parameters?: any };
+}
+
+export interface WrittenOutput {
+  name: string;
+  valueFrom: { component: string; kind?: string; fieldPath: string };
+}
+
+// WrittenPlane is a ClusterPlane's spec.
+export interface WrittenPlane {
+  description?: string;
+  namespace?: string;
+  parameter?: string;
+  components: WrittenComponent[];
+  sources?: Array<{ name: string; type: string; properties?: any; autoUpdate?: boolean }>;
+  policies?: Array<{ name: string; type: string; properties?: any }>;
+  triggers?: WrittenTrigger[];
+  outputs?: WrittenOutput[];
+  workflow?: { mode?: { steps?: WorkflowMode; subSteps?: WorkflowMode }; steps?: unknown[] };
+}
+
+export interface WrittenBlueprintPlane {
+  name: string;
+  ref: BlueprintRef;
+  dependsOn?: string[];
+  values?: Record<string, any>;
+}
+
+// WrittenBlueprint is a ClusterBlueprint's spec.
+export interface WrittenBlueprint {
+  description?: string;
+  planes?: WrittenBlueprintPlane[];
+  requires?: Requirement[];
 }
 
 export interface PlaneRead {
@@ -319,7 +418,8 @@ export interface PlaneSpec {
   // workflow is its own, or the one it is set up by without one.
   workflow?: { mode: string; steps: TemplateStep[] };
   reads?: PlaneRead[];
-  outputs?: Array<{ name: string }>;
+  outputs?: Array<{ name: string; component?: string }>;
+  parameters?: Parameter[];
   // autoUpdate is that a changed value is applied at once.
   sources?: Array<{ name: string; type: string; autoUpdate?: boolean }>;
   triggers?: Array<{ name: string; type: string; template: string; serviceAccount: string }>;
@@ -333,6 +433,7 @@ export interface Plane {
   usedBy: Array<{ blueprint: string; revision: string; newest?: boolean; plane: string }>;
   // clusters are those the plane is on, and at which of its revisions.
   clusters: Array<{ name: string; kind?: Kind; revision: string }>;
+  unpublished: Publication & { spec: PlaneSpec };
 }
 
 // RolloutStep is a step as everybody may see it, without what it is set to.

@@ -47,7 +47,7 @@ function register() {
         [/"([^"\\]|\\.)*"|'([^'\\]|\\.)*'/, 'string'],
         [/\d+(\.\d+)?/, 'number'],
         [/\b(true|false|null|in)\b/, 'keyword'],
-        [/\b(context|source|component|steps|each)\b/, 'type'],
+        [/\b(context|source|component|parameter|steps|each)\b/, 'type'],
       ],
     },
   });
@@ -148,6 +148,8 @@ type Props = {
   step?: ExpressionStep;
   // draft is an application being created, checked without it.
   draft?: boolean;
+  // unchecked is where the server has no check for the expression.
+  unchecked?: boolean;
   // kind is the type the parameter expects: string, integer, number or boolean.
   kind?: string;
   // required is whether the parameter must be set, so a read that may be
@@ -305,7 +307,7 @@ class ExpressionEditor extends React.Component<Props, State> {
 
   check = async () => {
     const value = this.model?.getValue() || '';
-    if (!this.model || value === this.checked) {
+    if (!this.model || this.props.unchecked || value === this.checked) {
       return;
     }
     this.checked = value;

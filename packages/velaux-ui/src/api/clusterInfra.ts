@@ -7,12 +7,15 @@ import type {
   ClusterMap,
   FleetCluster,
   History,
+  Meta,
+  Parameter,
   Plane,
   PlaneDetail,
   PlaneResource,
   Pool,
   Rollout,
   RolloutAction,
+  SpecToEdit,
   Strategy,
   StrategyDraft,
 } from '../pages/ClusterInfra/types';
@@ -86,6 +89,28 @@ export const getClusterBlueprint = (ns: string, name: string): Promise<Blueprint
   get(`${base}/blueprints/${ns}/${name}`, own);
 export const listPlanes = (): Promise<{ planes: Plane[] }> => get(`${base}/planes`, own);
 export const getPlane = (ns: string, name: string): Promise<Plane> => get(`${base}/planes/${ns}/${name}`, own);
+
+// SpecKind is what of the two is changed: the calls are the same for both.
+export type SpecKind = 'planes' | 'blueprints';
+const specOf = (of: SpecKind, m: Meta) => `${base}/${of}/${m.namespace || 'vela-system'}/${m.name}`;
+export const createSpec = (
+  of: SpecKind,
+  made: { namespace?: string; name: string; spec: unknown }
+): Promise<{ name: string; namespace: string }> => post(`${base}/${of}`, made, true);
+export const getSpec = <T>(of: SpecKind, m: Meta): Promise<SpecToEdit<T>> => get(`${specOf(of, m)}/spec`, own);
+// editSpec changes what the next version is to be. No cluster changes. steps and parameters are in place of the spec's.
+export const editSpec = (
+  of: SpecKind,
+  m: Meta,
+  to: { spec: unknown; steps?: WorkflowStep[]; parameters?: Parameter[]; version: string }
+): Promise<{ version: string }> => put(`${specOf(of, m)}/spec`, to, true);
+export const discardSpec = (of: SpecKind, m: Meta, version: string): Promise<{ version: string }> =>
+  post(`${specOf(of, m)}/discard`, { version }, true);
+export const publishSpec = (
+  of: SpecKind,
+  m: Meta,
+  to: { publish: string; version: string }
+): Promise<{ version: string }> => post(`${specOf(of, m)}/publish`, to, true);
 
 export const listStrategies = (): Promise<{ strategies: Strategy[] }> => get(`${base}/strategies`, own);
 export const getStrategy = (ns: string, name: string): Promise<Strategy> =>

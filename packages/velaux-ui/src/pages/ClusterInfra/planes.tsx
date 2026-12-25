@@ -1,4 +1,4 @@
-import { Select } from '@alifd/next';
+import { Button, Select } from '@alifd/next';
 import { Link } from 'dva/router';
 import React, { useEffect, useState } from 'react';
 
@@ -6,16 +6,20 @@ import { getClusterBlueprint, getPlane, listPlanes } from '../../api/clusterInfr
 import Empty from '../../components/Empty';
 import { PageHeader } from '../../components/PageHeader';
 import { PageTab, PageTabs } from '../../components/PageTabs';
+import Permission from '../../components/Permission';
 import { Translation } from '../../components/Translation';
 import { ago } from '../Operations/model';
 import { BlueprintTabs } from './blueprints';
+import { NewestTag, UnpublishedBadge, UnpublishedMark, UnpublishedNotice, useEditing } from './editing';
 import { MapOf } from './map';
 import { planeTree } from './maps';
 import { blueprintLink, isShared, namespaceOf, placeLink, planeChanges, planeLink, versionOf } from './model';
 import type { PlaneChange } from './model';
+import { NewPlane, PlaneParts, PlaneStepsStudio, PublishPlane } from './plane-editor';
+import { DetailsDialog } from './plane-parts';
 import { WrittenSteps } from './plane-workflow';
 import { Heads, Loaded, Section, t, Tag } from './shared';
-import type { Blueprint, Plane, Rollout } from './types';
+import type { Blueprint, Plane, Rollout, WrittenPlane } from './types';
 
 // moveOf says what a change does to a plane.
 const moveOf = (c: PlaneChange) => {
@@ -159,51 +163,69 @@ export const PlaneVersions = (props: { b: Blueprint; at?: string; onPick: (revis
   );
 };
 
-export const ClusterPlanes = () => (
-  <div>
-    <BlueprintTabs active="planes" />
-    <Loaded of="planes" load={listPlanes}>
-      {({ planes }) =>
-        planes.length ? (
-          <div className="row-list ci-plane-list">
-            <Heads of={['Plane', 'Newest', 'Components', 'Outputs', 'Version in Each Blueprint']} />
-            {planes.map((p) => {
-              const newest = p.revisions[0];
-              return (
-                <div className="row-list-row" key={`${p.metadata.namespace}/${p.metadata.name}`}>
-                  <div className="row-list-main">
-                    <span className="ci-stack">
-                      <Link className="row-list-title" to={planeLink(p.metadata.name, p.metadata.namespace)}>
-                        {p.metadata.name}
-                      </Link>
-                      <span className="row-list-type">{newest?.spec.description}</span>
-                    </span>
-                    <span>{versionOf(newest?.name) || '-'}</span>
-                    <span className="row-list-type">{newest?.spec.components.map((c) => c.name).join(', ')}</span>
-                    <span className="row-list-type">{newest?.spec.outputs?.map((o) => o.name).join(', ') || '-'}</span>
-                    <span className="op-chips">
-                      {p.usedBy
-                        .filter((u) => u.newest)
-                        .map((u) => (
-                          <Tag key={u.blueprint} title={`${u.blueprint} ${versionOf(u.revision)}`}>
-                            {`${u.blueprint} ${versionOf(u.plane)}`}
-                          </Tag>
-                        ))}
-                    </span>
-                  </div>
+const PlaneList = ({ planes }: { planes: Plane[] }) => {
+  const [adding, setAdding] = useState(false);
+  return (
+    <>
+      <BlueprintTabs
+        active="planes"
+        extra={
+          <Permission request={{ resource: 'cluster:*', action: 'update' }} project="">
+            <Button type="primary" onClick={() => setAdding(true)}>
+              <Translation>New Plane</Translation>
+            </Button>
+          </Permission>
+        }
+      />
+      {adding && <NewPlane planes={planes} onClose={() => setAdding(false)} />}
+      {planes.length ? (
+        <div className="row-list ci-plane-list">
+          <Heads of={['Plane', 'Newest', 'Components', 'Outputs', 'Version in Each Blueprint']} />
+          {planes.map((p) => {
+            const newest = p.revisions[0];
+            // One that was never published is listed as it is written.
+            const spec = newest?.spec || p.unpublished.spec;
+            return (
+              <div className="row-list-row" key={`${p.metadata.namespace}/${p.metadata.name}`}>
+                <div className="row-list-main">
+                  <span className="ci-stack">
+                    <Link className="row-list-title" to={planeLink(p.metadata.name, p.metadata.namespace)}>
+                      {p.metadata.name}
+                    </Link>
+                    <UnpublishedMark now={p.unpublished} />
+                    <span className="row-list-type">{spec.description}</span>
+                  </span>
+                  <span>{versionOf(newest?.name) || '-'}</span>
+                  <span className="row-list-type">{spec.components.map((c) => c.name).join(', ')}</span>
+                  <span className="row-list-type">{spec.outputs?.map((o) => o.name).join(', ') || '-'}</span>
+                  <span className="op-chips">
+                    {p.usedBy
+                      .filter((u) => u.newest)
+                      .map((u) => (
+                        <Tag key={u.blueprint} title={`${u.blueprint} ${versionOf(u.revision)}`}>
+                          {`${u.blueprint} ${versionOf(u.plane)}`}
+                        </Tag>
+                      ))}
+                  </span>
                 </div>
-              );
-            })}
-          </div>
-        ) : (
-          <Empty message={<Translation>No planes yet</Translation>} />
-        )
-      }
-    </Loaded>
-  </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <Empty message={<Translation>No planes yet</Translation>} />
+      )}
+    </>
+  );
+};
+
+export const ClusterPlanes = () => (
+  <Loaded of="planes" load={listPlanes}>
+    {({ planes }) => <PlaneList planes={planes} />}
+  </Loaded>
 );
 
-const PlaneOverview = ({ p, at }: { p: Plane; at?: Plane['revisions'][number] }) => (
+const Versions = ({ p }: { p: Plane }) => (
   <>
     <Section title="Versions">
       <div className="row-list ci-plane-versions">
@@ -239,131 +261,156 @@ const PlaneOverview = ({ p, at }: { p: Plane; at?: Plane['revisions'][number] })
         })}
       </div>
     </Section>
-    {!!at?.spec.components.length && (
-      <Section title="Components">
-        <div className="row-list ci-plane-sources">
-          <Heads of={['Component', 'Type', 'Traits']} />
-          {at.spec.components.map((c) => (
-            <div className="row-list-row" key={c.name} data-component={c.name}>
-              <div className="row-list-main">
-                <span className="row-list-title">{c.name}</span>
-                <span className="row-list-type">{c.type}</span>
-                <span className="op-chips">{c.traits?.length ? c.traits.map((x) => <Tag key={x}>{x}</Tag>) : '-'}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </Section>
-    )}
-    {!!at?.spec.policies?.length && (
-      <Section title="Policies">
-        <div className="row-list ci-plane-policies">
-          <Heads of={['Policy', 'Type']} />
-          {at.spec.policies.map((x) => (
-            <div className="row-list-row" key={x.name} data-policy={x.name}>
-              <div className="row-list-main">
-                <span className="row-list-title">{x.name}</span>
-                <span className="row-list-type">{x.type}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </Section>
-    )}
-    {!!at?.spec.sources?.length && (
-      <Section title="Sources">
-        <div className="row-list ci-plane-sources">
-          <Heads of={['Source', 'Type', 'Changes Applied']} />
-          {at!.spec.sources.map((s) => (
-            <div className="row-list-row" key={s.name} data-source={s.name}>
-              <div className="row-list-main">
-                <span className="row-list-title">{s.name}</span>
-                <span className="row-list-type">{s.type}</span>
-                <span>
-                  <Translation>{s.autoUpdate ? 'Automatically' : 'When the plane next runs'}</Translation>
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </Section>
-    )}
-    {!!at?.spec.triggers?.length && (
-      <Section title="Triggers">
-        <div className="row-list ci-plane-triggers">
-          <Heads of={['Trigger', 'Runs', 'Operation Template', 'Service Account']} />
-          {at!.spec.triggers.map((x) => (
-            <div className="row-list-row" key={x.name} data-trigger={x.name}>
-              <div className="row-list-main">
-                <span className="row-list-title">{x.name}</span>
-                <span>
-                  <Translation>{x.type === 'cronjob' ? 'On a schedule' : 'When a resource changes'}</Translation>
-                </span>
-                <span>{x.template}</span>
-                <span className="row-list-type">{x.serviceAccount}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </Section>
-    )}
   </>
 );
 
 type PlaneTab = 'overview' | 'workflow' | 'graph';
 
-const PlaneView = ({ p, view }: { p: Plane; view: PlaneTab }) => {
+// unpublished is what is picked for the plane as it is written now, which is no version.
+const unpublished = '';
+
+const PlaneView = ({ p, view, reload }: { p: Plane; view: PlaneTab; reload: () => Promise<void> }) => {
+  const now = p.unpublished;
+  const editing = useEditing<WrittenPlane>('planes', p.metadata, now, reload);
   const [picked, setPicked] = useState<string>();
-  const at = p.revisions.find((r) => r.name === picked) || p.revisions[0];
+  const [open, setOpen] = useState<'details' | 'publish'>();
+  // Where nothing has changed, the newest version is what is written now, and what is changed from there.
+  const newest = p.revisions[0]?.name;
+  const wanted = picked ?? (now.changed ? unpublished : newest);
+  const at = wanted === unpublished ? undefined : p.revisions.find((r) => r.name === wanted);
+  const draft = !at || (!now.changed && at.name === newest);
+  const spec = draft ? now.spec : at!.spec;
+  const can = draft && now.editable ? editing : undefined;
   const link = planeLink(p.metadata.name, p.metadata.namespace);
-  const components = at?.spec.components || [];
+  const breadcrumb = [
+    { to: '/cluster-blueprints', title: t('Cluster Blueprints') },
+    { to: '/cluster-planes', title: t('Planes') },
+    { title: p.metadata.name },
+  ];
+  const tags = (
+    <>
+      <NewestTag latest={p.latest} />
+      <UnpublishedBadge now={now} />
+    </>
+  );
+  const tabs = (
+    <PageTabs>
+      <PageTab label="Overview" to={link} active={view === 'overview'} />
+      <PageTab label="Workflow" to={`${link}/workflow`} active={view === 'workflow'} />
+      <PageTab label="Component Graph" to={`${link}/graph`} active={view === 'graph'} />
+    </PageTabs>
+  );
+  const notice = draft && (
+    <UnpublishedNotice
+      of="planes"
+      metadata={p.metadata}
+      latest={p.latest}
+      now={now}
+      editing={editing}
+      reload={async () => {
+        setPicked(undefined);
+        await reload();
+      }}
+    />
+  );
+  const options = [
+    ...(now.changed ? [{ label: t('Unpublished'), value: unpublished }] : []),
+    ...p.revisions.map((r) => ({ label: versionOf(r.name), value: r.name })),
+  ];
+  const version = options.length > 1 && (
+    <Select
+      aria-label={t('Version')}
+      label={`${t('Version')}: `}
+      value={wanted}
+      dataSource={options}
+      onChange={(v: string) => setPicked(v)}
+    />
+  );
+  if (view === 'workflow' && can) {
+    return (
+      <PlaneStepsStudio
+        p={p}
+        editing={can}
+        breadcrumb={breadcrumb}
+        tags={tags}
+        below={
+          <>
+            {tabs}
+            {notice}
+          </>
+        }
+        more={version}
+        reload={reload}
+      />
+    );
+  }
   return (
     <>
       <PageHeader
-        breadcrumb={[
-          { to: '/cluster-blueprints', title: t('Cluster Blueprints') },
-          { to: '/cluster-planes', title: t('Planes') },
-          { title: p.metadata.name },
-        ]}
+        breadcrumb={breadcrumb}
         title={p.metadata.name}
-        description={at?.spec.description}
+        description={spec.description}
         actions={
-          p.revisions.length > 1 && (
-            <Select
-              aria-label={t('Version')}
-              label={`${t('Version')}: `}
-              value={at?.name}
-              dataSource={p.revisions.map((r) => ({ label: versionOf(r.name), value: r.name }))}
-              onChange={(v: string) => setPicked(v)}
-            />
-          )
+          <>
+            {version}
+            {can && (
+              <Button onClick={() => setOpen('details')}>
+                <Translation>Edit Details</Translation>
+              </Button>
+            )}
+            {draft && now.publishable && (
+              <Button type={now.changed ? 'primary' : 'normal'} disabled={!editing} onClick={() => setOpen('publish')}>
+                <Translation>Publish Version</Translation>
+              </Button>
+            )}
+          </>
         }
       >
-        <Tag>{`${t('Newest')}: ${versionOf(p.latest)}`}</Tag>
+        {tags}
       </PageHeader>
-      <PageTabs>
-        <PageTab label="Overview" to={link} active={view === 'overview'} />
-        <PageTab label="Workflow" to={`${link}/workflow`} active={view === 'workflow'} />
-        <PageTab label="Component Graph" to={`${link}/graph`} active={view === 'graph'} />
-      </PageTabs>
-      {view !== 'overview' && !components.length && <div className="ci-none">{t('No components')}</div>}
-      {view === 'workflow' && !!at?.spec.workflow && (
-        <WrittenSteps key={at.name} name={p.metadata.name} {...at.spec.workflow} />
+      {tabs}
+      {notice}
+      {view === 'workflow' && !!spec.workflow && (
+        <WrittenSteps key={wanted} name={p.metadata.name} {...spec.workflow} />
       )}
-      {view === 'graph' && !!components.length && (
+      {view === 'graph' && (
         <MapOf
-          key={at.name}
+          key={wanted}
           root={planeTree({
             name: p.metadata.name,
-            revision: at.name,
-            components: components.map(({ traits, ...c }) => c),
-            reads: at.spec.reads,
+            revision: at?.name || t('Unpublished'),
+            components: spec.components.map(({ traits, ...c }) => c),
+            reads: spec.reads,
           })}
           nodesep={36}
           whole
         />
       )}
-      {view === 'overview' && <PlaneOverview p={p} at={at} />}
+      {view === 'overview' && (
+        <>
+          <PlaneParts p={p} spec={spec} editing={can} draft={draft} />
+          {p.revisions.length > 0 && <Versions p={p} />}
+        </>
+      )}
+      {open === 'details' && can && (
+        <DetailsDialog
+          description={can.edit.spec.description}
+          namespace={can.edit.spec.namespace || ''}
+          onSave={(to) => can.save((s) => ({ ...s, ...to }))}
+          onClose={() => setOpen(undefined)}
+        />
+      )}
+      {open === 'publish' && editing && (
+        <PublishPlane
+          p={p}
+          editing={editing}
+          reload={async () => {
+            setPicked(undefined);
+            await reload();
+          }}
+          onClose={() => setOpen(undefined)}
+        />
+      )}
     </>
   );
 };
@@ -374,7 +421,7 @@ export const ClusterPlaneDetail = (props: {
   const { namespace, name, view } = props.match.params;
   return (
     <Loaded key={`${namespace}/${name}`} of={`${namespace}/${name}`} load={() => getPlane(namespace, name)}>
-      {(p) => <PlaneView p={p} view={view || 'overview'} />}
+      {(p, reload) => <PlaneView p={p} view={view || 'overview'} reload={reload} />}
     </Loaded>
   );
 };
