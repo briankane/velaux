@@ -73,4 +73,16 @@ var (
 	ErrPlaneWorkflowNotStarted = NewBcode(400, 34027, "the plane's workflow has not started yet")
 	// ErrPlaneWorkflowNotWaiting is a workflow that is asked to go on and is not suspended
 	ErrPlaneWorkflowNotWaiting = NewBcode(400, 34028, "the plane's workflow is not suspended")
+	// ErrClusterSpecRequest is a plane or a blueprint that is not written as one
+	ErrClusterSpecRequest = NewBcode(400, 34029, "invalid request. Check the name and what it is set to")
+	// ErrClusterSpecChanged is a plane or a blueprint somebody else changed since it was read
+	ErrClusterSpecChanged = NewBcode(409, 34030, "somebody else changed this. Reload the page and try again")
+	// ErrClusterSpecExists is a name that another plane or blueprint has
+	ErrClusterSpecExists = NewBcode(409, 34031, "this name is already in use")
+	// ErrClusterSpecVersion is a version to publish that is not a semantic one
+	ErrClusterSpecVersion = NewBcode(400, 34032, "a version is three numbers, such as 1.4.0")
+	// ErrClusterSpecVersionTaken is a version that is published already
+	ErrClusterSpecVersionTaken = NewBcode(409, 34033, "this version is already published")
+	// ErrClusterSpecNeverPublished is changes to discard with no version to go back to
+	ErrClusterSpecNeverPublished = NewBcode(400, 34034, "there is no published version to go back to")
 )

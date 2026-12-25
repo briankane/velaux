@@ -390,6 +390,8 @@ type ClusterBlueprint struct {
 	Rollout string `json:"rollout,omitempty"`
 	// RequiredBy is what the newest version of each blueprint requires of this one.
 	RequiredBy []BlueprintRequiredBy `json:"requiredBy,omitempty"`
+	// Unpublished is the blueprint as it is written now.
+	Unpublished UnpublishedClusterBlueprint `json:"unpublished"`
 }
 
 // ClusterBlueprintRevision is a published version of a ClusterBlueprint.
@@ -466,6 +468,8 @@ type ClusterPlane struct {
 	UsedBy []PlaneUse `json:"usedBy"`
 	// Clusters are those that have the plane.
 	Clusters []PlaneCluster `json:"clusters"`
+	// Unpublished is the plane as it is written now.
+	Unpublished UnpublishedClusterPlane `json:"unpublished"`
 }
 
 // ClusterPlaneRevision is a published version of a ClusterPlane.
@@ -485,10 +489,11 @@ type ClusterPlaneSpec struct {
 	// Workflow is its own, or the one it is set up by without one.
 	Workflow *ClusterPlaneWorkflow `json:"workflow,omitempty"`
 	// Reads are what its components read of each other, of its sources and of other planes.
-	Reads    []PlaneRead          `json:"reads,omitempty"`
-	Outputs  []ClusterPlaneOutput `json:"outputs,omitempty"`
-	Sources  []PlaneSource        `json:"sources,omitempty"`
-	Triggers []PlaneTrigger       `json:"triggers,omitempty"`
+	Reads      []PlaneRead             `json:"reads,omitempty"`
+	Outputs    []ClusterPlaneOutput    `json:"outputs,omitempty"`
+	Parameters []ClusterPlaneParameter `json:"parameters,omitempty"`
+	Sources    []PlaneSource           `json:"sources,omitempty"`
+	Triggers   []PlaneTrigger          `json:"triggers,omitempty"`
 }
 
 // ClusterPlaneComponent names a component of a published plane and the types of its traits.
@@ -515,6 +520,17 @@ type PlaneComponent struct {
 // ClusterPlaneOutput names an output of a plane.
 type ClusterPlaneOutput struct {
 	Name string `json:"name"`
+	// Component is the one it is read from.
+	Component string `json:"component,omitempty"`
+}
+
+// ClusterPlaneParameter is something a blueprint can set on a plane. It says that there is a default, and not what it is.
+type ClusterPlaneParameter struct {
+	Name string `json:"name"`
+	// Type is string, int, number or bool, or empty for anything else.
+	Type        string `json:"type,omitempty"`
+	Required    bool   `json:"required,omitempty"`
+	Description string `json:"description,omitempty"`
 }
 
 // PlaneSource names something outside a plane that it reads.
@@ -781,5 +797,115 @@ type UpdateClusterRolloutStrategyRequest struct {
 
 // ClusterRolloutStrategyVersion is a strategy's as it was left by a change, which the next change to it names.
 type ClusterRolloutStrategyVersion struct {
+	Version string `json:"version"`
+}
+
+// ClusterSpecPublication is where a plane or a blueprint stands between what is written and its newest version.
+type ClusterSpecPublication struct {
+	// Changed is that what is written differs from the newest version, or that there is no version.
+	Changed bool `json:"changed,omitempty"`
+	// Changes are since the newest version. What a value was and is now is left out where it can be a password.
+	Changes []ClusterSpecChange `json:"changes,omitempty"`
+	// Publishing is a version that was asked for and is not there yet, and Problem why KubeVela does not publish it.
+	Publishing string `json:"publishing,omitempty"`
+	Problem    string `json:"problem,omitempty"`
+	// Editable and Publishable are what the person asking may do. A list leaves them out.
+	Editable    bool `json:"editable,omitempty"`
+	Publishable bool `json:"publishable,omitempty"`
+}
+
+// UnpublishedClusterPlane is a plane as it is written now.
+type UnpublishedClusterPlane struct {
+	ClusterSpecPublication
+
+	Spec ClusterPlaneSpec `json:"spec"`
+}
+
+// UnpublishedClusterBlueprint is a blueprint as it is written now.
+type UnpublishedClusterBlueprint struct {
+	ClusterSpecPublication
+
+	Spec ClusterBlueprintSpec `json:"spec"`
+}
+
+// ClusterSpecChange is a component, a source or another part that was added, removed or changed.
+type ClusterSpecChange struct {
+	// Section is the field of the spec that it is in, or details for what is about the whole.
+	Section string `json:"section"`
+	Name    string `json:"name,omitempty"`
+	// Kind is added, removed, changed or, for steps in another order, moved.
+	Kind string `json:"kind"`
+	// Fields are what differs in one that is changed.
+	Fields []ClusterSpecFieldChange `json:"fields,omitempty"`
+}
+
+// ClusterSpecFieldChange is a field that differs. From and To are left out where they are not a short value, or may not be
+// shown.
+type ClusterSpecFieldChange struct {
+	Path string      `json:"path"`
+	Kind string      `json:"kind"`
+	From interface{} `json:"from,omitempty"`
+	To   interface{} `json:"to,omitempty"`
+}
+
+// ClusterSpecToEdit is a plane or a blueprint with every value, for whoever may change it.
+type ClusterSpecToEdit struct {
+	Spec json.RawMessage `json:"spec"`
+	// Published is the newest version as it was written, where there is one.
+	Published json.RawMessage `json:"published,omitempty"`
+	// Steps are the workflow's, as the workflow editor has them.
+	Steps []WorkflowStep `json:"steps,omitempty"`
+	// Parameters are a plane's with their defaults, and nil where its parameter is more than a list of plain values.
+	Parameters []ClusterPlaneParameterToEdit `json:"parameters"`
+	// Definitions are what a plane uses, at the version that publishing it now would keep.
+	Definitions []ClusterPlaneDefinition `json:"definitions,omitempty"`
+	Changes     []ClusterSpecChange      `json:"changes,omitempty"`
+	// Version is the object's as it was read, which a change to it is refused without.
+	Version string `json:"version"`
+}
+
+// ClusterPlaneParameterToEdit is a parameter with its default.
+type ClusterPlaneParameterToEdit struct {
+	ClusterPlaneParameter
+
+	Default interface{} `json:"default,omitempty"`
+}
+
+// ClusterPlaneDefinition is a definition that a plane uses.
+type ClusterPlaneDefinition struct {
+	Name string `json:"name"`
+	// Kind is component, trait, source, policy or workflowstep.
+	Kind   string   `json:"kind"`
+	UsedBy []string `json:"usedBy"`
+	// Version is the version or the API line that is kept. Latest is that there is neither.
+	Version string `json:"version,omitempty"`
+	Latest  bool   `json:"latest,omitempty"`
+}
+
+// EditClusterSpecRequest is what a plane or a blueprint is to be. Version is the one that ClusterSpecToEdit gave.
+type EditClusterSpecRequest struct {
+	Spec json.RawMessage `json:"spec"`
+	// Steps, where it is set, is the workflow's in place of those in Spec.
+	Steps *[]WorkflowStep `json:"steps,omitempty" optional:"true"`
+	// Parameters, where it is set, is what a plane's parameter lists in place of the one in Spec.
+	Parameters *[]ClusterPlaneParameterToEdit `json:"parameters,omitempty" optional:"true"`
+	Version    string                         `json:"version"`
+}
+
+// CreateClusterSpecRequest is a plane or a blueprint to make. It is not published.
+type CreateClusterSpecRequest struct {
+	Namespace string          `json:"namespace,omitempty" optional:"true"`
+	Name      string          `json:"name"`
+	Spec      json.RawMessage `json:"spec"`
+}
+
+// PublishClusterSpecRequest publishes what was read at Version as Publish, such as 1.4.0.
+type PublishClusterSpecRequest struct {
+	Publish string `json:"publish"`
+	Version string `json:"version"`
+}
+
+// ClusterSpecVersion is an object's version as a change left it, which the next change to it names.
+type ClusterSpecVersion struct {
 	Version string `json:"version"`
 }

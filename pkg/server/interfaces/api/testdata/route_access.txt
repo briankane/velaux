@@ -93,6 +93,7 @@ hub GET /api/v1/auth/refresh_token public
 hub GET /api/v1/auth/user_info signed-in
 hub GET /api/v1/cluster_infra/blueprints cluster:list
 hub GET /api/v1/cluster_infra/blueprints/{namespace}/{name} cluster:list
+hub GET /api/v1/cluster_infra/blueprints/{namespace}/{name}/spec cluster:update
 hub GET /api/v1/cluster_infra/clusters cluster:list
 hub GET /api/v1/cluster_infra/clusters/{clusterName} cluster:detail
 hub GET /api/v1/cluster_infra/clusters/{clusterName}/applications cluster:detail
@@ -106,6 +107,7 @@ hub GET /api/v1/cluster_infra/clusters/{clusterName}/yaml cluster:detail
 hub GET /api/v1/cluster_infra/graph cluster:list
 hub GET /api/v1/cluster_infra/planes cluster:list
 hub GET /api/v1/cluster_infra/planes/{namespace}/{name} cluster:list
+hub GET /api/v1/cluster_infra/planes/{namespace}/{name}/spec cluster:update
 hub GET /api/v1/cluster_infra/pools cluster:list
 hub GET /api/v1/cluster_infra/pools/{namespace}/{name} cluster:list
 hub GET /api/v1/cluster_infra/pools/{namespace}/{name}/graph cluster:list
@@ -284,9 +286,15 @@ hub POST /api/v1/approvals/{requestID} signed-in
 hub POST /api/v1/auth/login public
 hub POST /api/v1/auth/logout signed-in
 hub POST /api/v1/cloudshell/ cloudshell:create
+hub POST /api/v1/cluster_infra/blueprints cluster:update
+hub POST /api/v1/cluster_infra/blueprints/{namespace}/{name}/discard cluster:update
+hub POST /api/v1/cluster_infra/blueprints/{namespace}/{name}/publish cluster:publish
 hub POST /api/v1/cluster_infra/clusters/{clusterName}/planes/{plane}/workflow/restart cluster:update
 hub POST /api/v1/cluster_infra/clusters/{clusterName}/planes/{plane}/workflow/resume cluster:update
 hub POST /api/v1/cluster_infra/clusters/{clusterName}/planes/{plane}/workflow/terminate cluster:update
+hub POST /api/v1/cluster_infra/planes cluster:update
+hub POST /api/v1/cluster_infra/planes/{namespace}/{name}/discard cluster:update
+hub POST /api/v1/cluster_infra/planes/{namespace}/{name}/publish cluster:publish
 hub POST /api/v1/cluster_infra/rollouts cluster:update
 hub POST /api/v1/cluster_infra/rollouts/{namespace}/{name}/pause cluster:update
 hub POST /api/v1/cluster_infra/rollouts/{namespace}/{name}/resume cluster:update
@@ -376,7 +384,9 @@ hub PUT /api/v1/applications/{appName}/sources/{sourceName} source:update
 hub PUT /api/v1/applications/{appName}/triggers/{token} trigger:update
 hub PUT /api/v1/applications/{appName}/workflows/{workflowName} application/workflow:update
 hub PUT /api/v1/auth/init_admin public
+hub PUT /api/v1/cluster_infra/blueprints/{namespace}/{name}/spec cluster:update
 hub PUT /api/v1/cluster_infra/clusters/{clusterName}/blueprint cluster:update
+hub PUT /api/v1/cluster_infra/planes/{namespace}/{name}/spec cluster:update
 hub PUT /api/v1/cluster_infra/pools/{namespace}/{name}/scale cluster:update
 hub PUT /api/v1/cluster_infra/strategies/{namespace}/{name} cluster:update
 hub PUT /api/v1/clusters/{clusterName} cluster:update

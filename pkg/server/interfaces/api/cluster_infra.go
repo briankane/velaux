@@ -218,6 +218,7 @@ func (c *clusterInfra) GetWebServiceRoute() *restful.WebService {
 		Writes(apis.EmptyResponse{}).Do(named))
 
 	c.sharedRoutes(ws, list, named)
+	c.specRoutes(ws, list, named)
 	c.rolloutRoutes(ws, list, named)
 	c.strategyRoutes(ws, list, named)
 
@@ -315,6 +316,86 @@ func (c *clusterInfra) planeRoutes(ws *restful.WebService, path, read string, of
 			Returns(400, "the workflow is not in a state for it", bcode.Bcode{}).
 			Writes(apis.EmptyResponse{}).Do(of))
 	}
+}
+
+// specRoutes change the planes and blueprints themselves. What one is given can be a password, so all of it is for whoever may
+// change it, and a version takes a right of its own.
+func (c *clusterInfra) specRoutes(ws *restful.WebService, list, named func(*restful.RouteBuilder)) {
+	for _, of := range []service.ClusterSpecKind{service.ClusterSpecPlane, service.ClusterSpecBlueprint} {
+		path := "/" + string(of)
+		ws.Route(ws.POST(path).To(func(req *restful.Request, res *restful.Response) {
+			var request apis.CreateClusterSpecRequest
+			if !readSpecRequest(req, res, &request) {
+				return
+			}
+			made, err := c.ClusterInfraService.CreateClusterSpec(req.Request.Context(), of, request)
+			answer(req, res, made, err)
+		}).
+			Doc("make one with no version yet").
+			Filter(c.RbacService.CheckPerm("cluster", "update")).
+			Reads(apis.CreateClusterSpecRequest{}).
+			Returns(200, "OK", apis.ClusterInfraRef{}).
+			Returns(400, "KubeVela refused it", bcode.Bcode{}).
+			Writes(apis.ClusterInfraRef{}).Do(list))
+		path += "/{namespace}/{name}"
+		ws.Route(ws.GET(path+"/spec").To(answeringNamed(func(ctx context.Context, namespace, name string) (interface{}, error) {
+			return c.ClusterInfraService.ClusterSpec(ctx, of, namespace, name)
+		})).
+			Doc("all that is written, for whoever may change it").
+			Filter(c.RbacService.CheckPerm("cluster", "update")).
+			Returns(200, "OK", apis.ClusterSpecToEdit{}).
+			Writes(apis.ClusterSpecToEdit{}).Do(named))
+		ws.Route(ws.PUT(path+"/spec").To(func(req *restful.Request, res *restful.Response) {
+			var request apis.EditClusterSpecRequest
+			if !readSpecRequest(req, res, &request) {
+				return
+			}
+			left, err := c.ClusterInfraService.EditClusterSpec(req.Request.Context(), of, req.PathParameter("namespace"), req.PathParameter("name"), request)
+			answer(req, res, left, err)
+		}).
+			Doc("change what the next version is to be. No cluster changes").
+			Filter(c.RbacService.CheckPerm("cluster", "update")).
+			Reads(apis.EditClusterSpecRequest{}).
+			Returns(200, "OK", apis.ClusterSpecVersion{}).
+			Returns(409, "somebody else changed it", bcode.Bcode{}).
+			Writes(apis.ClusterSpecVersion{}).Do(named))
+		ws.Route(ws.POST(path+"/discard").To(func(req *restful.Request, res *restful.Response) {
+			var request apis.ClusterSpecVersion
+			if !readSpecRequest(req, res, &request) {
+				return
+			}
+			left, err := c.ClusterInfraService.DiscardClusterSpec(req.Request.Context(), of, req.PathParameter("namespace"), req.PathParameter("name"), request.Version)
+			answer(req, res, left, err)
+		}).
+			Doc("go back to what the newest version was written as").
+			Filter(c.RbacService.CheckPerm("cluster", "update")).
+			Reads(apis.ClusterSpecVersion{}).
+			Returns(200, "OK", apis.ClusterSpecVersion{}).
+			Returns(409, "somebody else changed it", bcode.Bcode{}).
+			Writes(apis.ClusterSpecVersion{}).Do(named))
+		ws.Route(ws.POST(path+"/publish").To(func(req *restful.Request, res *restful.Response) {
+			var request apis.PublishClusterSpecRequest
+			if !readSpecRequest(req, res, &request) {
+				return
+			}
+			left, err := c.ClusterInfraService.PublishClusterSpec(req.Request.Context(), of, req.PathParameter("namespace"), req.PathParameter("name"), request)
+			answer(req, res, left, err)
+		}).
+			Doc("publish what is written as a version. No cluster changes").
+			Filter(c.RbacService.CheckPerm("cluster", "publish")).
+			Reads(apis.PublishClusterSpecRequest{}).
+			Returns(200, "OK", apis.ClusterSpecVersion{}).
+			Returns(409, "the version is there already, or somebody else changed it", bcode.Bcode{}).
+			Writes(apis.ClusterSpecVersion{}).Do(named))
+	}
+}
+
+func readSpecRequest(req *restful.Request, res *restful.Response, into interface{}) bool {
+	if err := req.ReadEntity(into); err != nil {
+		bcode.ReturnError(req, res, bcode.ErrClusterSpecRequest)
+		return false
+	}
+	return true
 }
 
 // resourceParams name the object that is asked for.

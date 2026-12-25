@@ -76,6 +76,8 @@ func (s *clusterInfraServiceImpl) DetailClusterBlueprint(ctx context.Context, na
 	}
 	published := byKey(planes.Items)
 	out := f.showBlueprint(b)
+	out.Unpublished.ClusterSpecPublication = blueprintPublication(b, f.versionsOf(namespace, name))
+	s.mayChange(ctx, b, &out.Unpublished.ClusterSpecPublication)
 	for i := range out.Revisions {
 		r := &out.Revisions[i]
 		r.Flows = f.blueprintFlows(b, f.revisions[types.NamespacedName{Namespace: namespace, Name: r.Name}], published)
@@ -153,6 +155,7 @@ func (f *fleet) showBlueprint(b *v1beta1.ClusterBlueprint) *apisv1.ClusterBluepr
 			Breaks: breaks(all, b.Name, r.Name),
 		}
 	}
+	out.Unpublished.Spec = settings.show(b.Spec)
 	for i := range near {
 		sc := &near[i]
 		if !follows(sc, b.Name) {
@@ -381,6 +384,8 @@ func (s *clusterInfraServiceImpl) DetailClusterPlane(ctx context.Context, namesp
 	if len(got.Planes) == 0 {
 		return nil, bcode.ErrNoSuchClusterPlane
 	}
+	plane := &v1beta1.ClusterPlane{ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: name}}
+	s.mayChange(ctx, plane, &got.Planes[0].Unpublished.ClusterSpecPublication)
 	return got.Planes[0], nil
 }
 
@@ -411,34 +416,18 @@ func (f *fleet) showPlane(p *v1beta1.ClusterPlane, revisions []v1beta1.ClusterPl
 	out := &apisv1.ClusterPlane{Metadata: metaOf(p), Latest: p.Status.LatestRevision, Revisions: []apisv1.ClusterPlaneRevision{},
 		UsedBy: []apisv1.PlaneUse{}, Clusters: []apisv1.PlaneCluster{}}
 	own := map[string]bool{}
-	for _, r := range revisions {
+	var newest *v1beta1.ClusterPlaneRevision
+	for i, r := range revisions {
 		if r.Namespace != p.Namespace || r.Name != kvtenancy.RevisionName(p.Name, r.Spec.Version) {
 			continue
 		}
 		own[r.Name] = true
-		spec := apisv1.ClusterPlaneSpec{Description: r.Spec.Plane.Description, Namespace: r.Spec.Plane.Namespace, Components: []apisv1.ClusterPlaneComponent{},
-			Workflow: writtenWorkflow(r.Spec.Plane), Reads: f.planeReads(&v1beta1.SpokeCluster{}, p.Name, r.Spec.Plane, nil)}
-		for _, c := range r.Spec.Plane.Components {
-			shown := apisv1.ClusterPlaneComponent{PlaneComponent: apisv1.PlaneComponent{Name: c.Name, Type: unpinned(c.Type), DependsOn: c.DependsOn}}
-			for _, t := range c.Traits {
-				shown.Traits = append(shown.Traits, unpinned(t.Type))
-			}
-			spec.Components = append(spec.Components, shown)
+		out.Revisions = append(out.Revisions, apisv1.ClusterPlaneRevision{Name: r.Name, Version: r.Spec.Version, Created: r.CreationTimestamp, Spec: f.showPlaneSpec(p.Name, r.Spec.Plane)})
+		if newest == nil || byVersion(r.Spec.Version, newest.Spec.Version) > 0 {
+			newest = &revisions[i]
 		}
-		for _, x := range r.Spec.Plane.Policies {
-			spec.Policies = append(spec.Policies, apisv1.PlanePolicy{Name: x.Name, Type: x.Type})
-		}
-		for _, o := range r.Spec.Plane.Outputs {
-			spec.Outputs = append(spec.Outputs, apisv1.ClusterPlaneOutput{Name: o.Name})
-		}
-		for _, x := range r.Spec.Plane.Sources {
-			spec.Sources = append(spec.Sources, apisv1.PlaneSource{Name: x.Name, Type: x.Type, AutoUpdate: x.AutoUpdate})
-		}
-		for _, x := range r.Spec.Plane.Triggers {
-			spec.Triggers = append(spec.Triggers, apisv1.PlaneTrigger{Name: x.Name, Type: string(x.Source.Type), Template: x.Operation.Template, ServiceAccount: x.Operation.ServiceAccountName})
-		}
-		out.Revisions = append(out.Revisions, apisv1.ClusterPlaneRevision{Name: r.Name, Version: r.Spec.Version, Created: r.CreationTimestamp, Spec: spec})
 	}
+	out.Unpublished = apisv1.UnpublishedClusterPlane{ClusterSpecPublication: planePublication(p, newest, own), Spec: f.showPlaneSpec(p.Name, p.Spec)}
 	slices.SortFunc(out.Revisions, func(a, b apisv1.ClusterPlaneRevision) int { return byVersion(b.Version, a.Version) })
 
 	for _, newest := range f.newestOf(p.Namespace) {
@@ -459,4 +448,34 @@ func (f *fleet) showPlane(p *v1beta1.ClusterPlane, revisions []v1beta1.ClusterPl
 		}
 	}
 	return out
+}
+
+// showPlaneSpec is a plane without what its parts are given, which can be a password.
+func (f *fleet) showPlaneSpec(name string, plane v1beta1.ClusterPlaneSpec) apisv1.ClusterPlaneSpec {
+	spec := apisv1.ClusterPlaneSpec{Description: plane.Description, Namespace: plane.Namespace, Components: []apisv1.ClusterPlaneComponent{},
+		Workflow: writtenWorkflow(plane), Reads: f.planeReads(&v1beta1.SpokeCluster{}, name, plane, nil)}
+	for _, c := range plane.Components {
+		shown := apisv1.ClusterPlaneComponent{PlaneComponent: apisv1.PlaneComponent{Name: c.Name, Type: unpinned(c.Type), DependsOn: c.DependsOn}}
+		for _, t := range c.Traits {
+			shown.Traits = append(shown.Traits, unpinned(t.Type))
+		}
+		spec.Components = append(spec.Components, shown)
+	}
+	for _, x := range plane.Policies {
+		spec.Policies = append(spec.Policies, apisv1.PlanePolicy{Name: x.Name, Type: x.Type})
+	}
+	for _, o := range plane.Outputs {
+		spec.Outputs = append(spec.Outputs, apisv1.ClusterPlaneOutput{Name: o.Name, Component: o.ValueFrom.Component})
+	}
+	for _, x := range plane.Sources {
+		spec.Sources = append(spec.Sources, apisv1.PlaneSource{Name: x.Name, Type: unpinned(x.Type), AutoUpdate: x.AutoUpdate})
+	}
+	for _, x := range plane.Triggers {
+		spec.Triggers = append(spec.Triggers, apisv1.PlaneTrigger{Name: x.Name, Type: string(x.Source.Type), Template: x.Operation.Template, ServiceAccount: x.Operation.ServiceAccountName})
+	}
+	params, _ := planeParameters(plane.Parameter)
+	for _, x := range params {
+		spec.Parameters = append(spec.Parameters, x.ClusterPlaneParameter)
+	}
+	return spec
 }

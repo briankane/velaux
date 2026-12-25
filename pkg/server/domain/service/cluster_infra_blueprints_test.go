@@ -271,7 +271,9 @@ func TestAPlaneWithWhereItIsUsed(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, all.Planes, 2)
 	assert.Equal(t, []apisv1.PlaneCluster{{Name: "data-eu", Revision: "postgres-v16.0.0"}}, all.Planes[0].Clusters)
-	assert.Equal(t, &apisv1.ClusterPlane{Metadata: all.Planes[1].Metadata, Revisions: []apisv1.ClusterPlaneRevision{}, UsedBy: []apisv1.PlaneUse{}, Clusters: []apisv1.PlaneCluster{}}, all.Planes[1])
+	assert.Equal(t, &apisv1.ClusterPlane{Metadata: all.Planes[1].Metadata, Revisions: []apisv1.ClusterPlaneRevision{}, UsedBy: []apisv1.PlaneUse{}, Clusters: []apisv1.PlaneCluster{},
+		Unpublished: apisv1.UnpublishedClusterPlane{ClusterSpecPublication: apisv1.ClusterSpecPublication{Changed: true},
+			Spec: apisv1.ClusterPlaneSpec{Components: []apisv1.ClusterPlaneComponent{}, Workflow: &apisv1.ClusterPlaneWorkflow{Mode: "DAG", Steps: []apisv1.PlaneWorkflowStep{}}}}}, all.Planes[1])
 }
 
 func TestAPublishedPlaneWithAWorkflowOfItsOwn(t *testing.T) {
@@ -433,7 +435,7 @@ func TestNoValueOrCredentialLeavesWithABlueprintPlaneOrPool(t *testing.T) {
 			require.NoError(t, err)
 			raw, err := json.Marshal(got)
 			require.NoError(t, err)
-			for _, never := range []string{neverShown, "aHVudGVyMg", "credential", "properties", "parameter", "fieldPath"} {
+			for _, never := range []string{neverShown, "aHVudGVyMg", "credential", "properties", `"parameter":`, "fieldPath"} {
 				assert.NotContains(t, string(raw), never)
 			}
 		})

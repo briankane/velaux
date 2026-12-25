@@ -232,6 +232,12 @@ func aFleetHub(t *testing.T, objs ...client.Object) *fleetHub {
 			}
 			return c.Patch(ctx, o, p, opts...)
 		},
+		Update: func(ctx context.Context, c client.WithWatch, o client.Object, opts ...client.UpdateOption) error {
+			if err := h.see(ctx, "update", o); err != nil {
+				return err
+			}
+			return c.Update(ctx, o, opts...)
+		},
 		Create: func(ctx context.Context, c client.WithWatch, o client.Object, opts ...client.CreateOption) error {
 			if err := h.see(ctx, "create", o); err != nil {
 				return err
@@ -261,7 +267,7 @@ func aFleetHub(t *testing.T, objs ...client.Object) *fleetHub {
 	store, err := kubeapi.New(context.Background(), datastore.Config{Database: "kubevela"}, plain)
 	require.NoError(t, err)
 	require.NoError(t, store.Add(context.Background(), &model.Cluster{Name: "llm-eu", Alias: "Models, Europe"}))
-	h.svc = &clusterInfraServiceImpl{KubeClient: utils.NewAuthClient(h.cli), Store: store}
+	h.svc = &clusterInfraServiceImpl{RBACService: updaters{}, KubeClient: utils.NewAuthClient(h.cli), Store: store}
 	return h
 }
 

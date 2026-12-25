@@ -88,6 +88,16 @@ type ClusterInfraService interface {
 	DetailClusterBlueprint(ctx context.Context, namespace, name string) (*apisv1.ClusterBlueprint, error)
 	ListClusterPlanes(ctx context.Context) (*apisv1.ListClusterPlanesResponse, error)
 	DetailClusterPlane(ctx context.Context, namespace, name string) (*apisv1.ClusterPlane, error)
+	// ClusterSpec is a plane or a blueprint with every value, for whoever may change it.
+	ClusterSpec(ctx context.Context, of ClusterSpecKind, namespace, name string) (*apisv1.ClusterSpecToEdit, error)
+	// CreateClusterSpec makes a plane or a blueprint with no version. No cluster has it.
+	CreateClusterSpec(ctx context.Context, of ClusterSpecKind, request apisv1.CreateClusterSpecRequest) (*apisv1.ClusterInfraRef, error)
+	// EditClusterSpec changes what the next version is to be. The versions that are published stay as they are.
+	EditClusterSpec(ctx context.Context, of ClusterSpecKind, namespace, name string, request apisv1.EditClusterSpecRequest) (*apisv1.ClusterSpecVersion, error)
+	// PublishClusterSpec asks KubeVela for a version of what is written. KubeVela may not have made it yet.
+	PublishClusterSpec(ctx context.Context, of ClusterSpecKind, namespace, name string, request apisv1.PublishClusterSpecRequest) (*apisv1.ClusterSpecVersion, error)
+	// DiscardClusterSpec puts back what the newest version was written as.
+	DiscardClusterSpec(ctx context.Context, of ClusterSpecKind, namespace, name, version string) (*apisv1.ClusterSpecVersion, error)
 	ListClusterPools(ctx context.Context) (*apisv1.ListClusterPoolsResponse, error)
 	DetailClusterPool(ctx context.Context, namespace, name string) (*apisv1.ClusterPool, error)
 	// ClusterPoolGraph is the clusters of a pool and those they require.
