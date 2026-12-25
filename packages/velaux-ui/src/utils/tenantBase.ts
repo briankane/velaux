@@ -24,3 +24,15 @@ export function switchTenantPath(pathname: string, to: string): string {
   const section = parts.slice(0, twoSegments.includes(parts[0]) ? 2 : 1).join('/');
   return hubBase(pathname) + (to ? `/tenants/${encodeURIComponent(to)}` : '') + '/' + section;
 }
+
+/**
+ * enterTenantPath is the address to open in tenant `to` from one outside the tenants the person reaches: the same page
+ * when the address names no tenant, else the section alone, since the rest names something in the other tenant.
+ */
+export function enterTenantPath(at: Pick<Location, 'pathname' | 'search' | 'hash'>, to: string): string {
+  if (tenantBase(at.pathname)) {
+    return switchTenantPath(at.pathname, to);
+  }
+  const hub = hubBase(at.pathname);
+  return `${hub}/tenants/${encodeURIComponent(to)}${at.pathname.slice(hub.length) || '/'}${at.search}${at.hash}`;
+}
