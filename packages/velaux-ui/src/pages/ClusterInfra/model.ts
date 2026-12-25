@@ -9,6 +9,7 @@ import type {
   FleetCluster,
   MemberPhase,
   PlanePhase,
+  RequirementStatus,
   Rollout,
   RolloutCluster,
   RolloutPhase,
@@ -31,7 +32,7 @@ const healthTone: Record<string, Tone> = { Healthy: 'healthy', Progressing: 'pro
 // clusterState is how a cluster stands: whether it can be reached first, then how its blueprint is doing there.
 export function clusterState(c: FleetCluster): State {
   if (c.unmanaged) {
-    return { tone: 'healthy', label: 'Connected' };
+    return { tone: 'neutral', label: 'Joined' };
   }
   if (c.status.connection !== 'Connected') {
     return {
@@ -164,8 +165,36 @@ const moves = (type: string) => ['roll-clusters', 'start-cluster-rollout'].inclu
 export const movesClusters = (steps: WorkflowStep[]): boolean =>
   steps.some((s) => moves(s.type) || !!s.subSteps?.some((x) => moves(x.type)));
 
+// assigned is the revision a cluster is to be on, once that is settled.
+export function assigned(c: FleetCluster): string | undefined {
+  const ref = c.spec.blueprintRef;
+  const at = c.status.assignedBlueprint;
+  return ref?.revision || (ref && at?.name === ref.name ? at.revision : undefined);
+}
+
+// revisionOn is the revision of the blueprint it follows that a cluster is on: until it was sent one, the one it is to be on.
+export function revisionOn(c: FleetCluster): string | undefined {
+  const sent = c.status.dispatchedRevision;
+  return sent && sent.startsWith(`${c.spec.blueprintRef?.name}-v`) ? sent : assigned(c);
+}
+
+const isCurrent = (c: FleetCluster, r: RequirementStatus) => r.revision === c.status.dispatchedRevision;
+
 // unmet is what a cluster still waits for in others before its blueprint, or a new version of it, is set up.
-export const unmet = (c: FleetCluster) => (c.status.requires || []).filter((r) => !r.met);
+export const unmet = (c: FleetCluster) => (c.status.requirements || []).filter((r) => !r.met && !isCurrent(c, r));
+
+// lost is what a cluster was set up with and others no longer meet. It keeps running on what they gave it.
+export const lost = (c: FleetCluster) => (c.status.requirements || []).filter((r) => !r.met && isCurrent(c, r));
+
+// requirementState is how a requirement stands, and whether it is of the version the cluster is on or the one it goes to.
+export const requirementState = (c: FleetCluster, r: RequirementStatus): State & { of: 'Current' | 'Next' } => ({
+  of: isCurrent(c, r) ? 'Current' : 'Next',
+  ...(r.met
+    ? { tone: 'healthy', label: 'Met' }
+    : isCurrent(c, r)
+    ? { tone: 'unhealthy', label: 'No Longer Met' }
+    : { tone: 'suspended', label: 'Waiting' }),
+});
 
 // chainOf is the steps that roll out several blueprints, each after those it requires.
 export function chainOf(picked: Array<{ b: Blueprint; revision?: string; strategy?: string }>): WorkflowStep[] {

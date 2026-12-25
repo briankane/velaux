@@ -8,7 +8,8 @@ import Empty from '../../components/Empty';
 import { PageTab, PageTabs } from '../../components/PageTabs';
 import { Translation } from '../../components/Translation';
 import { ago } from '../Operations/model';
-import { clusterLink, clusterState, blueprintLink, rolloutLink, unmet, versionOf } from './model';
+import { BlueprintActions } from './blueprint';
+import { assigned, blueprintLink, clusterLink, clusterState, revisionOn, rolloutLink, unmet, versionOf } from './model';
 import { Badge, Loaded, t, Tag } from './shared';
 import type { FleetCluster } from './types';
 
@@ -26,15 +27,19 @@ export const OnBlueprint = ({ c }: { c: FleetCluster }) => {
   if (!ref) {
     return <span className="row-list-muted">-</span>;
   }
-  const at = ref.revision || c.status.assignedBlueprint?.revision;
-  const behind = c.newest && at !== c.newest;
+  const at = revisionOn(c);
+  const to = assigned(c);
+  const behind = c.newest && to !== c.newest;
   return (
     <span className="ci-stack">
-      <Link to={blueprintLink(ref.name)}>{ref.name}</Link>
+      <Link to={blueprintLink(ref.name, c.metadata.namespace)}>{ref.name}</Link>
       <span className="row-list-type">
         {versionOf(at) || <Translation>Not assigned yet</Translation>}
         {ref.revision && <Tag title={t('Rollouts leave it where it is')}>{t('Pinned')}</Tag>}
-        {behind && !ref.revision && !c.status.rollout && (
+        {to && to !== at && !c.rolling && (
+          <Tag title={t('The version it is to go to')}>{`${t('To')} ${versionOf(to)}`}</Tag>
+        )}
+        {behind && !ref.revision && !c.rolling && (
           <Tag title={`${t('Newest')}: ${versionOf(c.newest)}`}>{t('Behind')}</Tag>
         )}
       </span>
@@ -42,7 +47,7 @@ export const OnBlueprint = ({ c }: { c: FleetCluster }) => {
   );
 };
 
-const Row = ({ c }: { c: FleetCluster }) => {
+const Row = ({ c, reload }: { c: FleetCluster; reload: () => void }) => {
   const { clusterInfo: info, health, rollout } = c.status;
   const s = clusterState(c);
   const name = c.metadata.name;
@@ -90,8 +95,10 @@ const Row = ({ c }: { c: FleetCluster }) => {
           )}
         </span>
         <span>
-          {rollout ? (
-            <Link to={rolloutLink(rollout.name)}>{`${t('To')} ${versionOf(rollout.to)}`}</Link>
+          {c.rolling && rollout ? (
+            <Link to={rolloutLink(rollout.name, c.metadata.namespace)}>
+              {rollout.putBack ? t('Put Back') : `${t('To')} ${versionOf(rollout.to)}`}
+            </Link>
           ) : (
             <span className="row-list-muted">-</span>
           )}
@@ -99,6 +106,7 @@ const Row = ({ c }: { c: FleetCluster }) => {
         <span>{c.pool ? c.pool.name : <span className="row-list-muted">-</span>}</span>
         <span>{info?.kubernetesVersion || <span className="row-list-muted">-</span>}</span>
         <span className="row-list-muted">{ago(c.metadata.creationTimestamp)}</span>
+        <span className="row-list-actions">{!c.unmanaged && <BlueprintActions c={c} onSaved={reload} small />}</span>
       </div>
     </div>
   );
@@ -113,7 +121,7 @@ export const FleetList = () => {
   const [status, setStatus] = useState(every);
   return (
     <Loaded of="fleet" load={listFleet}>
-      {({ clusters }) => {
+      {({ clusters }, reload) => {
         const names = Array.from(new Set(clusters.map((c) => c.spec.blueprintRef?.name).filter(Boolean))) as string[];
         const states = Array.from(new Set(clusters.map((c) => clusterState(c).label)));
         const shown = clusters.filter(
@@ -155,9 +163,10 @@ export const FleetList = () => {
                       </span>
                     )
                   )}
+                  <span />
                 </div>
                 {shown.map((c) => (
-                  <Row key={c.metadata.name} c={c} />
+                  <Row key={c.metadata.name} c={c} reload={reload} />
                 ))}
               </div>
             ) : (

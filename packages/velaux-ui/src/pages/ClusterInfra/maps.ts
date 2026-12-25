@@ -1,10 +1,10 @@
-import { sortBy } from 'lodash';
+import { sortBy, uniqBy } from 'lodash';
 
 import type { DataFlow, ResourceTreeNode } from '@velaux/data';
 
 import type { TreeNode } from '../../components/TreeGraph/interface';
 import { nodeKey } from '../../components/TreeGraph/keys';
-import { blueprintLink, clusterLink, clusterState, unmet, versionOf } from './model';
+import { blueprintLink, clusterLink, clusterState, lost, revisionOn, unmet, versionOf } from './model';
 import type {
   Blueprint,
   BlueprintRevision,
@@ -27,14 +27,13 @@ const health: Record<PlanePhase, NonNullable<TreeNode['plane']>['health']> = {
 
 // spokeOf is a cluster on a map. here marks the one the map is of.
 export function spokeOf(c: FleetCluster, here = false): TreeNode {
-  const at = c.spec.blueprintRef?.revision || c.status.assignedBlueprint?.revision;
   const waits = unmet(c);
   return {
     nodeType: 'spoke',
     resource: { name: c.metadata.name, kind: 'SpokeCluster' },
     spoke: {
       ...clusterState(c),
-      line: c.spec.blueprintRef ? `${c.spec.blueprintRef.name} ${versionOf(at)}` : '',
+      line: c.spec.blueprintRef ? `${c.spec.blueprintRef.name} ${versionOf(revisionOn(c))}` : '',
       to: here || c.unmanaged ? undefined : `${clusterLink(c.metadata.name)}/graph`,
       message: waits[0]?.message || c.status.health?.message,
       here,
@@ -71,7 +70,7 @@ const inPlane = (flows: PlaneFlow[]) =>
 
 // pairs are the lines between whole clusters: one from each a cluster requires, with all that its planes read there.
 const pairs = (c: FleetCluster) =>
-  Array.from(new Set((c.status.requires || []).flatMap((r) => (r.clusters || []).map((x) => x.name))));
+  Array.from(new Set((c.status.requirements || []).flatMap((r) => (r.clusters || []).map((x) => x.name))));
 
 // fleetTree is every cluster joined to the hub: those that require none under it, the rest after those they require.
 export function fleetTree({ clusters, flows }: ClusterMap): TreeNode {
@@ -144,16 +143,18 @@ export function clusterTree({ clusters, flows }: ClusterMap, name: string): Tree
     reads.forEach((f) => detached.push(passing(from, nodes.get(f.to.plane)!, f.items)));
     !reads.length && detached.push(passing(from, root, []));
   });
-  unmet(c)
-    .filter((r) => !r.clusters?.length)
-    .forEach((r) => {
-      const from: TreeNode = {
-        nodeType: 'spoke',
-        resource: { name: r.blueprint, kind: 'Requirement', namespace: r.name },
-        spoke: { tone: 'suspended', label: 'Not There', line: r.version, blueprint: true, message: r.message },
-      };
-      detached.push(from, passing(from, root, []));
-    });
+  // The version it is on and the one it goes to may lack the same thing, which is shown once.
+  uniqBy(
+    [...lost(c), ...unmet(c)].filter((r) => !r.clusters?.length),
+    (r) => `${r.blueprint} ${r.version}`
+  ).forEach((r) => {
+    const from: TreeNode = {
+      nodeType: 'spoke',
+      resource: { name: r.blueprint, kind: 'Requirement', namespace: `${r.revision}/${r.name}` },
+      spoke: { tone: 'suspended', label: 'Not There', line: r.version, blueprint: true, message: r.message },
+    };
+    detached.push(from, passing(from, root, []));
+  });
   others.forEach((to, x) => {
     if (!pairs(clusters.find((y) => y.metadata.name === x)!).includes(name)) {
       return;
@@ -204,6 +205,12 @@ export function blueprintTree(b: Blueprint, r: BlueprintRevision): TreeNode {
   return root;
 }
 
+// unseen is the health of a resource that was not read where it is.
+const unseen = (r: PlaneResource): ResourceTreeNode['healthStatus'] =>
+  r.missing
+    ? { statusCode: 'UnHealthy', reason: 'Missing', message: 'It was set up and is not there now' }
+    : { statusCode: 'UnKnown', reason: 'Unread', message: 'The cluster did not answer, or does not let it be read' };
+
 // resourceTree is what each plane made in a cluster, and what came of that.
 export function resourceTree(c: FleetCluster, resources: PlaneResource[]): TreeNode {
   const node = (r: ResourceTreeNode): TreeNode => ({
@@ -220,8 +227,11 @@ export function resourceTree(c: FleetCluster, resources: PlaneResource[]): TreeN
       return {
         ...planeNode(c.metadata.name, name, versionOf(p?.revision), p?.phase, p?.message),
         leafNodes: resources
-          .filter((r) => r.plane === name && r.resourceTree)
-          .map((r) => ({ ...node(r.resourceTree!), origin: { component: r.component } })),
+          .filter((r) => r.plane === name)
+          .map((r) => ({
+            ...node(r.missing || r.unread ? { ...r.resourceTree, healthStatus: unseen(r) } : r.resourceTree),
+            origin: { component: r.component },
+          })),
       };
     }),
   };

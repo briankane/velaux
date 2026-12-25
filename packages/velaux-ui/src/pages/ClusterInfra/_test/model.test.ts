@@ -1,7 +1,17 @@
 import { expect } from 'chai';
 
-import { movesClusters, planeChanges, versionOf } from '../model';
-import type { BlueprintPlane } from '../types';
+import {
+  assigned,
+  clusterState,
+  lost,
+  movesClusters,
+  planeChanges,
+  requirementState,
+  revisionOn,
+  unmet,
+  versionOf,
+} from '../model';
+import type { BlueprintPlane, BlueprintRef, FleetCluster, RequirementStatus } from '../types';
 
 const plane = (name: string, version: string, extra?: Partial<BlueprintPlane>): BlueprintPlane => ({
   name,
@@ -67,5 +77,65 @@ describe('versionOf', () => {
     expect(versionOf('production-v2.5.0')).to.equal('v2.5.0');
     expect(versionOf('production-v2.5.0-rc.1')).to.equal('v2.5.0-rc.1');
     expect(versionOf(undefined)).to.equal('');
+  });
+});
+
+describe('the version a cluster is on', () => {
+  const on = (blueprintRef?: BlueprintRef, at?: BlueprintRef, dispatchedRevision?: string) => {
+    const c = {
+      metadata: { name: 'eu' },
+      spec: { blueprintRef },
+      status: { assignedBlueprint: at, dispatchedRevision },
+    } as FleetCluster;
+    return [revisionOn(c), assigned(c)];
+  };
+
+  it('is what it was last sent, though it is to go to another', () => {
+    expect(on({ name: 'llm' }, { name: 'llm', revision: 'llm-v2.0.0' }, 'llm-v1.0.0')).to.eql([
+      'llm-v1.0.0',
+      'llm-v2.0.0',
+    ]);
+    expect(on({ name: 'llm', revision: 'llm-v3.0.0' }, { name: 'llm', revision: 'llm-v2.0.0' }, 'llm-v2.0.0')).to.eql([
+      'llm-v2.0.0',
+      'llm-v3.0.0',
+    ]);
+  });
+
+  it('is not one of the blueprint it followed before', () => {
+    expect(on({ name: 'llm' }, { name: 'edge', revision: 'edge-v1.0.0' }, 'edge-v1.0.0')).to.eql([
+      undefined,
+      undefined,
+    ]);
+    expect(on(undefined, { name: 'edge', revision: 'edge-v1.0.0' }, 'edge-v1.0.0')).to.eql([undefined, undefined]);
+  });
+});
+
+describe('what a cluster requires', () => {
+  const need = (revision: string, met: boolean): RequirementStatus => ({
+    name: 'db',
+    revision,
+    blueprint: 'persistence',
+    version: '*',
+    met,
+  });
+  const cluster = (...requirements: RequirementStatus[]): FleetCluster => ({
+    metadata: { name: 'eu' },
+    spec: { blueprintRef: { name: 'llm' } },
+    status: { connection: 'Connected', health: { status: 'Healthy' }, dispatchedRevision: 'llm-v1.0.0', requirements },
+  });
+
+  it('holds back the version it goes to, not the one it is on', () => {
+    const waiting = cluster(need('llm-v1.0.0', true), need('llm-v2.0.0', false));
+    expect(clusterState(waiting).label).to.equal('Waiting');
+    expect(unmet(waiting).map((r) => r.revision)).to.eql(['llm-v2.0.0']);
+    expect(waiting.status.requirements!.map((r) => requirementState(waiting, r).of)).to.eql(['Current', 'Next']);
+    expect(waiting.status.requirements!.map((r) => requirementState(waiting, r).label)).to.eql(['Met', 'Waiting']);
+  });
+
+  it('is lost once others no longer meet it, and the cluster runs on', () => {
+    const c = cluster(need('llm-v1.0.0', false));
+    expect(clusterState(c).label).to.equal('Healthy');
+    expect(unmet(c)).to.eql([]);
+    expect(lost(c).map((r) => requirementState(c, r).label)).to.eql(['No Longer Met']);
   });
 });

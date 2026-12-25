@@ -27,7 +27,7 @@ import { locale } from '../../utils/locale';
 import { ago } from '../Operations/model';
 import { movesClusters, namespaceOf, rolloutLink, strategyLink, versionOf } from './model';
 import { RolloutTabs } from './rollouts';
-import { Loaded, t, Tag } from './shared';
+import { Loaded, t, Tag, unread } from './shared';
 import type { RolloutDraft, Strategy, StrategyDraft } from './types';
 
 const NewStrategy = connect()((props: { strategies: Strategy[]; onClose: () => void; dispatch?: Dispatch<any> }) => {
@@ -171,7 +171,9 @@ const StepsStudio = (props: {
   const [yaml, setYaml] = useState(false);
   const [definitions, setDefinitions] = useState<DefinitionBase[]>();
   useEffect(() => {
-    listRolloutStepTypes().then((r) => setDefinitions(r?.definitions || []));
+    listRolloutStepTypes()
+      .then((r) => setDefinitions(r?.definitions || []))
+      .catch(unread);
   }, []);
   const changed = !props.readOnly && (fresh || !_.isEqual(steps, saved));
   const save = () => {

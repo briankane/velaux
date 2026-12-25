@@ -1,13 +1,13 @@
 // The parts of KubeVela's cluster infrastructure kinds (core.oam.dev/v1beta1) the screens read, as the API has them.
 
-import type { AppliedResource, DataFlowItem, WorkflowStep } from '@velaux/data';
+import type { DataFlowItem, ResourceTreeNode, WorkflowStep } from '@velaux/data';
 
 import type { StepStatus, TemplateStep } from '../Operations/types';
 
 export interface Meta {
   name: string;
   namespace?: string;
-  creationTimestamp: string;
+  creationTimestamp?: string;
   labels?: Record<string, string>;
 }
 
@@ -53,9 +53,13 @@ export interface FleetCluster {
       issues?: Array<{ code?: string; message?: string; severity?: string }>;
     };
     assignedBlueprint?: BlueprintRef;
+    // dispatchedRevision is the revision last sent to it, which its planes and health are of.
+    dispatchedRevision?: string;
     health?: { status?: string; message?: string; planesHealthy?: number; planesTotal?: number };
     planes?: ClusterPlaneStatus[];
-    requires?: RequirementStatus[];
+    // requirements are those of the revision it is on, then those of the one it is to go to.
+    requirements?: RequirementStatus[];
+    // rollout is the last that had it.
     rollout?: { name: string; step?: string; from?: string; to: string; putBack?: boolean };
   };
   // The rest is VelaUX's.
@@ -67,6 +71,8 @@ export interface FleetCluster {
   blueprint?: BlueprintSpec;
   // newest is the newest revision of its blueprint.
   newest?: string;
+  // rolling is whether status.rollout is still going.
+  rolling?: boolean;
 }
 
 export interface BlueprintPlane {
@@ -89,9 +95,17 @@ export interface Requirement {
 
 export interface RequirementStatus {
   name: string;
+  // revision is that of the cluster's blueprint which requires it.
+  revision: string;
   blueprint: string;
   version: string;
-  clusters?: Array<{ name: string; revision?: string }>;
+  use?: 'one' | 'all';
+  // clusters are those it was matched with, and the outputs last read of their planes.
+  clusters?: Array<{
+    name: string;
+    revision?: string;
+    planes?: Array<{ name: string; outputs?: Record<string, string> }>;
+  }>;
   met: boolean;
   message?: string;
 }
@@ -115,8 +129,27 @@ export interface ClusterMap {
   flows: PlaneFlow[];
 }
 
-// PlaneResource is an object a plane made in a cluster.
-export type PlaneResource = AppliedResource & { plane: string };
+// PlaneResource is an object a plane made in a cluster. A Secret has its name and no more.
+export interface PlaneResource {
+  plane: string;
+  component: string;
+  cluster: string;
+  apiVersion: string;
+  kind: string;
+  namespace?: string;
+  name: string;
+  // missing is one that was made and is not there, and unread one that could not be read.
+  missing?: boolean;
+  unread?: boolean;
+  resourceTree: ResourceTreeNode;
+}
+
+// BlueprintChoice is a blueprint a cluster can follow, with its versions, the newest first.
+export interface BlueprintChoice {
+  name: string;
+  latest?: string;
+  revisions: Array<{ name: string; version: string }>;
+}
 
 export interface BlueprintSpec {
   description?: string;

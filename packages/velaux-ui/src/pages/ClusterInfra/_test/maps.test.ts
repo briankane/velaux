@@ -3,21 +3,27 @@ import { expect } from 'chai';
 import type { TreeNode } from '../../../components/TreeGraph/interface';
 import { clusterTree, fleetTree, resourceTree } from '../maps';
 import { chainOf, clusterState, nested, nestedSpec } from '../model';
-import type { Blueprint, ClusterMap, FleetCluster, Rollout } from '../types';
+import type { Blueprint, ClusterMap, FleetCluster, PlaneResource, RequirementStatus, Rollout } from '../types';
 
-const cluster = (name: string, planes: Array<[string, string[]]>, requires: any[] = []): FleetCluster => ({
+const cluster = (
+  name: string,
+  planes: Array<[string, string[]]>,
+  requirements: RequirementStatus[] = []
+): FleetCluster => ({
   metadata: { name, creationTimestamp: '' },
   spec: { blueprintRef: { name: 'b' } },
   status: {
+    dispatchedRevision: 'b-v1.0.0',
     connection: 'Connected',
     health: { status: 'Healthy' },
     planes: planes.map(([n]) => ({ name: n, revision: `${n}-v1.0.0`, phase: 'Healthy' })),
-    requires,
+    requirements,
   },
   blueprint: { planes: planes.map(([n, dependsOn]) => ({ name: n, ref: { name: n }, dependsOn })) },
 });
 const met = (name: string, ...clusters: string[]) => ({
   name,
+  revision: 'b-v1.0.0',
   blueprint: name,
   version: '>=1.0.0',
   met: true,
@@ -82,7 +88,13 @@ describe('the cluster graph', () => {
     const waiting = cluster(
       'new',
       [['net', []]],
-      [{ name: 'db', blueprint: 'persistence', version: '>=2.0.0', met: false }]
+      ['b-v2.0.0', 'b-v2.1.0'].map((revision) => ({
+        name: 'db',
+        revision,
+        blueprint: 'persistence',
+        version: '>=2.0.0',
+        met: false,
+      }))
     );
     const root = clusterTree({ clusters: [waiting], flows: [] }, 'new')!;
     expect(lines(root)).to.eql(['persistence>new:0']);
@@ -95,12 +107,29 @@ describe('the cluster graph', () => {
 });
 
 describe('the resource graph', () => {
+  const made = (plane: string, name: string, more?: Partial<PlaneResource>): PlaneResource => {
+    const is = { apiVersion: 'v1', kind: 'ConfigMap', name, cluster: 'data' };
+    return { ...is, plane, component: 'c', resourceTree: is, ...more };
+  };
+
   it('keeps each resource under the plane that made it, and a plane that made none', () => {
-    const tree = { kind: 'Deployment', name: 'api', apiVersion: 'apps/v1' } as any;
-    const root = resourceTree(map.clusters[1], [{ plane: 'postgres', component: 'c', resourceTree: tree } as any]);
+    const root = resourceTree(map.clusters[1], [made('postgres', 'api')]);
     expect(names(root.leafNodes)).to.eql(['net', 'postgres']);
     expect(names(root.leafNodes![0].leafNodes)).to.eql([]);
     expect(names(root.leafNodes![1].leafNodes)).to.eql(['api']);
+  });
+
+  it('says which are gone, and which could not be read', () => {
+    const root = resourceTree(map.clusters[1], [
+      made('net', 'there'),
+      made('net', 'gone', { missing: true }),
+      made('net', 'hidden', { unread: true }),
+    ]);
+    expect(root.leafNodes![0].leafNodes!.map((n) => n.resource.healthStatus?.reason)).to.eql([
+      undefined,
+      'Missing',
+      'Unread',
+    ]);
   });
 });
 

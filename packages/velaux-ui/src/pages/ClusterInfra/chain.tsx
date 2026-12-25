@@ -9,7 +9,7 @@ import { listClusterBlueprints, listStrategies, startRollout } from '../../api/c
 import { Translation } from '../../components/Translation';
 import { locale } from '../../utils/locale';
 import { chainOf, rolloutLink } from './model';
-import { t } from './shared';
+import { t, unread } from './shared';
 import type { Blueprint, RolloutDraft, Strategy } from './types';
 
 type Choice = { revision?: string; strategy?: string };
@@ -20,8 +20,12 @@ const Chain = (props: { onClose: () => void; dispatch?: Dispatch<any> }) => {
   const [picked, setPicked] = useState<Record<string, Choice>>({});
   const [starting, setStarting] = useState(false);
   useEffect(() => {
-    listClusterBlueprints().then((r) => setBlueprints((r?.blueprints || []).filter((b) => b.revisions.length)));
-    listStrategies().then((r) => setStrategies(r?.strategies || []));
+    listClusterBlueprints()
+      .then((r) => setBlueprints((r?.blueprints || []).filter((b) => b.revisions.length)))
+      .catch(unread);
+    listStrategies()
+      .then((r) => setStrategies(r?.strategies || []))
+      .catch(unread);
   }, []);
   const steps: WorkflowStep[] = chainOf(
     blueprints.filter((b) => picked[b.metadata.name]).map((b) => ({ b, ...picked[b.metadata.name] }))

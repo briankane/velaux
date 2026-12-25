@@ -7,7 +7,7 @@ import { Translation } from '../../components/Translation';
 import { locale } from '../../utils/locale';
 import { connect } from 'dva';
 import { namespaceOf, rolloutLink } from './model';
-import { t } from './shared';
+import { t, unread } from './shared';
 import { PlaneMoves } from './planes';
 import type { Blueprint, RolloutDraft, Strategy } from './types';
 
@@ -19,7 +19,9 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
   const [starting, setStarting] = useState(false);
   const [anyway, setAnyway] = useState(false);
   useEffect(() => {
-    listStrategies().then((r) => setStrategies(r?.strategies || []));
+    listStrategies()
+      .then((r) => setStrategies(r?.strategies || []))
+      .catch(unread);
   }, []);
   const breaks = b.revisions.find((r) => r.name === revision)?.breaks || [];
   const moved = b.clusters.filter((c) => !c.pinned && c.revision !== revision);
