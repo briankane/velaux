@@ -103,9 +103,17 @@ type ClusterInfraService interface {
 	// ClusterPoolGraph is the clusters of a pool and those they require.
 	ClusterPoolGraph(ctx context.Context, namespace, name string) (*apisv1.FleetGraph, error)
 	ClusterPoolYAML(ctx context.Context, namespace, name string) (*apisv1.ClusterInfraYAML, error)
-	// ScaleClusterPool sets how many clusters a pool has or, for one that is sized by use, the fewest and the most. A smaller
-	// size deletes clusters, so it takes the right to delete them.
-	ScaleClusterPool(ctx context.Context, namespace, name string, size apisv1.ScaleClusterPoolRequest) error
+
+	// ClusterSetup is a pool or shared infrastructure with every value, for whoever may change it.
+	ClusterSetup(ctx context.Context, of ClusterSetupKind, namespace, name string) (*apisv1.ClusterSetupToEdit, error)
+	CreateClusterSetup(ctx context.Context, of ClusterSetupKind, request apisv1.CreateClusterSetupRequest) (*apisv1.ClusterInfraRef, error)
+	// EditClusterSetup is applied at once. A change that can delete a pool's clusters takes the right to delete them.
+	EditClusterSetup(ctx context.Context, of ClusterSetupKind, namespace, name string, request apisv1.EditClusterSetupRequest) (*apisv1.ClusterSpecVersion, error)
+	// DeleteClusterSetup deletes a pool with its clusters, or shared infrastructure that nothing requires.
+	DeleteClusterSetup(ctx context.Context, of ClusterSetupKind, namespace, name string) error
+	// ListClusterCredentialProviders is what a pool can have KubeVela sign in to its clusters by. It is empty for somebody who may
+	// not see where they are registered.
+	ListClusterCredentialProviders(ctx context.Context) (*apisv1.ListClusterCredentialProvidersResponse, error)
 
 	ListClusterRollouts(ctx context.Context) (*apisv1.ListClusterRolloutsResponse, error)
 	// DetailClusterRollout is one rollout, with those that its steps started.
@@ -204,7 +212,7 @@ func (f *fleet) show(sc *v1beta1.SpokeCluster, alias string) *apisv1.FleetCluste
 	st := sc.Status
 	out := &apisv1.FleetCluster{
 		Kind:     clusterrequires.KindOf(sc),
-		Metadata: apisv1.FleetMeta{Name: sc.Name, Namespace: sc.Namespace, CreationTimestamp: &sc.CreationTimestamp, Labels: sc.Labels},
+		Metadata: apisv1.FleetMeta{Name: sc.Name, Namespace: sc.Namespace, CreationTimestamp: &sc.CreationTimestamp, Labels: sc.Labels, Deleting: sc.DeletionTimestamp != nil},
 		Spec:     apisv1.FleetClusterSpec{BlueprintRef: sc.Spec.BlueprintRef},
 		Status: apisv1.FleetClusterStatus{
 			Connection: st.Connection, Conditions: st.Conditions, LastProbeTime: st.LastProbeTime, Cloud: st.Cloud,

@@ -18,8 +18,10 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -73,7 +75,15 @@ func TestClusterInfraRoutesAskForTheirAction(t *testing.T) {
 		{http.MethodPut, "/blueprints/platform/x/spec", "cluster:update"},
 		{http.MethodPost, "/blueprints/platform/x/discard", "cluster:update"},
 		{http.MethodPost, "/blueprints/platform/x/publish", "cluster:publish"},
-		{http.MethodPut, "/pools/platform/web/scale", "cluster:update"},
+		{http.MethodPost, "/pools", "cluster:create"},
+		{http.MethodGet, "/pools/platform/web/spec", "cluster:update"},
+		{http.MethodPut, "/pools/platform/web/spec", "cluster:update"},
+		{http.MethodDelete, "/pools/platform/web", "cluster:delete"},
+		{http.MethodPost, "/shared", "cluster:create"},
+		{http.MethodGet, "/shared/platform/vpc/spec", "cluster:update"},
+		{http.MethodPut, "/shared/platform/vpc/spec", "cluster:update"},
+		{http.MethodDelete, "/shared/platform/vpc", "cluster:delete"},
+		{http.MethodGet, "/credential_providers", "cluster:list"},
 		{http.MethodGet, "/clusters/eu/history", "cluster:detail"},
 		{http.MethodGet, "/clusters/eu/yaml", "cluster:detail"},
 		{http.MethodGet, "/clusters/eu/resource", "cluster:detail"},
@@ -162,47 +172,86 @@ func TestTheBlueprintAClusterIsToFollowIsAlwaysSaid(t *testing.T) {
 	}
 }
 
-// poolsScaled is the sizes pools were asked to have, by namespace and name.
-type poolsScaled struct {
+// setupsAsked is what was asked of pools and shared infrastructure.
+type setupsAsked struct {
 	service.ClusterInfraService
-	to  map[string]apisv1.ScaleClusterPoolRequest
-	err error
+	asked []string
+	err   error
 }
 
-func (p *poolsScaled) ScaleClusterPool(_ context.Context, namespace, name string, size apisv1.ScaleClusterPoolRequest) error {
-	p.to[namespace+"/"+name] = size
+func (p *setupsAsked) see(verb string, of service.ClusterSetupKind, at ...string) error {
+	p.asked = append(p.asked, verb+" "+string(of)+" "+strings.Join(at, "/"))
 	return p.err
 }
 
-func TestScaleAPoolRoute(t *testing.T) {
+func (p *setupsAsked) ClusterSetup(_ context.Context, of service.ClusterSetupKind, namespace, name string) (*apisv1.ClusterSetupToEdit, error) {
+	return &apisv1.ClusterSetupToEdit{Version: "a"}, p.see("read", of, namespace, name)
+}
+
+func (p *setupsAsked) CreateClusterSetup(_ context.Context, of service.ClusterSetupKind, r apisv1.CreateClusterSetupRequest) (*apisv1.ClusterInfraRef, error) {
+	return &apisv1.ClusterInfraRef{Name: r.Name}, p.see("create", of, r.Namespace, r.Name, r.Labels["region"], string(r.Spec))
+}
+
+func (p *setupsAsked) EditClusterSetup(_ context.Context, of service.ClusterSetupKind, namespace, name string, r apisv1.EditClusterSetupRequest) (*apisv1.ClusterSpecVersion, error) {
+	return &apisv1.ClusterSpecVersion{Version: "b"}, p.see("edit", of, namespace, name, r.Version, string(r.Spec))
+}
+
+func (p *setupsAsked) DeleteClusterSetup(_ context.Context, of service.ClusterSetupKind, namespace, name string) error {
+	return p.see("delete", of, namespace, name)
+}
+
+// onlyTo lets a request through that asks for one of the actions.
+type onlyTo struct {
+	service.RBACService
+	actions []string
+}
+
+func (o onlyTo) CheckPerm(_ string, actions ...string) func(*restful.Request, *restful.Response, *restful.FilterChain) {
+	return func(req *restful.Request, res *restful.Response, chain *restful.FilterChain) {
+		if !slices.Contains(o.actions, actions[0]) {
+			bcode.ReturnError(req, res, bcode.ErrForbidden)
+			return
+		}
+		chain.ProcessFilter(req, res)
+	}
+}
+
+func TestSetupRoutes(t *testing.T) {
 	withSessions(t, parsingSessions{})
-	n := func(i int32) *int32 { return &i }
-	for name, tc := range map[string]struct {
-		body   string
-		err    error
-		status int
-		want   map[string]apisv1.ScaleClusterPoolRequest
-	}{
-		"a size":                       {body: `{"replicas":0}`, status: 200, want: map[string]apisv1.ScaleClusterPoolRequest{"platform/web": {Replicas: n(0)}}},
-		"bounds":                       {body: `{"min":1,"max":4}`, status: 200, want: map[string]apisv1.ScaleClusterPoolRequest{"platform/web": {Min: n(1), Max: n(4)}}},
-		"not a number":                 {body: `{"replicas":"many"}`, status: 400, want: map[string]apisv1.ScaleClusterPoolRequest{}},
-		"a size that KubeVela refuses": {body: `{"replicas":9}`, status: 400, err: bcode.ErrSpokeClusterRefused.SetMessage("at most 5 clusters"), want: map[string]apisv1.ScaleClusterPoolRequest{"platform/web": {Replicas: n(9)}}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			svc := &poolsScaled{to: map[string]apisv1.ScaleClusterPoolRequest{}, err: tc.err}
-			container := restful.NewContainer()
-			container.Add((&clusterInfra{RbacService: passes{}, ClusterInfraService: svc}).GetWebServiceRoute())
-			req := httptest.NewRequest(http.MethodPut, "/api/v1/cluster_infra/pools/platform/web/scale", strings.NewReader(tc.body))
-			req.Header.Set("Content-Type", "application/json")
-			req.Header.Set("Authorization", "Bearer "+accessToken(t, "admin", time.Now().Add(time.Hour)))
-			rec := httptest.NewRecorder()
-			container.ServeHTTP(rec, req)
-			require.Equal(t, tc.status, rec.Code, rec.Body.String())
-			assert.Equal(t, tc.want, svc.to)
-			if tc.err != nil {
-				assert.Contains(t, rec.Body.String(), "at most 5 clusters")
+	for _, of := range []string{"pools", "shared"} {
+		for name, tc := range map[string]struct {
+			method, path, body, may, asked string
+			err                            error
+			status                         int
+		}{
+			"read":                    {method: http.MethodGet, path: "/platform/web/spec", may: "update", asked: "read " + of + " platform/web", status: 200},
+			"create":                  {method: http.MethodPost, body: `{"namespace":"platform","name":"web","labels":{"region":"eu"},"spec":{"a":1}}`, may: "create", asked: "create " + of + ` platform/web/eu/{"a":1}`, status: 200},
+			"edit":                    {method: http.MethodPut, path: "/platform/web/spec", body: `{"version":"a","spec":{}}`, may: "update", asked: "edit " + of + " platform/web/a/{}", status: 200},
+			"edit what somebody else": {method: http.MethodPut, path: "/platform/web/spec", body: `{"version":"a","spec":{}}`, may: "update", asked: "edit " + of + " platform/web/a/{}", err: bcode.ErrClusterSpecChanged, status: 409},
+			"edit with no JSON":       {method: http.MethodPut, path: "/platform/web/spec", body: `{`, may: "update", status: 400},
+			"delete":                  {method: http.MethodDelete, path: "/platform/web", may: "delete", asked: "delete " + of + " platform/web", status: 200},
+		} {
+			for _, allowed := range []bool{true, false} {
+				t.Run(fmt.Sprint(of, " ", name, " ", allowed), func(t *testing.T) {
+					actions := slices.DeleteFunc([]string{"list", "detail", "create", "update", "delete"}, func(a string) bool { return a == tc.may && !allowed })
+					svc := &setupsAsked{err: tc.err}
+					container := restful.NewContainer()
+					container.Add((&clusterInfra{RbacService: onlyTo{actions: actions}, ClusterInfraService: svc}).GetWebServiceRoute())
+					req := httptest.NewRequest(tc.method, "/api/v1/cluster_infra/"+of+tc.path, strings.NewReader(tc.body))
+					req.Header.Set("Content-Type", "application/json")
+					req.Header.Set("Authorization", "Bearer "+accessToken(t, "admin", time.Now().Add(time.Hour)))
+					rec := httptest.NewRecorder()
+					container.ServeHTTP(rec, req)
+					if !allowed {
+						assert.Equal(t, 403, rec.Code)
+						assert.Empty(t, svc.asked)
+						return
+					}
+					require.Equal(t, tc.status, rec.Code, rec.Body.String())
+					assert.Equal(t, tc.asked, strings.Join(svc.asked, "; "))
+				})
 			}
-		})
+		}
 	}
 }
 

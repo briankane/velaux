@@ -20,14 +20,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"reflect"
 	"slices"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 
@@ -103,75 +102,45 @@ func showPool(p *v1beta1.ClusterPool) *apisv1.ClusterPool {
 	return out
 }
 
-func (s *clusterInfraServiceImpl) ScaleClusterPool(ctx context.Context, namespace, name string, size apisv1.ScaleClusterPoolRequest) error {
-	pool, err := s.pool(ctx, namespace, name)
-	if err != nil {
-		return err
-	}
-	mayShrink := s.may(ctx, "delete")
-	patch, err := sizePatch(pool, size, !mayShrink)
-	if err != nil {
-		return err
-	}
-	if !mayShrink && shrinks(pool, size) {
-		return bcode.ErrClusterPoolShrink
-	}
-	if err := s.KubeClient.Patch(ctx, pool, patch); err != nil {
-		return clusterPoolError(err)
-	}
-	return nil
+// deletesClusters is whether changing pool to next can delete clusters it has, now or later: a lower bound of a pool that is sized
+// by use lets them go later. A new namePrefix alone is for new clusters only, as KubeVela has it.
+func deletesClusters(pool *v1beta1.ClusterPool, next *v1beta1.ClusterPoolSpec) bool {
+	return replacesClusters(pool, next) || shrinks(pool, next)
 }
 
-// shrinks is whether size, which sizePatch takes for pool, is smaller in any way. A lower bound of a pool that is sized by use
-// lets clusters be deleted later, even where none is now.
-func shrinks(pool *v1beta1.ClusterPool, size apisv1.ScaleClusterPoolRequest) bool {
-	if auto := pool.Spec.Autoscaling; auto != nil {
-		return *size.Min < auto.MinReplicas || *size.Max < auto.MaxReplicas
+func replacesClusters(pool *v1beta1.ClusterPool, next *v1beta1.ClusterPoolSpec) bool {
+	template := func(of v1beta1.ClusterPoolTemplate) interface{} {
+		of.NamePrefix = ""
+		raw, err := json.Marshal(of)
+		if err != nil {
+			return err
+		}
+		// What is kept as raw JSON can have the same fields in another order.
+		return decoded(raw)
 	}
-	return *size.Replicas < ptr.Deref(pool.Spec.Replicas, 0)
+	waits := func(of *v1beta1.ClusterPoolSpec) bool {
+		return of.UpdateStrategy != nil && of.UpdateStrategy.Type == v1beta1.PoolOnDelete
+	}
+	if !reflect.DeepEqual(template(pool.Spec.Template), template(next.Template)) {
+		return true
+	}
+	// Clusters that were left on an older template go once the pool stops waiting. Its status says so only once KubeVela has seen it.
+	outdated := pool.Status.OutdatedReplicas > 0 || pool.Status.ObservedGeneration != pool.Generation
+	return waits(&pool.Spec) && !waits(next) && outdated
 }
 
-// sizePatch changes spec.replicas or, for a pool that is sized by use, the bounds of spec.autoscaling, and nothing else. Where
-// the pool went from one to the other since it was read, KubeVela refuses the patch: replicas and autoscaling are not both set,
-// and autoscaling is not set without metrics. With asRead, a pool that changed in any way since it was read is a conflict.
-func sizePatch(pool *v1beta1.ClusterPool, size apisv1.ScaleClusterPoolRequest, asRead bool) (client.Patch, error) {
-	type bounds struct {
-		Min *int32 `json:"minReplicas"`
-		Max *int32 `json:"maxReplicas"`
+func shrinks(pool *v1beta1.ClusterPool, next *v1beta1.ClusterPoolSpec) bool {
+	was, auto := pool.Spec.Autoscaling, next.Autoscaling
+	fixed := ptr.Deref(pool.Spec.Replicas, 0)
+	switch {
+	case was != nil && auto != nil:
+		return auto.MinReplicas < was.MinReplicas || auto.MaxReplicas < was.MaxReplicas
+	case auto != nil:
+		return auto.MinReplicas < fixed || auto.MaxReplicas < fixed
+	case was != nil:
+		return ptr.Deref(next.Replicas, 0) < max(pool.Status.DesiredReplicas, was.MinReplicas)
 	}
-	var patch struct {
-		Metadata struct {
-			ResourceVersion string `json:"resourceVersion,omitempty"`
-		} `json:"metadata"`
-		Spec struct {
-			Replicas    *int32  `json:"replicas,omitempty"`
-			Autoscaling *bounds `json:"autoscaling,omitempty"`
-		} `json:"spec"`
-	}
-	if pool.Spec.Autoscaling != nil {
-		switch {
-		case size.Replicas != nil || size.Min == nil || size.Max == nil:
-			return nil, bcode.ErrClusterPoolSize.SetMessage(fmt.Sprintf("pool %s is autoscaled: set min and max", pool.Name))
-		case *size.Min < 1:
-			return nil, bcode.ErrClusterPoolSize.SetMessage("min must be at least 1")
-		case *size.Min > *size.Max:
-			return nil, bcode.ErrClusterPoolSize.SetMessage("min can't be more than max")
-		}
-		patch.Spec.Autoscaling = &bounds{Min: size.Min, Max: size.Max}
-	} else {
-		switch {
-		case size.Replicas == nil || size.Min != nil || size.Max != nil:
-			return nil, bcode.ErrClusterPoolSize.SetMessage(fmt.Sprintf("pool %s has a fixed size: set replicas", pool.Name))
-		case *size.Replicas < 0:
-			return nil, bcode.ErrClusterPoolSize.SetMessage("replicas can't be less than 0")
-		}
-		patch.Spec.Replicas = size.Replicas
-	}
-	if asRead {
-		patch.Metadata.ResourceVersion = pool.ResourceVersion
-	}
-	raw, err := json.Marshal(patch)
-	return client.RawPatch(types.MergePatchType, raw), err
+	return ptr.Deref(next.Replicas, 0) < fixed
 }
 
 // clusterPoolError is clusterInfraError in the words of a pool.

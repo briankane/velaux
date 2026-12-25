@@ -34,6 +34,8 @@ type FleetMeta struct {
 	Namespace         string            `json:"namespace,omitempty"`
 	CreationTimestamp *metav1.Time      `json:"creationTimestamp,omitempty"`
 	Labels            map[string]string `json:"labels,omitempty"`
+	// Deleting is whether it was deleted and is not gone yet.
+	Deleting bool `json:"deleting,omitempty"`
 }
 
 // FleetCluster is a cluster joined to the hub. It never says how the hub signs in to it.
@@ -621,14 +623,6 @@ type ListClusterPoolsResponse struct {
 	Pools []*ClusterPool `json:"pools"`
 }
 
-// ScaleClusterPoolRequest is how many clusters a pool is to have: Replicas for one of a fixed size, and Min and Max for one
-// that is sized by use.
-type ScaleClusterPoolRequest struct {
-	Replicas *int32 `json:"replicas,omitempty"`
-	Min      *int32 `json:"min,omitempty"`
-	Max      *int32 `json:"max,omitempty"`
-}
-
 // ClusterRollout is a rollout as the screens have it.
 type ClusterRollout struct {
 	Metadata FleetMeta            `json:"metadata"`
@@ -908,4 +902,57 @@ type PublishClusterSpecRequest struct {
 // ClusterSpecVersion is an object's version as a change left it, which the next change to it names.
 type ClusterSpecVersion struct {
 	Version string `json:"version"`
+}
+
+// ClusterSetupToEdit is a pool or shared infrastructure with every value, for whoever may change it.
+type ClusterSetupToEdit struct {
+	Spec   json.RawMessage   `json:"spec"`
+	Labels map[string]string `json:"labels,omitempty"`
+	// ReadBy is, of shared infrastructure, the pools that make their clusters with values of it.
+	ReadBy []SharedInfrastructureReader `json:"readBy,omitempty"`
+	// Version is the object's as it was read, which a change to it is refused without.
+	Version string `json:"version"`
+}
+
+// SharedInfrastructureReader is a pool whose template reads outputs of shared infrastructure. Its clusters are replaced as they
+// change, unless Waits.
+type SharedInfrastructureReader struct {
+	Pool string `json:"pool"`
+	// Reads are the outputs as plane.output.
+	Reads []string `json:"reads"`
+	Waits bool     `json:"waits,omitempty"`
+}
+
+// CreateClusterSetupRequest is a pool or shared infrastructure to make.
+type CreateClusterSetupRequest struct {
+	Namespace string            `json:"namespace,omitempty" optional:"true"`
+	Name      string            `json:"name"`
+	Labels    map[string]string `json:"labels,omitempty" optional:"true"`
+	Spec      json.RawMessage   `json:"spec"`
+}
+
+// EditClusterSetupRequest is what a pool or shared infrastructure is to be. Version is the one that ClusterSetupToEdit gave.
+type EditClusterSetupRequest struct {
+	Spec json.RawMessage `json:"spec"`
+	// Labels, where it is set, is all the labels it is to have.
+	Labels  *map[string]string `json:"labels,omitempty" optional:"true"`
+	Version string             `json:"version"`
+}
+
+// ListClusterCredentialProvidersResponse is the credential providers that are registered on the hub.
+type ListClusterCredentialProvidersResponse struct {
+	Providers []ClusterCredentialProvider `json:"providers"`
+}
+
+// ClusterCredentialProvider gives KubeVela access to clusters. Settings are those at the top of what it takes.
+type ClusterCredentialProvider struct {
+	Name     string                             `json:"name"`
+	Settings []ClusterCredentialProviderSetting `json:"settings,omitempty"`
+}
+
+// ClusterCredentialProviderSetting is a setting as the provider's schema has it.
+type ClusterCredentialProviderSetting struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Required    bool   `json:"required,omitempty"`
 }

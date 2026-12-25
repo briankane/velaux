@@ -208,17 +208,10 @@ func (c *clusterInfra) GetWebServiceRoute() *restful.WebService {
 		Filter(c.RbacService.CheckPerm("cluster", "list")).
 		Returns(200, "OK", apis.ClusterInfraYAML{}).
 		Writes(apis.ClusterInfraYAML{}).Do(named))
-	ws.Route(ws.PUT("/pools/{namespace}/{name}/scale").To(c.scalePool).
-		Doc("set how many clusters a pool has or, for one that is sized by use, the fewest and the most. A smaller size needs cluster:delete").
-		Filter(c.RbacService.CheckPerm("cluster", "update")).
-		Reads(apis.ScaleClusterPoolRequest{}).
-		Returns(200, "OK", apis.EmptyResponse{}).
-		Returns(400, "KubeVela refused it", bcode.Bcode{}).
-		Returns(403, "it deletes clusters, which the person may not do", bcode.Bcode{}).
-		Writes(apis.EmptyResponse{}).Do(named))
 
 	c.sharedRoutes(ws, list, named)
 	c.specRoutes(ws, list, named)
+	c.setupRoutes(ws, list, named)
 	c.rolloutRoutes(ws, list, named)
 	c.strategyRoutes(ws, list, named)
 
@@ -387,6 +380,67 @@ func (c *clusterInfra) specRoutes(ws *restful.WebService, list, named func(*rest
 			Returns(200, "OK", apis.ClusterSpecVersion{}).
 			Returns(409, "the version is there already, or somebody else changed it", bcode.Bcode{}).
 			Writes(apis.ClusterSpecVersion{}).Do(named))
+	}
+}
+
+// setupRoutes make, change and delete pools and shared infrastructure.
+func (c *clusterInfra) setupRoutes(ws *restful.WebService, list, named func(*restful.RouteBuilder)) {
+	ws.Route(ws.GET("/credential_providers").To(answering(func(ctx context.Context, _ string) (interface{}, error) {
+		return c.ClusterInfraService.ListClusterCredentialProviders(ctx)
+	})).
+		Doc("list the credential providers that are registered on the hub, with what each takes").
+		Filter(c.RbacService.CheckPerm("cluster", "list")).
+		Returns(200, "OK", apis.ListClusterCredentialProvidersResponse{}).
+		Writes(apis.ListClusterCredentialProvidersResponse{}).Do(list))
+	for _, of := range []service.ClusterSetupKind{service.ClusterSetupPool, service.ClusterSetupShared} {
+		all := "/" + string(of)
+		one := all + "/{namespace}/{name}"
+		ws.Route(ws.POST(all).To(func(req *restful.Request, res *restful.Response) {
+			var request apis.CreateClusterSetupRequest
+			if !readSpecRequest(req, res, &request) {
+				return
+			}
+			made, err := c.ClusterInfraService.CreateClusterSetup(req.Request.Context(), of, request)
+			answer(req, res, made, err)
+		}).
+			Doc("make one. KubeVela sets it up at once").
+			Filter(c.RbacService.CheckPerm("cluster", "create")).
+			Reads(apis.CreateClusterSetupRequest{}).
+			Returns(200, "OK", apis.ClusterInfraRef{}).
+			Returns(400, "KubeVela refused it", bcode.Bcode{}).
+			Returns(409, "the name is in use", bcode.Bcode{}).
+			Writes(apis.ClusterInfraRef{}).Do(list))
+		ws.Route(ws.GET(one+"/spec").To(answeringNamed(func(ctx context.Context, namespace, name string) (interface{}, error) {
+			return c.ClusterInfraService.ClusterSetup(ctx, of, namespace, name)
+		})).
+			Doc("all that is written, for whoever may change it").
+			Filter(c.RbacService.CheckPerm("cluster", "update")).
+			Returns(200, "OK", apis.ClusterSetupToEdit{}).
+			Writes(apis.ClusterSetupToEdit{}).Do(named))
+		ws.Route(ws.PUT(one+"/spec").To(func(req *restful.Request, res *restful.Response) {
+			var request apis.EditClusterSetupRequest
+			if !readSpecRequest(req, res, &request) {
+				return
+			}
+			left, err := c.ClusterInfraService.EditClusterSetup(req.Request.Context(), of, req.PathParameter("namespace"), req.PathParameter("name"), request)
+			answer(req, res, left, err)
+		}).
+			Doc("change it, which is applied at once. A change that can delete a pool's clusters needs cluster:delete").
+			Filter(c.RbacService.CheckPerm("cluster", "update")).
+			Reads(apis.EditClusterSetupRequest{}).
+			Returns(200, "OK", apis.ClusterSpecVersion{}).
+			Returns(400, "KubeVela refused it", bcode.Bcode{}).
+			Returns(403, "it can delete clusters, which the person may not do", bcode.Bcode{}).
+			Returns(409, "somebody else changed it", bcode.Bcode{}).
+			Writes(apis.ClusterSpecVersion{}).Do(named))
+		ws.Route(ws.DELETE(one).To(answeringNamed(func(ctx context.Context, namespace, name string) (interface{}, error) {
+			return apis.EmptyResponse{}, c.ClusterInfraService.DeleteClusterSetup(ctx, of, namespace, name)
+		})).
+			Doc("delete a pool with its clusters, or shared infrastructure that nothing requires").
+			Filter(c.RbacService.CheckPerm("cluster", "delete")).
+			Returns(200, "OK", apis.EmptyResponse{}).
+			Returns(409, "it is in use", bcode.Bcode{}).
+			Writes(apis.EmptyResponse{}).Do(named))
 	}
 }
 
@@ -576,15 +630,6 @@ func answeringNamed(get func(ctx context.Context, namespace, name string) (inter
 		body, err := get(req.Request.Context(), req.PathParameter("namespace"), req.PathParameter("name"))
 		answer(req, res, body, err)
 	}
-}
-
-func (c *clusterInfra) scalePool(req *restful.Request, res *restful.Response) {
-	var size apis.ScaleClusterPoolRequest
-	if err := req.ReadEntity(&size); err != nil {
-		bcode.ReturnError(req, res, bcode.ErrClusterPoolSize)
-		return
-	}
-	answer(req, res, apis.EmptyResponse{}, c.ClusterInfraService.ScaleClusterPool(req.Request.Context(), req.PathParameter("namespace"), req.PathParameter("name"), size))
 }
 
 func (c *clusterInfra) setBlueprint(req *restful.Request, res *restful.Response) {

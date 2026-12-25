@@ -40,7 +40,7 @@ const healthDisconnected = string(v1beta1.ConnectionStateDisconnected)
 
 func metaOf(o metav1.Object) apisv1.FleetMeta {
 	at := o.GetCreationTimestamp()
-	return apisv1.FleetMeta{Name: o.GetName(), Namespace: o.GetNamespace(), CreationTimestamp: &at, Labels: o.GetLabels()}
+	return apisv1.FleetMeta{Name: o.GetName(), Namespace: o.GetNamespace(), CreationTimestamp: &at, Labels: o.GetLabels(), Deleting: o.GetDeletionTimestamp() != nil}
 }
 
 // byNameThenNamespace orders by name, then by namespace.

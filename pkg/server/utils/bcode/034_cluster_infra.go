@@ -37,8 +37,6 @@ var (
 	ErrNoSuchClusterPlane = NewBcode(404, 34009, "there is no such plane, or you may not see it")
 	// ErrNoSuchClusterPool is a pool that is not there, or that the person may not see
 	ErrNoSuchClusterPool = NewBcode(404, 34010, "there is no such pool, or you may not see it")
-	// ErrClusterPoolSize is a size that a pool cannot have
-	ErrClusterPoolSize = NewBcode(400, 34011, "the pool can't have this size")
 	// ErrClusterPoolChanged is a pool somebody else changed at the same moment
 	ErrClusterPoolChanged = NewBcode(409, 34012, "the pool was changed at the same time. Try again")
 	// ErrNoSuchClusterRollout is a rollout that is not there, or that the person may not see
@@ -57,8 +55,8 @@ var (
 	ErrClusterRolloutStrategyInUse = NewBcode(409, 34019, "rollouts that have not started use this strategy")
 	// ErrClusterRolloutNoSteps is a rollout whose steps are asked for before it has any
 	ErrClusterRolloutNoSteps = NewBcode(400, 34020, "the rollout has no steps yet")
-	// ErrClusterPoolShrink is a smaller size from somebody who may not delete clusters
-	ErrClusterPoolShrink = NewBcode(403, 34021, "you need permission to delete clusters to make a pool smaller")
+	// ErrClusterPoolDeletes is a change that deletes clusters, from somebody who may not delete them
+	ErrClusterPoolDeletes = NewBcode(403, 34021, "this change can delete clusters, which you don't have permission to do")
 	// ErrNoSuchSharedInfrastructure is shared infrastructure that is not there, or that the person may not see
 	ErrNoSuchSharedInfrastructure = NewBcode(404, 34022, "there is no such shared infrastructure, or you may not see it")
 	// ErrNoSuchPlaneResource is an object that has gone, or that no plane of the cluster made
@@ -85,4 +83,6 @@ var (
 	ErrClusterSpecVersionTaken = NewBcode(409, 34033, "this version is already published")
 	// ErrClusterSpecNeverPublished is changes to discard with no version to go back to
 	ErrClusterSpecNeverPublished = NewBcode(400, 34034, "there is no published version to go back to")
+	// ErrSharedInfrastructureInUse is shared infrastructure to delete that clusters or pools still require
+	ErrSharedInfrastructureInUse = NewBcode(409, 34035, "this shared infrastructure is still in use")
 )
