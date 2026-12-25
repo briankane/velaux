@@ -397,6 +397,7 @@ func TestBlueprintsPlanesAndPoolsAreReadAndScaledAsThePerson(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := aFleetHub(t, published()...)
+			h.svc.RBACService = updaters{who: map[string]bool{"niamh": true, "cormac": true}}
 			for _, read := range readsOfTheRest(tc.ctx, h.svc) {
 				_, err := read()
 				require.NoError(t, err)
