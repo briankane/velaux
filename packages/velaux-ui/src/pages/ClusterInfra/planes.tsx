@@ -257,6 +257,24 @@ const PlaneView = ({ p }: { p: Plane }) => {
           })}
         </div>
       </Section>
+      {!!newest?.spec.sources?.length && (
+        <Section title="Sources">
+          <div className="row-list ci-plane-sources">
+            <Heads of={['Source', 'Type', 'Changes Applied']} />
+            {newest.spec.sources.map((s) => (
+              <div className="row-list-row" key={s.name} data-source={s.name}>
+                <div className="row-list-main">
+                  <span className="row-list-title">{s.name}</span>
+                  <span className="row-list-type">{s.type}</span>
+                  <span>
+                    <Translation>{s.autoUpdate ? 'Automatically' : 'With the next blueprint version'}</Translation>
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
     </>
   );
 };

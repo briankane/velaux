@@ -55,6 +55,14 @@ func outputsOf(r *v1beta1.ClusterPlaneRevision, names ...string) *v1beta1.Cluste
 	return r
 }
 
+func sourcesOf(r *v1beta1.ClusterPlaneRevision, all ...v1beta1.ClusterPlaneSource) *v1beta1.ClusterPlaneRevision {
+	for _, s := range all {
+		s.Properties = raw(`{"name":"` + neverShown + `"}`)
+		r.Spec.Plane.Sources = append(r.Spec.Plane.Sources, s)
+	}
+	return r
+}
+
 // published is aFleet with more versions around it: persistence goes back to 1.9.0, workload requires every llm, and web is a
 // pool of a fixed size and stores one that is sized by use.
 func published() []client.Object {
@@ -233,6 +241,8 @@ func TestAPlaneWithWhereItIsUsed(t *testing.T) {
 	require.Len(t, got.Revisions, 2)
 	assert.Equal(t, "postgres-v16.0.0", got.Revisions[0].Name)
 	assert.Equal(t, []apisv1.PlaneComponent{{Name: "db", Type: "helmchart"}}, got.Revisions[0].Spec.Components)
+	assert.Equal(t, []apisv1.PlaneSource{{Name: "sizes", Type: "configmap-local"}, {Name: "notice", Type: "http-get", AutoUpdate: true}}, got.Revisions[0].Spec.Sources)
+	assert.Empty(t, got.Revisions[1].Spec.Sources)
 	assert.Equal(t, []apisv1.PlaneUse{{Blueprint: "persistence", Revision: "persistence-v2.1.0", Newest: true, Plane: "postgres-v16.0.0"},
 		{Blueprint: "persistence", Revision: "persistence-v2.0.0", Plane: "postgres-v15.0.0"}, {Blueprint: "persistence", Revision: "persistence-v1.9.0", Plane: "postgres-v15.0.0"}}, got.UsedBy)
 	assert.Empty(t, got.Clusters, "no cluster was sent a revision of it yet")

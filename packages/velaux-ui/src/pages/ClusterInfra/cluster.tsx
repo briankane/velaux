@@ -6,6 +6,7 @@ import { PageHeader } from '../../components/PageHeader';
 import { PageTab, PageTabs } from '../../components/PageTabs';
 import { PropertyList } from '../../components/RowList';
 import { StatusBadge } from '../../components/StatusBadge';
+import type { Tone } from '../../components/StatusBadge';
 import { Translation } from '../../components/Translation';
 import { ago } from '../Operations/model';
 import { BlueprintActions } from './blueprint';
@@ -27,7 +28,7 @@ import {
   versionOf,
 } from './model';
 import { Badge, Fact, Loaded, PlaneGraph, Section, t, Tag } from './shared';
-import type { Break, ClusterPlaneStatus, FleetCluster } from './types';
+import type { Break, ClusterPlaneStatus, FleetCluster, SourceStatus } from './types';
 import { YamlOf } from './yaml';
 
 const PlaneRow = (props: { p: ClusterPlaneStatus; after: string[]; selected: boolean }) => {
@@ -54,6 +55,51 @@ const PlaneRow = (props: { p: ClusterPlaneStatus; after: string[]; selected: boo
         </div>
       )}
     </div>
+  );
+};
+
+const sourceState = (s: SourceStatus): { tone: Tone; label: string } => {
+  if (s.message) {
+    return { tone: 'unhealthy', label: 'Not Readable' };
+  }
+  return s.updateAvailable
+    ? { tone: 'suspended', label: 'Update Available' }
+    : { tone: 'healthy', label: 'Up to Date' };
+};
+
+// Sources are what the planes read from outside, and whether each has changed since.
+const Sources = ({ planes }: { planes: ClusterPlaneStatus[] }) => {
+  const all = planes.flatMap((p) => (p.sources || []).map((s) => ({ plane: p.name, s })));
+  if (!all.length) {
+    return null;
+  }
+  return (
+    <Section title="Sources">
+      <div className="row-list ci-sources">
+        <div className="row-list-head">
+          {['Source', 'Plane', 'Status', 'Last Updated', 'Message'].map((h) => (
+            <span key={h}>
+              <Translation>{h}</Translation>
+            </span>
+          ))}
+        </div>
+        {all.map(({ plane, s }) => (
+          <div className="row-list-row" key={`${plane}/${s.name}`} data-source={s.name}>
+            <div className="row-list-main">
+              <span className="row-list-title">{s.name}</span>
+              <span>{plane}</span>
+              <span>
+                <Badge state={sourceState(s)} />
+              </span>
+              <span className="row-list-muted">{s.readAt ? ago(s.readAt) : '-'}</span>
+              <span className={s.message ? 'op-error' : 'row-list-type'}>
+                {s.message || (s.updateAvailable && t('Applied with the next blueprint version'))}
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </Section>
   );
 };
 
@@ -284,6 +330,7 @@ const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload:
               </div>
             )}
           </Section>
+          <Sources planes={status} />
           {!!c.status.requirements?.length && <Requirements c={c} />}
           {c.shared && <RequiredBy c={c} by={c.shared.requiredBy} />}
           {!c.shared && (

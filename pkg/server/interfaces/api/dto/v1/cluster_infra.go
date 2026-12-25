@@ -342,6 +342,7 @@ type ClusterPlaneSpec struct {
 	Namespace   string               `json:"namespace,omitempty"`
 	Components  []PlaneComponent     `json:"components"`
 	Outputs     []ClusterPlaneOutput `json:"outputs,omitempty"`
+	Sources     []PlaneSource        `json:"sources,omitempty"`
 }
 
 // PlaneComponent names a component of a plane.
@@ -354,6 +355,14 @@ type PlaneComponent struct {
 // ClusterPlaneOutput names an output of a plane.
 type ClusterPlaneOutput struct {
 	Name string `json:"name"`
+}
+
+// PlaneSource names something outside a plane that it reads.
+type PlaneSource struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
+	// AutoUpdate is that a changed value is applied at once, and not with the next blueprint version.
+	AutoUpdate bool `json:"autoUpdate,omitempty"`
 }
 
 // PlaneUse is a blueprint version that has a plane, and the plane's revision in it.

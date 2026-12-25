@@ -32,6 +32,19 @@ export interface ClusterPlaneStatus {
   phase: PlanePhase;
   message?: string;
   outputs?: Record<string, string>;
+  // sources are what the plane reads from outside it, without what they gave.
+  sources?: SourceStatus[];
+}
+
+// SourceStatus is how a source of a plane was last read for a cluster.
+export interface SourceStatus {
+  name: string;
+  // readAt is when the value in use was read.
+  readAt?: string;
+  // updateAvailable is that the source has another value, which waits for the cluster's next blueprint version.
+  updateAvailable?: boolean;
+  // message is why it could not be read again.
+  message?: string;
 }
 
 // Kind says that what is listed with clusters is something else, and is left out for a cluster.
@@ -219,6 +232,8 @@ export interface PlaneSpec {
   namespace?: string;
   components: Array<{ name: string; type: string; dependsOn?: string[] }>;
   outputs?: Array<{ name: string }>;
+  // autoUpdate is that a changed value is applied at once.
+  sources?: Array<{ name: string; type: string; autoUpdate?: boolean }>;
 }
 
 export interface Plane {
