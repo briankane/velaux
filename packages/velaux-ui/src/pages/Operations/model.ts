@@ -313,20 +313,25 @@ export function workflowState(op: Operation, w: OperationWorkflow): { tone: Tone
 // removeStep is the type of the step in which a removal lets its target go.
 const removeStep = 'remove-target';
 
+// upgradeStep is the type of the step in which an addon's new version is installed.
+const upgradeStep = 'upgrade-addon';
+
 // moveStep is the type of the step in which a migration applies the new type.
 const moveStep = 'migrate-component';
 
 // changeSteps are the types of the steps that make the change a hook is for, which goes ahead when the run is skipped.
-const changeSteps = [removeStep, moveStep];
+const changeSteps = [removeStep, upgradeStep, moveStep];
 
 // targetName is what people call what op runs on.
 export const targetName = (op: Operation) => op.targetAlias || op.spec.target?.name || '';
 
 const reached = (phase?: string) => !!phase && phase !== 'pending' && phase !== 'skipped';
 
-// targetWent is whether a removal has let its target go, whatever came after.
+// targetWent is whether a removal or an upgrade has let its target go, whatever came after.
 export const targetWent = (op: Operation) =>
-  !!op.status.workflows?.some((w) => w.steps.some((s) => s.type === removeStep && reached(s.phase)));
+  !!op.status.workflows?.some((w) =>
+    w.steps.some((s) => [removeStep, upgradeStep].includes(s.type) && reached(s.phase))
+  );
 
 // hasMoved is whether a migration has put its target on the new type, whatever came after.
 export const hasMoved = (op: Operation) =>

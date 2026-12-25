@@ -12,6 +12,7 @@ import type { Operation } from './types';
 export const Skipping = (props: { op: Operation; sure: boolean; onSure: (sure: boolean) => void }) => {
   const { op } = props;
   const m = op.spec.migration;
+  const up = op.spec.upgrade;
   const left = notDone(op);
   return (
     <div className="op-skip">
@@ -26,6 +27,10 @@ export const Skipping = (props: { op: Operation; sure: boolean; onSure: (sure: b
                 <Translation>now</Translation>
               </>
             )}
+          </>
+        ) : up ? (
+          <>
+            <Translation>moves to</Translation> {up.to} <Translation>now</Translation>
           </>
         ) : (
           <Translation>is removed now</Translation>
@@ -52,7 +57,7 @@ export const Skipping = (props: { op: Operation; sure: boolean; onSure: (sure: b
           <Translation>{left.length ? 'Migrate Without Them' : 'Migrate Without It'}</Translation>
         ) : (
           <>
-            <Translation>Remove</Translation> {targetName(op)}{' '}
+            <Translation>{up ? 'Upgrade' : 'Remove'}</Translation> {targetName(op)}{' '}
             <Translation>{left.length ? 'Without Them' : 'Without It'}</Translation>
           </>
         )}

@@ -23,6 +23,8 @@ export interface Addon {
   };
   uxPlugins?: KeyValue<string>;
   conditions?: { scenarios?: Record<string, AddonScenario> };
+  /** upgradeHook is what runs before the addon, which is enabled, moves to this version. */
+  upgradeHook?: AddonUpgradeHook;
 }
 
 /** AddonRemoval is how the removal of an addon somebody disabled stands. Until it is Going, all it installed is there. */
@@ -41,6 +43,26 @@ export interface AddonRemovalHook {
   step: string;
 }
 
+/** AddonUpgrade is an upgrade that waits for an Operation. Until that lets it go the addon stays at from. */
+export interface AddonUpgrade {
+  state: 'Waiting' | 'Running' | 'Failed';
+  from: string;
+  to: string;
+  started: string;
+  /** reason is what it is Waiting for. */
+  reason?: string;
+  operation?: string;
+  canOpen?: boolean;
+}
+
+/** AddonUpgradeHook is the OperationTemplate that runs before an addon moves between two versions, and the step in which it does. */
+export interface AddonUpgradeHook {
+  template: string;
+  step: string;
+  from: string;
+  to: string;
+}
+
 export interface AddonStatus {
   args: any;
   phase: 'disabled' | 'enabled' | 'enabling' | 'suspend' | 'disabling' | '';
@@ -54,6 +76,7 @@ export interface AddonStatus {
   managedBy?: AddonManager;
   removal?: AddonRemoval;
   removalHook?: AddonRemovalHook;
+  upgrade?: AddonUpgrade;
 }
 
 // AddonManager is the Application whose addon component installed an addon; the
@@ -105,6 +128,7 @@ export interface AddonBaseStatus {
   phase: 'disabled' | 'enabled' | 'enabling' | 'suspend' | 'disabling';
   managedBy?: AddonManager;
   removal?: AddonRemoval;
+  upgrade?: AddonUpgrade;
   /** The version installed. */
   version?: string;
 }

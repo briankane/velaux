@@ -127,6 +127,8 @@ export interface Operation {
     migration?: { from: string; to: string; revision: string; changedBy?: string };
     // removal is set where it removes its target.
     removal?: { uid: string };
+    // upgrade is set where it upgrades its target, an addon.
+    upgrade?: { uid: string; from: string; to: string };
   };
   status: {
     // phase is empty until KubeVela has taken the Operation up.
@@ -164,7 +166,7 @@ export interface Operation {
     skipped?: { by?: string; time: string };
   };
   // The rest is VelaUX's: where the Operation is, and what the person asking may do to it now.
-  // env is empty for one that removes a Tenant, a Project or an addon.
+  // env is empty for one that removes a Tenant, a Project or an addon, or upgrades an addon.
   env: string;
   // sharedNamespace is whether other environments have its namespace too, with nothing to say which it is for.
   sharedNamespace?: boolean;
@@ -174,7 +176,8 @@ export interface Operation {
   may: OperationAction[];
   // approvalRefused is why the person may not give the approval it waits for.
   approvalRefused?: string;
-  // dropped is whether the application has moved on from the migration this did not finish.
+  // dropped is whether nothing waits for it any more: its application has moved on from the migration it did not finish, or its
+  // addon from the upgrade.
   dropped?: boolean;
   // targetAlias is what people call the Tenant it removes.
   targetAlias?: string;

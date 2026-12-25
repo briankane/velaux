@@ -71,6 +71,7 @@ type AddonService interface {
 	ListEnabledAddon(ctx context.Context) ([]*apis.AddonBaseStatus, error)
 	ListAddonsBeingRemoved(ctx context.Context) ([]*apis.AddonBaseStatus, error)
 	UpdateAddon(ctx context.Context, name string, args apis.EnableAddonRequest) error
+	CancelAddonUpgrade(ctx context.Context, name string) error
 	Init(ctx context.Context) error
 }
 
@@ -203,6 +204,7 @@ func (u *addonServiceImpl) GetAddon(ctx context.Context, name string, registry s
 	} else {
 		klog.V(4).Infof("crate definitions of addon %s not listed: %v", name, err)
 	}
+	a.UpgradeHook = u.upgradeHook(ctx, name, addon.Version)
 	return a, nil
 }
 
@@ -286,6 +288,7 @@ func (u *addonServiceImpl) StatusAddon(ctx context.Context, name string) (*apis.
 		RenderDriftError: status.RenderDriftError,
 	}
 	u.addRemoval(ctx, &app, &res)
+	u.addUpgrade(ctx, &app, &res)
 
 	var sec v1.Secret
 	err = u.KubeClient.Get(ctx, client.ObjectKey{
@@ -525,7 +528,8 @@ func (u *addonServiceImpl) DisableAddon(ctx context.Context, name string, force 
 	return nil
 }
 
-// ListEnabledAddon lists the addons whose Application is running and stays. Other
+// ListEnabledAddon lists the addons whose Application is running and stays, and
+// those whose upgrade waits for an Operation, at the version installed. Other
 // Applications an addon installs, such as its crates', carry its name too, so
 // only the one named for the addon counts.
 func (u *addonServiceImpl) ListEnabledAddon(ctx context.Context) ([]*apis.AddonBaseStatus, error) {
@@ -536,15 +540,21 @@ func (u *addonServiceImpl) ListEnabledAddon(ctx context.Context) ([]*apis.AddonB
 	var response []*apis.AddonBaseStatus
 	for _, application := range apps.Items {
 		if addonName := application.Labels[oam.LabelAddonName]; addonName != "" && application.Name == addonutil.Addon2AppName(addonName) {
-			if application.Status.Phase != common2.ApplicationRunning || application.DeletionTimestamp != nil {
+			upgrade := u.addonUpgrade(ctx, &application)
+			if (application.Status.Phase != common2.ApplicationRunning && upgrade == nil) || application.DeletionTimestamp != nil {
 				continue
 			}
-			response = append(response, &apis.AddonBaseStatus{
+			status := &apis.AddonBaseStatus{
 				Name:      addonName,
-				Phase:     convertAppStateToAddonPhase(application.Status.Phase),
+				Phase:     apis.AddonPhaseEnabled,
 				Version:   application.Labels[oam.LabelAddonVersion],
 				ManagedBy: addonManager(&application),
-			})
+				Upgrade:   upgrade,
+			}
+			if upgrade != nil {
+				status.Version = upgrade.From
+			}
+			response = append(response, status)
 		}
 	}
 	return response, nil
@@ -616,15 +626,6 @@ func hasAddon(addons []*pkgaddon.UIData, name string) bool {
 		}
 	}
 	return false
-}
-
-func convertAppStateToAddonPhase(state common2.ApplicationPhase) apis.AddonPhase {
-	switch state {
-	case common2.ApplicationRunning:
-		return apis.AddonPhaseEnabled
-	default:
-		return apis.AddonPhaseEnabling
-	}
 }
 
 func renderAddonCustomUISchema(ctx context.Context, cli client.Client, addonName string, defaultSchema []*schema.UIParameter) []*schema.UIParameter {

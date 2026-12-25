@@ -1702,5 +1702,21 @@
   "Nothing it installed has been taken down.": "它安装的内容尚未移除。",
   "Nothing it installed is taken down until its Operation lets it go.": "在其 Operation 放行之前，不会移除它安装的任何内容。",
   "Nothing it installed has been taken down. It goes once the Operation succeeds, or somebody skips it.": "它安装的内容尚未移除。Operation 成功或有人跳过后才会移除。",
-  "It goes once this Operation succeeds or is skipped.": "在此 Operation 成功或被跳过后移除。"
+  "It goes once this Operation succeeds or is skipped.": "在此 Operation 成功或被跳过后移除。",
+  "is not installed until it reaches": "不会安装，直到运行至",
+  "stays at": "将保持在",
+  "{{name}} is being upgraded to {{to}}": "{{name}} 正在升级到 {{to}}",
+  "{{name}} is still at {{from}}, and its Operation failed": "{{name}} 仍为 {{from}}，其 Operation 失败",
+  "{{from}} stays installed until this is sorted out.": "在此问题解决之前，{{from}} 将保持已安装状态。",
+  "{{from}} stays installed until its Operation lets the upgrade go.": "在其 Operation 放行升级之前，{{from}} 将保持已安装状态。",
+  "It moves to {{to}} once the Operation succeeds, or somebody skips it.": "Operation 成功或有人跳过后，它会升级到 {{to}}。",
+  "Cancel Upgrade": "取消升级",
+  "Upgrading": "升级中",
+  "Upgrade Failed": "升级失败",
+  "was upgraded, but a step after it failed": "已升级，但之后的步骤失败",
+  "has not been upgraded": "尚未升级",
+  "Its upgrade was cancelled or asked for again since, so nothing waits for this.": "此后其升级已取消或重新发起，因此没有任何内容等待此 Operation。",
+  "It stays at": "它保持在",
+  "It moves to": "它会升级到",
+  "once this Operation succeeds or is skipped.": "，在此 Operation 成功或被跳过后。"
 }

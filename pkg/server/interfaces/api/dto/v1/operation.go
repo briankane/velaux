@@ -39,7 +39,8 @@ type ListOperationsResponse struct {
 // OperationBase is an Operation as KubeVela has it, with where it is in VelaUX and what the person asking may do to it.
 type OperationBase struct {
 	v2alpha1.Operation `json:",inline"`
-	// Env is the environment whose namespace it is in, or empty for one that removes a Tenant or a Project.
+	// Env is the environment whose namespace it is in, or empty for one that removes a Tenant, a Project or an addon, or that
+	// upgrades an addon.
 	Env string `json:"env"`
 	// SharedNamespace is whether other environments have that namespace too, with nothing to say which it is for.
 	SharedNamespace bool `json:"sharedNamespace,omitempty"`
@@ -53,7 +54,7 @@ type OperationBase struct {
 	// ApprovalRefused is why the person may not give the approval it waits for.
 	ApprovalRefused string `json:"approvalRefused,omitempty"`
 	// Dropped is whether its application has moved on from the migration it did not finish, by going back to the old type or
-	// changing it again.
+	// changing it again, or its addon no longer waits for the upgrade.
 	Dropped bool `json:"dropped,omitempty"`
 	// You is the person's name as KubeVela records it.
 	You string `json:"you"`

@@ -21,6 +21,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
 import {
+  cancelAddonUpgrade,
   getAddonsDetails,
   getAddonsStatus,
   disableAddon,
@@ -45,6 +46,7 @@ import type {
   AddonRemoval,
   AddonRemovalHook,
   AddonStatus,
+  AddonUpgrade,
   AddonUpgradeCheck,
   EnableAddonRequest,
   ApplicationStatus,
@@ -66,6 +68,7 @@ import { addonLabel, addonTone } from '../card-conten';
 import { AddonDriftCard } from '../drift';
 import { AddonPlanCard, planSummary } from '../plan';
 import { AddonRemovalCard, DisableAddon, removalHeld } from '../removal';
+import { AddonUpgradeCard, UpgradeFirst } from '../upgrade';
 import { BiCodeBlock, BiLaptop } from 'react-icons/bi';
 
 const { Col, Row } = Grid;
@@ -91,6 +94,8 @@ type State = {
   managedBy?: AddonManager;
   removal?: AddonRemoval;
   removalHook?: AddonRemovalHook;
+  upgrade?: AddonUpgrade;
+  cancelling?: boolean;
   showStatusVisible: boolean;
   mode?: 'new' | 'edit';
   version?: string;
@@ -114,6 +119,7 @@ class AddonDetailDialog extends React.Component<Props, State> {
   statusLoop: boolean;
   uiSchemaRef: React.RefObject<UISchema>;
   timeout: NodeJS.Timeout | null;
+  closed = false;
   planTimer: NodeJS.Timeout | null = null;
   planRequest = 0;
   constructor(props: Props) {
@@ -142,6 +148,7 @@ class AddonDetailDialog extends React.Component<Props, State> {
   }
 
   componentWillUnmount(): void {
+    this.closed = true;
     if (this.timeout != null) {
       clearTimeout(this.timeout);
     }
@@ -220,6 +227,12 @@ class AddonDetailDialog extends React.Component<Props, State> {
           }, 4000);
         }
 
+        if (res.upgrade) {
+          this.watchUpgrade();
+        }
+
+        // What was chosen for the new version is not what is there, once an upgrade waits or no longer does.
+        const restore = !!res.upgrade || !!this.state.upgrade;
         let clusters: string[] = [];
         if (res.args) {
           this.form.setValue('properties', res.args);
@@ -228,6 +241,9 @@ class AddonDetailDialog extends React.Component<Props, State> {
             clusters = res.args.clusters;
           }
         } else {
+          if (restore) {
+            this.form.setValue('properties', {});
+          }
           this.setState({ mode: 'new' });
         }
 
@@ -250,16 +266,55 @@ class AddonDetailDialog extends React.Component<Props, State> {
             managedBy: res.managedBy,
             removal: res.removal,
             removalHook: res.removalHook,
+            upgrade: res.upgrade,
             enabledClusters: enabledClusters,
             renderDrift: res.renderDrift,
             renderDriftError: res.renderDriftError,
           },
-          this.schedulePlan
+          () => {
+            this.schedulePlan();
+            if (restore && res.installedVersion) {
+              this.changeVersion(res.installedVersion);
+            }
+          }
         );
       })
       .catch(() => {
         this.setState({ statusLoading: false });
       });
+  };
+
+  // watchUpgrade follows an upgrade that waits, and leaves alone what is being typed or chosen meanwhile. Once it waits no
+  // more, everything is read again.
+  watchUpgrade = () => {
+    if (this.timeout != null) {
+      clearTimeout(this.timeout);
+    }
+    this.statusLoop = false;
+    this.timeout = setTimeout(async () => {
+      const res: AddonStatus | undefined = await getAddonsStatus({
+        name: this.props.addonName,
+        customError: true,
+      }).catch(() => undefined);
+      if (this.closed) {
+        return;
+      }
+      if (res && !res.upgrade) {
+        this.loadAddonStatus();
+        return;
+      }
+      if (res) {
+        this.setState({ upgrade: res.upgrade, addonsStatus: res.appStatus });
+      }
+      this.watchUpgrade();
+    }, 4000);
+  };
+
+  cancelUpgrade = () => {
+    this.setState({ cancelling: true });
+    cancelAddonUpgrade({ name: this.props.addonName })
+      .then(() => this.loadAddonStatus())
+      .finally(() => this.setState({ cancelling: false }));
   };
 
   loadAddonEndpoints = () => {
@@ -438,6 +493,8 @@ class AddonDetailDialog extends React.Component<Props, State> {
       addonsStatus,
       managedBy,
       removal,
+      upgrade,
+      cancelling,
       showStatusVisible,
       version,
       clusters,
@@ -458,7 +515,9 @@ class AddonDetailDialog extends React.Component<Props, State> {
     const showName = (
       <span className="addon-detail-title">
         {addonDetailInfo?.name ? addonDetailInfo.name : <Translation>Addon Detail</Translation>}
-        {status && <StatusBadge tone={addonTone(status, removal)} label={addonLabel(status, removal)} />}
+        {status && (
+          <StatusBadge tone={addonTone(status, removal, upgrade)} label={addonLabel(status, removal, upgrade)} />
+        )}
       </span>
     );
     addonDetailInfo?.uiSchema?.map((item) => {
@@ -496,6 +555,9 @@ class AddonDetailDialog extends React.Component<Props, State> {
     }
 
     const held = removalHeld(removal);
+    // The details are of the version chosen last, which the picker may have left, and the card tells of one asked for.
+    const hook = addonDetailInfo?.upgradeHook;
+    const first = !held && hook && hook.to === version && hook.to !== upgrade?.to ? hook : undefined;
     if (!held && (status === 'enabled' || status === 'enabling' || status === 'disabling')) {
       buttons.push(
         <Permission
@@ -604,7 +666,21 @@ class AddonDetailDialog extends React.Component<Props, State> {
 
             {held && <AddonRemovalCard name={addonName} removal={removal!} />}
 
-            {!held && addonsStatus && addonsStatus.status && (
+            {upgrade && (
+              <AddonUpgradeCard
+                name={addonName}
+                upgrade={upgrade}
+                cancel={
+                  <Permission request={{ resource: `addon:${addonName}`, action: 'update' }} project={''}>
+                    <Button onClick={this.cancelUpgrade} loading={cancelling} disabled={!!managedBy}>
+                      <Translation>Cancel Upgrade</Translation>
+                    </Button>
+                  </Permission>
+                }
+              />
+            )}
+
+            {!held && !upgrade && addonsStatus && addonsStatus.status && (
               <Row>
                 <Col span={16}>
                   <Message
@@ -660,6 +736,7 @@ class AddonDetailDialog extends React.Component<Props, State> {
                       value={version}
                     />
                   </Form.Item>
+                  {first && <UpgradeFirst name={addonName} hook={first} />}
                   {addonDetailInfo?.system && (addonDetailInfo.system.vela || addonDetailInfo.system.kubernetes) && (
                     <Message type="notice" shape="inline" size="medium" className="addon-requirements">
                       <Translation>This version requires</Translation>
@@ -829,7 +906,9 @@ class AddonDetailDialog extends React.Component<Props, State> {
             check={upgradeCheck.check}
             onAccept={(acknowledge) => this.upgradeAddon({ ...upgradeCheck.params, acknowledge })}
             onClose={() => this.setState({ upgradeCheck: undefined })}
-          />
+          >
+            {first && <UpgradeFirst name={addonName} hook={first} />}
+          </UpgradeAcknowledgeDialog>
         )}
         {showStatusVisible && (
           <StatusShow

@@ -8,7 +8,7 @@ import Empty from '../../../../components/Empty';
 import { Chip, ResourceCard, ResourceGrid } from '../../../../components/ResourceCard';
 import type { Tone } from '../../../../components/StatusBadge';
 import { If } from '../../../../components/If';
-import type { Addon, AddonBaseStatus, AddonRemoval } from '@velaux/data';
+import type { Addon, AddonBaseStatus, AddonRemoval, AddonUpgrade } from '@velaux/data';
 import { intersectionArray } from '../../../../utils/common';
 import { removalHeld } from '../removal';
 
@@ -77,12 +77,12 @@ class CardContent extends React.Component<Props, State> {
           <ResourceGrid>
             {orderAddonList.map((item: Addon) => {
               const { name, icon, version, description, tags, registryName } = item;
-              const { phase, removal } = installed.find((a) => a.name == name) || {};
+              const { phase, removal, upgrade } = installed.find((a) => a.name == name) || {};
               return (
                 <ResourceCard
                   key={name}
-                  tone={addonTone(phase, removal)}
-                  badge={addonLabel(phase, removal)}
+                  tone={addonTone(phase, removal, upgrade)}
+                  badge={addonLabel(phase, removal, upgrade)}
                   icon={<AddonIcon icon={icon} initials={nameUpper(name)} />}
                   title={name}
                   onOpen={() => clickAddon(name)}
@@ -129,9 +129,12 @@ const AddonIcon = (props: { icon?: string; initials: string }) => {
 };
 
 // addonTone colours an addon by its phase; one never enabled is neutral.
-export function addonTone(phase?: string, removal?: AddonRemoval): Tone {
-  if (removal?.state === 'Failed') {
+export function addonTone(phase?: string, removal?: AddonRemoval, upgrade?: AddonUpgrade): Tone {
+  if (removal?.state === 'Failed' || upgrade?.state === 'Failed') {
     return 'failed';
+  }
+  if (upgrade) {
+    return 'progressing';
   }
   switch (phase) {
     case 'enabled':
@@ -147,9 +150,12 @@ export function addonTone(phase?: string, removal?: AddonRemoval): Tone {
 }
 
 // addonLabel names an addon's phase as its badge shows it.
-export function addonLabel(phase?: string, removal?: AddonRemoval): string {
+export function addonLabel(phase?: string, removal?: AddonRemoval, upgrade?: AddonUpgrade): string {
   if (removal?.state === 'Failed') {
     return 'Removal Failed';
+  }
+  if (upgrade) {
+    return upgrade.state === 'Failed' ? 'Upgrade Failed' : 'Upgrading';
   }
   switch (phase) {
     case 'enabled':

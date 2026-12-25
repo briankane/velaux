@@ -29,6 +29,7 @@ import (
 
 	workflowv1alpha1 "github.com/kubevela/workflow/api/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
 	"github.com/oam-dev/kubevela/apis/types"
 	oamoperation "github.com/oam-dev/kubevela/pkg/oam/operation"
@@ -42,9 +43,10 @@ import (
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
 
-// The Operation that removes a Tenant, a Project or an addon is in vela-system, in no environment and no project, so VelaUX's own
-// roles say nothing of it. It is read and acted on as the person themselves, and the hub decides. An addon's is VelaUX's
-// Administrators' too, who enable and disable addons: they may open, restart and skip it whatever the hub lets them do.
+// The Operation that removes a Tenant, a Project or an addon, or that upgrades an addon, is in vela-system, in no environment and
+// no project, so VelaUX's own roles say nothing of it. It is read and acted on as the person themselves, and the hub decides. An
+// addon's is VelaUX's Administrators' too, who enable, upgrade and disable addons: they may open, restart and skip it whatever
+// the hub lets them do.
 
 // signedIn is the person signed in. Without impersonation the hub can't tell who is asking, so nobody is.
 func (o *operationServiceImpl) signedIn(ctx context.Context) (*model.User, error) {
@@ -79,8 +81,8 @@ type removalAccess struct {
 	themselves, administrator context.Context
 }
 
-// addonRemovalKey has the removalAccess of whoever acts on the removal of an addon.
-type addonRemovalKey struct{}
+// addonOperationKey has the removalAccess of whoever acts on the removal or the upgrade of an addon.
+type addonOperationKey struct{}
 
 // removalAccess is how the person gets at removals, or why they can't at all. A key is for what its permission sets say, and the
 // Global Portal may lend less than somebody's platform role, so neither makes an Administrator.
@@ -102,20 +104,25 @@ func (o *operationServiceImpl) removalAccess(ctx context.Context) (removalAccess
 	return by, nil
 }
 
-// acting is ctx, which has read op, acting on it. What it may ask for on the removal of an addon depends on the action.
+// acting is ctx, which has read op, acting on it. What it may ask for on the Operation of an addon depends on the action.
 func (by removalAccess) acting(ctx context.Context, op *v2alpha1.Operation) context.Context {
-	if !removesAddon(op) || by.administrator == nil {
+	if !actsOnAddon(op) || by.administrator == nil {
 		return ctx
 	}
-	return context.WithValue(ctx, addonRemovalKey{}, by)
+	return context.WithValue(ctx, addonOperationKey{}, by)
 }
 
-func removesAddon(op *v2alpha1.Operation) bool {
-	return op.Spec.Removal != nil && op.Spec.Target != nil && op.Spec.Target.Kind == v2alpha1.OperationTargetAddon
+// inNoEnvironment is whether op is the kind this file is about.
+func inNoEnvironment(op *v2alpha1.Operation) bool {
+	return op.Spec.Removal != nil || op.Spec.Upgrade != nil
 }
 
-// askOfAddonRemoval asks as the person themselves, and where the hub refuses them, a restart or a skip as an Administrator.
-func (o *operationServiceImpl) askOfAddonRemoval(by removalAccess, op *v2alpha1.Operation, request v2alpha1.OperationRequest, opts ...client.SubResourcePatchOption) error {
+func actsOnAddon(op *v2alpha1.Operation) bool {
+	return inNoEnvironment(op) && op.Spec.Target != nil && op.Spec.Target.Kind == v2alpha1.OperationTargetAddon
+}
+
+// askOfAddonOperation asks as the person themselves, and where the hub refuses them, a restart or a skip as an Administrator.
+func (o *operationServiceImpl) askOfAddonOperation(by removalAccess, op *v2alpha1.Operation, request v2alpha1.OperationRequest, opts ...client.SubResourcePatchOption) error {
 	err := error(apierrors.NewForbidden(v2alpha1.SchemeGroupVersion.WithResource("operations").GroupResource(), op.Name,
 		fmt.Errorf("an Administrator may only restart or skip it")))
 	if by.themselves != nil {
@@ -142,7 +149,7 @@ func (o *operationServiceImpl) listRemovals(ctx context.Context, opts apisv1.Lis
 		}
 	}
 	if by.administrator != nil {
-		return o.listRemovalsAs(by.administrator, by, opts, found, removesAddon)
+		return o.listRemovalsAs(by.administrator, by, opts, found, actsOnAddon)
 	}
 	return nil
 }
@@ -156,20 +163,20 @@ func (o *operationServiceImpl) listRemovalsAs(ctx context.Context, by removalAcc
 	case meta.IsNoMatchError(err):
 		return bcode.ErrOperationsNotServed
 	case err != nil:
-		klog.Warningf("failed to list the operations that remove Tenants, Projects and addons: %s", err.Error())
+		klog.Warningf("failed to list the operations that remove Tenants, Projects and addons, or upgrade addons: %s", err.Error())
 		found.unreadable = append(found.unreadable, types.DefaultKubeVelaNS)
 		return nil
 	}
 	before := len(found.operations)
 	for i := range ops.Items {
-		if op := &ops.Items[i]; op.Spec.Removal != nil && wants(op) && (opts.Status == "" || string(op.Status.Phase) == opts.Status) {
+		if op := &ops.Items[i]; inNoEnvironment(op) && wants(op) && (opts.Status == "" || string(op.Status.Phase) == opts.Status) {
 			found.add(removalBase(op))
 		}
 	}
 	added := found.operations[before:]
 	var addons, others []*apisv1.OperationBase
 	for _, base := range added {
-		if removesAddon(&base.Operation) {
+		if actsOnAddon(&base.Operation) {
 			addons = append(addons, base)
 		} else {
 			others = append(others, base)
@@ -205,7 +212,7 @@ func (o *operationServiceImpl) findRemoval(ctx context.Context, name string) (co
 	if err != nil {
 		return nil, nil, err
 	}
-	if !removesAddon(&base.Operation) {
+	if !actsOnAddon(&base.Operation) {
 		return nil, nil, bcode.ErrOperationNotExist
 	}
 	return by.acting(by.administrator, &base.Operation), base, nil
@@ -220,14 +227,14 @@ func (o *operationServiceImpl) readRemoval(ctx context.Context, name string) (*a
 		return nil, bcode.ErrOperationNotExist
 	case err != nil:
 		return nil, err
-	case op.Spec.Removal == nil:
+	case !inNoEnvironment(op):
 		return nil, bcode.ErrOperationNotExist
 	}
 	return removalBase(op), nil
 }
 
-// MayOpenAddonRemoval is whether the person may read the Operation called name, which removes an addon.
-func (o *operationServiceImpl) MayOpenAddonRemoval(ctx context.Context, name string) bool {
+// MayOpenAddonOperation is whether the person may read the Operation called name, which removes or upgrades an addon.
+func (o *operationServiceImpl) MayOpenAddonOperation(ctx context.Context, name string) bool {
 	by, err := o.removalAccess(ctx)
 	if err != nil {
 		return false
@@ -257,16 +264,33 @@ func (o *operationServiceImpl) tenantAlias(ctx context.Context, op *v2alpha1.Ope
 	return t.Annotations[kvtenancy.AnnotationAlias]
 }
 
-// targetWent is whether op, a removal, has got as far as letting its target go, whatever came after.
+// targetWent is whether op, a removal or an upgrade, has got as far as letting its target go, whatever came after.
 func targetWent(op *v2alpha1.Operation) bool {
 	for _, w := range op.Status.Workflows {
 		for _, s := range w.Steps {
-			if s.Type == oamoperation.RemoveStepType && reached(s.Phase) {
+			if (s.Type == oamoperation.RemoveStepType || s.Type == oamoperation.UpgradeStepType) && reached(s.Phase) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// upgradeDropped is whether the addon that op, which stopped short, upgrades no longer waits for it.
+func (o *operationServiceImpl) upgradeDropped(ctx context.Context, op *v2alpha1.Operation) bool {
+	app := &v1beta1.Application{}
+	if err := o.KubeClient.Get(ctx, oamoperation.TargetKey(op.Spec.Target), app); err != nil {
+		if !apierrors.IsNotFound(err) {
+			klog.Warningf("failed to read the addon that the operation %s upgrades: %s", op.Name, err.Error())
+		}
+		return apierrors.IsNotFound(err)
+	}
+	up, err := tenancy.AddonUpgrade(ctx, o.KubeClient, app)
+	if err != nil {
+		klog.Warningf("failed to find how the upgrade of addon %s stands: %s", op.Spec.Target.Name, err.Error())
+		return false
+	}
+	return up == nil || up.Operation != op.Name
 }
 
 func reached(phase workflowv1alpha1.WorkflowStepPhase) bool {

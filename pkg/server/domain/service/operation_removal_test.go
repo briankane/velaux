@@ -302,11 +302,11 @@ func TestMayOpenARemoval(t *testing.T) {
 	op := kafkaGoing(v2alpha1.OperationPhaseFailed)
 	h := removalsHub(t, op)
 	for who, want := range map[string]bool{"niamh": true, "maeve": true, "oisin": false, "conor": false, "left": false, "retired": false, "": false} {
-		assert.Equal(t, want, h.svc.MayOpenAddonRemoval(signedInAs(who, ""), op.Name), "as %q", who)
+		assert.Equal(t, want, h.svc.MayOpenAddonOperation(signedInAs(who, ""), op.Name), "as %q", who)
 	}
 	require.NoError(t, features.APIServerMutableFeatureGate.Set("EnableImpersonation=false"))
 	defer func() { require.NoError(t, features.APIServerMutableFeatureGate.Set("EnableImpersonation=true")) }()
-	assert.False(t, h.svc.MayOpenAddonRemoval(signedInAs("niamh", ""), op.Name), "the hub could not tell who asks")
+	assert.False(t, h.svc.MayOpenAddonOperation(signedInAs("niamh", ""), op.Name), "the hub could not tell who asks")
 }
 
 // kafkaGoing is the Operation that removes the addon kafka.
@@ -341,7 +341,7 @@ func TestAnAdministratorSeesToTheRemovalOfAnAddon(t *testing.T) {
 			got, err := h.svc.DetailOperation(maeve, "", "", op.Name)
 			require.NoError(t, err)
 			assert.ElementsMatch(t, []v2alpha1.OperationAction{restart, skip}, got.May)
-			assert.True(t, h.svc.MayOpenAddonRemoval(maeve, op.Name))
+			assert.True(t, h.svc.MayOpenAddonOperation(maeve, op.Name))
 			_, err = h.svc.CheckRestart(maeve, "", "", op.Name, v2alpha1.OperationRequest{})
 			require.NoError(t, err)
 			_, err = h.svc.ActOnOperation(maeve, "", "", op.Name, v2alpha1.OperationRequest{Action: restart})
@@ -362,7 +362,7 @@ func TestAnAdministratorSeesToTheRemovalOfAnAddon(t *testing.T) {
 				require.Error(t, err, how)
 				_, err = h.svc.ActOnOperation(ctx, "", "", op.Name, v2alpha1.OperationRequest{Action: skip})
 				require.Error(t, err, how)
-				assert.False(t, h.svc.MayOpenAddonRemoval(ctx, op.Name), how)
+				assert.False(t, h.svc.MayOpenAddonOperation(ctx, op.Name), how)
 				listed, err := h.svc.ListOperations(ctx, apisv1.ListOperationOptions{})
 				require.NoError(t, err, how)
 				assert.Empty(t, listed.Operations, how)

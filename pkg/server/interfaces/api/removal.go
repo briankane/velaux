@@ -26,14 +26,14 @@ import (
 	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 )
 
-// removal is the API for the Operations that remove Tenants, Projects and addons. They are in no project, so VelaUX's own
-// project roles say nothing of them: any signed-in person may call it, and the hub decides what they see and do. VelaUX's
-// Administrators may also open, restart and skip those that remove addons.
+// removal is the API for the Operations that remove Tenants, Projects and addons, or upgrade addons. They are in no project, so
+// VelaUX's own project roles say nothing of them: any signed-in person may call it, and the hub decides what they see and do.
+// VelaUX's Administrators may also open, restart and skip those of addons.
 type removal struct {
 	OperationService service.OperationService `inject:""`
 }
 
-// NewRemoval is the API for the Operations that remove Tenants, Projects and addons.
+// NewRemoval is the API for the Operations that remove Tenants, Projects and addons, or upgrade addons.
 func NewRemoval() Interface {
 	return &removal{}
 }
@@ -43,7 +43,7 @@ func (r *removal) GetWebServiceRoute() *restful.WebService {
 	ws.Path(versionPrefix+"/removals").
 		Consumes(restful.MIME_XML, restful.MIME_JSON).
 		Produces(restful.MIME_JSON, restful.MIME_XML).
-		Doc("api for the Operations that remove Tenants, Projects and addons")
+		Doc("api for the Operations that remove Tenants, Projects and addons, or upgrade addons")
 	operationRoutes(ws, "", []string{"operation"}, func(b *restful.RouteBuilder, _ string) {}, func() service.OperationService { return r.OperationService })
 	ws.Filter(authCheckFilter)
 	return ws
