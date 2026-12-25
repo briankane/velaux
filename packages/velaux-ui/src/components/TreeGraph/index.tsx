@@ -37,7 +37,14 @@ import { lanesNeeded, orthoPath, routeDefaults, routeEdges } from './orthogonal'
 import { Link } from 'dva/router';
 import { Dropdown, Menu, Tag, Balloon } from '@alifd/next';
 import { FaEllipsisV } from 'react-icons/fa';
-import { BsArrowReturnRight, BsBox, BsDatabase, BsGearWideConnected, BsLayers, BsShare } from 'react-icons/bs';
+import {
+  BsArrowReturnRight,
+  BsBox,
+  BsDatabase,
+  BsGearWideConnected,
+  BsLayers,
+  BsBoundingBoxCircles,
+} from 'react-icons/bs';
 
 import { StatusBadge } from '../StatusBadge';
 import type { Tone } from '../StatusBadge';
@@ -355,12 +362,12 @@ function renderSpokeNode(node: GraphNode) {
   return hoverCard(
     <div
       className={classNames('graph-node', 'graph-node-source', 'graph-node-edge', `tone-${spoke.tone}`, {
-        'graph-node-here': spoke.here,
+        'graph-node-shared': spoke.shared,
       })}
       style={{ ...placeAt(node, true) }}
     >
       <div className="icon">
-        {spoke.blueprint ? <BsLayers /> : spoke.shared ? <BsShare /> : <img src={kubernetes} />}
+        {spoke.blueprint ? <BsLayers /> : spoke.shared ? <BsBoundingBoxCircles /> : <img src={kubernetes} />}
       </div>
       <div className="component-node-body">
         <div className="name">
@@ -371,7 +378,10 @@ function renderSpokeNode(node: GraphNode) {
             {spoke.label && <StatusBadge tone={spoke.tone} label={i18n.t(spoke.label)} />}
           </div>
           <div className="definition-line">
-            <span className="definition-version">{spoke.line}</span>
+            <span className="definition-version">
+              {spoke.shared && <span className="graph-node-kind">{i18n.t('Shared').toString()} · </span>}
+              {spoke.line}
+            </span>
           </div>
         </div>
       </div>

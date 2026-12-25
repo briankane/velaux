@@ -107,10 +107,6 @@
     line-height: 20px;
   }
 
-  .graph-node.graph-node-here {
-    box-shadow: 0 0 0 2px var(--primary-color);
-  }
-
   .graph-node.node-error {
     box-shadow: 1px 1px 1px (var(--danger-color));
   }
@@ -144,6 +140,22 @@
     .icon {
       color: var(--primary-color);
       font-size: 18px;
+    }
+  }
+
+  // Shared infrastructure stands apart from the clusters around it by its icon and the word before its blueprint.
+  .graph-node.graph-node-shared {
+    .icon svg {
+      box-sizing: border-box;
+      width: 30px;
+      height: 30px;
+      padding: 6px;
+      color: #fff;
+      background: #7c3aed;
+      border-radius: 6px;
+    }
+    .graph-node-kind {
+      color: #7c3aed;
     }
   }
 

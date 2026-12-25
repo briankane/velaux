@@ -51,7 +51,6 @@ export interface TreeNode {
     blueprint?: boolean;
     shared?: boolean;
     message?: string;
-    here?: boolean;
   };
 }
 

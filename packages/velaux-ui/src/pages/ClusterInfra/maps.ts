@@ -25,7 +25,7 @@ const health: Record<PlanePhase, NonNullable<TreeNode['plane']>['health']> = {
   Removing: 'waiting',
 };
 
-// spokeOf is a cluster on a map. here marks the one the map is of.
+// spokeOf is a cluster on a map. here is whether it is the one the map is of, which leads nowhere.
 export function spokeOf(c: FleetCluster, here = false): TreeNode {
   const waits = unmet(c);
   return {
@@ -39,7 +39,6 @@ export function spokeOf(c: FleetCluster, here = false): TreeNode {
           ? undefined
           : `${placeLink({ name: c.metadata.name, kind: c.kind }, c.metadata.namespace)}/graph`,
       message: waits[0]?.message || c.status.health?.message,
-      here,
       shared: !!c.kind,
     },
   };
@@ -188,7 +187,6 @@ export function blueprintTree(b: Blueprint, r: BlueprintRevision): TreeNode {
       tone: 'neutral',
       line,
       blueprint: true,
-      here,
       to: here ? undefined : blueprintLink(name, b.metadata.namespace),
     },
   });
