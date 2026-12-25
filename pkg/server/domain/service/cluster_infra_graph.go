@@ -48,11 +48,27 @@ func (s *clusterInfraServiceImpl) Graph(ctx context.Context, name string) (*apis
 	if name == "" {
 		return s.graphOf(ctx, nil)
 	}
-	return s.graphOf(ctx, func(f *fleet) (*v1beta1.SpokeCluster, error) { return f.find(name) })
+	return s.graphOf(ctx, around(func(f *fleet) (*v1beta1.SpokeCluster, error) { return f.find(name) }))
 }
 
-// graphOf is the graph of the cluster or shared infrastructure that find has, or of them all.
-func (s *clusterInfraServiceImpl) graphOf(ctx context.Context, find func(*fleet) (*v1beta1.SpokeCluster, error)) (*apisv1.FleetGraph, error) {
+// choice is which clusters and shared infrastructure a graph has.
+type choice func(sc *v1beta1.SpokeCluster) bool
+
+// around chooses what find has, with what it requires and what requires it.
+func around(find func(*fleet) (*v1beta1.SpokeCluster, error)) func(*fleet) (choice, error) {
+	return func(f *fleet) (choice, error) {
+		sc, err := find(f)
+		if err != nil {
+			return nil, err
+		}
+		return func(o *v1beta1.SpokeCluster) bool {
+			return o.UID == sc.UID || o.Namespace == sc.Namespace && (requires(o, sc.Name) || requires(sc, o.Name))
+		}, nil
+	}
+}
+
+// graphOf is the graph of what choose has or, where that is nil, of them all.
+func (s *clusterInfraServiceImpl) graphOf(ctx context.Context, choose func(*fleet) (choice, error)) (*apisv1.FleetGraph, error) {
 	f, clusters, err := s.all(ctx)
 	if err != nil {
 		return nil, err
@@ -67,18 +83,15 @@ func (s *clusterInfraServiceImpl) graphOf(ctx context.Context, find func(*fleet)
 		}
 	}
 	spokes := f.spokes
-	if find != nil {
-		sc, err := find(f)
+	if choose != nil {
+		chosen, err := choose(f)
 		if err != nil {
 			return nil, err
-		}
-		near := func(o *v1beta1.SpokeCluster) bool {
-			return o.UID == sc.UID || o.Namespace == sc.Namespace && (requires(o, sc.Name) || requires(sc, o.Name))
 		}
 		shown := map[types.NamespacedName]bool{}
 		spokes = nil
 		for i := range f.spokes {
-			if o := &f.spokes[i]; near(o) {
+			if o := &f.spokes[i]; chosen(o) {
 				shown[client.ObjectKeyFromObject(o)] = true
 				spokes = append(spokes, *o)
 			}

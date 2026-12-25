@@ -171,6 +171,48 @@ type ListPlaneResourcesResponse struct {
 	Resources []PlaneResource `json:"resources"`
 }
 
+// PlaneResourceRef names an object in a cluster.
+type PlaneResourceRef struct {
+	APIVersion string
+	Kind       string
+	Namespace  string
+	Name       string
+}
+
+// PlaneResourceDetail is an object a plane made, as it is where it was made.
+type PlaneResourceDetail struct {
+	Resource map[string]interface{} `json:"resource"`
+}
+
+// ClusterInfraYAML is an object as the hub has it. Hidden is set where settings were taken out of it.
+type ClusterInfraYAML struct {
+	YAML   string `json:"yaml"`
+	Hidden bool   `json:"hidden,omitempty"`
+}
+
+// ClusterHistory is what rollouts did to a cluster or to shared infrastructure.
+type ClusterHistory struct {
+	// Entries are the newest first.
+	Entries []ClusterHistoryEntry `json:"entries"`
+	// Revisions are the blueprint versions that the entries name, of those that are still there.
+	Revisions map[string]ClusterBlueprintSpec `json:"revisions"`
+}
+
+// ClusterHistoryEntry is what one rollout did to it.
+type ClusterHistoryEntry struct {
+	v1beta1.ClusterRolloutCluster `json:",inline"`
+	Rollout                       ClusterHistoryRollout `json:"rollout"`
+}
+
+// ClusterHistoryRollout is a rollout in the history of a cluster.
+type ClusterHistoryRollout struct {
+	Name      string                      `json:"name"`
+	Phase     v1beta1.ClusterRolloutPhase `json:"phase,omitempty"`
+	StartTime *metav1.Time                `json:"startTime,omitempty"`
+	// By is who started it.
+	By string `json:"by,omitempty"`
+}
+
 // BlueprintChoice is a ClusterBlueprint a cluster can follow, with its published revisions, the newest first.
 type BlueprintChoice struct {
 	Name      string                    `json:"name"`

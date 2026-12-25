@@ -53,12 +53,21 @@ type ClusterInfraService interface {
 	// Graph is every cluster and what passes between them, or with a name that one and those it requires or that require it.
 	Graph(ctx context.Context, name string) (*apisv1.FleetGraph, error)
 	ListClusterResources(ctx context.Context, name string) (*apisv1.ListPlaneResourcesResponse, error)
+	// ClusterResource is an object that a plane made in a cluster, or that was made for one. It refuses anything else.
+	ClusterResource(ctx context.Context, name string, ref apisv1.PlaneResourceRef) (*apisv1.PlaneResourceDetail, error)
+	// ClusterHistory is what the rollouts that are kept did to a cluster.
+	ClusterHistory(ctx context.Context, name string) (*apisv1.ClusterHistory, error)
+	// ClusterYAML is the SpokeCluster with its settings hidden.
+	ClusterYAML(ctx context.Context, name string) (*apisv1.ClusterInfraYAML, error)
 
 	// ListSharedInfrastructure is the infrastructure that clusters share, each with what a cluster has where it applies.
 	ListSharedInfrastructure(ctx context.Context) (*apisv1.ListSharedInfrastructureResponse, error)
 	DetailSharedInfrastructure(ctx context.Context, namespace, name string) (*apisv1.FleetCluster, error)
 	SharedInfrastructureGraph(ctx context.Context, namespace, name string) (*apisv1.FleetGraph, error)
 	ListSharedInfrastructureResources(ctx context.Context, namespace, name string) (*apisv1.ListPlaneResourcesResponse, error)
+	SharedInfrastructureResource(ctx context.Context, namespace, name string, ref apisv1.PlaneResourceRef) (*apisv1.PlaneResourceDetail, error)
+	SharedInfrastructureHistory(ctx context.Context, namespace, name string) (*apisv1.ClusterHistory, error)
+	SharedInfrastructureYAML(ctx context.Context, namespace, name string) (*apisv1.ClusterInfraYAML, error)
 
 	// ListBlueprintChoices is the blueprints a cluster can follow.
 	ListBlueprintChoices(ctx context.Context, name string) (*apisv1.ListBlueprintChoicesResponse, error)
@@ -71,6 +80,10 @@ type ClusterInfraService interface {
 	ListClusterPlanes(ctx context.Context) (*apisv1.ListClusterPlanesResponse, error)
 	DetailClusterPlane(ctx context.Context, namespace, name string) (*apisv1.ClusterPlane, error)
 	ListClusterPools(ctx context.Context) (*apisv1.ListClusterPoolsResponse, error)
+	DetailClusterPool(ctx context.Context, namespace, name string) (*apisv1.ClusterPool, error)
+	// ClusterPoolGraph is the clusters of a pool and those they require.
+	ClusterPoolGraph(ctx context.Context, namespace, name string) (*apisv1.FleetGraph, error)
+	ClusterPoolYAML(ctx context.Context, namespace, name string) (*apisv1.ClusterInfraYAML, error)
 	// ScaleClusterPool sets how many clusters a pool has or, for one that is sized by use, the fewest and the most. A smaller
 	// size deletes clusters, so it takes the right to delete them.
 	ScaleClusterPool(ctx context.Context, namespace, name string, size apisv1.ScaleClusterPoolRequest) error

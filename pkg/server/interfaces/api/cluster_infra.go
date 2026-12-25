@@ -94,6 +94,25 @@ func (c *clusterInfra) GetWebServiceRoute() *restful.WebService {
 		Filter(c.RbacService.CheckPerm("cluster", "detail")).
 		Returns(200, "OK", apis.ListPlaneResourcesResponse{}).
 		Writes(apis.ListPlaneResourcesResponse{}).Do(one))
+	ws.Route(ws.GET("/clusters/{clusterName}/history").To(answering(func(ctx context.Context, name string) (interface{}, error) {
+		return c.ClusterInfraService.ClusterHistory(ctx, name)
+	})).
+		Doc("what each rollout that is kept did to it, the newest first").
+		Filter(c.RbacService.CheckPerm("cluster", "detail")).
+		Returns(200, "OK", apis.ClusterHistory{}).
+		Writes(apis.ClusterHistory{}).Do(one))
+	ws.Route(ws.GET("/clusters/{clusterName}/yaml").To(answering(func(ctx context.Context, name string) (interface{}, error) {
+		return c.ClusterInfraService.ClusterYAML(ctx, name)
+	})).
+		Doc("the object as YAML, with its settings hidden").
+		Filter(c.RbacService.CheckPerm("cluster", "detail")).
+		Returns(200, "OK", apis.ClusterInfraYAML{}).
+		Writes(apis.ClusterInfraYAML{}).Do(one))
+	ws.Route(ws.GET("/clusters/{clusterName}/resource").To(c.clusterResource).
+		Doc("an object that a plane made, or that was made for one. A Secret is refused").
+		Filter(c.RbacService.CheckPerm("cluster", "detail")).
+		Returns(200, "OK", apis.PlaneResourceDetail{}).
+		Writes(apis.PlaneResourceDetail{}).Do(one, resourceParams(ws)))
 	ws.Route(ws.GET("/clusters/{clusterName}/blueprint").To(answering(func(ctx context.Context, name string) (interface{}, error) {
 		return c.ClusterInfraService.ListBlueprintChoices(ctx, name)
 	})).
@@ -154,6 +173,27 @@ func (c *clusterInfra) GetWebServiceRoute() *restful.WebService {
 		Filter(c.RbacService.CheckPerm("cluster", "list")).
 		Returns(200, "OK", apis.ClusterPlane{}).
 		Writes(apis.ClusterPlane{}).Do(named))
+	ws.Route(ws.GET("/pools/{namespace}/{name}").To(answeringNamed(func(ctx context.Context, namespace, name string) (interface{}, error) {
+		return c.ClusterInfraService.DetailClusterPool(ctx, namespace, name)
+	})).
+		Doc("one pool, with its clusters").
+		Filter(c.RbacService.CheckPerm("cluster", "list")).
+		Returns(200, "OK", apis.ClusterPool{}).
+		Writes(apis.ClusterPool{}).Do(named))
+	ws.Route(ws.GET("/pools/{namespace}/{name}/graph").To(answeringNamed(func(ctx context.Context, namespace, name string) (interface{}, error) {
+		return c.ClusterInfraService.ClusterPoolGraph(ctx, namespace, name)
+	})).
+		Doc("the clusters of a pool with those they require, and what their planes read of each other").
+		Filter(c.RbacService.CheckPerm("cluster", "list")).
+		Returns(200, "OK", apis.FleetGraph{}).
+		Writes(apis.FleetGraph{}).Do(named))
+	ws.Route(ws.GET("/pools/{namespace}/{name}/yaml").To(answeringNamed(func(ctx context.Context, namespace, name string) (interface{}, error) {
+		return c.ClusterInfraService.ClusterPoolYAML(ctx, namespace, name)
+	})).
+		Doc("the object as YAML, with its settings hidden").
+		Filter(c.RbacService.CheckPerm("cluster", "list")).
+		Returns(200, "OK", apis.ClusterInfraYAML{}).
+		Writes(apis.ClusterInfraYAML{}).Do(named))
 	ws.Route(ws.PUT("/pools/{namespace}/{name}/scale").To(c.scalePool).
 		Doc("set how many clusters a pool has or, for one that is sized by use, the fewest and the most. A smaller size needs cluster:delete").
 		Filter(c.RbacService.CheckPerm("cluster", "update")).
@@ -201,6 +241,51 @@ func (c *clusterInfra) sharedRoutes(ws *restful.WebService, list, named func(*re
 		Filter(c.RbacService.CheckPerm("cluster", "list")).
 		Returns(200, "OK", apis.ListPlaneResourcesResponse{}).
 		Writes(apis.ListPlaneResourcesResponse{}).Do(named))
+	ws.Route(ws.GET("/shared/{namespace}/{name}/history").To(answeringNamed(func(ctx context.Context, namespace, name string) (interface{}, error) {
+		return c.ClusterInfraService.SharedInfrastructureHistory(ctx, namespace, name)
+	})).
+		Doc("what each rollout that is kept did to it, the newest first").
+		Filter(c.RbacService.CheckPerm("cluster", "list")).
+		Returns(200, "OK", apis.ClusterHistory{}).
+		Writes(apis.ClusterHistory{}).Do(named))
+	ws.Route(ws.GET("/shared/{namespace}/{name}/yaml").To(answeringNamed(func(ctx context.Context, namespace, name string) (interface{}, error) {
+		return c.ClusterInfraService.SharedInfrastructureYAML(ctx, namespace, name)
+	})).
+		Doc("the object as YAML, with its settings hidden").
+		Filter(c.RbacService.CheckPerm("cluster", "list")).
+		Returns(200, "OK", apis.ClusterInfraYAML{}).
+		Writes(apis.ClusterInfraYAML{}).Do(named))
+	ws.Route(ws.GET("/shared/{namespace}/{name}/resource").To(c.sharedResource).
+		Doc("an object that a plane made, or that was made for one. A Secret is refused").
+		Filter(c.RbacService.CheckPerm("cluster", "list")).
+		Returns(200, "OK", apis.PlaneResourceDetail{}).
+		Writes(apis.PlaneResourceDetail{}).Do(named, resourceParams(ws)))
+}
+
+// resourceParams name the object that is asked for.
+func resourceParams(ws *restful.WebService) func(*restful.RouteBuilder) {
+	return func(b *restful.RouteBuilder) {
+		b.Param(ws.QueryParameter("apiVersion", "the apiVersion of the object").DataType("string").Required(true)).
+			Param(ws.QueryParameter("kind", "its kind").DataType("string").Required(true)).
+			Param(ws.QueryParameter("namespace", "its namespace, where it is in one").DataType("string")).
+			Param(ws.QueryParameter("name", "its name").DataType("string").Required(true)).
+			Returns(403, "it is a Secret, or the person may not read it", bcode.Bcode{})
+	}
+}
+
+func resourceAskedFor(req *restful.Request) apis.PlaneResourceRef {
+	return apis.PlaneResourceRef{APIVersion: req.QueryParameter("apiVersion"), Kind: req.QueryParameter("kind"),
+		Namespace: req.QueryParameter("namespace"), Name: req.QueryParameter("name")}
+}
+
+func (c *clusterInfra) clusterResource(req *restful.Request, res *restful.Response) {
+	body, err := c.ClusterInfraService.ClusterResource(req.Request.Context(), req.PathParameter("clusterName"), resourceAskedFor(req))
+	answer(req, res, body, err)
+}
+
+func (c *clusterInfra) sharedResource(req *restful.Request, res *restful.Response) {
+	body, err := c.ClusterInfraService.SharedInfrastructureResource(req.Request.Context(), req.PathParameter("namespace"), req.PathParameter("name"), resourceAskedFor(req))
+	answer(req, res, body, err)
 }
 
 // rolloutRoutes take the right to update clusters for whatever a rollout does, since clusters are what it changes. Kubernetes

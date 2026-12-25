@@ -55,6 +55,15 @@ func TestClusterInfraRoutesAskForTheirAction(t *testing.T) {
 		{http.MethodGet, "/blueprints/platform/llm", "cluster:list"},
 		{http.MethodGet, "/planes/platform/postgres", "cluster:list"},
 		{http.MethodPut, "/pools/platform/web/scale", "cluster:update"},
+		{http.MethodGet, "/clusters/eu/history", "cluster:detail"},
+		{http.MethodGet, "/clusters/eu/yaml", "cluster:detail"},
+		{http.MethodGet, "/clusters/eu/resource", "cluster:detail"},
+		{http.MethodGet, "/shared/platform/vpc/history", "cluster:list"},
+		{http.MethodGet, "/shared/platform/vpc/yaml", "cluster:list"},
+		{http.MethodGet, "/shared/platform/vpc/resource", "cluster:list"},
+		{http.MethodGet, "/pools/platform/web", "cluster:list"},
+		{http.MethodGet, "/pools/platform/web/graph", "cluster:list"},
+		{http.MethodGet, "/pools/platform/web/yaml", "cluster:list"},
 		{http.MethodGet, "/rollouts", "cluster:list"},
 		{http.MethodGet, "/rollouts/platform/r", "cluster:list"},
 		{http.MethodPost, "/rollouts", "cluster:update"},
@@ -244,5 +253,36 @@ func TestRolloutRoutes(t *testing.T) {
 			assert.Len(t, svc.started, tc.started)
 			assert.Contains(t, rec.Body.String(), tc.says)
 		})
+	}
+}
+
+// resourcesRead is the resources that were asked for, by where.
+type resourcesRead struct {
+	service.ClusterInfraService
+	asked map[string]apisv1.PlaneResourceRef
+}
+
+func (r *resourcesRead) ClusterResource(_ context.Context, name string, ref apisv1.PlaneResourceRef) (*apisv1.PlaneResourceDetail, error) {
+	r.asked[name] = ref
+	return &apisv1.PlaneResourceDetail{Resource: map[string]interface{}{"kind": ref.Kind}}, nil
+}
+
+func (r *resourcesRead) SharedInfrastructureResource(ctx context.Context, namespace, name string, ref apisv1.PlaneResourceRef) (*apisv1.PlaneResourceDetail, error) {
+	return r.ClusterResource(ctx, namespace+"/"+name, ref)
+}
+
+func TestTheResourceAskedForIsInTheQuery(t *testing.T) {
+	withSessions(t, parsingSessions{})
+	for path, where := range map[string]string{"/clusters/eu": "eu", "/shared/platform/vpc": "platform/vpc"} {
+		svc := &resourcesRead{asked: map[string]apisv1.PlaneResourceRef{}}
+		container := restful.NewContainer()
+		container.Add((&clusterInfra{RbacService: passes{}, ClusterInfraService: svc}).GetWebServiceRoute())
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/cluster_infra"+path+"/resource?apiVersion=apps%2Fv1&kind=Deployment&namespace=llm&name=api", nil)
+		req.Header.Set("Authorization", "Bearer "+accessToken(t, "admin", time.Now().Add(time.Hour)))
+		rec := httptest.NewRecorder()
+		container.ServeHTTP(rec, req)
+		require.Equal(t, 200, rec.Code, rec.Body.String())
+		assert.Equal(t, map[string]apisv1.PlaneResourceRef{where: {APIVersion: "apps/v1", Kind: "Deployment", Namespace: "llm", Name: "api"}}, svc.asked)
+		assert.JSONEq(t, `{"resource":{"kind":"Deployment"}}`, rec.Body.String())
 	}
 }

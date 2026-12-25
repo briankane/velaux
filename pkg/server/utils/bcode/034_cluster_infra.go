@@ -61,4 +61,10 @@ var (
 	ErrClusterPoolShrink = NewBcode(403, 34021, "you need permission to delete clusters to make a pool smaller")
 	// ErrNoSuchSharedInfrastructure is shared infrastructure that is not there, or that the person may not see
 	ErrNoSuchSharedInfrastructure = NewBcode(404, 34022, "there is no such shared infrastructure, or you may not see it")
+	// ErrNoSuchPlaneResource is an object that has gone, or that no plane of the cluster made
+	ErrNoSuchPlaneResource = NewBcode(404, 34023, "no plane made this, or it is no longer there")
+	// ErrPlaneResourceSecret is a Secret, whoever made it
+	ErrPlaneResourceSecret = NewBcode(403, 34024, "Secrets are not shown")
+	// ErrPlaneResourceOutOfReach is an object in a cluster that is not connected
+	ErrPlaneResourceOutOfReach = NewBcode(400, 34025, "the cluster is not connected")
 )

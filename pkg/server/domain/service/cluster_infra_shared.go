@@ -59,19 +59,32 @@ func (s *clusterInfraServiceImpl) DetailSharedInfrastructure(ctx context.Context
 }
 
 func (s *clusterInfraServiceImpl) SharedInfrastructureGraph(ctx context.Context, namespace, name string) (*apisv1.FleetGraph, error) {
-	return s.graphOf(ctx, func(f *fleet) (*v1beta1.SpokeCluster, error) { return f.findShared(namespace, name) })
+	return s.graphOf(ctx, around(func(f *fleet) (*v1beta1.SpokeCluster, error) { return f.findShared(namespace, name) }))
 }
 
 func (s *clusterInfraServiceImpl) ListSharedInfrastructureResources(ctx context.Context, namespace, name string) (*apisv1.ListPlaneResourcesResponse, error) {
-	f, err := s.fleet(ctx)
-	if err != nil {
-		return nil, err
-	}
-	sc, err := f.findShared(namespace, name)
+	sc, err := s.oneShared(ctx, namespace, name)
 	if err != nil {
 		return nil, err
 	}
 	return s.resourcesOf(ctx, sc)
+}
+
+func (s *clusterInfraServiceImpl) SharedInfrastructureResource(ctx context.Context, namespace, name string, ref apisv1.PlaneResourceRef) (*apisv1.PlaneResourceDetail, error) {
+	sc, err := s.oneShared(ctx, namespace, name)
+	if err != nil {
+		return nil, err
+	}
+	return s.resourceOf(ctx, sc, ref)
+}
+
+// oneShared is one shared infrastructure in the shape of a cluster.
+func (s *clusterInfraServiceImpl) oneShared(ctx context.Context, namespace, name string) (*v1beta1.SpokeCluster, error) {
+	f, err := s.fleet(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return f.findShared(namespace, name)
 }
 
 func (f *fleet) findShared(namespace, name string) (*v1beta1.SpokeCluster, error) {

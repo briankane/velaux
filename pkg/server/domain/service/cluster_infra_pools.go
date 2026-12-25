@@ -24,6 +24,7 @@ import (
 	"slices"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -50,6 +51,44 @@ func (s *clusterInfraServiceImpl) ListClusterPools(ctx context.Context) (*apisv1
 	return out, nil
 }
 
+func (s *clusterInfraServiceImpl) DetailClusterPool(ctx context.Context, namespace, name string) (*apisv1.ClusterPool, error) {
+	pool, err := s.pool(ctx, namespace, name)
+	if err != nil {
+		return nil, err
+	}
+	return showPool(pool), nil
+}
+
+func (s *clusterInfraServiceImpl) pool(ctx context.Context, namespace, name string) (*v1beta1.ClusterPool, error) {
+	pool := &v1beta1.ClusterPool{}
+	if err := s.KubeClient.Get(ctx, types.NamespacedName{Namespace: namespace, Name: name}, pool); err != nil {
+		return nil, clusterPoolError(err)
+	}
+	return pool, nil
+}
+
+func (s *clusterInfraServiceImpl) ClusterPoolGraph(ctx context.Context, namespace, name string) (*apisv1.FleetGraph, error) {
+	return s.graphOf(ctx, func(f *fleet) (choice, error) {
+		i := slices.IndexFunc(f.pools, func(p v1beta1.ClusterPool) bool { return p.Namespace == namespace && p.Name == name })
+		if i < 0 {
+			return nil, bcode.ErrNoSuchClusterPool
+		}
+		pool := &f.pools[i]
+		member := func(sc *v1beta1.SpokeCluster) bool {
+			return sc.Namespace == namespace && metav1.IsControlledBy(sc, pool)
+		}
+		var members []*v1beta1.SpokeCluster
+		for i := range f.spokes {
+			if member(&f.spokes[i]) {
+				members = append(members, &f.spokes[i])
+			}
+		}
+		return func(o *v1beta1.SpokeCluster) bool {
+			return member(o) || o.Namespace == namespace && slices.ContainsFunc(members, func(m *v1beta1.SpokeCluster) bool { return requires(m, o.Name) })
+		}, nil
+	})
+}
+
 // showPool leaves out how the pool's clusters are made and signed in to: its template's components and credential.
 func showPool(p *v1beta1.ClusterPool) *apisv1.ClusterPool {
 	st := p.Status
@@ -65,9 +104,9 @@ func showPool(p *v1beta1.ClusterPool) *apisv1.ClusterPool {
 }
 
 func (s *clusterInfraServiceImpl) ScaleClusterPool(ctx context.Context, namespace, name string, size apisv1.ScaleClusterPoolRequest) error {
-	pool := &v1beta1.ClusterPool{}
-	if err := s.KubeClient.Get(ctx, types.NamespacedName{Namespace: namespace, Name: name}, pool); err != nil {
-		return clusterPoolError(err)
+	pool, err := s.pool(ctx, namespace, name)
+	if err != nil {
+		return err
 	}
 	mayShrink := s.may(ctx, "delete")
 	patch, err := sizePatch(pool, size, !mayShrink)
