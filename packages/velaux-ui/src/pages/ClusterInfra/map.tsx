@@ -1,9 +1,11 @@
 import { Loading } from '@alifd/next';
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
 
 import {
   getClusterMap,
   getFleetMap,
+  getPlaneResource,
+  getPoolMap,
   getSharedMap,
   listClusterResources,
   listSharedResources,
@@ -13,17 +15,25 @@ import { GraphFrame } from '../../components/GraphFrame';
 import { ListTitle } from '../../components/ListTitle';
 import { Translation } from '../../components/Translation';
 import { TreeGraph } from '../../components/TreeGraph';
+import type { ResourceTreeNode } from '@velaux/data';
 import type { TreeNode } from '../../components/TreeGraph/interface';
 import { ProjectContext } from '../../context';
+import { ShowResource } from '../ApplicationStatus/components/ApplicationGraph/resource-show';
 import { ClusterTabs } from './clusters';
-import { clusterTree, fleetTree, resourceTree } from './maps';
-import { namespaceOf } from './model';
+import { clusterTree, fleetTree, poolTree, resourceTree } from './maps';
+import { namespaceOf, placed } from './model';
 import { Loaded } from './shared';
-import type { FleetCluster } from './types';
+import type { FleetCluster, Pool } from './types';
 
 // MapOf draws a tree of clusters, planes or resources as an application's graphs are drawn.
 // It begins as large as fits the page, down to a size its text can still be read at.
-export const MapOf = (props: { root: TreeNode; nodesep?: number }) => {
+export const MapOf = (props: {
+  root: TreeNode;
+  nodesep?: number;
+  // onDetail opens a resource, and opens says which can be.
+  onDetail?: (r: ResourceTreeNode) => void;
+  opens?: (r: ResourceTreeNode) => boolean;
+}) => {
   const box = useRef<HTMLDivElement>(null);
   const [start, setStart] = useState<number>();
   useLayoutEffect(() => {
@@ -47,8 +57,8 @@ export const MapOf = (props: { root: TreeNode; nodesep?: number }) => {
               appName=""
               envName=""
               nodesep={props.nodesep || 24}
-              showsDetail={() => false}
-              onResourceDetailClick={() => undefined}
+              showsDetail={(r) => !!props.opens?.(r)}
+              onResourceDetailClick={(r) => props.onDetail?.(r)}
             />
           </ProjectContext.Provider>
         )}
@@ -86,19 +96,52 @@ export const ClusterMapOf = ({ c }: { c: FleetCluster }) => (
   </Loaded>
 );
 
-export const ResourceMapOf = ({ c }: { c: FleetCluster }) => (
+export const PoolMapOf = ({ pool }: { pool: Pool }) => (
   <Loaded
-    of={`${c.metadata.name}/resources`}
-    load={() =>
-      c.kind ? listSharedResources(namespaceOf(c.metadata), c.metadata.name) : listClusterResources(c.metadata.name)
-    }
+    of={`${namespaceOf(pool.metadata)}/${pool.metadata.name}/graph`}
+    load={() => getPoolMap(namespaceOf(pool.metadata), pool.metadata.name)}
   >
-    {({ resources }) =>
-      resources.length ? (
-        <MapOf root={resourceTree(c, resources)} />
+    {(map) =>
+      pool.status.members?.length ? (
+        <MapOf root={poolTree(pool, map)} />
       ) : (
-        <Empty message={<Translation>No resources yet</Translation>} />
+        <Empty message={<Translation>No clusters yet</Translation>} />
       )
     }
   </Loaded>
 );
+
+export const ResourceMapOf = ({ c }: { c: FleetCluster }) => {
+  const [shown, setShown] = useState<ResourceTreeNode>();
+  const { of, name, namespace } = placed(c);
+  // The panel reads again when this changes, so it does not with each read of the cluster.
+  const load = useCallback(
+    (r: ResourceTreeNode) => getPlaneResource({ of, name, namespace }, r),
+    [of, name, namespace]
+  );
+  return (
+    <>
+      <Loaded
+        of={`${c.metadata.name}/resources`}
+        load={() =>
+          c.kind ? listSharedResources(namespaceOf(c.metadata), c.metadata.name) : listClusterResources(c.metadata.name)
+        }
+      >
+        {({ resources }) => {
+          const absent = new Set(resources.filter((r) => r.missing || r.unread).map((r) => r.resourceTree.uid));
+          return resources.length ? (
+            <MapOf
+              root={resourceTree(c, resources)}
+              // A Secret has its name and no more.
+              opens={(r) => !!r.apiVersion && r.kind !== 'Secret' && !absent.has(r.uid)}
+              onDetail={setShown}
+            />
+          ) : (
+            <Empty message={<Translation>No resources yet</Translation>} />
+          );
+        }}
+      </Loaded>
+      {shown && <ShowResource project="" resource={shown} load={load} onClose={() => setShown(undefined)} />}
+    </>
+  );
+};

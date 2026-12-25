@@ -32,6 +32,7 @@ import {
   FleetMap,
   ClusterPlaneDetail,
   ClusterPlanes,
+  ClusterPoolDetail,
   ClusterPools,
   ClusterRolloutDetail,
   ClusterRollouts,
@@ -313,14 +314,15 @@ export default function Router() {
         }}
       />
       <Route exact path="/cluster-graph" component={FleetMap} />
-      <Route exact path="/clusters/:clusterName/:view(graph|resources)?" component={ClusterDetail} />
+      <Route exact path="/clusters/:clusterName/:view(graph|resources|history|yaml)?" component={ClusterDetail} />
       <Route exact path="/shared-infrastructure" component={SharedInfrastructureList} />
       <Route
         exact
-        path="/shared-infrastructure/:namespace/:name/:view(graph|resources)?"
+        path="/shared-infrastructure/:namespace/:name/:view(graph|resources|history|yaml)?"
         component={SharedInfrastructureDetail}
       />
       <Route exact path="/cluster-pools" component={ClusterPools} />
+      <Route exact path="/cluster-pools/:namespace/:name/:view(graph|yaml)?" component={ClusterPoolDetail} />
       <Route exact path="/cluster-blueprints" component={ClusterBlueprints} />
       <Route exact path="/cluster-blueprints/:namespace/:name" component={ClusterBlueprintDetail} />
       <Route exact path="/cluster-planes" component={ClusterPlanes} />

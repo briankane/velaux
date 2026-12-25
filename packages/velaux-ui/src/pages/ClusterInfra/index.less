@@ -14,9 +14,14 @@
 .ci-planes {
   --row-columns: minmax(130px, 1fr) 90px 130px minmax(120px, 0.8fr) minmax(220px, 2fr);
 }
+.ci-pools {
+  --row-columns: minmax(120px, 1fr) 150px minmax(110px, 0.8fr) 100px minmax(130px, 1fr) minmax(200px, 1.8fr) 80px;
+}
 .ci-pool {
-  --row-columns: minmax(160px, 1fr) 80px 130px minmax(220px, 2fr);
-  margin-bottom: 20px;
+  --row-columns: minmax(160px, 1fr) 80px 130px minmax(120px, 0.8fr) minmax(220px, 2fr);
+}
+.ci-history {
+  --row-columns: 120px 150px 130px minmax(280px, 2.4fr) minmax(150px, 1.2fr) 100px;
 }
 .ci-blueprints {
   --row-columns: minmax(200px, 1.4fr) 80px minmax(180px, 1.3fr) minmax(220px, 1.4fr) 90px;
@@ -153,17 +158,6 @@
 .ci-old {
   display: block;
   margin-top: 4px;
-}
-
-.ci-message {
-  margin: 0;
-  padding: 0 16px 12px;
-  color: @muted;
-  font-size: 13px;
-}
-
-.ci-pool > .row-list-head {
-  border-top: 1px solid @border;
 }
 
 .ci-metric dd {

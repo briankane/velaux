@@ -1,9 +1,9 @@
 import { expect } from 'chai';
 
 import type { TreeNode } from '../../../components/TreeGraph/interface';
-import { blueprintTree, clusterTree, fleetTree, resourceTree } from '../maps';
+import { blueprintTree, clusterTree, fleetTree, poolTree, resourceTree } from '../maps';
 import { clusterState } from '../model';
-import type { ClusterMap, FleetCluster, PlaneResource, RequirementStatus } from '../types';
+import type { ClusterMap, FleetCluster, PlaneResource, Pool, RequirementStatus } from '../types';
 
 const cluster = (
   name: string,
@@ -153,5 +153,31 @@ describe('blueprintTree', () => {
     const drawn = (root.detached || []).filter((n) => n.nodeType === 'spoke');
     expect(drawn.map((n) => `${n.resource.name} ${n.spoke?.line}`)).to.eql(['data >=1.0.0, >=1.2.0']);
     expect(root.spoke?.line).to.equal('v1.0.0');
+  });
+});
+
+describe('A pool on the graph', () => {
+  const pool = {
+    metadata: { name: 'models', creationTimestamp: '' },
+    spec: {},
+    status: {
+      members: [
+        { name: 'llm', phase: 'Ready' },
+        { name: 'llm-new', phase: 'Creating', message: 'not connected' },
+      ],
+    },
+  } as unknown as Pool;
+  const root = poolTree(pool, map);
+
+  it('leads to its members, one that is not a cluster yet too', () => {
+    expect(root.leafNodes?.map((n) => n.resource.name)).to.deep.equal(['llm', 'llm-new']);
+    expect(root.leafNodes?.[1].spoke?.message).to.equal('not connected');
+  });
+
+  it('shows what its members require, and no other cluster', () => {
+    const names = (root.detached || []).map((n) => n.resource?.name);
+    expect(names).to.include('data');
+    expect(names).to.not.include('apps');
+    expect(names).to.not.include('alone');
   });
 });

@@ -162,6 +162,18 @@ export interface PlaneResource {
   resourceTree: ResourceTreeNode;
 }
 
+// HistoryEntry is a rollout that had a cluster, and what it did to it.
+export interface HistoryEntry extends RolloutCluster {
+  rollout: { name: string; phase?: RolloutPhase; startTime?: string; by?: string };
+}
+
+export interface History {
+  // entries are the newest first.
+  entries: HistoryEntry[];
+  // revisions are the blueprint versions the entries name, for what changed between them.
+  revisions: Record<string, BlueprintSpec>;
+}
+
 // BlueprintChoice is a blueprint a cluster can follow, with its versions, the newest first.
 export interface BlueprintChoice {
   name: string;

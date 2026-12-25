@@ -4,7 +4,17 @@ import type { DataFlow, ResourceTreeNode } from '@velaux/data';
 
 import type { TreeNode } from '../../components/TreeGraph/interface';
 import { nodeKey } from '../../components/TreeGraph/keys';
-import { blueprintLink, clusterState, lost, placeLink, revisionOn, unmet, versionOf } from './model';
+import {
+  blueprintLink,
+  clusterState,
+  lost,
+  memberLabel,
+  memberTone,
+  placeLink,
+  revisionOn,
+  unmet,
+  versionOf,
+} from './model';
 import type {
   Blueprint,
   BlueprintRevision,
@@ -13,6 +23,7 @@ import type {
   PlaneFlow,
   PlanePhase,
   PlaneResource,
+  Pool,
 } from './types';
 
 const health: Record<PlanePhase, NonNullable<TreeNode['plane']>['health']> = {
@@ -100,6 +111,40 @@ export function fleetTree({ clusters, flows }: ClusterMap): TreeNode {
     caption: 'Hub',
     leafNodes: sortBy(first, (n) => (feeds.has(n.resource.name) ? 0 : 1)),
     detached: later,
+  };
+}
+
+// poolTree is a pool's clusters, those still being made too, and what each requires.
+export function poolTree(pool: Pool, { clusters, flows }: ClusterMap): TreeNode {
+  const nodes = new Map(clusters.map((c) => [c.metadata.name, spokeOf(c)]));
+  const members = (pool.status.members || []).map(
+    (m): TreeNode =>
+      nodes.get(m.name) || {
+        nodeType: 'spoke',
+        resource: { name: m.name, kind: 'SpokeCluster' },
+        spoke: { tone: memberTone[m.phase], label: memberLabel(m.phase), line: '', message: m.message },
+      }
+  );
+  const names = new Set(members.map((n) => n.resource.name));
+  const others = new Set<TreeNode>();
+  const lines = clusters
+    .filter((c) => names.has(c.metadata.name))
+    .flatMap((c) =>
+      pairs(c)
+        .filter((x) => nodes.has(x))
+        .map((x) => {
+          const from = nodes.get(x)!;
+          !names.has(x) && others.add(from);
+          const reads = flows.filter((f) => f.from.of === x && f.to.of === c.metadata.name);
+          return passing(from, nodes.get(c.metadata.name)!, inPlane(reads));
+        })
+    );
+  return {
+    nodeType: 'target',
+    resource: { name: pool.metadata.name, kind: 'ClusterPool' },
+    caption: 'Pool',
+    leafNodes: members,
+    detached: [...Array.from(others), ...lines],
   };
 }
 

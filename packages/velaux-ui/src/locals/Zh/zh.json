@@ -1875,5 +1875,9 @@
   "in use": "使用中",
   "updated": "已更新",
   "Infrastructure Updated": "已更新的基础设施",
+  "Settings are hidden": "设置已隐藏",
+  "Started By": "发起人",
+  "No rollouts yet": "暂无滚动发布",
+  "Date": "日期",
   "Default": "默认"
 }

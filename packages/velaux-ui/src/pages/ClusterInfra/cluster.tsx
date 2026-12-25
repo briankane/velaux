@@ -10,13 +10,16 @@ import { Translation } from '../../components/Translation';
 import { ago } from '../Operations/model';
 import { BlueprintActions } from './blueprint';
 import { OnBlueprint } from './clusters';
+import { HistoryOf } from './history';
 import { ClusterMapOf, ResourceMapOf } from './map';
 import {
   blueprintLink,
   clusterState,
   inOrder,
   lost,
+  placed,
   placeLink,
+  poolLink,
   planeTone,
   requirementState,
   rolloutLink,
@@ -25,6 +28,7 @@ import {
 } from './model';
 import { Badge, Fact, Loaded, PlaneGraph, Section, t, Tag } from './shared';
 import type { Break, ClusterPlaneStatus, FleetCluster } from './types';
+import { YamlOf } from './yaml';
 
 const PlaneRow = (props: { p: ClusterPlaneStatus; after: string[]; selected: boolean }) => {
   const { p, after } = props;
@@ -130,7 +134,7 @@ const RequiredBy = ({ c, by }: { c: FleetCluster; by: Break[] }) => (
                 className="row-list-title"
                 to={
                   x.kind === 'ClusterPool'
-                    ? '/cluster-pools'
+                    ? poolLink(x.cluster, c.metadata.namespace)
                     : placeLink({ name: x.cluster, kind: x.kind }, c.metadata.namespace)
                 }
               >
@@ -157,7 +161,7 @@ const RequiredBy = ({ c, by }: { c: FleetCluster; by: Break[] }) => (
   </Section>
 );
 
-type ClusterView = 'overview' | 'graph' | 'resources';
+type ClusterView = 'overview' | 'graph' | 'resources' | 'history' | 'yaml';
 
 const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload: () => void }) => {
   const [picked, setPicked] = useState<string>();
@@ -181,12 +185,18 @@ const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload:
         actions={c.shared ? undefined : <BlueprintActions c={c} onSaved={reload} />}
       >
         <Badge state={clusterState(c)} title={health?.message} />
-        {c.pool && <Tag>{`${t('Pool')}: ${c.pool.name}`}</Tag>}
+        {c.pool && (
+          <Tag>
+            {t('Pool')}: <Link to={poolLink(c.pool.name, c.pool.namespace)}>{c.pool.name}</Link>
+          </Tag>
+        )}
       </PageHeader>
       <PageTabs>
         <PageTab label="Overview" to={link} active={view === 'overview'} />
         <PageTab label="Cluster Graph" to={`${link}/graph`} active={view === 'graph'} />
         <PageTab label="Resource Graph" to={`${link}/resources`} active={view === 'resources'} />
+        <PageTab label="History" to={`${link}/history`} active={view === 'history'} />
+        <PageTab label="YAML" to={`${link}/yaml`} active={view === 'yaml'} />
       </PageTabs>
       {waits.map((r) => (
         <div key={`${r.revision}/${r.name}`} className="op-line tone-suspended">
@@ -220,6 +230,8 @@ const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload:
       )}
       {view === 'graph' && <ClusterMapOf c={c} />}
       {view === 'resources' && <ResourceMapOf c={c} />}
+      {view === 'history' && <HistoryOf c={c} />}
+      {view === 'yaml' && <YamlOf at={placed(c)} />}
       {view === 'overview' && (
         <>
           <div className="environment-bar">
@@ -307,7 +319,7 @@ const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload:
 };
 
 // ClusterDetail is one cluster: what its blueprint set up there, plane by plane.
-export const ClusterDetail = (props: { match: { params: { clusterName: string; view?: 'graph' | 'resources' } } }) => {
+export const ClusterDetail = (props: { match: { params: { clusterName: string; view?: ClusterView } } }) => {
   const { clusterName, view } = props.match.params;
   return (
     <Loaded key={clusterName} of={clusterName} load={() => getFleetCluster(clusterName)}>
@@ -318,7 +330,7 @@ export const ClusterDetail = (props: { match: { params: { clusterName: string; v
 
 // SharedInfrastructureDetail is shared infrastructure, as a cluster is shown.
 export const SharedInfrastructureDetail = (props: {
-  match: { params: { namespace: string; name: string; view?: 'graph' | 'resources' } };
+  match: { params: { namespace: string; name: string; view?: ClusterView } };
 }) => {
   const { namespace, name, view } = props.match.params;
   return (

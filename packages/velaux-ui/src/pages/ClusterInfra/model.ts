@@ -14,7 +14,6 @@ import type {
   PlanePhase,
   Pool,
   RequirementStatus,
-  Rollout,
   RolloutCluster,
   RolloutPhase,
 } from './types';
@@ -126,7 +125,8 @@ export function rolloutClusterState(c: RolloutCluster, over: boolean): State {
   }
 }
 
-export const isOver = (r: Rollout) => ['Succeeded', 'Failed', 'RolledBack'].includes(r.status.phase || '');
+export const isOver = (r: { status: { phase?: RolloutPhase } }) =>
+  ['Succeeded', 'Failed', 'RolledBack'].includes(r.status.phase || '');
 
 // versionOf is a revision's version: its name without the blueprint's or plane's in front.
 export const versionOf = (revision?: string) => /-(v\d[^/]*)$/.exec(revision || '')?.[1] || revision || '';
@@ -136,9 +136,16 @@ export const namespaceOf = (m: { namespace?: string }) => m.namespace || system;
 
 export const clusterLink = (name: string) => `/clusters/${name}`;
 export const sharedLink = (name: string, namespace = system) => `/shared-infrastructure/${namespace}/${name}`;
+// placed is where the server has a cluster or shared infrastructure.
+export const placed = (c: FleetCluster) => ({
+  of: c.kind ? ('shared' as const) : ('clusters' as const),
+  name: c.metadata.name,
+  namespace: namespaceOf(c.metadata),
+});
 // placeLink is the page of a cluster, or of shared infrastructure that is listed with clusters.
 export const placeLink = (c: { name: string; kind?: Kind }, namespace?: string) =>
   c.kind ? sharedLink(c.name, namespace) : clusterLink(c.name);
+export const poolLink = (name: string, namespace = system) => `/cluster-pools/${namespace}/${name}`;
 export const blueprintLink = (name: string, namespace = system) => `/cluster-blueprints/${namespace}/${name}`;
 export const planeLink = (name: string, namespace = system) => `/cluster-planes/${namespace}/${name}`;
 export const strategyLink = (name: string, namespace = system) => `/cluster-strategies/${namespace}/${name}`;

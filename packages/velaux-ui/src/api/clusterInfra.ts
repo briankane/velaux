@@ -1,10 +1,11 @@
-import type { DefinitionBase, WorkflowStep } from '@velaux/data';
+import type { DefinitionBase, ResourceObject, ResourceTreeNode, WorkflowStep } from '@velaux/data';
 import type {
   Blueprint,
   BlueprintChoice,
   BlueprintRef,
   ClusterMap,
   FleetCluster,
+  History,
   Plane,
   PlaneResource,
   Pool,
@@ -44,6 +45,25 @@ export const getSharedMap = (ns: string, name: string): Promise<ClusterMap> =>
 export const listSharedResources = (ns: string, name: string): Promise<{ resources: PlaneResource[] }> =>
   get(`${base}/shared/${ns}/${name}/resources`, own);
 
+// Placed is what a cluster, shared infrastructure or a pool is found by.
+export type Placed = { of: 'clusters' | 'shared' | 'pools'; name: string; namespace?: string };
+const pathOf = ({ of, name, namespace }: Placed) =>
+  [base, of, ...(of === 'clusters' ? [] : [namespace]), name].join('/');
+
+export const getHistory = (x: Placed): Promise<History> => get(`${pathOf(x)}/history`, own);
+// getYaml is the object as the person asking may read it. hidden is whether settings were taken out of it.
+export const getYaml = (x: Placed): Promise<{ yaml: string; hidden?: boolean }> => get(`${pathOf(x)}/yaml`, own);
+// getPlaneResource is an object a plane made, as it is where it was made.
+export const getPlaneResource = (x: Placed, r: ResourceTreeNode): Promise<{ resource: ResourceObject }> =>
+  get(`${pathOf(x)}/resource`, {
+    params: { apiVersion: r.apiVersion, kind: r.kind, namespace: r.namespace, name: r.name },
+    ...own,
+  });
+
+export const getPool = (ns: string, name: string): Promise<Pool> => get(`${base}/pools/${ns}/${name}`, own);
+// getPoolMap is a pool's clusters, and those they require.
+export const getPoolMap = (ns: string, name: string): Promise<ClusterMap> =>
+  get(`${base}/pools/${ns}/${name}/graph`, own);
 export const listPools = (): Promise<{ pools: Pool[] }> => get(`${base}/pools`, own);
 export const scalePool = (ns: string, name: string, size: { replicas?: number; min?: number; max?: number }) =>
   put(`${base}/pools/${ns}/${name}/scale`, size, true);

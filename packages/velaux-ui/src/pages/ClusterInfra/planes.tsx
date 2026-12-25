@@ -28,7 +28,8 @@ const moveOf = (c: PlaneChange) => {
   }
 };
 
-const Moves = ({ changes }: { changes: PlaneChange[] }) => (
+// Moves is what changes in each plane.
+export const Moves = ({ changes }: { changes: PlaneChange[] }) => (
   <span className="op-chips">
     {changes.map((c) => (
       <span key={c.name} className={`ci-move ${c.kind}`} data-plane={c.name}>
