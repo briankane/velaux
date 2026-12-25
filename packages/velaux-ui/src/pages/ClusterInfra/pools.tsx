@@ -1,20 +1,14 @@
-import { Button, Dialog, Form, Message, NumberPicker } from '@alifd/next';
-import { connect } from 'dva';
+import { Button } from '@alifd/next';
 import { Link } from 'dva/router';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 
-import type { LoginUserInfo } from '@velaux/data';
-
-import { getPool, listPools, scalePool } from '../../api/clusterInfra';
+import { getPool, listPools } from '../../api/clusterInfra';
 import Empty from '../../components/Empty';
 import { ListTitle } from '../../components/ListTitle';
 import { PageHeader } from '../../components/PageHeader';
 import { PageTab, PageTabs } from '../../components/PageTabs';
-import Permission from '../../components/Permission';
 import type { Tone } from '../../components/StatusBadge';
 import { Translation } from '../../components/Translation';
-import { locale } from '../../utils/locale';
-import { checkPermission } from '../../utils/permission';
 import { ago } from '../Operations/model';
 import { ClusterTabs } from './clusters';
 import { PoolMapOf } from './map';
@@ -31,79 +25,13 @@ import {
   versionOf,
 } from './model';
 import { Badge, Fact, Loaded, Section, t, Tag } from './shared';
-import type { Pool, RequirementStatus } from './types';
+import { NewPool } from './new-pool';
+import { SizeDialog } from './pool-size';
+import { ApplyDialog, askDiscard, draftOf, leaving, Pending, Template } from './pool-template';
+import { asPerson, Deleting, DeleteSetup, LeaveWarning, may, say, useSetup } from './setup';
+import type { Person } from './setup';
+import type { Pool, RequirementStatus, WrittenPool, WrittenTemplate } from './types';
 import { YamlOf } from './yaml';
-
-const Scale = (props: { pool: Pool; userInfo?: LoginUserInfo; onClose: () => void; onSaved: () => void }) => {
-  const { pool, userInfo, onClose, onSaved } = props;
-  // A smaller size deletes clusters, now or later.
-  const mayShrink = checkPermission({ resource: 'cluster:*', action: 'delete' }, '', userInfo);
-  const auto = pool.spec.autoscaling;
-  const [replicas, setReplicas] = useState(pool.spec.replicas ?? pool.status.desiredReplicas);
-  const [min, setMin] = useState(auto?.minReplicas || 0);
-  const [max, setMax] = useState(auto?.maxReplicas || 0);
-  const [saving, setSaving] = useState(false);
-  // fewest is the fewest clusters the pool may be left with.
-  const fewest = auto ? max : replicas;
-  const removed = pool.status.desiredReplicas - fewest;
-  const save = () => {
-    setSaving(true);
-    scalePool(namespaceOf(pool.metadata), pool.metadata.name, auto ? { min, max } : { replicas })
-      .then(() => {
-        Message.success(t('Saved'));
-        onSaved();
-      })
-      .catch((e: any) => Message.error(e?.Message || t('Could not save the change')))
-      .finally(() => setSaving(false));
-  };
-  return (
-    <Dialog
-      v2
-      visible
-      width={440}
-      title={`${t(auto ? 'Limits for' : 'Scale')} ${pool.metadata.name}`}
-      locale={locale().Dialog}
-      onClose={onClose}
-      onCancel={onClose}
-      onOk={save}
-      okProps={{ children: t('Save'), loading: saving, disabled: !!auto && min > max }}
-    >
-      <Form labelAlign="top" className="ci-dialog ci-scale">
-        {auto ? (
-          <>
-            <Form.Item label={t('Fewest Clusters')}>
-              <NumberPicker min={mayShrink ? 1 : auto.minReplicas} value={min} onChange={(v: number) => setMin(v)} />
-            </Form.Item>
-            <Form.Item label={t('Most Clusters')}>
-              <NumberPicker min={mayShrink ? 1 : auto.maxReplicas} value={max} onChange={(v: number) => setMax(v)} />
-            </Form.Item>
-          </>
-        ) : (
-          <Form.Item label={t('Clusters')}>
-            <NumberPicker
-              min={mayShrink ? 0 : pool.spec.replicas}
-              value={replicas}
-              onChange={(v: number) => setReplicas(v)}
-            />
-          </Form.Item>
-        )}
-      </Form>
-      {!mayShrink && (
-        <div className="op-notice tone-neutral">
-          <Translation>You need permission to delete clusters to make a pool smaller.</Translation>
-        </div>
-      )}
-      {mayShrink && removed > 0 && (
-        <div className="op-notice tone-suspended">
-          {removed}{' '}
-          {t(removed === 1 ? 'cluster will be deleted with its data.' : 'clusters will be deleted with their data.')}
-        </div>
-      )}
-    </Dialog>
-  );
-};
-
-const ScaleDialog = connect((store: any) => ({ userInfo: store.user?.userInfo }))(Scale);
 
 // poolState is how many of a pool's clusters are ready.
 const poolState = ({ status }: Pool): { tone: Tone; label: string } =>
@@ -177,6 +105,7 @@ const Row = ({ pool }: { pool: Pool }) => {
         <span className="op-chips">
           <Badge state={poolState(pool)} />
           <Replacing pool={pool} />
+          <Deleting of={metadata} />
         </span>
         <OnTemplate pool={pool} />
         <span className="ci-stack">
@@ -243,85 +172,155 @@ const Members = ({ pool }: { pool: Pool }) => (
   </Section>
 );
 
-type PoolView = 'overview' | 'graph' | 'yaml';
+type PoolView = 'overview' | 'template' | 'graph' | 'yaml';
 
-const View = ({ pool, view, reload }: { pool: Pool; view: PoolView; reload: () => void }) => {
-  const [scaling, setScaling] = useState(false);
-  const { spec, status, metadata } = pool;
-  const namespace = namespaceOf(metadata);
-  const link = poolLink(metadata.name, namespace);
-  const updates = replacement(pool);
-  const waits = (status.requirements || []).filter((r) => !r.met);
-  return (
-    <>
-      <PageHeader
-        breadcrumb={[{ to: '/cluster-pools', title: t('Pools') }, { title: metadata.name }]}
-        title={metadata.name}
-        actions={
-          <Permission request={{ resource: 'cluster:*', action: 'update' }} project="">
-            <Button onClick={() => setScaling(true)}>
-              <Translation>{spec.autoscaling ? 'Change Limits' : 'Scale'}</Translation>
-            </Button>
-          </Permission>
-        }
-      >
-        <Badge state={poolState(pool)} />
-        <Replacing pool={pool} />
-      </PageHeader>
-      <PageTabs>
-        <PageTab label="Overview" to={link} active={view === 'overview'} />
-        <PageTab label="Cluster Graph" to={`${link}/graph`} active={view === 'graph'} />
-        <PageTab label="YAML" to={`${link}/yaml`} active={view === 'yaml'} />
-      </PageTabs>
-      {status.message && (
-        <div className={`op-line tone-${waits.length ? 'suspended' : 'progressing'}`}>{status.message}</div>
-      )}
-      {view === 'graph' && <PoolMapOf pool={pool} />}
-      {view === 'yaml' && <YamlOf at={{ of: 'pools', name: metadata.name, namespace }} />}
-      {view === 'overview' && (
-        <>
-          <div className="environment-bar">
-            <dl className="op-facts ci-facts">
-              <Fact label="Blueprint">
-                <OnTemplate pool={pool} />
-              </Fact>
-              <Fact label="Size">
-                {sizeOf(pool)}
-                {spec.autoscaling && `, ${t('Autoscaled')}`}
-              </Fact>
-              <Fact label="Update Strategy">
-                {updates.byHand
-                  ? t('On Delete')
-                  : [
-                      t('Rolling Update'),
-                      ...updates.bounds.map((b) => `${t('at most')} ${b.value} ${t(b.label)}`),
-                    ].join(', ')}
-              </Fact>
-              {(status.requirements || []).map((r) => (
-                <Fact key={`${r.revision}/${r.name}`} label="Requires">
-                  <Requires pool={pool} r={r} />
+const View = asPerson(
+  ({ pool, view, reload, userInfo }: { pool: Pool; view: PoolView; reload: () => Promise<void> } & Person) => {
+    const { spec, status, metadata } = pool;
+    const namespace = namespaceOf(metadata);
+    const link = poolLink(metadata.name, namespace);
+    const updates = replacement(pool);
+    const waits = (status.requirements || []).filter((r) => !r.met);
+    const [open, setOpen] = useState<'size' | 'apply' | 'delete'>();
+    const [changed, setChanged] = useState<WrittenTemplate>();
+    const close = () => setOpen(undefined);
+    const edits = may('update', userInfo) && !metadata.deleting;
+    // What somebody else saves is not read while there are changes here, so that applying these can't undo it unseen.
+    const mark = useRef('');
+    if (!changed) {
+      mark.current = JSON.stringify(spec);
+    }
+    const { setup, failure } = useSetup<WrittenPool>('pools', metadata, edits, reload, mark.current);
+    const draft = setup && changed && draftOf(setup.edit.spec, changed, pool);
+    const members = (status.members || []).length;
+    return (
+      <>
+        <PageHeader
+          breadcrumb={[{ to: '/cluster-pools', title: t('Pools') }, { title: metadata.name }]}
+          title={metadata.name}
+          actions={
+            !metadata.deleting && (
+              <>
+                {edits && (
+                  <Button disabled={!setup} onClick={() => setOpen('size')}>
+                    <Translation>Size and Updates</Translation>
+                  </Button>
+                )}
+                {may('delete', userInfo) && (
+                  <Button onClick={() => setOpen('delete')}>
+                    <Translation>Delete</Translation>
+                  </Button>
+                )}
+                {draft && (
+                  <Button type="primary" onClick={() => setOpen('apply')}>
+                    <Translation>Apply Changes</Translation>
+                  </Button>
+                )}
+              </>
+            )
+          }
+        >
+          <Badge state={poolState(pool)} />
+          <Replacing pool={pool} />
+          <Deleting of={metadata} />
+        </PageHeader>
+        <PageTabs>
+          <PageTab label="Overview" to={link} active={view === 'overview'} />
+          {(edits || view === 'template') && (
+            <PageTab label="Cluster Template" to={`${link}/template`} active={view === 'template'} />
+          )}
+          <PageTab label="Cluster Graph" to={`${link}/graph`} active={view === 'graph'} />
+          <PageTab label="YAML" to={`${link}/yaml`} active={view === 'yaml'} />
+        </PageTabs>
+        {draft && open !== 'delete' && (
+          <LeaveWarning content={leaving(draft.count)} stays={(to) => to === link || to.startsWith(`${link}/`)} />
+        )}
+        {status.message && view !== 'template' && (
+          <div className={`op-line tone-${waits.length ? 'suspended' : 'progressing'}`}>{status.message}</div>
+        )}
+        {view === 'template' && (
+          <>
+            {draft && <Pending of={draft} onDiscard={() => askDiscard(draft.count, () => setChanged(undefined))} />}
+            {setup ? (
+              <Template
+                of={{ name: metadata.name, namespace, pool, requirements: status.requirements }}
+                template={changed || setup.edit.spec.template}
+                changes={draft?.changes || []}
+                onChange={setChanged}
+              />
+            ) : (
+              <div className="ci-none">
+                {failure || t(edits ? 'Loading' : 'You need permission to change clusters to see this.')}
+              </div>
+            )}
+          </>
+        )}
+        {view === 'graph' && <PoolMapOf pool={pool} />}
+        {view === 'yaml' && <YamlOf at={{ of: 'pools', name: metadata.name, namespace }} />}
+        {view === 'overview' && (
+          <>
+            <div className="environment-bar">
+              <dl className="op-facts ci-facts">
+                <Fact label="Blueprint">
+                  <OnTemplate pool={pool} />
                 </Fact>
-              ))}
-              {status.lastScaleTime && <Fact label="Last Scaled">{ago(status.lastScaleTime)}</Fact>}
-              <Metrics pool={pool} />
-            </dl>
-          </div>
-          <Members pool={pool} />
-        </>
-      )}
-      {scaling && (
-        <ScaleDialog
-          pool={pool}
-          onClose={() => setScaling(false)}
-          onSaved={() => {
-            setScaling(false);
-            reload();
-          }}
-        />
-      )}
-    </>
-  );
-};
+                <Fact label="Size">
+                  {sizeOf(pool)}
+                  {spec.autoscaling && `, ${t('Autoscaled')}`}
+                </Fact>
+                <Fact label="Update Strategy">
+                  {updates.byHand
+                    ? t('On Delete')
+                    : [
+                        t('Rolling Update'),
+                        ...updates.bounds.map((b) => `${t('at most')} ${b.value} ${t(b.label)}`),
+                      ].join(', ')}
+                </Fact>
+                {(status.requirements || []).map((r) => (
+                  <Fact key={`${r.revision}/${r.name}`} label="Requires">
+                    <Requires pool={pool} r={r} />
+                  </Fact>
+                ))}
+                {status.lastScaleTime && <Fact label="Last Scaled">{ago(status.lastScaleTime)}</Fact>}
+                <Metrics pool={pool} />
+              </dl>
+            </div>
+            <Members pool={pool} />
+          </>
+        )}
+        {open === 'size' && setup && (
+          <SizeDialog
+            spec={setup.edit.spec}
+            now={{ desired: status.desiredReplicas, outdated: status.outdatedReplicas || 0 }}
+            mayDelete={may('delete', userInfo)}
+            onSave={setup.save}
+            onClose={close}
+          />
+        )}
+        {open === 'apply' && setup && draft && (
+          <ApplyDialog
+            pool={pool}
+            of={draft}
+            mayDelete={may('delete', userInfo)}
+            onApply={() =>
+              setup.save({ ...setup.edit.spec, template: draft.template }).then(() => setChanged(undefined))
+            }
+            onClose={close}
+          />
+        )}
+        {open === 'delete' && (
+          <DeleteSetup of="pools" metadata={metadata} list="/cluster-pools" onClose={close}>
+            {!members
+              ? t('The pool has no clusters.')
+              : members === 1
+              ? t('Its cluster will be deleted with everything on it.')
+              : say('All {{count}} clusters in it will be deleted with everything on them.', { count: members })}
+          </DeleteSetup>
+        )}
+      </>
+    );
+  }
+);
 
 // ClusterPoolDetail is one pool: its size, its clusters and what they require.
 export const ClusterPoolDetail = (props: {
@@ -335,30 +334,45 @@ export const ClusterPoolDetail = (props: {
   );
 };
 
-// ClusterPools lists the pools.
-export const ClusterPools = () => (
-  <div>
-    <ListTitle title="Clusters" />
-    <ClusterTabs active="pools" />
-    <Loaded of="pools" load={listPools}>
-      {({ pools }) =>
-        pools.length ? (
-          <div className="row-list ci-pools">
-            <div className="row-list-head">
-              {['Pool', 'Status', 'Blueprint', 'Size', 'Requires', 'Message', 'Created'].map((h) => (
-                <span key={h}>
-                  <Translation>{h}</Translation>
-                </span>
-              ))}
-            </div>
-            {pools.map((p) => (
-              <Row key={`${p.metadata.namespace}/${p.metadata.name}`} pool={p} />
+const PoolList = asPerson(({ pools, userInfo }: { pools: Pool[] } & Person) => {
+  const [adding, setAdding] = useState(false);
+  return (
+    <>
+      <ListTitle
+        title="Clusters"
+        extButtons={[
+          may('create', userInfo) && (
+            <Button key="new" type="primary" onClick={() => setAdding(true)}>
+              <Translation>New Pool</Translation>
+            </Button>
+          ),
+        ]}
+      />
+      <ClusterTabs active="pools" />
+      {adding && <NewPool pools={pools} onClose={() => setAdding(false)} />}
+      {pools.length ? (
+        <div className="row-list ci-pools">
+          <div className="row-list-head">
+            {['Pool', 'Status', 'Blueprint', 'Size', 'Requires', 'Message', 'Created'].map((h) => (
+              <span key={h}>
+                <Translation>{h}</Translation>
+              </span>
             ))}
           </div>
-        ) : (
-          <Empty message={<Translation>No pools yet</Translation>} />
-        )
-      }
-    </Loaded>
-  </div>
+          {pools.map((p) => (
+            <Row key={`${p.metadata.namespace}/${p.metadata.name}`} pool={p} />
+          ))}
+        </div>
+      ) : (
+        <Empty message={<Translation>No pools yet</Translation>} />
+      )}
+    </>
+  );
+});
+
+// ClusterPools lists the pools.
+export const ClusterPools = () => (
+  <Loaded of="pools" load={listPools}>
+    {({ pools }) => <PoolList pools={pools} />}
+  </Loaded>
 );

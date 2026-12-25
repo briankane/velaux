@@ -365,6 +365,14 @@
   }
 }
 
+.ci-part-template {
+  --row-columns: minmax(180px, 1.1fr) minmax(300px, 2fr) minmax(150px, 0.9fr) 80px;
+}
+
+.ci-to-replace {
+  --row-columns: minmax(130px, 1fr) 100px minmax(260px, 2fr);
+}
+
 .ci-diff {
   height: 420px;
 }
@@ -394,9 +402,28 @@
   }
 }
 
-.ci-scale {
-  display: flex;
-  gap: 24px;
+.ci-in-dialog.op-line {
+  margin: 0 0 16px;
+}
+
+.ci-pairs {
+  > div {
+    display: grid;
+    grid-template-columns: 1fr 1fr 32px;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .next-input {
+    width: 100%;
+  }
+}
+
+.ci-setting {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: center;
 }
 
 a.ci-tag:hover {

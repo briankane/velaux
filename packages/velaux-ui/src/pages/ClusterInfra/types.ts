@@ -9,6 +9,8 @@ export interface Meta {
   namespace?: string;
   creationTimestamp?: string;
   labels?: Record<string, string>;
+  // deleting is where it was deleted and is not gone yet.
+  deleting?: boolean;
 }
 
 export interface Condition {
@@ -583,4 +585,62 @@ export interface Rollout {
   childRollouts?: Rollout[];
   // may is what the person asking may do to it now. A list does not say.
   may?: RolloutAction[];
+}
+
+export interface WrittenMetric {
+  type: 'Utilization';
+  resource: 'cpu' | 'memory';
+  target: number;
+  memberCapacity?: string;
+}
+
+export interface WrittenConnection {
+  type: string;
+  credentialProvider?: { name: string; config?: Record<string, any>; configFrom?: unknown[] };
+  [other: string]: unknown;
+}
+
+// WrittenTemplate is what each cluster of a pool is made from.
+export interface WrittenTemplate {
+  namePrefix?: string;
+  labels?: Record<string, string>;
+  placementLabels?: Record<string, string>;
+  components: WrittenComponent[];
+  spec: {
+    blueprintRef?: BlueprintRef;
+    credential?: WrittenConnection;
+    deletionPolicy?: 'detach' | 'orphan';
+    probeIntervalSeconds?: number;
+    probeTimeoutSeconds?: number;
+    [other: string]: unknown;
+  };
+}
+
+export interface WrittenPool {
+  replicas?: number;
+  autoscaling?: { minReplicas: number; maxReplicas: number; metrics: WrittenMetric[]; scaleDownAfter?: string };
+  drainTimeout?: string;
+  updateStrategy?: PoolUpdateStrategy;
+  template: WrittenTemplate;
+}
+
+export interface WrittenShared {
+  blueprintRef: BlueprintRef;
+  // values are by the name of a plane.
+  values?: Record<string, Record<string, any>>;
+  deletionPolicy?: 'delete' | 'orphan';
+}
+
+// SetupToEdit is all that a pool or shared infrastructure is written as, for whoever may change it.
+export interface SetupToEdit<T> {
+  spec: T;
+  labels?: Record<string, string>;
+  // readBy is the pools that make their clusters with outputs of shared infrastructure, each as plane.output.
+  readBy?: Array<{ pool: string; reads: string[]; waits?: boolean }>;
+  version: string;
+}
+
+export interface CredentialProvider {
+  name: string;
+  settings?: Array<{ name: string; description?: string; required?: boolean }>;
 }

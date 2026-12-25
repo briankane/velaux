@@ -44,6 +44,7 @@ import {
   ClusterStrategyStudio,
   SharedInfrastructureDetail,
   SharedInfrastructureList,
+  NewClusterPool,
 } from '../../pages/ClusterInfra';
 import SharedWorkflows from '../../pages/SharedWorkflows';
 import SharedWorkflowStudio from '../../pages/SharedWorkflowStudio';
@@ -340,7 +341,8 @@ export default function Router() {
         component={SharedInfrastructureDetail}
       />
       <Route exact path="/cluster-pools" component={ClusterPools} />
-      <Route exact path="/cluster-pools/:namespace/:name/:view(graph|yaml)?" component={ClusterPoolDetail} />
+      <Route exact path="/cluster-pools/new" component={NewClusterPool} />
+      <Route exact path="/cluster-pools/:namespace/:name/:view(template|graph|yaml)?" component={ClusterPoolDetail} />
       <Route exact path="/cluster-blueprints" component={ClusterBlueprints} />
       <Route exact path="/cluster-blueprints/:namespace/:name" component={ClusterBlueprintDetail} />
       <Route exact path="/cluster-planes" component={ClusterPlanes} />

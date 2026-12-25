@@ -140,7 +140,7 @@ function useTyped(kind: Kind, was: Typed | undefined, componentType?: string) {
 
 type TypedState = ReturnType<typeof useTyped>;
 
-const TypeFields = ({ of }: { of: TypedState }) => (
+const TypeFields = ({ of, hint }: { of: TypedState; hint?: string }) => (
   <>
     <Field label="Type" required error={of.submitted && !of.type && 'Choose a type'}>
       <Select
@@ -165,14 +165,14 @@ const TypeFields = ({ of }: { of: TypedState }) => (
         project=""
         name={of.type}
         value={of.version}
-        hint={hints[of.kind]}
+        hint={hint || hints[of.kind]}
         onChange={of.setVersion}
       />
     </Field>
   </>
 );
 
-const Group = (props: { title: string; aside?: React.ReactNode; children: React.ReactNode }) => (
+export const Group = (props: { title: string; aside?: React.ReactNode; children: React.ReactNode }) => (
   <div className="ci-wide ci-edit-group">
     <div className="ci-edit-group-head">
       <h4>{t(props.title)}</h4>
@@ -225,11 +225,11 @@ const Properties = ({ of, reads }: { of: TypedState; reads: ExpressionVariable[]
   );
 };
 
-const nameHelp = 'Lower case letters, digits and hyphens';
+export const nameHelp = 'Lower case letters, digits and hyphens';
 const taken = 'This name is already in use';
 
 // nameError is what is wrong with a name, where there is one that others already have.
-const nameError = (name: string, others: string[], pattern: RegExp, help: string) =>
+export const nameError = (name: string, others: string[], pattern: RegExp, help: string) =>
   !pattern.test(name) ? help : others.includes(name) ? taken : undefined;
 
 const TraitDialog = (props: {
@@ -237,6 +237,7 @@ const TraitDialog = (props: {
   trait?: WrittenTrait;
   taken: string[];
   reads: ExpressionVariable[];
+  hint?: string;
   onSave: (trait: WrittenTrait) => Promise<unknown>;
   onDelete?: () => void;
   onClose: () => void;
@@ -266,7 +267,7 @@ const TraitDialog = (props: {
       }}
       onClose={props.onClose}
     >
-      <TypeFields of={of} />
+      <TypeFields of={of} hint={props.hint} />
       <AwaitingType ready={!!of.type}>
         <Properties of={of} reads={props.reads} />
       </AwaitingType>
@@ -291,6 +292,8 @@ export const ComponentTrait = (props: {
   component: WrittenComponent;
   type?: string;
   reads: ExpressionVariable[];
+  // hint is what a definition with no version chosen comes to.
+  hint?: string;
   onSave: (c: WrittenComponent) => Promise<unknown>;
   onDelete: (c: WrittenComponent) => void;
   onClose: () => void;
@@ -303,6 +306,7 @@ export const ComponentTrait = (props: {
       trait={c.traits?.find((x) => splitType(x.type).name === at)}
       taken={(c.traits || []).map((x) => splitType(x.type).name)}
       reads={props.reads}
+      hint={props.hint}
       onSave={(trait) => props.onSave({ ...c, traits: replaceTrait(c.traits, trait) })}
       onDelete={at ? () => props.onDelete({ ...c, traits: dropTrait(c.traits, at) }) : undefined}
       onClose={props.onClose}
@@ -311,11 +315,13 @@ export const ComponentTrait = (props: {
 };
 
 export const ComponentDialog = (props: {
-  spec: WrittenPlane;
+  spec: Pick<WrittenPlane, 'components'>;
   component?: WrittenComponent;
   title?: string;
   ok?: string;
   reads: ExpressionVariable[];
+  // hint is what a definition with no version chosen comes to.
+  hint?: string;
   onSave: (c: WrittenComponent) => Promise<unknown>;
   onClose: () => void;
 }) => {
@@ -351,7 +357,7 @@ export const ComponentDialog = (props: {
         }}
         onClose={props.onClose}
       >
-        <TypeFields of={of} />
+        <TypeFields of={of} hint={props.hint} />
         <AwaitingType ready={!!of.type}>
           <TextField
             label="Name"
@@ -402,6 +408,7 @@ export const ComponentDialog = (props: {
           trait={opened || undefined}
           taken={(traits || []).map((x) => splitType(x.type).name)}
           reads={props.reads}
+          hint={props.hint}
           onSave={async (one) => setTraits(replaceTrait(traits, one))}
           onClose={() => setTrait(undefined)}
         />

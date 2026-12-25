@@ -4,6 +4,7 @@ export { PlaneOnCluster, PlaneOnShared } from './cluster-plane';
 export { ClusterDetail, SharedInfrastructureDetail } from './cluster';
 export { SharedInfrastructureList } from './infrastructure';
 export { FleetMap } from './map';
+export { NewClusterPool } from './new-pool';
 export { ClusterPoolDetail, ClusterPools } from './pools';
 export { ClusterBlueprintDetail, ClusterBlueprints } from './blueprints';
 export { ClusterPlaneDetail, ClusterPlanes } from './planes';

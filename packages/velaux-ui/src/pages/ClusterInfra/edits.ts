@@ -24,6 +24,11 @@ export const sectionTitles: Record<string, string> = {
   parameters: 'Parameters',
   outputs: 'Outputs',
   details: 'Details',
+  connection: 'Connection',
+  blueprint: 'Blueprint',
+  namePrefix: 'Name Prefix',
+  labels: 'Labels',
+  placementLabels: 'Placement Labels',
 };
 
 // nextVersion is the minor version after the newest, which a person can change.
@@ -63,7 +68,7 @@ export function changeTexts(c: SpecChange, t: Say): string[] {
     const at = c.section === 'details' ? t(titled(c.name)) : [name, field].filter(Boolean).join(': ');
     const { from, to } = f;
     if (from !== undefined && to !== undefined) {
-      return `${at} ${shown(f.path, from)} → ${shown(f.path, to)}`;
+      return `${at} ${shown(f.path, from)} → ${shown(f.path, to)}`.trim();
     }
     // A plane with no version written takes its newest.
     if (f.path === 'ref.revision') {
@@ -116,7 +121,7 @@ export const dropNamed = <T extends { name: string }>(all: T[] | undefined, name
   (all || []).filter((x) => x.name !== name);
 
 // dropComponent takes a component out, and out of what waits for it.
-export const dropComponent = (spec: WrittenPlane, name: string): WrittenPlane => ({
+export const dropComponent = <T extends Pick<WrittenPlane, 'components'>>(spec: T, name: string): T => ({
   ...spec,
   components: dropNamed(spec.components, name).map((c) => ({ ...c, dependsOn: without(c.dependsOn, name) })),
 });
@@ -202,8 +207,12 @@ export const planeVariables = (spec: WrittenPlane, parameters: Parameter[], sour
 const uiTypes = { string: 'Input', int: 'Number', number: 'Number', bool: 'Switch' };
 
 // settingsForm is the form for what a blueprint sets on a plane, or undefined where the plane takes more than plain values, or
-// the blueprint sets what it does not list.
-export function settingsForm(parameters: Parameter[] | undefined, values: Record<string, any> = {}) {
+// the blueprint sets what it does not list. given is what has a value without it.
+export function settingsForm(
+  parameters: Parameter[] | undefined,
+  values: Record<string, any> = {},
+  given: string[] = []
+) {
   const all = parameters || [];
   if (all.some((p) => !p.type) || Object.keys(values).some((k) => !all.some((p) => p.name === k))) {
     return undefined;
@@ -214,7 +223,7 @@ export function settingsForm(parameters: Parameter[] | undefined, values: Record
     description: p.description,
     sort: i,
     uiType: uiTypes[p.type!],
-    validate: { required: !!p.required },
+    validate: { required: !!p.required && !given.includes(p.name) },
   }));
 }
 

@@ -25,7 +25,9 @@ import {
   versionOf,
 } from './model';
 import { PlanesOf, PlanesSummary } from './cluster-planes';
+import { Deleting } from './setup';
 import { Badge, Fact, Loaded, Section, t, Tag } from './shared';
+import { SharedActions } from './shared-editor';
 import { TriggersOf } from './triggers';
 import type { Break, FleetCluster } from './types';
 import { YamlOf } from './yaml';
@@ -136,7 +138,7 @@ const RequiredBy = ({ c, by }: { c: FleetCluster; by: Break[] }) => (
 
 type ClusterView = 'overview' | 'planes' | 'applications' | 'graph' | 'resources' | 'triggers' | 'history' | 'yaml';
 
-const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload: () => void }) => {
+const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload: () => Promise<void> }) => {
   const { clusterInfo: info, health, cloud, conditions, rollout } = c.status;
   const failing = (conditions || []).filter((x) => x.status !== 'True');
   const waits = unmet(c);
@@ -151,9 +153,10 @@ const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload:
           { title: c.metadata.name },
         ]}
         title={c.alias || c.metadata.name}
-        actions={c.shared ? undefined : <BlueprintActions c={c} onSaved={reload} />}
+        actions={c.shared ? <SharedActions c={c} reload={reload} /> : <BlueprintActions c={c} onSaved={reload} />}
       >
         <Badge state={clusterState(c)} title={health?.message} />
+        <Deleting of={c.metadata} />
         {c.pool && (
           <Tag>
             {t('Pool')}: <Link to={poolLink(c.pool.name, c.pool.namespace)}>{c.pool.name}</Link>

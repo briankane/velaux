@@ -72,8 +72,11 @@ const versionsOf = (p: Plane | undefined, at?: string) => [
   ...(at && !p?.revisions.some((r) => r.name === at) ? [{ value: at, label: versionOf(at) }] : []),
 ];
 
-const Settings = (props: {
+// Settings is what is set on a plane, over what is given to it already.
+export const Settings = (props: {
   plane: Plane;
+  title?: string;
+  given?: string[];
   revision?: string;
   submitted: boolean;
   form: React.RefObject<UISchema>;
@@ -85,11 +88,11 @@ const Settings = (props: {
   const { plane, revision, values } = props;
   const at = plane.revisions.find((r) => r.name === revision) || plane.revisions[0];
   // What the form can hold is settled as it opens, so that typing never swaps it for the code.
-  const [schema] = useState(() => settingsForm(at?.spec.parameters, values));
+  const [schema] = useState(() => settingsForm(at?.spec.parameters, values, props.given));
   return (
     <div className="ci-wide ci-edit-group">
       <div className="ci-edit-group-head">
-        <h4>{t('Settings')}</h4>
+        <h4>{props.title || t('Settings')}</h4>
       </div>
       {schema?.length === 0 && <div className="op-help">{t('Nothing to set')}</div>}
       {!!schema?.length && (

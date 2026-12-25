@@ -5,6 +5,7 @@ import type {
   BlueprintRef,
   ClusterApplication,
   ClusterMap,
+  CredentialProvider,
   FleetCluster,
   History,
   Meta,
@@ -15,6 +16,7 @@ import type {
   Pool,
   Rollout,
   RolloutAction,
+  SetupToEdit,
   SpecToEdit,
   Strategy,
   StrategyDraft,
@@ -81,8 +83,25 @@ export const getPool = (ns: string, name: string): Promise<Pool> => get(`${base}
 export const getPoolMap = (ns: string, name: string): Promise<ClusterMap> =>
   get(`${base}/pools/${ns}/${name}/graph`, own);
 export const listPools = (): Promise<{ pools: Pool[] }> => get(`${base}/pools`, own);
-export const scalePool = (ns: string, name: string, size: { replicas?: number; min?: number; max?: number }) =>
-  put(`${base}/pools/${ns}/${name}/scale`, size, true);
+
+// SetupKind is what of the two is set up as it is written: the calls are the same for both.
+export type SetupKind = 'pools' | 'shared';
+const setupOf = (of: SetupKind, m: Meta) => `${base}/${of}/${m.namespace || 'vela-system'}/${m.name}`;
+export const getSetup = <T>(of: SetupKind, m: Meta): Promise<SetupToEdit<T>> => get(`${setupOf(of, m)}/spec`, own);
+export const createSetup = (
+  of: SetupKind,
+  made: { namespace?: string; name: string; labels?: Record<string, string>; spec: unknown }
+): Promise<{ name: string; namespace: string }> => post(`${base}/${of}`, made, true);
+// editSetup is applied at once. labels, where they are given, are all it is to have.
+export const editSetup = (
+  of: SetupKind,
+  m: Meta,
+  to: { spec: unknown; labels?: Record<string, string>; version: string }
+): Promise<{ version: string }> => put(`${setupOf(of, m)}/spec`, to, true);
+export const deleteSetup = (of: SetupKind, m: Meta) => rdelete(setupOf(of, m), {}, true);
+// listCredentialProviders is what can give KubeVela access to clusters. It is empty for whoever may not see which there are.
+export const listCredentialProviders = (): Promise<{ providers: CredentialProvider[] }> =>
+  get(`${base}/credential_providers`, own);
 
 export const listClusterBlueprints = (): Promise<{ blueprints: Blueprint[] }> => get(`${base}/blueprints`, own);
 export const getClusterBlueprint = (ns: string, name: string): Promise<Blueprint> =>

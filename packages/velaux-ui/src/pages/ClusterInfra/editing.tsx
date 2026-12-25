@@ -208,7 +208,7 @@ export const askDelete = (name: string, save: () => Promise<unknown>, more?: str
   });
 };
 
-const Changes = ({ changes }: { changes: SpecChange[] }) => (
+export const Changes = ({ changes }: { changes: SpecChange[] }) => (
   <dl className="ci-changes">
     {changesBySection(changes, t).map(({ section, texts }) => (
       <div key={section} data-section={section}>
@@ -235,10 +235,10 @@ type Of<T> = {
   reload: () => Promise<void>;
 };
 
-const YamlChanges = <T,>(props: { edit: SpecToEdit<T>; onClose: () => void }) => (
+export const YamlChanges = (props: { from: unknown; to: unknown; onClose: () => void }) => (
   <ModalWithFooter title={t('YAML Changes')} width="80vw" onClose={props.onClose}>
     <div id="ci-yaml-changes" className="ci-diff" />
-    <DiffEditor id="ci-yaml-changes" base={asYAML(props.edit.published)} target={asYAML(props.edit.spec)} />
+    <DiffEditor id="ci-yaml-changes" base={asYAML(props.from)} target={asYAML(props.to)} />
   </ModalWithFooter>
 );
 
@@ -308,7 +308,9 @@ export const UnpublishedNotice = <T,>({ of, metadata, latest, now, editing, relo
         )}
       </div>
       <Changes changes={changes} />
-      {open && editing && <YamlChanges edit={editing.edit} onClose={() => setOpen(false)} />}
+      {open && editing && (
+        <YamlChanges from={editing.edit.published} to={editing.edit.spec} onClose={() => setOpen(false)} />
+      )}
     </div>
   );
 };
