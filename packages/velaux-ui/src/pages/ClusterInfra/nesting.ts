@@ -1,7 +1,6 @@
 // Which rollouts a rollout started, by what KubeVela records on both: status.children on the one that starts others, and
 // status.parent on each it started. The type of a step says nothing about it.
 
-import { withLoops } from '../../components/PipelineGraph/loop';
 import type { StepStatus, TemplateStep } from '../Operations/types';
 import { drawnStep, specOf } from '../Operations/model';
 import type { WorkflowStepStatus } from '@velaux/data';
@@ -44,9 +43,18 @@ const inside = (r: Rollout, c: RolloutChild, step: Partial<Step>): Step => {
   } as Step;
 };
 
+// drawn is a step with what came of it. One that repeats is a group of its passes: a rollout does not say which item each
+// was for.
+const drawn = (x: TemplateStep, ran?: StepStatus): Step => {
+  const { loop, ...step } = drawnStep(x, ran) as Step;
+  return loop && step.subSteps?.length
+    ? { ...step, type: 'step-group', written: { name: x.name, mode: loop.mode, subSteps: [] } }
+    : step;
+};
+
 const withChildren = (r: Rollout, s: Step): Step => {
   const step = { ...s, subSteps: s.subSteps?.map((x) => withChildren(r, x)) };
-  const started = s.loop ? [] : childrenOf(r).filter((c) => c.step === s.name);
+  const started = childrenOf(r).filter((c) => c.step === s.name);
   if (started.length < 2) {
     return started.length ? inside(r, started[0], step) : step;
   }
@@ -65,21 +73,19 @@ const withChildren = (r: Rollout, s: Step): Step => {
 // nested is a rollout's steps as the workflow graph draws them: one that started a rollout is a group of that one's steps,
 // and one that started several a group of those. Children are told apart by the id, which is the child's name, or begins
 // with it for a step inside, since one step may start several and two may name their steps alike.
-export function nested(r: Rollout): Step[] {
-  const ran = withLoops(r.status.workflow?.steps || [], r.loops);
-  return (r.status.steps || []).map((x) =>
+export const nested = (r: Rollout): Step[] =>
+  (r.status.steps || []).map((x) =>
     withChildren(
       r,
-      drawnStep(
+      drawn(
         x,
-        ran.find((s) => s.name === x.name)
+        r.status.workflow?.steps?.find((s) => s.name === x.name)
       )
     )
   );
-}
 
 // nestedSpec is the same steps as they are written, which the graph's lines come from.
-export const nestedSpec = (r: Rollout) => specOf(r.status.steps || []);
+export const nestedSpec = (r: Rollout) => specOf((r.status.steps || []).map(({ forEach, ...step }) => step));
 
 const all = <T extends { subSteps?: T[] }>(steps: T[]): T[] => steps.flatMap((s) => [s, ...all(s.subSteps || [])]);
 
@@ -95,10 +101,16 @@ export const passedOver = (r: Rollout): StepStatus[] =>
       )
     : [];
 
+// waitingStep is the first step that waits for somebody: one in a group rather than the group.
+export const waitingStep = (r: Rollout): StepStatus | undefined => {
+  const waits = (s: StepStatus) => s.phase === 'suspending';
+  return all(r.status.workflow?.steps || []).find((s) => waits(s) && !s.subSteps?.some(waits));
+};
+
 // writtenStep is the step behind name as it was written, which for a pass of a loop is the loop's.
 export const writtenStep = (r: Rollout, name: string): TemplateStep | undefined => {
   const steps = all(r.status.steps || []);
-  return (
-    steps.find((s) => s.name === name) || steps.filter((s) => s.forEach).find((s) => name.startsWith(`${s.name}-`))
-  );
+  // One loop's name can begin another's.
+  const loops = steps.filter((s) => s.forEach && name.startsWith(`${s.name}-`));
+  return steps.find((s) => s.name === name) || loops.sort((a, b) => b.name.length - a.name.length)[0];
 };

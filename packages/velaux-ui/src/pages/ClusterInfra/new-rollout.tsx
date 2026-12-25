@@ -4,7 +4,8 @@ import { routerRedux } from 'dva/router';
 import React, { useEffect, useState } from 'react';
 import type { Dispatch } from 'redux';
 
-import { listClusterBlueprints, listStrategies, startRollout } from '../../api/clusterInfra';
+import { getStrategySteps, listClusterBlueprints, listStrategies, startRollout } from '../../api/clusterInfra';
+import Permission from '../../components/Permission';
 import { Translation } from '../../components/Translation';
 import { locale } from '../../utils/locale';
 import { breaksOf, chainOf, namespaceOf, rolloutLink, targeting, versionOf } from './model';
@@ -66,14 +67,15 @@ const Choose = (props: { onClose: () => void; dispatch?: Dispatch<any> }) => {
   const start = () => {
     setStarting(true);
     startRollout({ ...request, ...targeting(targets), steps: chain })
-      .then((r: any) => go(rolloutLink(r.name, request.namespace)))
+      .then((made) => go(rolloutLink(made.name, made.namespace)))
       .catch((e: any) => {
         setStarting(false);
         Message.error(e?.Message || t('The hub refused the rollout'));
       });
   };
-  const editSteps = () => {
-    const draft: RolloutDraft = { ...request, targets, steps: plan?.steps || chain || [] };
+  const editSteps = async () => {
+    const copied = plan && (await getStrategySteps(namespaceOf(plan.metadata), plan.metadata.name));
+    const draft: RolloutDraft = { ...request, targets, steps: copied?.steps || chain || [] };
     go({ pathname: '/cluster-rollouts/new', state: draft });
   };
   return (
@@ -155,7 +157,7 @@ const Choose = (props: { onClose: () => void; dispatch?: Dispatch<any> }) => {
             })}
           </div>
         </Form.Item>
-        <Button text type="primary" disabled={held} onClick={editSteps}>
+        <Button text type="primary" disabled={held} onClick={() => editSteps().catch(unread)}>
           <Translation>Edit Steps for This Rollout</Translation>
         </Button>
       </Form>
@@ -170,11 +172,11 @@ const Connected = connect()(Choose) as unknown as (props: { onClose: () => void 
 export const NewRollout = () => {
   const [open, setOpen] = useState(false);
   return (
-    <>
+    <Permission request={{ resource: 'cluster:*', action: 'update' }} project="">
       <Button type="primary" onClick={() => setOpen(true)}>
         <Translation>New Rollout</Translation>
       </Button>
       {open && <Connected onClose={() => setOpen(false)} />}
-    </>
+    </Permission>
   );
 };

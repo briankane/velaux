@@ -34,10 +34,12 @@ import {
   rolloutOf,
   targetsOf,
   toCome,
+  waitingStep,
   writtenStep,
 } from './nesting';
 import { NewRollout } from './new-rollout';
 import { RolloutPlanes } from './planes';
+import { SaveAsStrategy } from './save-strategy';
 import { Badge, Fact, FitGraph, Loaded, Section, t, Tag } from './shared';
 import type { BlueprintRef, Rollout, RolloutAction, RolloutChild, RolloutCluster, RolloutCounts } from './types';
 
@@ -226,7 +228,7 @@ export const ClusterRollouts = () => (
 
 const actions: Array<{ action: RolloutAction; label: string; ask?: string }> = [
   { action: 'pause', label: 'Pause' },
-  { action: 'resume', label: 'Resume' },
+  { action: 'unpause', label: 'Resume' },
   {
     action: 'terminate',
     label: 'Terminate',
@@ -387,40 +389,43 @@ const RolloutView = ({ r, reload }: { r: Rollout; reload: () => void }) => {
   const clusters = status.clusters || [];
   const target = spec.targetBlueprint;
   const shown = step ? clusters.filter((c) => c.step === step) : clusters;
-  const act = (action: RolloutAction) =>
-    actOnRollout(namespaceOf(metadata), metadata.name, action)
+  const act = (action: RolloutAction, at?: string) =>
+    actOnRollout(namespaceOf(metadata), metadata.name, action, at)
       .then(reload)
       .catch((e: any) => Message.error(e?.Message || t('The hub refused the change')));
-  const waiting = (status.workflow?.steps || []).find((x) => x.phase === 'suspending');
+  const waiting = waitingStep(r);
   return (
     <>
       <PageHeader
         breadcrumb={[
-          { to: '/cluster-rollouts', title: 'Rollouts' },
+          { to: '/cluster-rollouts', title: t('Rollouts') },
           ...(parent ? [{ to: rolloutLink(parent.name, metadata.namespace), title: parent.name }] : []),
           { title: metadata.name },
         ]}
         title={target ? `${target.name} ${versionOf(status.targetRevision)}` : metadata.name}
-        actions={actions
-          .filter((a) => r.may?.includes(a.action) && !(waiting && a.action === 'resume'))
-          .map((a) => (
-            <Button
-              key={a.action}
-              warning={a.action === 'terminate'}
-              onClick={() =>
-                a.ask
-                  ? Dialog.confirm({
-                      title: `${t('Terminate the Rollout')}?`,
-                      content: t(a.ask),
-                      locale: locale().Dialog,
-                      onOk: () => act(a.action),
-                    })
-                  : act(a.action)
-              }
-            >
-              <Translation>{a.label}</Translation>
-            </Button>
-          ))}
+        actions={[
+          spec.workflow && <SaveAsStrategy key="save" namespace={metadata.namespace} rollout={metadata.name} />,
+          ...actions
+            .filter((a) => r.may?.includes(a.action))
+            .map((a) => (
+              <Button
+                key={a.action}
+                warning={a.action === 'terminate'}
+                onClick={() =>
+                  a.ask
+                    ? Dialog.confirm({
+                        title: `${t('Terminate the Rollout')}?`,
+                        content: t(a.ask),
+                        locale: locale().Dialog,
+                        onOk: () => act(a.action),
+                      })
+                    : act(a.action)
+                }
+              >
+                <Translation>{a.label}</Translation>
+              </Button>
+            )),
+        ]}
       >
         <Badge state={s} />
         {target && <span className="op-name">{metadata.name}</span>}
@@ -436,7 +441,7 @@ const RolloutView = ({ r, reload }: { r: Rollout; reload: () => void }) => {
           <p>{waiting.message || status.message}</p>
           {r.may?.includes('resume') && (
             <div className="op-held-actions">
-              <Button type="primary" onClick={() => act('resume')}>
+              <Button type="primary" onClick={() => act('resume', waiting.name)}>
                 <Translation>Approve</Translation>
               </Button>
             </div>

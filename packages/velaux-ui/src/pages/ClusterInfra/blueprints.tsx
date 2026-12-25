@@ -9,6 +9,7 @@ import Empty from '../../components/Empty';
 import { ListTitle } from '../../components/ListTitle';
 import { PageHeader } from '../../components/PageHeader';
 import { PageTab, PageTabs } from '../../components/PageTabs';
+import Permission from '../../components/Permission';
 import { Translation } from '../../components/Translation';
 import { ago } from '../Operations/model';
 import { MapOf } from './map';
@@ -129,13 +130,15 @@ const BlueprintView = ({ b }: { b: Blueprint }) => {
   return (
     <>
       <PageHeader
-        breadcrumb={[{ to: '/cluster-blueprints', title: 'Cluster Blueprints' }, { title: b.metadata.name }]}
+        breadcrumb={[{ to: '/cluster-blueprints', title: t('Cluster Blueprints') }, { title: b.metadata.name }]}
         title={b.metadata.name}
         description={revision?.spec.description}
         actions={
-          <Button type="primary" onClick={() => setStarting(true)} disabled={!b.revisions.length}>
-            <Translation>Start Rollout</Translation>
-          </Button>
+          <Permission request={{ resource: 'cluster:*', action: 'update' }} project="">
+            <Button type="primary" onClick={() => setStarting(true)} disabled={!b.revisions.length}>
+              <Translation>Start Rollout</Translation>
+            </Button>
+          </Permission>
         }
       >
         <Tag>{`${t('Newest')}: ${versionOf(b.latest)}`}</Tag>

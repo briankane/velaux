@@ -1,11 +1,11 @@
 import { Button, Checkbox, Dialog, Form, Message, Select } from '@alifd/next';
+import { connect } from 'dva';
 import { routerRedux } from 'dva/router';
 import React, { useEffect, useState } from 'react';
 
-import { listStrategies, startRollout } from '../../api/clusterInfra';
+import { getStrategySteps, listStrategies, startRollout } from '../../api/clusterInfra';
 import { Translation } from '../../components/Translation';
 import { locale } from '../../utils/locale';
-import { connect } from 'dva';
 import { breaksOf, namespaceOf, rolloutLink, versionOf } from './model';
 import { t, unread } from './shared';
 import { PlaneMoves } from './planes';
@@ -51,7 +51,9 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
   const held = breaks.length > 0 && !anyway;
   const moved = b.clusters.filter((c) => !c.pinned && c.revision !== revision);
   const pinned = b.clusters.filter((c) => c.pinned).length;
-  const plan = strategies.find((s) => s.metadata.name === strategy);
+  // A rollout goes by a strategy of its own namespace.
+  const near = strategies.filter((s) => namespaceOf(s.metadata) === namespaceOf(b.metadata));
+  const plan = near.find((s) => s.metadata.name === strategy);
   const start = () => {
     setStarting(true);
     startRollout({
@@ -60,20 +62,23 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
       strategy: strategy || undefined,
       breakRequirements: (breaks.length > 0 && anyway) || undefined,
     })
-      .then((r: any) => {
+      .then((made) => {
         onClose();
-        r?.name && dispatch?.(routerRedux.push(rolloutLink(r.name, namespaceOf(b.metadata))));
+        dispatch?.(routerRedux.push(rolloutLink(made.name, made.namespace)));
       })
-      .catch((e: any) => Message.error(e?.Message || t('The hub refused the rollout')))
-      .finally(() => setStarting(false));
+      .catch((e: any) => {
+        setStarting(false);
+        Message.error(e?.Message || t('The hub refused the rollout'));
+      });
   };
-  const editSteps = () => {
+  const editSteps = async () => {
+    const copied = plan && (await getStrategySteps(namespaceOf(plan.metadata), plan.metadata.name));
     const draft: RolloutDraft = {
       targets: [{ name: b.metadata.name, revision }],
       namespace: b.metadata.namespace,
       strategy: strategy || undefined,
       breakRequirements: (breaks.length > 0 && anyway) || undefined,
-      steps: plan?.steps || [],
+      steps: copied?.steps || [],
     };
     onClose();
     dispatch?.(routerRedux.push({ pathname: '/cluster-rollouts/new', state: draft }));
@@ -115,12 +120,18 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
             style={{ width: '100%' }}
             dataSource={[
               { value: '', label: t('All at Once') },
-              ...strategies.map((s) => ({ value: s.metadata.name, label: s.metadata.name })),
+              ...near.map((s) => ({ value: s.metadata.name, label: s.metadata.name })),
             ]}
             onChange={(v: string) => setStrategy(v)}
             aria-label="Strategy"
           />
-          <Button text type="primary" className="ci-edit-steps" disabled={!moved.length || held} onClick={editSteps}>
+          <Button
+            text
+            type="primary"
+            className="ci-edit-steps"
+            disabled={!moved.length || held}
+            onClick={() => editSteps().catch(unread)}
+          >
             <Translation>Edit Steps for This Rollout</Translation>
           </Button>
           <div className="op-help">

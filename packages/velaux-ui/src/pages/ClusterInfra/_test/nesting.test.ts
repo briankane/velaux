@@ -1,7 +1,7 @@
 import { expect } from 'chai';
 
 import { chainOf } from '../model';
-import { childAt, nested, passedOver, toCome } from '../nesting';
+import { childAt, nested, nestedSpec, passedOver, toCome, waitingStep, writtenStep } from '../nesting';
 import type { Blueprint, Rollout, RolloutChild } from '../types';
 
 const roll = { name: 'all', type: 'anything' };
@@ -60,30 +60,27 @@ describe('a rollout of rollouts', () => {
     ]);
   });
 
-  it('finds them in groups, and in the passes of a loop', () => {
-    const r = rollout(
-      {
+  it('finds them in groups, and in the passes of a step that repeats, which is drawn as a group of those', () => {
+    const r = rollout({
+      steps: [
+        { name: 'g', type: 'step-group', subSteps: [{ name: 'data', type: 'x' }, roll] },
+        { name: 'tier', type: 'x', forEach: { mode: 'DAG' } },
+        { name: 'region', type: 'x', forEach: {} },
+      ],
+      workflow: {
         steps: [
-          { name: 'g', type: 'step-group', subSteps: [{ name: 'data', type: 'x' }, roll] },
-          { name: 'tier', type: 'x', forEach: { items: ['canary', 'prod'] } },
-        ],
-        workflow: {
-          steps: [
-            { name: 'tier', type: 'x', subSteps: ['canary', 'prod'].map((n) => ({ name: `tier-${n}`, type: 'x' })) },
-          ],
-        },
-        children: [
-          child('r-data', 'data', 'data'),
-          child('r-llm-canary', 'tier-canary', 'llm'),
-          child('r-llm-prod', 'tier-prod', 'llm'),
+          { name: 'tier', type: 'x', subSteps: ['canary', 'prod'].map((n) => ({ name: `tier-${n}`, type: 'x' })) },
         ],
       },
-      {
-        loops: {
-          tier: { mode: 'StepByStep', labels: ['canary', 'prod'], iterations: { 'tier-canary': 0, 'tier-prod': 1 } },
-        },
-      }
-    );
+      children: [
+        child('r-data', 'data', 'data'),
+        child('r-llm-canary', 'tier-canary', 'llm'),
+        child('r-llm-prod', 'tier-prod', 'llm'),
+      ],
+    });
+    const written = (nested(r)[1] as any).written;
+    expect(written).to.eql({ name: 'tier', mode: 'DAG', subSteps: [] });
+    expect(nestedSpec(r).some((s) => 'forEach' in s)).to.eql(false);
     expect(shape(nested(r))).to.eql([
       ['g', [['r-data', ['r-data/all']], 'all']],
       [
@@ -93,6 +90,7 @@ describe('a rollout of rollouts', () => {
           ['r-llm-prod', ['r-llm-prod/all']],
         ],
       ],
+      'region',
     ]);
   });
 
@@ -113,6 +111,30 @@ describe('a rollout of rollouts', () => {
       'r-2',
       undefined,
     ]);
+  });
+});
+
+describe('what a rollout waits for', () => {
+  const at = (steps: any[]) => waitingStep(rollout({ workflow: { steps } }))?.name;
+  it('is the step in a group rather than the group', () => {
+    const ask = { name: 'ask', type: 'suspend', phase: 'suspending' };
+    expect(
+      at([{ name: 'g', type: 'step-group', phase: 'suspending', subSteps: [{ name: 'a', type: 'x' }, ask] }])
+    ).to.eql('ask');
+    expect(at([{ name: 'a', type: 'x', phase: 'succeeded' }, ask])).to.eql('ask');
+    expect(at([{ name: 'a', type: 'x', phase: 'running' }])).to.eql(undefined);
+  });
+});
+
+describe('a step as it was written', () => {
+  it('is that of the loop for a pass of one', () => {
+    const loop = (name: string) => ({ name, type: 'x', forEach: { mode: 'DAG' } });
+    const r = rollout({ steps: [loop('tier'), loop('tier-eu'), { name: 'tier-plain', type: 'y' }] });
+    const of = (name: string) => writtenStep(r, name)?.name;
+    expect(of('tier-canary')).to.eql('tier');
+    expect(of('tier-eu-1')).to.eql('tier-eu');
+    expect(of('tier-plain')).to.eql('tier-plain');
+    expect(of('other')).to.eql(undefined);
   });
 });
 

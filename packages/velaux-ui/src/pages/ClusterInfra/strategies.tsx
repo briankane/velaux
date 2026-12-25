@@ -1,14 +1,17 @@
-import { Button, Dialog, Field, Form, Input, Message, Select } from '@alifd/next';
+import { Button, Dialog, Form, Message, Select } from '@alifd/next';
 import { connect } from 'dva';
 import { Link, Redirect, routerRedux } from 'dva/router';
 import _ from 'lodash';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { Dispatch } from 'redux';
 
 import type { DefinitionBase, WorkflowStep } from '@velaux/data';
 import {
   createStrategy,
+  deleteStrategy,
   getStrategy,
+  getStrategySteps,
+  listClusterBlueprints,
   listRolloutStepTypes,
   listStrategies,
   startRollout,
@@ -16,123 +19,84 @@ import {
 } from '../../api/clusterInfra';
 import Empty from '../../components/Empty';
 import { PageHeader } from '../../components/PageHeader';
+import Permission from '../../components/Permission';
 import { Translation } from '../../components/Translation';
 import { WorkflowPrompt } from '../../components/WorkflowPrompt';
 import WorkflowStudio from '../../components/WorkflowStudio';
 import { confirmOrderedSave } from '../../components/WorkflowStudio/confirm';
 import { WorkflowYAML } from '../../components/WorkflowYAML';
 import { WorkflowContext } from '../../context';
-import { checkName } from '../../utils/common';
 import { locale } from '../../utils/locale';
 import { ago } from '../Operations/model';
 import { namespaceOf, rolloutLink, strategyLink, targeting, versionOf } from './model';
 import { RolloutTabs } from './rollouts';
+import { NameStrategy, SaveAsStrategy } from './save-strategy';
 import { Loaded, t, Tag, unread } from './shared';
 import type { RolloutDraft, Strategy, StrategyDraft } from './types';
 
-// NameStrategy asks for the name of a new strategy, which none of those in taken may have, and what it is for.
-const NameStrategy = (props: {
-  title: string;
-  ok: string;
-  taken: Strategy[];
-  onOk: (values: { name: string; description?: string }) => void;
-  onClose: () => void;
-  children?: React.ReactNode;
-}) => {
-  const field = Field.useField();
-  return (
-    <Dialog
-      v2
-      visible
-      width={520}
-      title={t(props.title)}
-      locale={locale().Dialog}
-      onClose={props.onClose}
-      onCancel={props.onClose}
-      onOk={() => field.validate((error: any, values: any) => !error && props.onOk(values))}
-      okProps={{ children: t(props.ok) }}
-    >
-      <Form labelAlign="top" className="ci-dialog" field={field}>
-        <Form.Item label={t('Name')} required>
-          <Input
-            {...field.init('name', {
-              rules: [
-                { required: true, pattern: checkName, message: t('Please enter a valid name') },
-                {
-                  validator: (_rule: any, value: any, done: (e?: string) => void) =>
-                    done(props.taken.some((s) => s.metadata.name === value) ? t('Name is used.') : undefined),
-                },
-              ],
-            })}
-            maxLength={63}
-            name="name"
-          />
-        </Form.Item>
-        <Form.Item label={t('Description')}>
-          <Input {...field.init('description')} name="description" />
-        </Form.Item>
-        {props.children}
-      </Form>
-    </Dialog>
-  );
-};
+const keyOf = (s: Strategy) => `${namespaceOf(s.metadata)}/${s.metadata.name}`;
 
 const NewStrategy = connect()((props: { strategies: Strategy[]; onClose: () => void; dispatch?: Dispatch<any> }) => {
   const [from, setFrom] = useState('');
+  // A strategy is for the blueprints of its namespace, so it goes in one that has some.
+  const [namespaces, setNamespaces] = useState<string[]>([]);
+  const [chosen, setChosen] = useState<string>();
+  const [reading, setReading] = useState(false);
+  useEffect(() => {
+    listClusterBlueprints()
+      .then((r) => setNamespaces(_.uniq((r?.blueprints || []).map((b) => namespaceOf(b.metadata))).sort()))
+      .catch(unread);
+  }, []);
+  const source = props.strategies.find((s) => keyOf(s) === from);
+  const namespace = source ? namespaceOf(source.metadata) : chosen || namespaces[0] || namespaceOf({});
   const next = (values: { name: string; description?: string }) => {
-    const source = props.strategies.find((s) => s.metadata.name === from);
-    const draft: StrategyDraft = { ...values, steps: _.cloneDeep(source?.steps || []) };
-    props.dispatch?.(routerRedux.push({ pathname: '/cluster-strategies/new', state: draft }));
+    setReading(true);
+    (source ? getStrategySteps(namespace, source.metadata.name) : Promise.resolve({ steps: [] }))
+      .then(({ steps }) => {
+        const draft: StrategyDraft = { ...values, namespace, steps };
+        props.dispatch?.(routerRedux.push({ pathname: '/cluster-strategies/new', state: draft }));
+      })
+      .catch((e) => {
+        setReading(false);
+        unread(e);
+      });
   };
   return (
-    <NameStrategy title="New Strategy" ok="Next" taken={props.strategies} onOk={next} onClose={props.onClose}>
+    <NameStrategy
+      title="New Strategy"
+      ok="Next"
+      taken={props.strategies.filter((s) => namespaceOf(s.metadata) === namespace)}
+      busy={reading}
+      onOk={next}
+      onClose={props.onClose}
+    >
       <Form.Item label={t('Start From')}>
         <Select
           value={from}
           style={{ width: '100%' }}
           dataSource={[
             { value: '', label: t('No Steps') },
-            ...props.strategies.map((s) => ({ value: s.metadata.name, label: s.metadata.name })),
+            ...props.strategies.map((s) => ({ value: keyOf(s), label: s.metadata.name })),
           ]}
           onChange={(v: string) => setFrom(v)}
           aria-label="Start From"
         />
       </Form.Item>
+      {namespaces.length > 1 && (
+        <Form.Item label={t('Namespace')} help={t('It is for the blueprints there.')}>
+          <Select
+            value={namespace}
+            disabled={!!source}
+            style={{ width: '100%' }}
+            dataSource={namespaces}
+            onChange={(v: string) => setChosen(v)}
+            aria-label="Namespace"
+          />
+        </Form.Item>
+      )}
     </NameStrategy>
   );
 }) as unknown as (props: { strategies: Strategy[]; onClose: () => void }) => JSX.Element;
-
-// SaveAsStrategy keeps steps written for one rollout as a strategy others can go by.
-const SaveAsStrategy = (props: { steps: WorkflowStep[]; onSaved: (name: string) => void }) => {
-  const [open, setOpen] = useState(false);
-  const [taken, setTaken] = useState<Strategy[]>([]);
-  const save = (values: { name: string; description?: string }) =>
-    createStrategy({ ...values, steps: props.steps })
-      .then(() => {
-        setOpen(false);
-        Message.success(t('Saved'));
-        props.onSaved(values.name);
-      })
-      .catch((e: any) => Message.error(e?.Message || t('The hub refused the change')));
-  return (
-    <>
-      <Button
-        disabled={!props.steps?.length}
-        onClick={() => {
-          listStrategies()
-            .then((r) => setTaken(r?.strategies || []))
-            .catch(unread);
-          setOpen(true);
-        }}
-      >
-        <Translation>Save as Strategy</Translation>
-      </Button>
-      {open && (
-        <NameStrategy title="Save as Strategy" ok="Save" taken={taken} onOk={save} onClose={() => setOpen(false)} />
-      )}
-    </>
-  );
-};
 
 export const ClusterStrategies = () => {
   const [adding, setAdding] = useState(false);
@@ -143,9 +107,11 @@ export const ClusterStrategies = () => {
           <RolloutTabs
             active="strategies"
             extra={
-              <Button type="primary" onClick={() => setAdding(true)}>
-                <Translation>New Strategy</Translation>
-              </Button>
+              <Permission request={{ resource: 'cluster:*', action: 'update' }} project="">
+                <Button type="primary" onClick={() => setAdding(true)}>
+                  <Translation>New Strategy</Translation>
+                </Button>
+              </Permission>
             }
           />
           {strategies.length ? (
@@ -202,7 +168,7 @@ const StepsStudio = (props: {
   fresh?: boolean;
   action: string;
   // more is what else can be done with the steps as they are.
-  more?: (steps: WorkflowStep[]) => React.ReactNode;
+  more?: (steps: WorkflowStep[], changed: boolean) => React.ReactNode;
   onSave: (steps: WorkflowStep[]) => Promise<unknown>;
   dispatch?: Dispatch<any>;
 }) => {
@@ -265,7 +231,7 @@ const StepsStudio = (props: {
                 YAML
               </Button>
             </Button.Group>
-            {props.more?.(steps)}
+            {props.more?.(steps, changed)}
             {!props.readOnly && (
               <Button
                 type="primary"
@@ -306,9 +272,9 @@ const StepsStudio = (props: {
   );
 };
 
-const crumbs = [
-  { to: '/cluster-rollouts', title: 'Rollouts' },
-  { to: '/cluster-strategies', title: 'Strategies' },
+const crumbs = () => [
+  { to: '/cluster-rollouts', title: t('Rollouts') },
+  { to: '/cluster-strategies', title: t('Strategies') },
 ];
 
 type StudioProps = {
@@ -317,41 +283,160 @@ type StudioProps = {
   dispatch: Dispatch<any>;
 };
 
+const RolloutLinks = (props: { names: string[]; namespace?: string }) => (
+  <>
+    {props.names.map((name, i) => (
+      <React.Fragment key={name}>
+        {i > 0 && ', '}
+        <Link to={rolloutLink(name, props.namespace)}>{name}</Link>
+      </React.Fragment>
+    ))}
+  </>
+);
+
+// DeleteStrategy is held while a rollout that has not started is to take its steps from the strategy.
+const DeleteStrategy = (props: { of: Strategy; disabled: boolean; onDeleted: () => void }) => {
+  const { metadata, waiting = [], running = [] } = props.of;
+  const [open, setOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const remove = () => {
+    setDeleting(true);
+    deleteStrategy(namespaceOf(metadata), metadata.name)
+      .then(() => {
+        Message.success(t('Deleted'));
+        props.onDeleted();
+      })
+      .catch((e: any) => {
+        setDeleting(false);
+        Message.error(e?.Message || t('The hub refused the change'));
+      });
+  };
+  return (
+    <>
+      <Button warning disabled={props.disabled} onClick={() => setOpen(true)}>
+        <Translation>Delete</Translation>
+      </Button>
+      {open && (
+        <Dialog
+          v2
+          visible
+          width={520}
+          title={`${t('Delete')} ${metadata.name}?`}
+          locale={locale().Dialog}
+          onClose={() => setOpen(false)}
+          onCancel={() => setOpen(false)}
+          onOk={remove}
+          okProps={{ children: t('Delete'), warning: true, loading: deleting, disabled: !!waiting.length }}
+        >
+          {waiting.length ? (
+            <div className="op-notice tone-failed">
+              <strong>
+                <Translation>Rollouts that have not started need it</Translation>
+              </strong>
+              <div>
+                <RolloutLinks names={waiting} namespace={metadata.namespace} />
+              </div>
+            </div>
+          ) : (
+            <>
+              {!!running.length && (
+                <p>
+                  <RolloutLinks names={running} namespace={metadata.namespace} />{' '}
+                  {t(
+                    running.length === 1
+                      ? 'has its steps already and carries on.'
+                      : 'have their steps already and carry on.'
+                  )}
+                </p>
+              )}
+              <p>
+                <Translation>A rollout that asks for it later waits until there is one of this name again.</Translation>
+              </p>
+            </>
+          )}
+        </Dialog>
+      )}
+    </>
+  );
+};
+
+type Read = { of: Strategy; steps: WorkflowStep[]; version?: string };
+
+// readStrategy has what the steps are set to for somebody who may edit them, and only then.
+const readStrategy = async (namespace: string, name: string): Promise<Read> => {
+  const of = await getStrategy(namespace, name);
+  return of.editable
+    ? { of, ...(await getStrategySteps(namespace, name)) }
+    : { of, steps: of.steps as unknown as WorkflowStep[] };
+};
+
+const StrategyStudio = ({ read, dispatch }: { read: Read; dispatch: Dispatch<any> }) => {
+  const { of } = read;
+  const { name } = of.metadata;
+  const namespace = namespaceOf(of.metadata);
+  // version is the one the steps being edited came from, so that nobody else's change is written over.
+  const version = useRef(read.version || '');
+  const running = of.running?.length;
+  return (
+    <StepsStudio
+      name={name}
+      breadcrumb={[...crumbs(), { title: name }]}
+      title={name}
+      description={of.description}
+      steps={read.steps}
+      readOnly={!of.editable}
+      action="Save"
+      dispatch={dispatch}
+      more={(_steps, changed) =>
+        of.editable && (
+          <DeleteStrategy
+            of={of}
+            disabled={changed}
+            onDeleted={() => dispatch(routerRedux.replace('/cluster-strategies'))}
+          />
+        )
+      }
+      notice={
+        of.editable ? (
+          !!running && (
+            <div className="op-line tone-progressing">
+              {t(
+                running === 1
+                  ? 'A rollout is running with this strategy. A change is for the rollouts that start after it.'
+                  : 'Rollouts are running with this strategy. A change is for the rollouts that start after it.'
+              )}
+            </div>
+          )
+        ) : (
+          <div className="op-line tone-neutral">
+            <Translation>What the steps are set to is shown only to those who can edit the strategy.</Translation>
+          </div>
+        )
+      }
+      onSave={(steps) =>
+        updateStrategy(namespace, name, { description: of.description, steps, version: version.current }).then(
+          (left) => {
+            version.current = left.version;
+            Message.success(t('Saved'));
+          }
+        )
+      }
+    />
+  );
+};
+
 // ClusterStrategyStudio edits a strategy, or makes one from the draft it is opened with.
 export const ClusterStrategyStudio = connect()((props: StudioProps) => {
   const { namespace, name } = props.match.params;
   if (namespace && name) {
     return (
-      <Loaded key={`${namespace}/${name}`} of={`${namespace}/${name}`} load={() => getStrategy(namespace, name)}>
-        {(s, reload) => (
-          <StepsStudio
-            name={name}
-            breadcrumb={[...crumbs, { title: name }]}
-            title={name}
-            description={s.description}
-            steps={s.steps}
-            readOnly={!s.editable}
-            action="Save"
-            dispatch={props.dispatch}
-            notice={
-              !!s.running && (
-                <div className="op-line tone-progressing">
-                  {t(
-                    s.running === 1
-                      ? 'A rollout is running with this strategy. A change is for the rollouts that start after it.'
-                      : 'Rollouts are running with this strategy. A change is for the rollouts that start after it.'
-                  )}
-                </div>
-              )
-            }
-            onSave={(steps) =>
-              updateStrategy(namespace, name, { description: s.description, steps }).then(() => {
-                Message.success(t('Saved'));
-                return reload();
-              })
-            }
-          />
-        )}
+      <Loaded
+        key={`${namespace}/${name}`}
+        of={`${namespace}/${name}`}
+        load={() => readStrategy(namespace, name)}
+        going={() => false}
+      >
+        {(read) => <StrategyStudio read={read} dispatch={props.dispatch} />}
       </Loaded>
     );
   }
@@ -362,7 +447,7 @@ export const ClusterStrategyStudio = connect()((props: StudioProps) => {
   return (
     <StepsStudio
       name={draft.name}
-      breadcrumb={[...crumbs, { title: draft.name }]}
+      breadcrumb={[...crumbs(), { title: draft.name }]}
       title={draft.name}
       description={draft.description}
       steps={draft.steps}
@@ -370,9 +455,9 @@ export const ClusterStrategyStudio = connect()((props: StudioProps) => {
       action="Create"
       dispatch={props.dispatch}
       onSave={(steps) =>
-        createStrategy({ ...draft, steps }).then(() => {
+        createStrategy({ ...draft, steps }).then((made) => {
           Message.success(t('Saved'));
-          props.dispatch(routerRedux.replace(strategyLink(draft.name)));
+          props.dispatch(routerRedux.replace(strategyLink(made.name, made.namespace)));
         })
       }
     />
@@ -387,13 +472,15 @@ const RolloutStudio = ({ draft, dispatch }: { draft: RolloutDraft; dispatch: Dis
   return (
     <StepsStudio
       name={t('New Rollout')}
-      breadcrumb={[crumbs[0], { title: 'New' }]}
+      breadcrumb={[crumbs()[0], { title: t('New') }]}
       title={title}
       steps={draft.steps}
       fresh
       action="Start Rollout"
       dispatch={dispatch}
-      more={(steps) => <SaveAsStrategy steps={steps} onSaved={(name) => setSaved({ name, steps })} />}
+      more={(steps) => (
+        <SaveAsStrategy namespace={namespace} steps={steps} onSaved={(name) => setSaved({ name, steps })} />
+      )}
       notice={
         <div className="op-line tone-progressing">
           {saved ? (
@@ -419,7 +506,7 @@ const RolloutStudio = ({ draft, dispatch }: { draft: RolloutDraft; dispatch: Dis
           namespace,
           breakRequirements,
           ...(saved && _.isEqual(saved.steps, steps) ? { strategy: saved.name } : { steps }),
-        }).then((r: any) => dispatch(routerRedux.replace(rolloutLink(r.name, namespaceOf(draft)))))
+        }).then((made) => dispatch(routerRedux.replace(rolloutLink(made.name, made.namespace))))
       }
     />
   );

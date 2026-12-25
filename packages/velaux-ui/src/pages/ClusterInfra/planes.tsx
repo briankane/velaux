@@ -212,8 +212,8 @@ const PlaneView = ({ p }: { p: Plane }) => {
     <>
       <PageHeader
         breadcrumb={[
-          { to: '/cluster-blueprints', title: 'Cluster Blueprints' },
-          { to: '/cluster-planes', title: 'Planes' },
+          { to: '/cluster-blueprints', title: t('Cluster Blueprints') },
+          { to: '/cluster-planes', title: t('Planes') },
           { title: p.metadata.name },
         ]}
         title={p.metadata.name}

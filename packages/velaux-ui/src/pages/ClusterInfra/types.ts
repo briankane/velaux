@@ -2,7 +2,7 @@
 
 import type { DataFlowItem, ResourceTreeNode, WorkflowStep } from '@velaux/data';
 
-import type { Loop, StepStatus, TemplateStep } from '../Operations/types';
+import type { StepStatus, TemplateStep } from '../Operations/types';
 
 export interface Meta {
   name: string;
@@ -203,19 +203,25 @@ export interface Plane {
   clusters: Array<{ name: string; revision: string }>;
 }
 
-// Strategy is a ClusterRolloutStrategy. Its steps are as the workflow editor has them.
+// RolloutStep is a step as everybody may see it, without what it is set to.
+export type RolloutStep = TemplateStep & { alias?: string };
+
+// Strategy is a ClusterRolloutStrategy.
 export interface Strategy {
   metadata: Meta;
   description?: string;
-  steps: WorkflowStep[];
-  // rollouts is how many have used it, and running how many are now.
+  steps: RolloutStep[];
+  // rollouts is how many have gone by it. Those running have their steps already, and those waiting take them as they start.
   rollouts?: number;
-  running?: number;
+  running?: string[];
+  waiting?: string[];
   lastUsed?: string;
+  // editable is whether the person asking may change it. A list does not say.
   editable?: boolean;
 }
 
 export interface StrategyDraft {
+  namespace?: string;
   name: string;
   description?: string;
   steps: WorkflowStep[];
@@ -253,7 +259,8 @@ export interface Pool {
 
 export type RolloutPhase = 'Pending' | 'Progressing' | 'Paused' | 'RollingBack' | 'Succeeded' | 'Failed' | 'RolledBack';
 export type RolloutClusterStatus = 'Waiting' | 'Moving' | 'Moved' | 'Failed' | 'PassedOver';
-export type RolloutAction = 'pause' | 'resume' | 'terminate';
+// resume lets a step that waits go on, and unpause a rollout that was paused.
+export type RolloutAction = 'pause' | 'unpause' | 'resume' | 'terminate';
 
 export interface RolloutCluster {
   name: string;
@@ -321,8 +328,6 @@ export interface Rollout {
   };
   // The rest is VelaUX's. childRollouts are its children in full, for their own steps and clusters.
   childRollouts?: Rollout[];
-  // loops are its forEach steps by name: their items, and the item each pass ran for.
-  loops?: Record<string, Loop>;
-  // may is what the person asking may do to it now.
+  // may is what the person asking may do to it now. A list does not say.
   may?: RolloutAction[];
 }

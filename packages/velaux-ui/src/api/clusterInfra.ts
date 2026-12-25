@@ -14,7 +14,7 @@ import type {
   StrategyDraft,
 } from '../pages/ClusterInfra/types';
 import { getDomain } from '../utils/common';
-import { get, post, put } from './request';
+import { get, post, put, rdelete } from './request';
 
 const base = `${getDomain().APIBASE}/api/v1/cluster_infra`;
 
@@ -49,9 +49,19 @@ export const getPlane = (ns: string, name: string): Promise<Plane> => get(`${bas
 export const listStrategies = (): Promise<{ strategies: Strategy[] }> => get(`${base}/strategies`, own);
 export const getStrategy = (ns: string, name: string): Promise<Strategy> =>
   get(`${base}/strategies/${ns}/${name}`, own);
-export const createStrategy = (strategy: StrategyDraft) => post(`${base}/strategies`, strategy, true);
-export const updateStrategy = (ns: string, name: string, strategy: Omit<StrategyDraft, 'name'>) =>
-  put(`${base}/strategies/${ns}/${name}`, strategy, true);
+// getStrategySteps is the steps with what each is set to, for whoever may change them. A change to them names the version.
+export const getStrategySteps = (ns: string, name: string): Promise<{ steps: WorkflowStep[]; version: string }> =>
+  get(`${base}/strategies/${ns}/${name}/steps`, own);
+// createStrategy makes one of steps, or of a copy of those of a rollout.
+export const createStrategy = (
+  strategy: Omit<StrategyDraft, 'steps'> & { steps?: WorkflowStep[]; rollout?: string }
+): Promise<{ name: string; namespace: string }> => post(`${base}/strategies`, strategy, true);
+export const updateStrategy = (
+  ns: string,
+  name: string,
+  strategy: { description?: string; steps: WorkflowStep[]; version: string }
+): Promise<{ version: string }> => put(`${base}/strategies/${ns}/${name}`, strategy, true);
+export const deleteStrategy = (ns: string, name: string) => rdelete(`${base}/strategies/${ns}/${name}`, {}, true);
 // listRolloutStepTypes lists the step types a rollout can run: those of any workflow, and those only a rollout has.
 export const listRolloutStepTypes = (): Promise<{ definitions: DefinitionBase[] }> => get(`${base}/step_types`, own);
 
@@ -67,6 +77,7 @@ export const startRollout = (request: {
   breakRequirements?: boolean;
   // steps are the rollout's own, in place of a strategy's.
   steps?: WorkflowStep[];
-}) => post(`${base}/rollouts`, request, true);
-export const actOnRollout = (ns: string, name: string, action: RolloutAction) =>
-  post(`${base}/rollouts/${ns}/${name}/${action}`, {}, true);
+}): Promise<{ name: string; namespace: string }> => post(`${base}/rollouts`, request, true);
+// actOnRollout can resume one step alone, of several that wait.
+export const actOnRollout = (ns: string, name: string, action: RolloutAction, step?: string) =>
+  post(`${base}/rollouts/${ns}/${name}/${action}`, { step }, true);

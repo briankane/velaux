@@ -1860,5 +1860,12 @@
   "Creating": "创建中",
   "Joining": "加入中",
   "NotReady": "未就绪",
-  "Leaving": "移除中"
+  "Leaving": "移除中",
+  "A rollout that asks for it later waits until there is one of this name again.": "之后使用它的发布会一直等待，直到再次有同名的策略。",
+  "Deleted": "已删除",
+  "It is for the blueprints there.": "用于该命名空间中的蓝图。",
+  "Rollouts that have not started need it": "尚未开始的发布需要它",
+  "What the steps are set to is shown only to those who can edit the strategy.": "步骤的设置仅对可以编辑该策略的人显示。",
+  "has its steps already and carries on.": "已取得步骤，会继续进行。",
+  "have their steps already and carry on.": "已取得步骤，会继续进行。"
 }
