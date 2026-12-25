@@ -9,7 +9,7 @@ import { Translation } from '../../components/Translation';
 import { ago } from '../Operations/model';
 import { firingState, inOrder, namespaceOf, planeTone, placeLink, sourceState, versionOf } from './model';
 import { Badge, Loaded, PlaneGraph, t, Tag } from './shared';
-import type { BlueprintPlane, ClusterPlaneStatus, FleetCluster, Plane } from './types';
+import type { ClusterPlaneStatus, FleetCluster, Plane } from './types';
 
 const Part = (props: { title: string; aside?: React.ReactNode; children: React.ReactNode }) => (
   <div className="ci-part">
@@ -87,15 +87,8 @@ const Detail = ({ c, p, of }: { c: FleetCluster; p: ClusterPlaneStatus; of?: Pla
   );
 };
 
-const Row = (props: {
-  c: FleetCluster;
-  p: ClusterPlaneStatus;
-  at?: BlueprintPlane;
-  of?: Plane;
-  open: boolean;
-  onToggle: () => void;
-}) => {
-  const { c, p, at, of, open } = props;
+const Row = (props: { c: FleetCluster; p: ClusterPlaneStatus; of?: Plane; open: boolean; onToggle: () => void }) => {
+  const { c, p, of, open } = props;
   const newer = of?.latest && of.latest !== p.revision;
   return (
     <div className={`row-list-row ${open ? 'expanded' : ''}`} data-plane={p.name}>
@@ -116,7 +109,6 @@ const Row = (props: {
         <span>
           <StatusBadge tone={planeTone[p.phase]} label={p.phase} />
         </span>
-        <span>{(at?.dependsOn || []).join(', ') || none}</span>
         <span className={p.phase === 'Degraded' || p.phase === 'Failed' ? 'op-error' : 'row-list-type'}>
           {p.message}
         </span>
@@ -146,7 +138,7 @@ export const PlanesOf = ({ c }: { c: FleetCluster }) => {
         <div className="row-list ci-planes">
           {!!planes.length && <PlaneGraph planes={planes} status={c.status.planes} selected={picked} onPick={toggle} />}
           <div className="row-list-head">
-            {['', 'Plane', 'Version', 'Status', 'After', 'Message'].map((h) => (
+            {['', 'Plane', 'Version', 'Status', 'Message'].map((h) => (
               <span key={h}>{h && <Translation>{h}</Translation>}</span>
             ))}
           </div>
@@ -155,7 +147,6 @@ export const PlanesOf = ({ c }: { c: FleetCluster }) => {
               key={p.name}
               c={c}
               p={p}
-              at={at(p.name)}
               of={all.find(
                 (x) =>
                   x.metadata.name === (at(p.name)?.ref.name || p.name) &&

@@ -169,7 +169,7 @@ export const BlueprintActions = (props: { c: FleetCluster; onSaved: () => void; 
       <>
         {small ? (
           <>
-            <RowAction icon={<AiOutlineEdit />} label="Edit Blueprint" onClick={() => setOpen('edit')} />
+            <RowAction icon={<AiOutlineEdit />} label="Change Blueprint" onClick={() => setOpen('edit')} />
             {attached && (
               <RowAction icon={<AiOutlineDisconnect />} label="Detach" danger onClick={() => setOpen('detach')} />
             )}
@@ -177,7 +177,7 @@ export const BlueprintActions = (props: { c: FleetCluster; onSaved: () => void; 
         ) : (
           <>
             <Button onClick={() => setOpen('edit')}>
-              <Translation>Edit Blueprint</Translation>
+              <Translation>Change Blueprint</Translation>
             </Button>
             {attached && (
               <Button warning onClick={() => setOpen('detach')} className="ci-detach">

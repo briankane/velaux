@@ -344,9 +344,17 @@ export default function Router() {
       <Route exact path="/cluster-pools/new" component={NewClusterPool} />
       <Route exact path="/cluster-pools/:namespace/:name/:view(template|graph|yaml)?" component={ClusterPoolDetail} />
       <Route exact path="/cluster-blueprints" component={ClusterBlueprints} />
-      <Route exact path="/cluster-blueprints/:namespace/:name" component={ClusterBlueprintDetail} />
+      <Route
+        exact
+        path="/cluster-blueprints/:namespace/:name/:view(versions|clusters)?"
+        component={ClusterBlueprintDetail}
+      />
       <Route exact path="/cluster-planes" component={ClusterPlanes} />
-      <Route exact path="/cluster-planes/:namespace/:name/:view(workflow|graph)?" component={ClusterPlaneDetail} />
+      <Route
+        exact
+        path="/cluster-planes/:namespace/:name/:view(inputs-outputs|workflow|graph)?"
+        component={ClusterPlaneDetail}
+      />
       <Route exact path="/cluster-rollouts" component={ClusterRollouts} />
       <Route exact path="/cluster-rollouts/new" component={ClusterRolloutStudio} />
       <Route exact path="/cluster-strategies" component={ClusterStrategies} />

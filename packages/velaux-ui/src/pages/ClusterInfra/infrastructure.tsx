@@ -8,7 +8,7 @@ import { ListTitle } from '../../components/ListTitle';
 import { Translation } from '../../components/Translation';
 import { ago } from '../Operations/model';
 import { ClusterTabs, OnBlueprint } from './clusters';
-import { clusterState, rolloutLink, sharedLink, versionOf } from './model';
+import { clusterState, sharedLink } from './model';
 import { asPerson, Deleting, may } from './setup';
 import type { Person } from './setup';
 import { Badge, Loaded, t, Tag } from './shared';
@@ -16,7 +16,7 @@ import { NewShared } from './shared-editor';
 import type { FleetCluster } from './types';
 
 const Row = ({ c }: { c: FleetCluster }) => {
-  const { health, rollout } = c.status;
+  const { health } = c.status;
   const by = c.shared?.requiredBy || [];
   return (
     <div className="row-list-row" data-shared={c.metadata.name}>
@@ -31,19 +31,10 @@ const Row = ({ c }: { c: FleetCluster }) => {
           <Badge state={clusterState(c)} title={health?.message} />
           <Deleting of={c.metadata} />
         </span>
-        <OnBlueprint c={c} />
+        <OnBlueprint c={c} rollout />
         <span>
           {health?.planesTotal ? (
             `${health.planesHealthy || 0} ${t('of')} ${health.planesTotal}`
-          ) : (
-            <span className="row-list-muted">-</span>
-          )}
-        </span>
-        <span>
-          {c.rolling && rollout ? (
-            <Link to={rolloutLink(rollout.name, c.metadata.namespace)}>
-              {rollout.putBack ? t('Rolled Back') : `${t('To')} ${versionOf(rollout.to)}`}
-            </Link>
           ) : (
             <span className="row-list-muted">-</span>
           )}
@@ -81,7 +72,7 @@ const SharedList = asPerson(({ all, userInfo }: { all: FleetCluster[] } & Person
       {all.length ? (
         <div className="row-list ci-shared">
           <div className="row-list-head">
-            {['Name', 'Status', 'Blueprint', 'Planes Healthy', 'Rollout', 'Required By', 'Created'].map((h) => (
+            {['Name', 'Status', 'Blueprint', 'Planes Healthy', 'Required By', 'Created'].map((h) => (
               <span key={h}>
                 <Translation>{h}</Translation>
               </span>

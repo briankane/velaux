@@ -96,7 +96,13 @@ export const RolloutPlanes = ({ r }: { r: Rollout }) => {
 };
 
 // PlaneVersions is the version of each plane in every version of a blueprint, with what each version changed marked.
-export const PlaneVersions = (props: { b: Blueprint; at?: string; onPick: (revision: string) => void }) => {
+export const PlaneVersions = (props: {
+  b: Blueprint;
+  at?: string;
+  // to is where the version that is picked is shown.
+  to: string;
+  onPick: (revision: string) => void;
+}) => {
   const { revisions, clusters, metadata, latest } = props.b;
   const changes = revisions.map(
     (r, i) => new Map(planeChanges(revisions[i + 1]?.spec, r.spec).map((c) => [c.name, c] as const))
@@ -115,9 +121,9 @@ export const PlaneVersions = (props: { b: Blueprint; at?: string; onPick: (revis
               const on = at.length;
               return (
                 <th key={r.name} className={r.name === props.at ? 'at' : ''}>
-                  <button type="button" onClick={() => props.onPick(r.name)} title={t('Show This Version')}>
+                  <Link to={props.to} onClick={() => props.onPick(r.name)} title={t('Show This Version')}>
                     {versionOf(r.name)}
-                  </button>
+                  </Link>
                   {r.name === latest && <Tag>{t('Newest')}</Tag>}
                   <small>
                     {ago(r.created)} · {on} {t(isShared(clusters) ? 'in use' : on === 1 ? 'cluster' : 'clusters')}
@@ -264,7 +270,7 @@ const Versions = ({ p }: { p: Plane }) => (
   </>
 );
 
-type PlaneTab = 'overview' | 'workflow' | 'graph';
+type PlaneTab = 'overview' | 'inputs-outputs' | 'workflow' | 'graph';
 
 // unpublished is what is picked for the plane as it is written now, which is no version.
 const unpublished = '';
@@ -296,6 +302,7 @@ const PlaneView = ({ p, view, reload }: { p: Plane; view: PlaneTab; reload: () =
   const tabs = (
     <PageTabs>
       <PageTab label="Overview" to={link} active={view === 'overview'} />
+      <PageTab label="Inputs & Outputs" to={`${link}/inputs-outputs`} active={view === 'inputs-outputs'} />
       <PageTab label="Workflow" to={`${link}/workflow`} active={view === 'workflow'} />
       <PageTab label="Component Graph" to={`${link}/graph`} active={view === 'graph'} />
     </PageTabs>
@@ -386,9 +393,10 @@ const PlaneView = ({ p, view, reload }: { p: Plane; view: PlaneTab; reload: () =
           whole
         />
       )}
+      {view === 'inputs-outputs' && <PlaneParts of="values" p={p} spec={spec} editing={can} draft={draft} />}
       {view === 'overview' && (
         <>
-          <PlaneParts p={p} spec={spec} editing={can} draft={draft} />
+          <PlaneParts of="parts" p={p} spec={spec} editing={can} draft={draft} />
           {p.revisions.length > 0 && <Versions p={p} />}
         </>
       )}

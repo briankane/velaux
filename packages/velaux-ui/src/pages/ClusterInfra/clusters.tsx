@@ -9,7 +9,17 @@ import { PageTab, PageTabs } from '../../components/PageTabs';
 import { Translation } from '../../components/Translation';
 import { ago } from '../Operations/model';
 import { BlueprintActions } from './blueprint';
-import { assigned, blueprintLink, clusterLink, clusterState, revisionOn, rolloutLink, unmet, versionOf } from './model';
+import {
+  assigned,
+  blueprintLink,
+  clusterLink,
+  clusterState,
+  poolLink,
+  revisionOn,
+  rolloutLink,
+  unmet,
+  versionOf,
+} from './model';
 import { Badge, Loaded, t, Tag } from './shared';
 import type { FleetCluster } from './types';
 
@@ -22,8 +32,9 @@ export const ClusterTabs = (props: { active: 'clusters' | 'pools' | 'shared' | '
   </PageTabs>
 );
 
-// OnBlueprint is the blueprint a cluster is on: which revision, and what is unusual about it.
-export const OnBlueprint = ({ c }: { c: FleetCluster }) => {
+// OnBlueprint is the blueprint a cluster is on: which revision, and what is unusual about it. rollout is whether to link the
+// rollout that is moving it.
+export const OnBlueprint = ({ c, rollout }: { c: FleetCluster; rollout?: boolean }) => {
   const ref = c.spec.blueprintRef;
   if (!ref) {
     return <span className="row-list-muted">-</span>;
@@ -31,6 +42,7 @@ export const OnBlueprint = ({ c }: { c: FleetCluster }) => {
   const at = revisionOn(c);
   const to = assigned(c);
   const behind = c.newest && to !== c.newest;
+  const moving = c.status.rollout;
   return (
     <span className="ci-stack">
       <Link to={blueprintLink(ref.name, c.metadata.namespace)}>{ref.name}</Link>
@@ -39,15 +51,24 @@ export const OnBlueprint = ({ c }: { c: FleetCluster }) => {
         {ref.revision && <Tag>{t('Pinned')}</Tag>}
         {to && to !== at && !c.rolling && <Tag>{`${t('To')} ${versionOf(to)}`}</Tag>}
         {behind && !ref.revision && !c.rolling && (
-          <Tag title={`${t('Newest')}: ${versionOf(c.newest)}`}>{t('Behind')}</Tag>
+          <Tag title={`${t('Newest')}: ${versionOf(c.newest)}`}>{t('Outdated')}</Tag>
         )}
       </span>
+      {rollout && c.rolling && moving && (
+        <Link className="ci-rolling" to={rolloutLink(moving.name, c.metadata.namespace)}>
+          {moving.putBack
+            ? t('Rolled Back')
+            : moving.to === at
+            ? t('Updating')
+            : `${t('Updating to')} ${versionOf(moving.to)}`}
+        </Link>
+      )}
     </span>
   );
 };
 
 const Row = ({ c, reload }: { c: FleetCluster; reload: () => void }) => {
-  const { clusterInfo: info, health, rollout } = c.status;
+  const { clusterInfo: info, health } = c.status;
   const s = clusterState(c);
   const name = c.metadata.name;
   return (
@@ -63,6 +84,11 @@ const Row = ({ c, reload }: { c: FleetCluster; reload: () => void }) => {
                 {c.alias || name}
               </Link>
             )}
+            {c.pool && (
+              <span className="row-list-type">
+                {t('Pool')}: <Link to={poolLink(c.pool.name, c.pool.namespace)}>{c.pool.name}</Link>
+              </span>
+            )}
             <span className="row-list-type">{[info?.platform, info?.region].filter(Boolean).join(' · ')}</span>
           </span>
         </span>
@@ -72,7 +98,7 @@ const Row = ({ c, reload }: { c: FleetCluster; reload: () => void }) => {
             {unmet(c).length > 0 && <Tag title={unmet(c)[0].message}>{`${t('Needs')} ${unmet(c)[0].blueprint}`}</Tag>}
           </span>
         </span>
-        <OnBlueprint c={c} />
+        <OnBlueprint c={c} rollout />
         <span>
           {health?.planesTotal ? (
             <span
@@ -93,16 +119,6 @@ const Row = ({ c, reload }: { c: FleetCluster; reload: () => void }) => {
             <span className="row-list-muted">-</span>
           )}
         </span>
-        <span>
-          {c.rolling && rollout ? (
-            <Link to={rolloutLink(rollout.name, c.metadata.namespace)}>
-              {rollout.putBack ? t('Rolled Back') : `${t('To')} ${versionOf(rollout.to)}`}
-            </Link>
-          ) : (
-            <span className="row-list-muted">-</span>
-          )}
-        </span>
-        <span>{c.pool ? c.pool.name : <span className="row-list-muted">-</span>}</span>
         <span>{info?.kubernetesVersion || <span className="row-list-muted">-</span>}</span>
         <span className="row-list-muted">{ago(c.metadata.creationTimestamp)}</span>
         <span className="row-list-actions">{!c.unmanaged && <BlueprintActions c={c} onSaved={reload} small />}</span>
@@ -155,13 +171,11 @@ export const FleetList = () => {
             {shown.length ? (
               <div className="row-list ci-clusters">
                 <div className="row-list-head">
-                  {['Cluster', 'Status', 'Blueprint', 'Planes Healthy', 'Rollout', 'Pool', 'Kubernetes', 'Joined'].map(
-                    (h) => (
-                      <span key={h}>
-                        <Translation>{h}</Translation>
-                      </span>
-                    )
-                  )}
+                  {['Cluster', 'Status', 'Blueprint', 'Planes Healthy', 'Kubernetes', 'Joined'].map((h) => (
+                    <span key={h}>
+                      <Translation>{h}</Translation>
+                    </span>
+                  ))}
                   <span />
                 </div>
                 {shown.map((c) => (

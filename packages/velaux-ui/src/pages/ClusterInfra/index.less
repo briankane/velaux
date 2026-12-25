@@ -3,16 +3,16 @@
 @ink: #0f172a;
 
 .ci-clusters {
-  --row-columns: minmax(170px, 1.5fr) 130px minmax(150px, 1.2fr) 110px 90px 80px 90px 70px 64px;
+  --row-columns: minmax(190px, 1.5fr) 140px minmax(190px, 1.4fr) 120px 100px 80px 64px;
 }
 .ci-shared {
-  --row-columns: minmax(150px, 1.2fr) 120px minmax(150px, 1fr) 110px 90px minmax(180px, 1.5fr) 80px;
+  --row-columns: minmax(150px, 1.2fr) 120px minmax(190px, 1.2fr) 120px minmax(180px, 1.5fr) 80px;
 }
 .ci-required-by {
   --row-columns: minmax(180px, 1.5fr) minmax(120px, 1fr) minmax(140px, 1fr) minmax(120px, 1fr);
 }
 .ci-planes {
-  --row-columns: 16px minmax(130px, 1fr) minmax(170px, 1fr) 130px minmax(120px, 0.8fr) minmax(220px, 2fr);
+  --row-columns: 16px minmax(130px, 1fr) minmax(170px, 1fr) 130px minmax(220px, 2.4fr);
 }
 .ci-plane-sources {
   --row-columns: minmax(160px, 1fr) minmax(160px, 1fr) minmax(220px, 2fr);
@@ -167,6 +167,10 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+}
+
+.ci-rolling {
+  font-size: 12px;
 }
 
 .ci-short {
@@ -467,13 +471,9 @@ a.ci-tag:hover {
   thead {
     background: #f8fafc;
   }
-  th button {
-    padding: 0;
+  th a {
     color: @ink;
     font-weight: 600;
-    background: none;
-    border: none;
-    cursor: pointer;
     &:hover {
       color: var(--primary-color);
     }
@@ -798,10 +798,6 @@ a.ci-tag:hover {
 
 .ci-definitions {
   --row-columns: minmax(160px, 1.2fr) 110px minmax(180px, 1.6fr) 90px;
-}
-
-.ci-definitions-note {
-  margin-top: 6px;
 }
 
 .ci-planes-to-publish {

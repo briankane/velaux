@@ -156,7 +156,6 @@ class Cluster extends React.Component<Props, State> {
       <div>
         <ListTitle
           title="Clusters"
-          subTitle="Setup Kubernetes clusters by adding an existing one or creating a new one via cloud provider"
           extButtons={[
             <Fragment>
               <Permission request={{ resource: 'cluster:*', action: 'create' }} project={''}>

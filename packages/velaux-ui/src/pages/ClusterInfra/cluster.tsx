@@ -200,7 +200,7 @@ const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload:
           <Translation>Last updated</Translation> {ago(c.status.lastProbeTime)}.
         </div>
       )}
-      {view !== 'overview' && health?.message && health.status === 'Degraded' && (
+      {view !== 'overview' && view !== 'planes' && health?.message && health.status === 'Degraded' && (
         <div className="op-line tone-unhealthy">{health.message}</div>
       )}
       {view === 'graph' && <ClusterMapOf c={c} />}

@@ -132,11 +132,17 @@ const PartDialog = (props: { open: Open; editing: Editing<WrittenPlane>; onClose
 
 const None = ({ children }: { children: string }) => <div className="ci-none">{t(children)}</div>;
 
-type PartsProps = { p: Plane; spec: PlaneSpec; editing?: Editing<WrittenPlane>; draft?: boolean };
+type PartsProps = {
+  of: 'parts' | 'values';
+  p: Plane;
+  spec: PlaneSpec;
+  editing?: Editing<WrittenPlane>;
+  draft?: boolean;
+};
 
-// PlaneParts is what a plane is made of. editing is there where what is written can be changed, and draft where it is what is
+// PlaneParts is what a plane is made of, or the values it takes and gives. editing is there where what is written can be changed, and draft where it is what is
 // written now and no version.
-export const PlaneParts = ({ p, spec, editing, draft }: PartsProps) => {
+export const PlaneParts = ({ of: part, p, spec, editing, draft }: PartsProps) => {
   const [open, setOpen] = useState<Open>();
   const written = editing?.edit.spec;
   const now = p.unpublished;
@@ -183,191 +189,197 @@ export const PlaneParts = ({ p, spec, editing, draft }: PartsProps) => {
   };
   return (
     <>
-      <Section title="Components" aside={add('component', 'New Component')}>
-        <div className={`${list} ci-part-components`}>
-          {heads(['Component', 'Type', 'After', 'Traits'])}
-          {spec.components.map((c) =>
-            row(
-              'components',
-              c.name,
-              <>
-                <TypeLabel className="row-list-type" type={c.type} />
-                <span className="row-list-type">{c.dependsOn?.join(', ') || '-'}</span>
-                <span className="op-chips">
-                  {(c.traits || []).map((x) =>
-                    editing ? (
-                      <button
-                        key={x}
-                        type="button"
-                        className="ci-tag ci-tag-button"
-                        title={t('Edit Trait')}
-                        onClick={() => setOpen({ of: 'trait', name: c.name, type: x })}
-                      >
-                        {x}
-                      </button>
-                    ) : (
-                      <span key={x} className="ci-tag">
-                        {x}
-                      </span>
+      {part === 'parts' && (
+        <>
+          <Section title="Components" aside={add('component', 'New Component')}>
+            <div className={`${list} ci-part-components`}>
+              {heads(['Component', 'Type', 'After', 'Traits'])}
+              {spec.components.map((c) =>
+                row(
+                  'components',
+                  c.name,
+                  <>
+                    <TypeLabel className="row-list-type" type={c.type} />
+                    <span className="row-list-type">{c.dependsOn?.join(', ') || '-'}</span>
+                    <span className="op-chips">
+                      {(c.traits || []).map((x) =>
+                        editing ? (
+                          <button
+                            key={x}
+                            type="button"
+                            className="ci-tag ci-tag-button"
+                            title={t('Edit Trait')}
+                            onClick={() => setOpen({ of: 'trait', name: c.name, type: x })}
+                          >
+                            {x}
+                          </button>
+                        ) : (
+                          <span key={x} className="ci-tag">
+                            {x}
+                          </span>
+                        )
+                      )}
+                      {editing && (
+                        <button
+                          type="button"
+                          className="ci-tag ci-tag-button"
+                          title={t('New Trait')}
+                          aria-label={t('New Trait')}
+                          onClick={() => setOpen({ of: 'trait', name: c.name })}
+                        >
+                          <AiOutlinePlus />
+                        </button>
+                      )}
+                      {!editing && !c.traits?.length && '-'}
+                    </span>
+                  </>,
+                  'component',
+                  // KubeVela keeps no plane with none.
+                  spec.components.length > 1 ? () => dropOne(c.name) : undefined
+                )
+              )}
+            </div>
+          </Section>
+          {shows(spec.sources) && (
+            <Section title="Sources" aside={add('source', 'New Source')}>
+              {spec.sources?.length ? (
+                <div className={`${list} ci-part-three`}>
+                  {heads(['Source', 'Type', 'Changes Applied'])}
+                  {spec.sources.map((s) =>
+                    row(
+                      'sources',
+                      s.name,
+                      <>
+                        <TypeLabel className="row-list-type" type={s.type} />
+                        <span>{t(s.autoUpdate ? 'Automatically' : 'When the plane next runs')}</span>
+                      </>,
+                      'source',
+                      () => drop('sources', s.name)
                     )
                   )}
-                  {editing && (
-                    <button
-                      type="button"
-                      className="ci-tag ci-tag-button"
-                      title={t('New Trait')}
-                      aria-label={t('New Trait')}
-                      onClick={() => setOpen({ of: 'trait', name: c.name })}
-                    >
-                      <AiOutlinePlus />
-                    </button>
-                  )}
-                  {!editing && !c.traits?.length && '-'}
-                </span>
-              </>,
-              'component',
-              // KubeVela keeps no plane with none.
-              spec.components.length > 1 ? () => dropOne(c.name) : undefined
-            )
-          )}
-        </div>
-      </Section>
-      {shows(spec.sources) && (
-        <Section title="Sources" aside={add('source', 'New Source')}>
-          {spec.sources?.length ? (
-            <div className={`${list} ci-part-three`}>
-              {heads(['Source', 'Type', 'Changes Applied'])}
-              {spec.sources.map((s) =>
-                row(
-                  'sources',
-                  s.name,
-                  <>
-                    <TypeLabel className="row-list-type" type={s.type} />
-                    <span>{t(s.autoUpdate ? 'Automatically' : 'When the plane next runs')}</span>
-                  </>,
-                  'source',
-                  () => drop('sources', s.name)
-                )
-              )}
-            </div>
-          ) : (
-            <None>No sources</None>
-          )}
-        </Section>
-      )}
-      {shows(spec.policies) && (
-        <Section title="Policies" aside={add('policy', 'New Policy')}>
-          {spec.policies?.length ? (
-            <div className={`${list} ci-part-two`}>
-              {heads(['Policy', 'Type'])}
-              {spec.policies.map((x) =>
-                row('policies', x.name, <TypeLabel className="row-list-type" type={x.type} />, 'policy', () =>
-                  drop('policies', x.name)
-                )
-              )}
-            </div>
-          ) : (
-            <None>No policies</None>
-          )}
-        </Section>
-      )}
-      {shows(spec.triggers) && (
-        <Section title="Triggers" aside={add('trigger', 'New Trigger')}>
-          {spec.triggers?.length ? (
-            <div className={`${list} ci-part-components`}>
-              {heads(['Trigger', 'Runs', 'Operation Template', 'Service Account'])}
-              {spec.triggers.map((x) => {
-                const full = written?.triggers?.find((y) => y.name === x.name);
-                return row(
-                  'triggers',
-                  x.name,
-                  <>
-                    <span>
-                      {full ? runs(full) : t(x.type === 'cronjob' ? 'On a schedule' : 'When a resource changes')}
-                    </span>
-                    <span>{x.template}</span>
-                    <span className="row-list-type">{x.serviceAccount}</span>
-                  </>,
-                  'trigger',
-                  () => drop('triggers', x.name)
-                );
-              })}
-            </div>
-          ) : (
-            <None>No triggers</None>
-          )}
-        </Section>
-      )}
-      {(shows(parameters) || nested) && (
-        <Section
-          title="Parameters"
-          aside={
-            editing && (
-              <span className="ci-section-aside">
-                <Button onClick={() => setOpen({ of: 'cue' })}>{t('Edit as CUE')}</Button>
-                {!nested && add('parameter', 'New Parameter')}
-              </span>
-            )
-          }
-        >
-          {parameters.length ? (
-            <div className={`${list} ci-part-parameters ${nested ? 'nested' : ''}`}>
-              {heads(['Parameter', 'Type', 'Required', editing && !nested ? 'Default' : '', 'Description'])}
-              {parameters.map((x) => (
-                <div className="row-list-row" key={x.name} data-part={`parameter/${x.name}`}>
-                  <div className="row-list-main">
-                    <span className="row-list-title">
-                      {x.name}
-                      {mark('parameters', x.name)}
-                    </span>
-                    <span className="row-list-type">{t(x.type ? parameterTypes[x.type] : 'Structured')}</span>
-                    <span className="row-list-type">{t(x.required ? 'Yes' : 'No')}</span>
-                    <span>{editing && !nested ? (x.default === undefined ? '-' : String(x.default)) : ''}</span>
-                    <span className="row-list-type">{x.description}</span>
-                    {editing && !nested && (
-                      <RowEdit
-                        name={x.name}
-                        onEdit={() => setOpen({ of: 'parameter', name: x.name })}
-                        onDelete={() =>
-                          askDelete(x.name, () => editing.save((s) => s, { parameters: dropNamed(parameters, x.name) }))
-                        }
-                      />
-                    )}
-                    {editing && nested && <span />}
-                  </div>
                 </div>
-              ))}
-            </div>
-          ) : (
-            <None>No parameters</None>
+              ) : (
+                <None>No sources</None>
+              )}
+            </Section>
           )}
-        </Section>
+          {shows(spec.policies) && (
+            <Section title="Policies" aside={add('policy', 'New Policy')}>
+              {spec.policies?.length ? (
+                <div className={`${list} ci-part-two`}>
+                  {heads(['Policy', 'Type'])}
+                  {spec.policies.map((x) =>
+                    row('policies', x.name, <TypeLabel className="row-list-type" type={x.type} />, 'policy', () =>
+                      drop('policies', x.name)
+                    )
+                  )}
+                </div>
+              ) : (
+                <None>No policies</None>
+              )}
+            </Section>
+          )}
+          {shows(spec.triggers) && (
+            <Section title="Triggers" aside={add('trigger', 'New Trigger')}>
+              {spec.triggers?.length ? (
+                <div className={`${list} ci-part-components`}>
+                  {heads(['Trigger', 'Runs', 'Operation Template', 'Service Account'])}
+                  {spec.triggers.map((x) => {
+                    const full = written?.triggers?.find((y) => y.name === x.name);
+                    return row(
+                      'triggers',
+                      x.name,
+                      <>
+                        <span>
+                          {full ? runs(full) : t(x.type === 'cronjob' ? 'On a schedule' : 'When a resource changes')}
+                        </span>
+                        <span>{x.template}</span>
+                        <span className="row-list-type">{x.serviceAccount}</span>
+                      </>,
+                      'trigger',
+                      () => drop('triggers', x.name)
+                    );
+                  })}
+                </div>
+              ) : (
+                <None>No triggers</None>
+              )}
+            </Section>
+          )}
+        </>
       )}
-      {shows(spec.outputs) && (
-        <Section title="Outputs" aside={add('output', 'New Output')}>
-          {spec.outputs?.length ? (
-            <div className={`${list} ci-part-three`}>
-              {heads(['Output', 'Read From', 'Field'])}
-              {spec.outputs.map((o) => {
-                const from = written?.outputs?.find((x) => x.name === o.name)?.valueFrom;
-                return row(
-                  'outputs',
-                  o.name,
-                  <>
-                    <span className="row-list-type">
-                      {[o.component, from?.kind].filter(Boolean).join(' / ') || '-'}
-                    </span>
-                    <span className="row-list-code">{from?.fieldPath || '-'}</span>
-                  </>,
-                  'output',
-                  () => drop('outputs', o.name)
-                );
-              })}
-            </div>
-          ) : (
-            <None>No outputs</None>
-          )}
-        </Section>
+      {part === 'values' && (
+        <>
+          <Section
+            title="Parameters"
+            aside={
+              editing && (
+                <span className="ci-section-aside">
+                  <Button onClick={() => setOpen({ of: 'cue' })}>{t('Edit as CUE')}</Button>
+                  {!nested && add('parameter', 'New Parameter')}
+                </span>
+              )
+            }
+          >
+            {parameters.length ? (
+              <div className={`${list} ci-part-parameters ${nested ? 'nested' : ''}`}>
+                {heads(['Parameter', 'Type', 'Required', editing && !nested ? 'Default' : '', 'Description'])}
+                {parameters.map((x) => (
+                  <div className="row-list-row" key={x.name} data-part={`parameter/${x.name}`}>
+                    <div className="row-list-main">
+                      <span className="row-list-title">
+                        {x.name}
+                        {mark('parameters', x.name)}
+                      </span>
+                      <span className="row-list-type">{t(x.type ? parameterTypes[x.type] : 'Structured')}</span>
+                      <span className="row-list-type">{t(x.required ? 'Yes' : 'No')}</span>
+                      <span>{editing && !nested ? (x.default === undefined ? '-' : String(x.default)) : ''}</span>
+                      <span className="row-list-type">{x.description}</span>
+                      {editing && !nested && (
+                        <RowEdit
+                          name={x.name}
+                          onEdit={() => setOpen({ of: 'parameter', name: x.name })}
+                          onDelete={() =>
+                            askDelete(x.name, () =>
+                              editing.save((s) => s, { parameters: dropNamed(parameters, x.name) })
+                            )
+                          }
+                        />
+                      )}
+                      {editing && nested && <span />}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <None>No parameters</None>
+            )}
+          </Section>
+          <Section title="Outputs" aside={add('output', 'New Output')}>
+            {spec.outputs?.length ? (
+              <div className={`${list} ci-part-three`}>
+                {heads(['Output', 'Read From', 'Field'])}
+                {spec.outputs.map((o) => {
+                  const from = written?.outputs?.find((x) => x.name === o.name)?.valueFrom;
+                  return row(
+                    'outputs',
+                    o.name,
+                    <>
+                      <span className="row-list-type">
+                        {[o.component, from?.kind].filter(Boolean).join(' / ') || '-'}
+                      </span>
+                      <span className="row-list-code">{from?.fieldPath || '-'}</span>
+                    </>,
+                    'output',
+                    () => drop('outputs', o.name)
+                  );
+                })}
+              </div>
+            ) : (
+              <None>No outputs</None>
+            )}
+          </Section>
+        </>
       )}
       {open && editing && <PartDialog open={open} editing={editing} onClose={() => setOpen(undefined)} />}
     </>

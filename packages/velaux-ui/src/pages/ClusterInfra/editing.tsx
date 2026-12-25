@@ -395,6 +395,7 @@ export const PublishDialog = <T,>(
   }
   const changes = edit.changes || [];
   const definitions = edit.definitions || [];
+  const unkept = definitions.filter((d) => d.latest);
   return (
     <ModalWithFooter
       title={`${t('Publish Version of')} ${metadata.name}`}
@@ -472,11 +473,13 @@ export const PublishDialog = <T,>(
               </div>
             ))}
           </div>
-          {definitions.some((d) => d.latest) && (
-            <div className="op-help ci-definitions-note">
+          {!!unkept.length && (
+            <div className="op-notice ci-notice tone-suspended" data-warning="unkept">
+              <Translation>The plane keeps no version of these definitions:</Translation>{' '}
+              <strong>{unkept.map((d) => d.name).join(', ')}</strong>.{' '}
               <Translation>
-                Definitions marked Latest are not kept at a version, so a cluster takes the newest one each time the
-                plane runs.
+                A change to one reaches each cluster the next time the plane runs there, without a new version of the
+                plane.
               </Translation>
             </div>
           )}

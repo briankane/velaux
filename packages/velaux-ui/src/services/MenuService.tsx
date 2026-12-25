@@ -31,7 +31,7 @@ import {
   BsBoxSeam,
   BsBoxes,
 } from 'react-icons/bs';
-import { RiUserSettingsFill } from 'react-icons/ri';
+import { RiPencilRuler2Line, RiUserSettingsFill } from 'react-icons/ri';
 import { MdConfirmationNumber } from 'react-icons/md';
 import { locationService } from './LocationService';
 import { checkPermission } from '../utils/permission';
@@ -132,7 +132,7 @@ const defaultWorkspaceMenus: Menu[] = [
     workspace: 'continuous-delivery',
     type: MenuTypes.Workspace,
     to: '/cluster-blueprints',
-    icon: <BsDiagram3 />,
+    icon: <RiPencilRuler2Line />,
     label: 'Cluster Blueprints',
     name: 'cluster-blueprints',
     permission: { resource: 'cluster:*', action: 'list' },
