@@ -306,3 +306,11 @@ func TestTheComponentsOfAPlaneAreInTheClustersStatus(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, shownAs(t, got), `"components":[{"name":"db","phase":"Healthy"},{"name":"users","phase":"Progressing","message":"0/1"}]`)
 }
+
+func TestRanDefinition(t *testing.T) {
+	for name, want := range map[string]string{"scaler": "scaler", "scaler-v2": "scaler", "scaler-v1.2.0": "scaler", "scaler-v1.2.0-alpha.1": "scaler", "my-vault": "my-vault"} {
+		if got := ranDefinition(name); got != want {
+			t.Errorf("%s: got %s, want %s", name, got, want)
+		}
+	}
+}

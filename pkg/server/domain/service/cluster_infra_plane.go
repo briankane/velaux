@@ -177,15 +177,15 @@ func (s *clusterInfraServiceImpl) planeOf(ctx context.Context, find func(*fleet)
 	return out, nil
 }
 
-// unpinned is typ without the revision that publishing pinned it to.
+// unpinned is typ without the version that publishing pinned it to.
 func unpinned(typ string) string {
 	name, _, _ := strings.Cut(typ, "@")
 	return name
 }
 
-var atRevision = regexp.MustCompile(`-v\d+$`)
+var atRevision = regexp.MustCompile(`-v\d+(\.\d+)*(-[0-9A-Za-z.-]+)?$`)
 
-// ranDefinition is the name in an Application's status of a definition pinned to a revision, without the revision.
+// ranDefinition is the name in an Application's status of a definition pinned to a version or a revision, without it.
 func ranDefinition(name string) string { return atRevision.ReplaceAllString(name, "") }
 
 // planeRevision is the revision of p that sc was sent or, before that, the one its blueprint has.

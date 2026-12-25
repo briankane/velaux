@@ -280,7 +280,7 @@ const PlaneOverview = ({ p, at }: { p: Plane; at?: Plane['revisions'][number] })
                 <span className="row-list-title">{s.name}</span>
                 <span className="row-list-type">{s.type}</span>
                 <span>
-                  <Translation>{s.autoUpdate ? 'Automatically' : 'With the next blueprint version'}</Translation>
+                  <Translation>{s.autoUpdate ? 'Automatically' : 'When the plane next runs'}</Translation>
                 </span>
               </div>
             </div>
