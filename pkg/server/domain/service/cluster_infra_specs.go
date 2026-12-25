@@ -41,6 +41,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
@@ -187,7 +188,7 @@ func (w writtenBlueprint) newest(ctx context.Context, cli client.Client) (*newes
 		}
 		out.has[r.Spec.Version] = true
 		if out.spec == nil || byVersion(r.Spec.Version, out.version) > 0 {
-			out.spec, out.version, out.hash = blueprintAsWritten(&r), r.Spec.Version, r.Spec.Hash
+			out.spec, out.version, out.hash = blueprintAsWritten(&r, w.Spec), r.Spec.Version, r.Spec.Hash
 		}
 	}
 	return out, nil
@@ -250,7 +251,7 @@ func (s *clusterInfraServiceImpl) ClusterSpec(ctx context.Context, of ClusterSpe
 	if err != nil {
 		return nil, err
 	}
-	out := &apisv1.ClusterSpecToEdit{Version: w.object().GetResourceVersion()}
+	out := &apisv1.ClusterSpecToEdit{Version: versionWritten(w)}
 	if out.Spec, err = json.Marshal(w.spec()); err != nil {
 		return nil, err
 	}
@@ -289,71 +290,28 @@ func (s *clusterInfraServiceImpl) CreateClusterSpec(ctx context.Context, of Clus
 }
 
 func (s *clusterInfraServiceImpl) EditClusterSpec(ctx context.Context, of ClusterSpecKind, namespace, name string, request apisv1.EditClusterSpecRequest) (*apisv1.ClusterSpecVersion, error) {
-	w, err := s.written(ctx, of, namespace, name)
-	if err != nil {
-		return nil, err
-	}
-	if err := w.set(request); err != nil {
-		return nil, err
-	}
-	newest, err := w.newest(ctx, s.KubeClient)
-	if err != nil {
-		return nil, err
-	}
-	return s.saveSpec(ctx, w, newest, request.Version)
+	return s.changeSpec(ctx, of, namespace, name, request.Version, func(w written, newest *newestSpec) (string, error) {
+		if err := w.set(request); err != nil {
+			return "", err
+		}
+		return newest.ifWritten(w), nil
+	})
 }
 
 func (s *clusterInfraServiceImpl) DiscardClusterSpec(ctx context.Context, of ClusterSpecKind, namespace, name, version string) (*apisv1.ClusterSpecVersion, error) {
-	w, err := s.written(ctx, of, namespace, name)
-	if err != nil {
-		return nil, err
-	}
-	newest, err := w.newest(ctx, s.KubeClient)
-	if err != nil {
-		return nil, err
-	}
-	if newest.spec == nil {
-		return nil, bcode.ErrClusterSpecNeverPublished
-	}
-	raw, err := json.Marshal(newest.spec)
-	if err != nil {
-		return nil, err
-	}
-	if err := w.set(apisv1.EditClusterSpecRequest{Spec: raw}); err != nil {
-		return nil, err
-	}
-	return s.saveSpec(ctx, w, newest, version)
-}
-
-// saveSpec writes w without a version to publish, unless it is what the newest version was written as.
-func (s *clusterInfraServiceImpl) saveSpec(ctx context.Context, w written, newest *newestSpec, version string) (*apisv1.ClusterSpecVersion, error) {
-	at := ""
-	if newest.spec != nil && kvtenancy.SpecHash(w.spec()) == newest.hash {
-		at = newest.version
-	}
-	return s.saveSpecAt(ctx, w, at, version)
-}
-
-func (s *clusterInfraServiceImpl) saveSpecAt(ctx context.Context, w written, publish, version string) (*apisv1.ClusterSpecVersion, error) {
-	if version == "" {
-		return nil, bcode.ErrClusterSpecRequest
-	}
-	o := w.object()
-	asks := maps.Clone(o.GetAnnotations())
-	delete(asks, w.annotation())
-	if publish != "" {
-		if asks == nil {
-			asks = map[string]string{}
+	return s.changeSpec(ctx, of, namespace, name, version, func(w written, newest *newestSpec) (string, error) {
+		if newest.spec == nil {
+			return "", bcode.ErrClusterSpecNeverPublished
 		}
-		asks[w.annotation()] = publish
-	}
-	o.SetAnnotations(asks)
-	// The API server refuses the change where this is not the version it has.
-	o.SetResourceVersion(version)
-	if err := s.KubeClient.Update(ctx, o); err != nil {
-		return nil, clusterSpecError(w, err)
-	}
-	return &apisv1.ClusterSpecVersion{Version: o.GetResourceVersion()}, nil
+		raw, err := json.Marshal(newest.spec)
+		if err != nil {
+			return "", err
+		}
+		if err := w.set(apisv1.EditClusterSpecRequest{Spec: raw}); err != nil {
+			return "", err
+		}
+		return newest.ifWritten(w), nil
+	})
 }
 
 func (s *clusterInfraServiceImpl) PublishClusterSpec(ctx context.Context, of ClusterSpecKind, namespace, name string, request apisv1.PublishClusterSpecRequest) (*apisv1.ClusterSpecVersion, error) {
@@ -361,18 +319,70 @@ func (s *clusterInfraServiceImpl) PublishClusterSpec(ctx context.Context, of Clu
 	if _, err := semver.StrictNewVersion(publish); err != nil {
 		return nil, bcode.ErrClusterSpecVersion
 	}
-	w, err := s.written(ctx, of, namespace, name)
-	if err != nil {
-		return nil, err
+	return s.changeSpec(ctx, of, namespace, name, request.Version, func(_ written, newest *newestSpec) (string, error) {
+		if newest.has[publish] {
+			return "", bcode.ErrClusterSpecVersionTaken
+		}
+		return publish, nil
+	})
+}
+
+// ifWritten is the newest version where w is what it was written as, which leaves nothing to publish.
+func (n *newestSpec) ifWritten(w written) string {
+	if n.spec != nil && kvtenancy.SpecHash(w.spec()) == n.hash {
+		return n.version
 	}
-	newest, err := w.newest(ctx, s.KubeClient)
-	if err != nil {
-		return nil, err
+	return ""
+}
+
+// versionWritten tells one state of what people write from another. The resourceVersion does not: KubeVela's writes to the status
+// move it.
+func versionWritten(w written) string {
+	return kvtenancy.SpecHash([]interface{}{w.object().GetUID(), w.object().GetAnnotations()[w.annotation()], w.spec()})
+}
+
+// changeSpec changes what is written, where it is still what version names. change says which version it asks to publish, if any.
+func (s *clusterInfraServiceImpl) changeSpec(ctx context.Context, of ClusterSpecKind, namespace, name, version string, change func(w written, newest *newestSpec) (string, error)) (*apisv1.ClusterSpecVersion, error) {
+	if version == "" {
+		return nil, bcode.ErrClusterSpecRequest
 	}
-	if newest.has[publish] {
-		return nil, bcode.ErrClusterSpecVersionTaken
+	var w written
+	var refused error
+	// The API server refuses the write where anything has moved since the read, the status included.
+	err := retry.RetryOnConflict(retry.DefaultBackoff, func() error {
+		if w, refused = s.written(ctx, of, namespace, name); refused != nil {
+			return nil
+		}
+		if versionWritten(w) != version {
+			refused = bcode.ErrClusterSpecChanged
+			return nil
+		}
+		var newest *newestSpec
+		if newest, refused = w.newest(ctx, s.KubeClient); refused != nil {
+			return nil
+		}
+		var publish string
+		if publish, refused = change(w, newest); refused != nil {
+			return nil
+		}
+		asks := maps.Clone(w.object().GetAnnotations())
+		delete(asks, w.annotation())
+		if publish != "" {
+			if asks == nil {
+				asks = map[string]string{}
+			}
+			asks[w.annotation()] = publish
+		}
+		w.object().SetAnnotations(asks)
+		return s.KubeClient.Update(ctx, w.object())
+	})
+	switch {
+	case refused != nil:
+		return nil, refused
+	case err != nil:
+		return nil, clusterSpecError(w, err)
 	}
-	return s.saveSpecAt(ctx, w, publish, request.Version)
+	return &apisv1.ClusterSpecVersion{Version: versionWritten(w)}, nil
 }
 
 // mayChange fills in what the person asking may do to of.
@@ -401,7 +411,7 @@ func blueprintPublication(b *v1beta1.ClusterBlueprint, versions []*v1beta1.Clust
 	if len(versions) == 0 {
 		return publication(w, nil, own)
 	}
-	return publication(w, blueprintAsWritten(versions[0]), own)
+	return publication(w, blueprintAsWritten(versions[0], b.Spec), own)
 }
 
 func publication(w written, newest interface{}, own map[string]bool) apisv1.ClusterSpecPublication {
@@ -474,15 +484,39 @@ func unpinnedOverride(properties *runtime.RawExtension) *runtime.RawExtension {
 	return &runtime.RawExtension{Raw: raw}
 }
 
-// blueprintAsWritten is a version with each plane at the revision it was written with, or at none, where that is what was
-// written. Where only some had one they all keep it.
-func blueprintAsWritten(r *v1beta1.ClusterBlueprintRevision) v1beta1.ClusterBlueprintSpec {
-	bare := *r.Spec.Blueprint.DeepCopy()
-	for i := range bare.Planes {
-		bare.Planes[i].Ref.Revision = ""
+// triedPlanes is how many planes a blueprint can have for every way of writing them to be tried.
+const triedPlanes = 8
+
+// blueprintAsWritten is a version with a revision on only the planes that were written with one: publishing puts one on the
+// others. The version's hash is of what was written, which tells when the right ones are bare. The planes that now has bare are
+// tried first.
+func blueprintAsWritten(r *v1beta1.ClusterBlueprintRevision, now v1beta1.ClusterBlueprintSpec) v1beta1.ClusterBlueprintSpec {
+	planes := r.Spec.Blueprint.Planes
+	with := func(bare func(i int) bool) (*v1beta1.ClusterBlueprintSpec, bool) {
+		out := r.Spec.Blueprint.DeepCopy()
+		for i := range out.Planes {
+			if bare(i) {
+				out.Planes[i].Ref.Revision = ""
+			}
+		}
+		return out, r.Spec.Hash == kvtenancy.SpecHash(*out)
 	}
-	if r.Spec.Hash == kvtenancy.SpecHash(bare) {
-		return bare
+	bareNow := map[string]bool{}
+	for _, p := range now.Planes {
+		bareNow[p.Name] = p.Ref.Revision == ""
+	}
+	if out, ok := with(func(i int) bool { return bareNow[planes[i].Name] }); ok {
+		return *out
+	}
+	if out, ok := with(func(int) bool { return true }); ok {
+		return *out
+	}
+	if len(planes) <= triedPlanes {
+		for set := range 1 << len(planes) {
+			if out, ok := with(func(i int) bool { return set&(1<<i) != 0 }); ok {
+				return *out
+			}
+		}
 	}
 	return r.Spec.Blueprint
 }
@@ -699,11 +733,12 @@ func planeParameters(cue string) ([]apisv1.ClusterPlaneParameterToEdit, bool) {
 	if err != nil {
 		return nil, false
 	}
-	plain := true
+	// A comment that is on no parameter has no place in a table.
+	plain := len(ast.Comments(file)) == 0
 	for _, d := range file.Decls {
 		f, ok := d.(*ast.Field)
 		if !ok {
-			plain = plain && isComment(d)
+			plain = false
 			continue
 		}
 		name, _, err := ast.LabelName(f.Label)
@@ -777,22 +812,29 @@ func parameterCUE(all []apisv1.ClusterPlaneParameterToEdit) (string, error) {
 	return out.String(), nil
 }
 
-func isComment(d ast.Decl) bool { _, ok := d.(*ast.CommentGroup); return ok }
-
-// usageOf is a field's usage comment, and whether it has no other.
+// usageOf is what the comment above a field says it is for, and whether its comments say no more than that.
 func usageOf(f *ast.Field) (string, bool) {
-	out, only := "", true
+	var usage string
+	var notes []string
+	only := true
 	for _, g := range ast.Comments(f) {
+		only = only && g.Doc
 		for _, c := range g.List {
-			text, ok := strings.CutPrefix(strings.TrimSpace(strings.TrimPrefix(c.Text, "//")), "+usage=")
-			if ok && out == "" {
-				out = strings.TrimSpace(text)
+			text := strings.TrimSpace(strings.TrimPrefix(c.Text, "//"))
+			if of, ok := strings.CutPrefix(text, "+usage="); ok && usage == "" {
+				usage = strings.TrimSpace(of)
 				continue
 			}
-			only = false
+			only = only && !strings.HasPrefix(text, "+")
+			if g.Doc && text != "" && !strings.HasPrefix(text, "+") {
+				notes = append(notes, text)
+			}
 		}
 	}
-	return out, only
+	if usage != "" {
+		return usage, only && len(notes) == 0
+	}
+	return strings.Join(notes, " "), only
 }
 
 // plainType is the type of v and its default, where v is a type or *default | type.

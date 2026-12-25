@@ -439,7 +439,11 @@ export const PublishDialog = <T,>(
             </div>
           ) : (
             <div className="op-help">
-              <Translation>No changes. Publishing takes the newest version of each definition.</Translation>
+              <Translation>
+                {of === 'planes'
+                  ? 'No changes. Publishing takes the newest version of each definition.'
+                  : 'No changes. Publishing takes the newest version of each plane that names none.'}
+              </Translation>
             </div>
           )}
         </>

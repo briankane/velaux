@@ -46,6 +46,18 @@ describe('what changed', () => {
       'ingress: password changed',
     ]);
     expect(changeTexts({ section: 'planes', name: 'dns', kind: 'added' }, t)).to.deep.equal(['Added dns']);
+    const revision = (of: { from?: string; to?: string }) =>
+      changeTexts(
+        {
+          section: 'planes',
+          name: 'dns',
+          kind: 'changed',
+          fields: [{ path: 'ref.revision', kind: of.to ? 'added' : 'removed', ...of }],
+        },
+        t
+      );
+    expect(revision({ from: 'dns-v1.0.0' })).to.deep.equal(['dns v1.0.0 → Newest When Published']);
+    expect(revision({ to: 'dns-v1.0.0' })).to.deep.equal(['dns Newest When Published → v1.0.0']);
   });
   it('says when a source is applied, and which trait', () => {
     const source = { section: 'sources', name: 'list', kind: 'changed' as const };

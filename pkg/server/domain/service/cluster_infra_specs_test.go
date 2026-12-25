@@ -19,6 +19,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -99,7 +100,10 @@ func TestEditPublishAndDiscardAPlane(t *testing.T) {
 	require.NoError(t, err)
 	now := planeNow(t, h, "ingress")
 	assert.Empty(t, now.Annotations, "nothing is published by an edit")
-	assert.Equal(t, left.Version, now.ResourceVersion)
+	assert.Equal(t, left.Version, specOf(t, h, ClusterSpecPlane, "ingress").Version)
+	now.Status.Conditions = []metav1.Condition{{Type: "Published", Status: metav1.ConditionFalse, Reason: "Draft"}}
+	require.NoError(t, h.svc.KubeClient.Update(visiting("niamh"), now))
+	assert.Equal(t, left.Version, specOf(t, h, ClusterSpecPlane, "ingress").Version, "what KubeVela says of it is no change to it")
 	assert.Equal(t, "go", now.Spec.Workflow.Steps[0].Name)
 	assert.Contains(t, h.calls, fleetCall{"update", "ClusterPlane", "niamh", "kubevela:ux:reader"})
 
@@ -195,7 +199,7 @@ func TestCreateAPlaneOrABlueprint(t *testing.T) {
 	isCode(t, bcode.ErrClusterSpecExists, err)
 	_, err = h.svc.CreateClusterSpec(visiting("niamh"), ClusterSpecPlane, apisv1.CreateClusterSpecRequest{Name: "p", Spec: json.RawMessage(`{"componnets":[]}`)})
 	isCode(t, bcode.ErrClusterSpecRequest, err, "a field that is not there is refused")
-	_, err = h.svc.DiscardClusterSpec(visiting("niamh"), ClusterSpecBlueprint, fleetNamespace, "new", "1")
+	_, err = h.svc.DiscardClusterSpec(visiting("niamh"), ClusterSpecBlueprint, fleetNamespace, "new", specOf(t, h, ClusterSpecBlueprint, "new").Version)
 	isCode(t, bcode.ErrClusterSpecNeverPublished, err)
 	_, err = h.svc.ClusterSpec(visiting("niamh"), ClusterSpecPlane, fleetNamespace, "none")
 	isCode(t, bcode.ErrNoSuchClusterPlane, err)
@@ -241,10 +245,14 @@ func TestPlaneParameters(t *testing.T) {
 	assert.True(t, plain)
 	assert.Equal(t, all, got, cue)
 
-	for _, more := range []string{"a: [...string]", "a: {b: int}", "a: int & >1", "// a note\na: int", "a: *\"x\" | \"y\"", "if true {a: int}", "a?: *1 | int", "#D: int", "{"} {
+	for _, more := range []string{"a: [...string]", "a: {b: int}", "a: int & >1", "// a note\n// +immutable\na: int", "a: int // a note", "// a note\n\na: int", "a: int\n\n// a note\n", "// +usage=one\n// two\na: int", "a: *\"x\" | \"y\"", "if true {a: int}", "a?: *1 | int", "#D: int", "{"} {
 		_, plain := planeParameters(more)
 		assert.False(t, plain, more)
 	}
+	got, plain = planeParameters("// How many\n// to run\nreplicas: *1 | int\n")
+	assert.True(t, plain, "a comment on a parameter is what it is for")
+	assert.Equal(t, []apisv1.ClusterPlaneParameterToEdit{{Default: float64(1),
+		ClusterPlaneParameter: apisv1.ClusterPlaneParameter{Name: "replicas", Type: "int", Description: "How many to run"}}}, got)
 	for _, bad := range []apisv1.ClusterPlaneParameterToEdit{
 		{ClusterPlaneParameter: apisv1.ClusterPlaneParameter{Name: "a-b", Type: "int"}}, {ClusterPlaneParameter: apisv1.ClusterPlaneParameter{Name: "a"}},
 		{ClusterPlaneParameter: apisv1.ClusterPlaneParameter{Name: "a", Type: "int"}, Default: 1.5}, {ClusterPlaneParameter: apisv1.ClusterPlaneParameter{Name: "a", Type: "bool"}, Default: "x"},
@@ -252,4 +260,34 @@ func TestPlaneParameters(t *testing.T) {
 		_, err := parameterCUE([]apisv1.ClusterPlaneParameterToEdit{bad})
 		isCode(t, bcode.ErrClusterSpecRequest, err, bad)
 	}
+}
+
+func TestBlueprintAsWritten(t *testing.T) {
+	plane := func(name, revision string) v1beta1.ClusterBlueprintPlane {
+		return v1beta1.ClusterBlueprintPlane{Name: name, Ref: v1beta1.BlueprintReference{Name: name, Revision: revision}}
+	}
+	wrote := v1beta1.ClusterBlueprintSpec{Planes: []v1beta1.ClusterBlueprintPlane{plane("gateway", "gateway-v1.3.0"), plane("portal", ""), plane("dns", "")}}
+	published := &v1beta1.ClusterBlueprintRevision{Spec: v1beta1.ClusterBlueprintRevisionSpec{Hash: kvtenancy.SpecHash(wrote), Blueprint: v1beta1.ClusterBlueprintSpec{
+		Planes: []v1beta1.ClusterBlueprintPlane{plane("gateway", "gateway-v1.3.0"), plane("portal", "portal-v1.0.0"), plane("dns", "dns-v1.0.0")}}}}
+
+	assert.Equal(t, wrote, blueprintAsWritten(published, wrote), "some name a version and some take the newest")
+	now := *wrote.DeepCopy()
+	now.Planes[0].Ref.Revision, now.Planes[1].Ref.Revision = "", "portal-v1.0.0"
+	assert.Equal(t, wrote, blueprintAsWritten(published, now), "whatever is written since")
+	published.Spec.Hash = "another"
+	assert.Equal(t, published.Spec.Blueprint, blueprintAsWritten(published, now))
+
+	many := v1beta1.ClusterBlueprintSpec{}
+	pinned := v1beta1.ClusterBlueprintSpec{}
+	for i := range 40 {
+		name := fmt.Sprintf("p%d", i)
+		is := plane(name, name+"-v1.0.0")
+		pinned.Planes = append(pinned.Planes, is)
+		if i%2 == 0 {
+			is.Ref.Revision = ""
+		}
+		many.Planes = append(many.Planes, is)
+	}
+	published.Spec.Hash, published.Spec.Blueprint = kvtenancy.SpecHash(many), pinned
+	assert.Equal(t, many, blueprintAsWritten(published, many), "with more planes than can be tried one by one")
 }

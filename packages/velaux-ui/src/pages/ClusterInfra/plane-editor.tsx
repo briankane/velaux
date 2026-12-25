@@ -8,6 +8,7 @@ import type { WorkflowStep } from '@velaux/data';
 import { createSpec, editSpec, getPlane, getSpec, listClusterBlueprints } from '../../api/clusterInfra';
 import { getDefinitionsList } from '../../api/definitions';
 import { TypeLabel } from '../../components/TypeLabel';
+import i18n from '../../i18n';
 import { splitType } from '../../utils/definitionVersion';
 import { askDelete, EditDialog, Mark, PublishDialog, RowEdit } from './editing';
 import type { Editing } from './editing';
@@ -41,7 +42,8 @@ const runs = (x: WrittenTrigger) => {
     return [p.schedule, p.timeZone].filter(Boolean).join(', ');
   }
   const labels = Object.entries(p.matchingLabels || {}).map(([k, v]) => `${k}=${v}`);
-  return `${t('When')} ${[p.kind, p.name || labels.join(', ')].filter(Boolean).join(' ')} ${t('changes')}`;
+  const what = [p.kind, p.name || labels.join(', ')].filter(Boolean).join(' ');
+  return i18n.t('When {{what}} changes', { what }).toString();
 };
 
 const PartDialog = (props: { open: Open; editing: Editing<WrittenPlane>; onClose: () => void }) => {
@@ -310,7 +312,7 @@ export const PlaneParts = ({ p, spec, editing, draft }: PartsProps) => {
         >
           {parameters.length ? (
             <div className={`${list} ci-part-parameters ${nested ? 'nested' : ''}`}>
-              {heads(['Parameter', 'Type', 'Required', editing ? 'Default' : '', 'Description'])}
+              {heads(['Parameter', 'Type', 'Required', editing && !nested ? 'Default' : '', 'Description'])}
               {parameters.map((x) => (
                 <div className="row-list-row" key={x.name} data-part={`parameter/${x.name}`}>
                   <div className="row-list-main">
@@ -320,7 +322,7 @@ export const PlaneParts = ({ p, spec, editing, draft }: PartsProps) => {
                     </span>
                     <span className="row-list-type">{t(x.type ? parameterTypes[x.type] : 'Structured')}</span>
                     <span className="row-list-type">{t(x.required ? 'Yes' : 'No')}</span>
-                    <span>{editing ? (x.default === undefined ? '-' : String(x.default)) : ''}</span>
+                    <span>{editing && !nested ? (x.default === undefined ? '-' : String(x.default)) : ''}</span>
                     <span className="row-list-type">{x.description}</span>
                     {editing && !nested && (
                       <RowEdit

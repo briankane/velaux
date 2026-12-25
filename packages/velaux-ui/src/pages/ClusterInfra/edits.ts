@@ -65,6 +65,13 @@ export function changeTexts(c: SpecChange, t: Say): string[] {
     if (from !== undefined && to !== undefined) {
       return `${at} ${shown(f.path, from)} → ${shown(f.path, to)}`;
     }
+    // A plane with no version written takes its newest.
+    if (f.path === 'ref.revision') {
+      const newest = t('Newest When Published');
+      return `${at} ${from === undefined ? newest : shown(f.path, from)} → ${
+        to === undefined ? newest : shown(f.path, to)
+      }`;
+    }
     if (f.kind === 'added' && to !== undefined) {
       return `${at} ${shown(f.path, to)}`;
     }
