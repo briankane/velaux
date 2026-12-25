@@ -110,16 +110,22 @@ func gatewaySecret(name string) *corev1.Secret {
 		Data: map[string][]byte{"endpoint": []byte("https://" + neverShown), "token": []byte(neverShown)}}
 }
 
-// planeApp is the Application that sets a plane up on a cluster.
-func planeApp(cluster, plane string) *v1beta1.Application {
-	return &v1beta1.Application{ObjectMeta: metav1.ObjectMeta{Namespace: fleetNamespace, Name: cluster + "-" + plane, UID: types.UID(cluster + "-" + plane),
-		Labels: map[string]string{labelMadeByPlane: plane, labelTriggerCluster: cluster}}}
+// planeDeployed is planes with plane deployed on the cluster of them that is named, as how.
+func planeDeployed(planes []v1beta1.SpokeClusterPlane, cluster, plane, version string, how common.AppStatus) []v1beta1.SpokeClusterPlane {
+	run := &v1beta1.SpokeClusterPlaneRun{Name: cluster + "-" + plane, Version: version, Generation: 1, Status: how}
+	for i := range planes {
+		if planes[i].Name == plane {
+			planes[i].Run = run
+			return planes
+		}
+	}
+	return append(planes, v1beta1.SpokeClusterPlane{Name: plane, Phase: v1beta1.SpokePlaneHealthy, Run: run})
 }
 
-// trackerOf is what KubeVela recorded of what app made in cluster, whole objects and all.
-func trackerOf(t *testing.T, app *v1beta1.Application, cluster string, made ...client.Object) *v1beta1.ResourceTracker {
-	rt := &v1beta1.ResourceTracker{ObjectMeta: metav1.ObjectMeta{Name: app.Name + "-v1", Labels: map[string]string{
-		oam.LabelAppName: app.Name, oam.LabelAppNamespace: app.Namespace, oam.LabelAppUID: string(app.UID)}},
+// trackerOf is what KubeVela recorded of what plane of sc made in cluster, whole objects and all.
+func trackerOf(t *testing.T, sc, plane, cluster string, made ...client.Object) *v1beta1.ResourceTracker {
+	rt := &v1beta1.ResourceTracker{ObjectMeta: metav1.ObjectMeta{Name: sc + "-" + plane + "-v1", Labels: map[string]string{
+		oam.LabelAppName: sc + "-" + plane, oam.LabelAppNamespace: fleetNamespace, oam.LabelAppUID: sc}},
 		Spec: v1beta1.ResourceTrackerSpec{Type: v1beta1.ResourceTrackerTypeVersioned, ApplicationGeneration: 1}}
 	for _, o := range made {
 		gvk, err := apiutil.GVKForObject(o, common2.Scheme)
@@ -158,6 +164,9 @@ func aFleet() []client.Object {
 	apps := spokeOn("apps-eu", "workload", "workload-v3.1.0")
 	apps.Status.Requirements = []v1beta1.SpokeClusterRequirement{{Name: "models", Revision: "workload-v3.1.0", Blueprint: "llm", Version: ">=1.3.0", Use: v1beta1.RequireAll, Met: true,
 		Clusters: []v1beta1.SpokeRequiredCluster{{Name: "llm-eu", Planes: []v1beta1.SpokeRequiredPlane{{Name: "serve", Outputs: map[string]string{"url": "https://m", "model": "small"}}}}}}}
+	for _, plane := range []string{"serve", "base"} {
+		llm.Status.Planes = planeDeployed(llm.Status.Planes, "llm-eu", plane, "p1", common.AppStatus{})
+	}
 	return []client.Object{
 		data, llm, apps, spokeOn("bare", "", ""),
 		gatewaySecret("data-eu"), gatewaySecret("llm-eu"), gatewaySecret("legacy-dc"),
@@ -262,7 +271,7 @@ func aFleetHub(t *testing.T, objs ...client.Object) *fleetHub {
 			}
 			return c.SubResource(sub).Update(ctx, o, opts...)
 		},
-	}).WithStatusSubresource(&v1beta1.ClusterRollout{}, &v1beta1.Application{}).Build()
+	}).WithStatusSubresource(&v1beta1.ClusterRollout{}, &v1beta1.SpokeCluster{}, &v1beta1.SharedInfrastructure{}).Build()
 	plain := fake.NewClientBuilder().WithScheme(common2.Scheme).Build()
 	store, err := kubeapi.New(context.Background(), datastore.Config{Database: "kubevela"}, plain)
 	require.NoError(t, err)
@@ -438,12 +447,9 @@ func madeInLLM(t *testing.T) []client.Object {
 	set := &appsv1.ReplicaSet{ObjectMeta: at("api-1")}
 	set.UID = "set"
 	set.OwnerReferences = []metav1.OwnerReference{{APIVersion: "apps/v1", Kind: "Deployment", Name: "api", UID: "deploy"}}
-	serve, base := planeApp("llm-eu", "serve"), planeApp("llm-eu", "base")
-	// An Application that is no plane's, beside those that are.
-	other := planeApp("llm-eu", "other")
-	other.Labels = nil
-	return []client.Object{serve, base, other, trackerOf(t, serve, "llm-eu", deploy, secret), trackerOf(t, base, "llm-eu", &corev1.ConfigMap{ObjectMeta: at("gone")}),
-		trackerOf(t, other, "llm-eu", &corev1.ConfigMap{ObjectMeta: at("not-a-planes")}), deploy, secret, set}
+	return []client.Object{trackerOf(t, "llm-eu", "serve", "llm-eu", deploy, secret), trackerOf(t, "llm-eu", "base", "llm-eu", &corev1.ConfigMap{ObjectMeta: at("gone")}),
+		// What is no plane's, beside those that are.
+		trackerOf(t, "llm-eu", "other", "llm-eu", &corev1.ConfigMap{ObjectMeta: at("not-a-planes")}), deploy, secret, set}
 }
 
 func TestWhatThePlanesMade(t *testing.T) {
@@ -488,19 +494,16 @@ func TestWhatAPlaneMadeIsReadOfEachOfItsRecords(t *testing.T) {
 	config := func(name string) client.Object {
 		return &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "llm", Name: name}}
 	}
-	app := planeApp("llm-eu", "serve")
-	old, now := trackerOf(t, app, "llm-eu", config("kept"), config("dropped"), config("old")), trackerOf(t, app, "llm-eu", config("kept"), config("dropped"))
+	old, now := trackerOf(t, "llm-eu", "serve", "llm-eu", config("kept"), config("dropped"), config("old")), trackerOf(t, "llm-eu", "serve", "llm-eu", config("kept"), config("dropped"))
 	now.Name, now.Spec.ApplicationGeneration = "newer", 2
 	now.Spec.ManagedResources[1].Deleted = true
-	revisions := trackerOf(t, app, "llm-eu", config("a-revision"))
+	revisions := trackerOf(t, "llm-eu", "serve", "llm-eu", config("a-revision"))
 	revisions.Name, revisions.Spec.Type = "revisions", v1beta1.ResourceTrackerTypeComponentRevision
-	before := trackerOf(t, app, "llm-eu", config("before"))
+	before := trackerOf(t, "llm-eu", "serve", "llm-eu", config("before"))
 	before.Name, before.Labels[oam.LabelAppUID] = "before", "an-earlier-one"
-	elsewhere := planeApp("llm-eu", "serve")
-	elsewhere.Namespace = "elsewhere"
-	theirs := trackerOf(t, elsewhere, "llm-eu", config("theirs"))
-	theirs.Name = "theirs"
-	h := aFleetHub(t, append(aFleet(), app, elsewhere, old, now, revisions, before, theirs)...)
+	theirs := trackerOf(t, "llm-eu", "serve", "llm-eu", config("theirs"))
+	theirs.Name, theirs.Labels[oam.LabelAppNamespace] = "theirs", "elsewhere"
+	h := aFleetHub(t, append(aFleet(), old, now, revisions, before, theirs)...)
 	got, err := h.svc.ListClusterResources(visiting("niamh"), "llm-eu")
 	require.NoError(t, err)
 	var names []string
@@ -519,8 +522,7 @@ func TestAFluxReleaseIsShownWithoutItsSecrets(t *testing.T) {
 	release.SetKind("HelmRelease")
 	release.SetNamespace("llm")
 	release.SetName("chart")
-	app := planeApp("llm-eu", "serve")
-	h := aFleetHub(t, append(aFleet(), app, trackerOf(t, app, "llm-eu", release), release,
+	h := aFleetHub(t, append(aFleet(), trackerOf(t, "llm-eu", "serve", "llm-eu", release), release,
 		&corev1.ConfigMap{ObjectMeta: at("settings")}, &corev1.Secret{ObjectMeta: at("password"), Data: map[string][]byte{"token": []byte(neverShown)}})...)
 	got, err := h.svc.ListClusterResources(visiting("niamh"), "llm-eu")
 	require.NoError(t, err)

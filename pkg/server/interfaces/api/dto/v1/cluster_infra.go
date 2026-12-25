@@ -197,18 +197,18 @@ type ListClusterApplicationsResponse struct {
 	Hidden int `json:"hidden"`
 }
 
-// PlaneDetail is a plane on one cluster, or in shared infrastructure, as the Application that sets it up has it.
+// PlaneDetail is a plane on one cluster, or in shared infrastructure, and how it is deployed there.
 type PlaneDetail struct {
 	Name     string                  `json:"name"`
 	Revision string                  `json:"revision,omitempty"`
 	Phase    v1beta1.SpokePlanePhase `json:"phase"`
 	Message  string                  `json:"message,omitempty"`
-	// Application is left out until the plane is first sent. Namespace is the one it is in, on the hub.
-	Application string                 `json:"application,omitempty"`
-	Namespace   string                 `json:"namespace"`
-	Components  []PlaneDetailComponent `json:"components"`
-	Policies    []PlanePolicy          `json:"policies,omitempty"`
-	Workflow    *PlaneWorkflow         `json:"workflow,omitempty"`
+	// Namespace is the one its cluster is in, on the hub.
+	Namespace  string                 `json:"namespace"`
+	Components []PlaneDetailComponent `json:"components"`
+	Policies   []PlanePolicy          `json:"policies,omitempty"`
+	// Workflow is left out until the plane is first sent.
+	Workflow *PlaneWorkflow `json:"workflow,omitempty"`
 	// Reads are what its components read of each other, of its sources and of other planes, and what other planes read of them.
 	Reads []PlaneRead `json:"reads,omitempty"`
 }

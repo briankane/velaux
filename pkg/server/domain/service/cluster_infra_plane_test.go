@@ -33,7 +33,6 @@ import (
 	workflowv1alpha1 "github.com/kubevela/workflow/api/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/common"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
-	"github.com/oam-dev/kubevela/pkg/oam"
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
@@ -55,7 +54,7 @@ func aDatabasePlane() []client.Object {
 		switch o := o.(type) {
 		case *v1beta1.SpokeCluster:
 			if o.Name == "data-eu" {
-				o.Status.Planes[1].Revision, o.Status.Planes[1].Application = "postgres-v16.0.0", "data-eu-postgres"
+				o.Status.Planes[1].Revision = "postgres-v16.0.0"
 				o.Status.Planes[1].Phase, o.Status.Planes[1].Message = v1beta1.SpokePlaneProgressing, "step ask waits"
 				o.Status.Planes[1].Components = []v1beta1.SpokeClusterPlaneComponent{{Name: "db", Phase: v1beta1.SpokePlaneHealthy}, {Name: "users", Phase: v1beta1.SpokePlaneProgressing, Message: "0/1"}}
 			}
@@ -70,7 +69,7 @@ func aDatabasePlane() []client.Object {
 			db := fleetComponent("db", "helmchart", `{"password":"`+neverShown+`","allowed":["$(context.planes.networking.podCIDR)"],"size":"$(source.sizes.db)"}`)
 			db.Traits = []common.ApplicationTrait{{Type: "scaler", Properties: &runtime.RawExtension{Raw: []byte(`{"replicas":"$(source.sizes.replicas)"}`)}}}
 			db.Outputs = wfTypesv1alpha1.StepOutputs{{Name: "dsn", ValueFrom: "output.status.dsn"}}
-			users := fleetComponent("users", "k8s-objects", `{"objects":[{"host":"$(component.db.output.status.host)"},{"apiVersion":"core.oam.dev/v1alpha1","kind":"TenantPlane","spec":{"x":"$(component.db.output.status.tenant)"}}]}`)
+			users := fleetComponent("users", "k8s-objects@v1", `{"objects":[{"host":"$(component.db.output.status.host)"},{"apiVersion":"core.oam.dev/v1alpha1","kind":"TenantPlane","spec":{"x":"$(component.db.output.status.tenant)"}}]}`)
 			users.DependsOn = []string{"db"}
 			users.Inputs = wfTypesv1alpha1.StepInputs{{From: "dsn", ParameterKey: "dsn"}}
 			o.Spec.Plane.Components = []common.ApplicationComponent{db, users}
@@ -78,29 +77,43 @@ func aDatabasePlane() []client.Object {
 			o.Spec.Plane.Outputs[0].ValueFrom.Component = "db"
 			ask := planeStep("ask", "suspend", `{"message":"`+neverShown+`"}`)
 			ask.If = "$(parameter.careful)"
-			o.Spec.Plane.Workflow = &v1beta1.Workflow{Steps: []wfTypesv1alpha1.WorkflowStep{ask}}
+			group := planeStep("after", "step-group", `{}`)
+			group.SubSteps = []wfTypesv1alpha1.WorkflowStepBase{planeStep("tell", "notification", `{"token":"`+neverShown+`"}`).WorkflowStepBase, planeStep("tidy", "request", `{}`).WorkflowStepBase}
+			o.Spec.Plane.Workflow = &v1beta1.Workflow{Mode: &wfTypesv1alpha1.WorkflowExecuteMode{Steps: "DAG"},
+				Steps: []wfTypesv1alpha1.WorkflowStep{planeStep("db", "apply-component", `{"component":"db"}`), ask, planeStep("users", "apply-component", `{"component":"users"}`), group}}
 			o.Spec.Plane.Policies = []v1beta1.AppPolicy{{Name: "sized", Type: "override"}}
 			objs[i] = o
 		}
 	}
-	app := planeApp("data-eu", "postgres")
-	app.Annotations = map[string]string{oam.AnnotationPublishVersion: "p1"}
-	app.Spec.Components = []common.ApplicationComponent{fleetComponent("db", "helmchart@v1", `{"password":"`+neverShown+`"}`), fleetComponent("users", "k8s-objects", `{}`)}
-	app.Spec.Components[1].DependsOn = []string{"db"}
-	app.Spec.Policies = []v1beta1.AppPolicy{{Name: "cluster", Type: "topology", Properties: &runtime.RawExtension{Raw: []byte(`{"x":"` + neverShown + `"}`)}}}
-	ask := planeStep("ask", "suspend", `{"message":"`+neverShown+`"}`)
-	ask.If = `"` + neverShown + `" != ""`
-	group := planeStep("after", "step-group", `{}`)
-	group.SubSteps = []wfTypesv1alpha1.WorkflowStepBase{planeStep("tell", "notification", `{"token":"`+neverShown+`"}`).WorkflowStepBase, planeStep("tidy", "request", `{}`).WorkflowStepBase}
-	app.Spec.Workflow = &v1beta1.Workflow{Mode: &wfTypesv1alpha1.WorkflowExecuteMode{Steps: "DAG"},
-		Steps: []wfTypesv1alpha1.WorkflowStep{planeStep("db", "apply-component", `{"component":"db"}`), ask, planeStep("users", "apply-component", `{"component":"users"}`), group}}
 	told := stepAt("after", workflowv1alpha1.WorkflowStepPhaseRunning)
 	told.SubStepsStatus = []workflowv1alpha1.StepStatus{{ID: "id-tell", Name: "tell", Type: "notification", Phase: workflowv1alpha1.WorkflowStepPhaseSucceeded}}
-	app.Status.Workflow = &common.WorkflowStatus{AppRevision: "p1", Mode: "DAG-DAG", Phase: workflowv1alpha1.WorkflowStateSuspending, Suspend: true, StartTime: metav1.Now(),
-		Steps:        []workflowv1alpha1.WorkflowStepStatus{stepAt("db", workflowv1alpha1.WorkflowStepPhaseSucceeded), stepAt("ask", workflowv1alpha1.WorkflowStepPhaseSuspending), told},
-		Dependencies: []common.WorkflowStepDependency{{Step: "ask", DependsOn: "db", Source: "expression"}, {Step: "users", DependsOn: "db", Source: "dependsOn"}}}
-	app.Status.Services = []common.ApplicationComponentStatus{{Name: "db", Cluster: "data-eu", Healthy: true, Traits: []common.ApplicationTraitStatus{{Type: "scaler-v1", Message: "2/3"}}}}
-	return append(objs, app, planeRevision("backup", "1.0.0", fleetComponent("job", "cron-task", `{"host":"$(context.planes.postgres.host)"}`)))
+	postgres := objs[0].(*v1beta1.SpokeCluster)
+	postgres.Status.Planes = planeDeployed(postgres.Status.Planes, "data-eu", "postgres", "p1", common.AppStatus{
+		Workflow: &common.WorkflowStatus{AppRevision: "p1", Mode: "DAG-DAG", Phase: workflowv1alpha1.WorkflowStateSuspending, Suspend: true, StartTime: metav1.Now(),
+			Steps:        []workflowv1alpha1.WorkflowStepStatus{stepAt("db", workflowv1alpha1.WorkflowStepPhaseSucceeded), stepAt("ask", workflowv1alpha1.WorkflowStepPhaseSuspending), told},
+			Dependencies: []common.WorkflowStepDependency{{Step: "ask", DependsOn: "db", Source: "expression"}, {Step: "users", DependsOn: "db", Source: "dependsOn"}}},
+		Services: []common.ApplicationComponentStatus{{Name: "db", Cluster: "data-eu", Healthy: true, Traits: []common.ApplicationTraitStatus{{Type: "scaler-v1", Message: "2/3"}}}},
+	})
+	return append(objs, planeRevision("backup", "1.0.0", fleetComponent("job", "cron-task", `{"host":"$(context.planes.postgres.host)"}`)))
+}
+
+// runOf is the run of plane on the cluster or shared infrastructure of objs that is named.
+func runOf(objs []client.Object, name, plane string) *v1beta1.SpokeClusterPlaneRun {
+	for _, o := range objs {
+		var planes []v1beta1.SpokeClusterPlane
+		switch o := o.(type) {
+		case *v1beta1.SpokeCluster:
+			planes = o.Status.Planes
+		case *v1beta1.SharedInfrastructure:
+			planes = o.Status.Planes
+		}
+		for i := range planes {
+			if o.GetNamespace() == fleetNamespace && o.GetName() == name && planes[i].Name == plane {
+				return planes[i].Run
+			}
+		}
+	}
+	return nil
 }
 
 func readOf(got *apisv1.PlaneDetail, from, to apisv1.PlaneReadEnd) []apisv1.DataFlowItem {
@@ -116,8 +129,8 @@ func TestAPlaneOnACluster(t *testing.T) {
 	h := aFleetHub(t, aDatabasePlane()...)
 	got, err := h.svc.ClusterPlaneDetail(visiting("niamh"), "data-eu", "postgres")
 	require.NoError(t, err)
-	assert.Equal(t, []string{"postgres", "postgres-v16.0.0", "Progressing", "step ask waits", "data-eu-postgres", fleetNamespace},
-		[]string{got.Name, got.Revision, string(got.Phase), got.Message, got.Application, got.Namespace})
+	assert.Equal(t, []string{"postgres", "postgres-v16.0.0", "Progressing", "step ask waits", fleetNamespace},
+		[]string{got.Name, got.Revision, string(got.Phase), got.Message, got.Namespace})
 	assert.Equal(t, []apisv1.PlaneDetailComponent{
 		{PlaneComponent: apisv1.PlaneComponent{Name: "db", Type: "helmchart"}, Phase: v1beta1.SpokePlaneHealthy, Traits: []apisv1.PlaneTrait{{Type: "scaler", Message: "2/3"}}},
 		{PlaneComponent: apisv1.PlaneComponent{Name: "users", Type: "k8s-objects", DependsOn: []string{"db"}}, Phase: v1beta1.SpokePlaneProgressing, Message: "0/1"},
@@ -163,17 +176,13 @@ func TestAPlaneOnACluster(t *testing.T) {
 }
 
 func TestAPlaneWhoseWorkflowHasNotStarted(t *testing.T) {
-	for name, change := range map[string]func(app *v1beta1.Application){
-		"it never ran":                 func(app *v1beta1.Application) { app.Status.Workflow = nil },
-		"what ran was another version": func(app *v1beta1.Application) { app.Annotations[oam.AnnotationPublishVersion] = "p2" },
+	for name, change := range map[string]func(run *v1beta1.SpokeClusterPlaneRun){
+		"it never ran":                 func(run *v1beta1.SpokeClusterPlaneRun) { run.Status = common.AppStatus{} },
+		"what ran was another version": func(run *v1beta1.SpokeClusterPlaneRun) { run.Version = "p2" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			objs := aDatabasePlane()
-			for _, o := range objs {
-				if app, ok := o.(*v1beta1.Application); ok {
-					change(app)
-				}
-			}
+			change(runOf(objs, "data-eu", "postgres"))
 			h := aFleetHub(t, objs...)
 			got, err := h.svc.ClusterPlaneDetail(visiting("niamh"), "data-eu", "postgres")
 			require.NoError(t, err)
@@ -197,7 +206,6 @@ func TestAPlaneThatWasNotSentYet(t *testing.T) {
 	ctx := visiting("niamh")
 	got, err := h.svc.ClusterPlaneDetail(ctx, "data-eu", "networking")
 	require.NoError(t, err)
-	assert.Empty(t, got.Application)
 	assert.Nil(t, got.Workflow)
 	assert.Equal(t, []apisv1.PlaneDetailComponent{}, got.Components)
 	assert.ErrorIs(t, h.svc.ActOnClusterPlane(ctx, "data-eu", "networking", apisv1.PlaneWorkflowRestart), bcode.ErrPlaneWorkflowNotStarted)
@@ -209,48 +217,32 @@ func TestAPlaneThatWasNotSentYet(t *testing.T) {
 	assert.ErrorIs(t, h.svc.ActOnClusterPlane(ctx, "data-eu", "vpc", apisv1.PlaneWorkflowRestart), bcode.ErrPlaneNotOnCluster)
 }
 
-// What the status names is only taken for the plane's Application where its label says so too.
-func TestAnApplicationOfTheNameThatIsNotThePlanes(t *testing.T) {
-	objs := aDatabasePlane()
-	for _, o := range objs {
-		if app, ok := o.(*v1beta1.Application); ok {
-			app.Labels = nil
-		}
-	}
-	h := aFleetHub(t, objs...)
-	got, err := h.svc.ClusterPlaneDetail(visiting("niamh"), "data-eu", "postgres")
-	require.NoError(t, err)
-	assert.Nil(t, got.Workflow)
-	assert.Len(t, got.Components, 2, "as the plane was published")
-	assert.ErrorIs(t, h.svc.ActOnClusterPlane(visiting("niamh"), "data-eu", "postgres", apisv1.PlaneWorkflowTerminate), bcode.ErrPlaneWorkflowNotStarted)
-}
-
 func TestAPlaneOfSharedInfrastructure(t *testing.T) {
 	objs := sharing(t)
 	for _, o := range objs {
-		if si, ok := o.(*v1beta1.SharedInfrastructure); ok && si.Namespace == fleetNamespace {
-			si.Status.Planes[0].Application = "vpc-eu-vpc"
-		}
-		if app, ok := o.(*v1beta1.Application); ok {
-			app.Spec.Workflow = &v1beta1.Workflow{Steps: []wfTypesv1alpha1.WorkflowStep{planeStep("vpc", "apply-component", `{"component":"vpc"}`)}}
-			app.Status.Workflow = &common.WorkflowStatus{Finished: true, Phase: workflowv1alpha1.WorkflowStateSucceeded}
+		if r, ok := o.(*v1beta1.ClusterPlaneRevision); ok && r.Name == "vpc-v1.0.0" {
+			r.Spec.Plane.Workflow = &v1beta1.Workflow{Steps: []wfTypesv1alpha1.WorkflowStep{planeStep("vpc", "apply-component", `{"component":"vpc"}`)}}
 		}
 	}
+	runOf(objs, "vpc-eu", "vpc").Status.Workflow = &common.WorkflowStatus{AppRevision: "p1", Finished: true, Phase: workflowv1alpha1.WorkflowStateSucceeded}
 	h := aFleetHub(t, objs...)
 	ctx := visiting("cormac", model.RoleAdmin)
 	got, err := h.svc.SharedInfrastructurePlane(ctx, fleetNamespace, "vpc-eu", "vpc")
 	require.NoError(t, err)
-	assert.Equal(t, "vpc-eu-vpc", got.Application)
 	assert.Equal(t, workflowv1alpha1.WorkflowStateSucceeded, got.Workflow.Phase)
 	assert.Equal(t, "StepByStep", got.Workflow.Mode)
 	require.NoError(t, h.svc.ActOnSharedInfrastructurePlane(ctx, fleetNamespace, "vpc-eu", "vpc", apisv1.PlaneWorkflowRestart))
+	si := &v1beta1.SharedInfrastructure{}
+	require.NoError(t, h.cli.Get(context.Background(), client.ObjectKey{Namespace: fleetNamespace, Name: "vpc-eu"}, si))
+	assert.Nil(t, si.Status.Planes[0].Run.Status.Workflow)
+	assert.Equal(t, v1beta1.SpokeHealthy, si.Status.Health.Status, "the rest of it is as it was")
 	_, err = h.svc.SharedInfrastructurePlane(ctx, "nowhere", "vpc-eu", "vpc")
 	assert.ErrorIs(t, err, bcode.ErrNoSuchSharedInfrastructure)
 	assert.ErrorIs(t, h.svc.ActOnSharedInfrastructurePlane(ctx, "nowhere", "vpc-eu", "vpc", apisv1.PlaneWorkflowRestart), bcode.ErrNoSuchSharedInfrastructure)
 }
 
 func TestActOnThePlanesWorkflow(t *testing.T) {
-	key := client.ObjectKey{Namespace: fleetNamespace, Name: "data-eu-postgres"}
+	key := client.ObjectKey{Namespace: fleetNamespace, Name: "data-eu"}
 	for name, tc := range map[string]struct {
 		act    apisv1.PlaneWorkflowAct
 		change func(w *common.WorkflowStatus)
@@ -272,29 +264,27 @@ func TestActOnThePlanesWorkflow(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			objs := aDatabasePlane()
-			for _, o := range objs {
-				if app, ok := o.(*v1beta1.Application); ok && tc.change != nil {
-					tc.change(app.Status.Workflow)
-				}
+			if tc.change != nil {
+				tc.change(runOf(objs, "data-eu", "postgres").Status.Workflow)
 			}
 			h := aFleetHub(t, objs...)
 			err := h.svc.ActOnClusterPlane(visiting("cormac", model.RoleAdmin), "data-eu", "postgres", tc.act)
 			onlyBy(t, h, "cormac")
-			app := &v1beta1.Application{}
-			require.NoError(t, h.cli.Get(context.Background(), key, app))
+			sc := &v1beta1.SpokeCluster{}
+			require.NoError(t, h.cli.Get(context.Background(), key, sc))
 			if tc.want != nil {
 				assert.ErrorIs(t, err, tc.want)
 				return
 			}
 			require.NoError(t, err)
-			tc.left(t, app.Status.Workflow)
-			assert.NotEmpty(t, app.Spec.Components)
+			tc.left(t, runOf([]client.Object{sc}, "data-eu", "postgres").Status.Workflow)
+			assert.Equal(t, "step ask waits", sc.Status.Planes[1].Message, "the rest of it is as it was")
 		})
 	}
 	h := aFleetHub(t, aDatabasePlane()...)
 	h.fail = func(verb, kind string) error {
-		if verb == "patch status" && kind == "Application" {
-			return apierrors.NewForbidden(schema.GroupResource{Resource: "applications"}, "", errors.New("no"))
+		if verb == "patch status" && kind == "SpokeCluster" {
+			return apierrors.NewForbidden(schema.GroupResource{Resource: "spokeclusters"}, "", errors.New("no"))
 		}
 		return nil
 	}
@@ -304,6 +294,7 @@ func TestActOnThePlanesWorkflow(t *testing.T) {
 func TestTheComponentsOfAPlaneAreInTheClustersStatus(t *testing.T) {
 	got, err := aFleetHub(t, aDatabasePlane()...).svc.DetailCluster(visiting("niamh"), "data-eu")
 	require.NoError(t, err)
+	assert.NotContains(t, shownAs(t, got), `"run":`, "how it is deployed is on its own page")
 	assert.Contains(t, shownAs(t, got), `"components":[{"name":"db","phase":"Healthy"},{"name":"users","phase":"Progressing","message":"0/1"}]`)
 }
 

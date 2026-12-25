@@ -170,6 +170,7 @@ func TestTheYAMLOfACluster(t *testing.T) {
 	for _, o := range objs {
 		if sc, ok := o.(*v1beta1.SpokeCluster); ok && sc.Name == "data-eu" {
 			sc.Annotations["team"] = "stores"
+			sc.Status.Planes = planeDeployed(sc.Status.Planes, "data-eu", "postgres", "p1", common.AppStatus{Workflow: &common.WorkflowStatus{Message: neverShown}})
 		}
 	}
 	h := aFleetHub(t, objs...)
@@ -183,6 +184,7 @@ func TestTheYAMLOfACluster(t *testing.T) {
 	assert.Equal(t, hiddenValue, at(t, y, "spec", "credential", "credentialProvider", "config"))
 	assert.Equal(t, hiddenValue, at(t, y, "status", "clusterInfo", "apiServerEndpoint"))
 	assert.Equal(t, hiddenValue, at(t, y, "status", "planes", 1, "outputs", "host"), "what a plane gave keeps its name")
+	assert.Equal(t, hiddenValue, at(t, y, "status", "planes", 1, "run"))
 	assert.Equal(t, hiddenValue, at(t, y, "status", "requirements", 0, "clusters", 0, "planes", 0, "outputs", "id"))
 
 	plain := &v1beta1.SpokeCluster{ObjectMeta: fleetMeta("plain")}

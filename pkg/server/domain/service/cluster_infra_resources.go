@@ -47,7 +47,7 @@ import (
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
 
-// labelMadeByPlane is KubeVela's label on the Application of a plane, with the plane's name in the blueprint.
+// labelMadeByPlane is KubeVela's label, with the plane's name in the blueprint, on an Application that a plane is still to take over from.
 const labelMadeByPlane = "cluster.oam.dev/plane"
 
 // planeResourcesAtOnce bounds the resources read together, and planeResourcesWait how long all of them are waited for.
@@ -145,13 +145,18 @@ func (s *clusterInfraServiceImpl) resourcesOf(ctx context.Context, sc *v1beta1.S
 	return &apisv1.ListPlaneResourcesResponse{Resources: recorded}, nil
 }
 
-// recorded is what KubeVela recorded of what the planes made in sc, each by its Application. A record holds the whole object,
+// recorded is what KubeVela recorded of what the planes made in sc, each by its run. A record holds the whole object,
 // a Secret's data too, so only what names it is taken.
 func (s *clusterInfraServiceImpl) recorded(ctx context.Context, sc *v1beta1.SpokeCluster) ([]apisv1.PlaneResource, error) {
 	out := []apisv1.PlaneResource{}
-	apps, err := s.planeApplications(ctx, sc)
-	if err != nil || len(apps) == 0 {
-		return out, err
+	planes := map[string]string{}
+	for _, p := range sc.Status.Planes {
+		if p.Run != nil {
+			planes[p.Run.Name] = p.Name
+		}
+	}
+	if len(planes) == 0 {
+		return out, nil
 	}
 	var trackers v1beta1.ResourceTrackerList
 	if err := s.KubeClient.List(ctx, &trackers, client.HasLabels{oam.LabelAppName}, client.MatchingLabels{oam.LabelAppNamespace: sc.Namespace}); err != nil {
@@ -163,12 +168,12 @@ func (s *clusterInfraServiceImpl) recorded(ctx context.Context, sc *v1beta1.Spok
 	})
 	seen := map[apisv1.PlaneResource]bool{}
 	for _, rt := range trackers.Items {
-		app := apps[rt.Labels[oam.LabelAppName]]
-		if app == nil || rt.Spec.Type == v1beta1.ResourceTrackerTypeComponentRevision || cmp.Or(rt.Labels[oam.LabelAppUID], string(app.UID)) != string(app.UID) {
+		plane := planes[rt.Labels[oam.LabelAppName]]
+		if plane == "" || rt.Spec.Type == v1beta1.ResourceTrackerTypeComponentRevision || cmp.Or(rt.Labels[oam.LabelAppUID], string(sc.UID)) != string(sc.UID) {
 			continue
 		}
 		for _, mr := range rt.Spec.ManagedResources {
-			r := apisv1.PlaneResource{Plane: app.Labels[labelMadeByPlane], Cluster: cmp.Or(mr.Cluster, multicluster.ClusterLocalName),
+			r := apisv1.PlaneResource{Plane: plane, Cluster: cmp.Or(mr.Cluster, multicluster.ClusterLocalName),
 				APIVersion: mr.APIVersion, Kind: mr.Kind, Namespace: mr.Namespace, Name: mr.Name}
 			if seen[r] {
 				continue

@@ -117,7 +117,6 @@ const Shown = (props: Read & { name: string; view: View; reload: () => Promise<v
                   <Link to={blueprintLink(ref.name, c.metadata.namespace)}>{ref.name}</Link>
                 </Fact>
               )}
-              {p.application && <Fact label="Application">{p.application}</Fact>}
               {workflow && (
                 <Fact label="Workflow">
                   <Link to={`${link}/workflow`}>

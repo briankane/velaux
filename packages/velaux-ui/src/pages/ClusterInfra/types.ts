@@ -43,8 +43,6 @@ export interface ClusterPlaneStatus {
   outputs?: Record<string, string>;
   // sources are what the plane reads from outside it, without what they gave.
   sources?: SourceStatus[];
-  // application is the Application on the hub that sets the plane up on the cluster.
-  application?: string;
   components?: Array<{ name: string; phase?: PlanePhase; message?: string }>;
 }
 
@@ -404,13 +402,12 @@ export interface PlaneWorkflow {
   spec: TemplateStep[];
 }
 
-// PlaneDetail is a plane on a cluster in full. The Application that sets it up is in namespace on the hub.
+// PlaneDetail is a plane on a cluster in full. Its cluster is in namespace on the hub.
 export interface PlaneDetail {
   name: string;
   revision?: string;
   phase?: PlanePhase;
   message?: string;
-  application?: string;
   namespace?: string;
   components: PlaneComponent[];
   policies?: Array<{ name: string; type: string }>;

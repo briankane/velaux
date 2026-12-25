@@ -48,6 +48,7 @@ var settingsIn = [][]string{
 	{"spec", "template", "spec", "credential", "credentialProvider", "config"},
 	{"status", "clusterInfo", "apiServerEndpoint"},
 	{"status", "planes", "*", "outputs", "*"},
+	{"status", "planes", "*", "run"},
 	{"status", "requirements", "*", "clusters", "*", "planes", "*", "outputs", "*"},
 }
 

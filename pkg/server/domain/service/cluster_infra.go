@@ -206,6 +206,15 @@ func (f *fleet) revisionOf(sc *v1beta1.SpokeCluster) *v1beta1.ClusterBlueprintRe
 	return f.revisions[types.NamespacedName{Namespace: sc.Namespace, Name: on(sc)}]
 }
 
+// withoutRuns is planes without how each is deployed, which its own page has.
+func withoutRuns(planes []v1beta1.SpokeClusterPlane) []v1beta1.SpokeClusterPlane {
+	out := slices.Clone(planes)
+	for i := range out {
+		out[i].Run = nil
+	}
+	return out
+}
+
 // show is a cluster as the screens have it. What it leaves out of the SpokeCluster is left out on purpose: spec.credential,
 // where its API server is, and annotations.
 func (f *fleet) show(sc *v1beta1.SpokeCluster, alias string) *apisv1.FleetCluster {
@@ -217,7 +226,7 @@ func (f *fleet) show(sc *v1beta1.SpokeCluster, alias string) *apisv1.FleetCluste
 		Status: apisv1.FleetClusterStatus{
 			Connection: st.Connection, Conditions: st.Conditions, LastProbeTime: st.LastProbeTime, Cloud: st.Cloud,
 			AssignedBlueprint: st.AssignedBlueprint, DispatchedRevision: st.DispatchedRevision, Health: st.Health,
-			Planes: st.Planes, Rollout: st.Rollout, Requirements: st.Requirements, Triggers: st.Triggers,
+			Planes: withoutRuns(st.Planes), Rollout: st.Rollout, Requirements: st.Requirements, Triggers: st.Triggers,
 		},
 		Alias: alias,
 	}

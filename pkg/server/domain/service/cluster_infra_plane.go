@@ -24,7 +24,6 @@ import (
 	"slices"
 	"strings"
 
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -35,7 +34,7 @@ import (
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/pkg/oam"
 	"github.com/oam-dev/kubevela/pkg/oam/clusterplane"
-	"github.com/oam-dev/kubevela/pkg/oam/clusterrequires"
+	oamutil "github.com/oam-dev/kubevela/pkg/oam/util"
 	"github.com/oam-dev/kubevela/pkg/workflow/operation"
 
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
@@ -72,43 +71,29 @@ func (s *clusterInfraServiceImpl) ActOnSharedInfrastructurePlane(ctx context.Con
 	return s.actOnPlane(ctx, sc, plane, act)
 }
 
-// planeApplications is the Applications that set up the planes of sc, by name.
-func (s *clusterInfraServiceImpl) planeApplications(ctx context.Context, sc *v1beta1.SpokeCluster) (map[string]*v1beta1.Application, error) {
-	var list v1beta1.ApplicationList
-	if err := s.KubeClient.List(ctx, &list, client.InNamespace(sc.Namespace), client.HasLabels{labelMadeByPlane}); err != nil {
-		return nil, clusterInfraError(err)
+// asWritten is a published plane as the Application it is deployed as, but for what it is given on a cluster.
+func asWritten(plane v1beta1.ClusterPlaneSpec) *v1beta1.Application {
+	workflow := &v1beta1.Workflow{Mode: &wfTypesv1alpha1.WorkflowExecuteMode{Steps: workflowv1alpha1.WorkflowModeDAG}}
+	if plane.Workflow != nil {
+		workflow = plane.Workflow.DeepCopy()
 	}
-	of := labelTriggerCluster
-	if clusterrequires.IsShared(sc) {
-		of = labelTriggerInfrastructure
-	}
-	out := map[string]*v1beta1.Application{}
-	for i := range list.Items {
-		app := &list.Items[i]
-		// A name too long for a label is shortened in it, and then only the status has which are sc's.
-		if app.Labels[of] == sc.Name || slices.ContainsFunc(sc.Status.Planes, func(p v1beta1.SpokeClusterPlane) bool {
-			return p.Application == app.Name && p.Name == app.Labels[labelMadeByPlane]
-		}) {
-			out[app.Name] = app
-		}
-	}
-	return out, nil
+	workflow.Steps = clusterplane.Steps(plane)
+	app := &v1beta1.Application{Spec: v1beta1.ApplicationSpec{Components: plane.Components, Workflow: workflow}}
+	oamutil.NameWorkflowSteps(app)
+	return app
 }
 
-// planeApplication is the Application that sets p up, or nil where there is none.
-func (s *clusterInfraServiceImpl) planeApplication(ctx context.Context, sc *v1beta1.SpokeCluster, p *v1beta1.SpokeClusterPlane) (*v1beta1.Application, error) {
-	if p.Application == "" {
-		return nil, nil
+// planeRun is how written, a plane, runs on sc, and the client that has it, or nil before it is first sent.
+func (s *clusterInfraServiceImpl) planeRun(ctx context.Context, sc *v1beta1.SpokeCluster, p *v1beta1.SpokeClusterPlane, written v1beta1.ClusterPlaneSpec) (*v1beta1.Application, client.Client, error) {
+	if p.Run == nil {
+		return nil, nil, nil
 	}
-	app := &v1beta1.Application{}
-	err := s.KubeClient.Get(ctx, client.ObjectKey{Namespace: sc.Namespace, Name: p.Application}, app)
-	switch {
-	case apierrors.IsNotFound(err), err == nil && app.Labels[labelMadeByPlane] != p.Name:
-		return nil, nil
-	case err != nil:
-		return nil, clusterInfraError(err)
+	run := clusterplane.NewRun(s.KubeClient, nil, sc, p.Name).As(asWritten(written))
+	app, err := run.Application(ctx)
+	if err != nil {
+		return nil, nil, clusterInfraError(err)
 	}
-	return app, nil
+	return app, run, nil
 }
 
 func planeOn(sc *v1beta1.SpokeCluster, name string) (*v1beta1.SpokeClusterPlane, error) {
@@ -133,10 +118,6 @@ func (s *clusterInfraServiceImpl) planeOf(ctx context.Context, find func(*fleet)
 	if err != nil {
 		return nil, err
 	}
-	app, err := s.planeApplication(ctx, sc, p)
-	if err != nil {
-		return nil, err
-	}
 	var revisions v1beta1.ClusterPlaneRevisionList
 	if err := s.KubeClient.List(ctx, &revisions, client.InNamespace(sc.Namespace)); err != nil {
 		return nil, clusterInfraError(err)
@@ -146,20 +127,21 @@ func (s *clusterInfraServiceImpl) planeOf(ctx context.Context, find func(*fleet)
 	if r := published[types.NamespacedName{Namespace: sc.Namespace, Name: f.planeRevision(sc, p)}]; r != nil {
 		written = r.Spec.Plane
 	}
+	app, _, err := s.planeRun(ctx, sc, p, written)
+	if err != nil {
+		return nil, err
+	}
 
 	out := &apisv1.PlaneDetail{Name: p.Name, Revision: p.Revision, Phase: p.Phase, Message: p.Message, Namespace: sc.Namespace,
 		Components: []apisv1.PlaneDetailComponent{}, Reads: f.planeReads(sc, p.Name, written, published)}
-	components := written.Components
 	var services []common.ApplicationComponentStatus
 	if app != nil {
-		out.Application = app.Name
-		components = app.Spec.Components
-		out.Workflow = planeWorkflow(app, written.Workflow)
+		out.Workflow = planeWorkflow(app)
 		if ranPlane(app) {
 			services = app.Status.Services
 		}
 	}
-	for _, c := range components {
+	for _, c := range written.Components {
 		shown := apisv1.PlaneDetailComponent{PlaneComponent: apisv1.PlaneComponent{Name: c.Name, Type: unpinned(c.Type), DependsOn: c.DependsOn}}
 		if i := slices.IndexFunc(p.Components, func(x v1beta1.SpokeClusterPlaneComponent) bool { return x.Name == c.Name }); i >= 0 {
 			shown.Phase, shown.Message = p.Components[i].Phase, p.Components[i].Message
@@ -206,8 +188,8 @@ func ranPlane(app *v1beta1.Application) bool {
 	return w != nil && w.AppRevision == app.Annotations[oam.AnnotationPublishVersion]
 }
 
-// planeWorkflow is app's workflow. written is the plane's own, which has the conditions of its steps as they were published.
-func planeWorkflow(app *v1beta1.Application, written *v1beta1.Workflow) *apisv1.PlaneWorkflow {
+// planeWorkflow is app's workflow.
+func planeWorkflow(app *v1beta1.Application) *apisv1.PlaneWorkflow {
 	spec := app.Spec.Workflow
 	if spec == nil {
 		return nil
@@ -231,13 +213,10 @@ func planeWorkflow(app *v1beta1.Application, written *v1beta1.Workflow) *apisv1.
 	}
 	out.Steps = append(out.Steps, withPending(spec.Steps, ran)...)
 
-	conditions, names := map[string]string{}, map[string]bool{}
-	if written != nil {
-		eachStep(written.Steps, func(b wfTypesv1alpha1.WorkflowStepBase) { conditions[b.Name] = b.If })
-	}
+	names := map[string]bool{}
 	eachStep(spec.Steps, func(b wfTypesv1alpha1.WorkflowStepBase) { names[b.Name] = true })
 	base := func(b wfTypesv1alpha1.WorkflowStepBase) apisv1.PlaneWorkflowStepBase {
-		shown := apisv1.PlaneWorkflowStepBase{Name: b.Name, Type: b.Type, If: conditions[b.Name], DependsOn: slices.Clone(b.DependsOn)}
+		shown := apisv1.PlaneWorkflowStepBase{Name: b.Name, Type: b.Type, If: b.If, DependsOn: slices.Clone(b.DependsOn)}
 		after := func(name string) {
 			if names[name] && !slices.Contains(shown.DependsOn, name) {
 				shown.DependsOn = append(shown.DependsOn, name)
@@ -265,12 +244,7 @@ func planeWorkflow(app *v1beta1.Application, written *v1beta1.Workflow) *apisv1.
 
 // writtenWorkflow is the steps that a published plane is set up by.
 func writtenWorkflow(plane v1beta1.ClusterPlaneSpec) *apisv1.ClusterPlaneWorkflow {
-	workflow := &v1beta1.Workflow{Mode: &wfTypesv1alpha1.WorkflowExecuteMode{Steps: workflowv1alpha1.WorkflowModeDAG}}
-	if plane.Workflow != nil {
-		workflow = plane.Workflow.DeepCopy()
-	}
-	workflow.Steps = clusterplane.Steps(plane)
-	shown := planeWorkflow(&v1beta1.Application{Spec: v1beta1.ApplicationSpec{Components: plane.Components, Workflow: workflow}}, workflow)
+	shown := planeWorkflow(asWritten(plane))
 	return &apisv1.ClusterPlaneWorkflow{Mode: shown.Mode, Steps: shown.Spec}
 }
 
@@ -415,14 +389,15 @@ func (s *clusterInfraServiceImpl) actOnPlane(ctx context.Context, sc *v1beta1.Sp
 	if err != nil {
 		return err
 	}
-	app, err := s.planeApplication(ctx, sc, p)
+	// Only what it did is needed to act on it.
+	app, run, err := s.planeRun(ctx, sc, p, v1beta1.ClusterPlaneSpec{})
 	if err != nil {
 		return err
 	}
 	if app == nil || !ranPlane(app) {
 		return bcode.ErrPlaneWorkflowNotStarted
 	}
-	w, do := app.Status.Workflow, operation.NewApplicationWorkflowOperator(s.KubeClient, nil, app)
+	w, do := app.Status.Workflow, operation.NewApplicationWorkflowOperator(run, nil, app)
 	switch act {
 	case apisv1.PlaneWorkflowResume:
 		if !w.Suspend || w.Terminated {

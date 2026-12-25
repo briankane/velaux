@@ -106,8 +106,8 @@ func TestTheApplicationsOnACluster(t *testing.T) {
 		deployedApp("bank-prod", "ledger", common.ApplicationRunning, service("ledger", "llm-eu", true, "")),
 		deployedApp("somewhere", "cart-live", common.ApplicationRunning, service("api", "llm-eu", true, "")),
 		func() client.Object {
-			app := planeApp("llm-eu", "serve")
-			app.Status.Services = []common.ApplicationComponentStatus{service("api", "llm-eu", true, "")}
+			app := deployedApp("shop-prod", "llm-eu-serve", common.ApplicationRunning, service("api", "llm-eu", true, ""))
+			app.Labels = map[string]string{labelMadeByPlane: "serve"}
 			return app
 		}())
 	got, err := h.svc.ListClusterApplications(signedIn("niamh"), "llm-eu")
