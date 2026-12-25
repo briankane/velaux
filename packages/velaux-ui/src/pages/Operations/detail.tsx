@@ -50,7 +50,6 @@ const verbs: Record<string, string> = {
 
 // History is who did what to the run, the latest first, down to who started it.
 export const History = ({ op }: { op: Operation }) => {
-  const m = op.spec.migration;
   const dropped = op.status.droppedAttempts || 0;
   const skipped = op.status.skipped;
   const rows = [
@@ -83,13 +82,7 @@ export const History = ({ op }: { op: Operation }) => {
       time: op.metadata.creationTimestamp,
       who: person(op.spec.invoker?.user),
       what: begun(op) ? 'started it' : 'created it',
-      more: m?.changedBy
-        ? `because ${m.changedBy} changed the type`
-        : op.spec.removal
-          ? op.spec.target?.kind === 'Addon'
-            ? 'because the addon was disabled'
-            : `because the ${op.spec.target?.kind} was deleted`
-          : '',
+      more: because(op),
       refused: undefined,
     },
   ];
@@ -121,6 +114,21 @@ export const History = ({ op }: { op: Operation }) => {
   );
 };
 
+// because is what KubeVela started op for, or "".
+const because = (op: Operation) => {
+  const { migration, removal, upgrade, target } = op.spec;
+  if (migration?.changedBy) {
+    return `because ${migration.changedBy} changed the type`;
+  }
+  if (upgrade) {
+    return `because the addon was upgraded from ${upgrade.from} to ${upgrade.to}`;
+  }
+  if (removal) {
+    return target?.kind === 'Addon' ? 'because the addon was disabled' : `because the ${target?.kind} was deleted`;
+  }
+  return '';
+};
+
 const Fact = (props: { label: string; children: React.ReactNode }) => (
   <div>
     <dt>
@@ -132,11 +140,18 @@ const Fact = (props: { label: string; children: React.ReactNode }) => (
 
 const Facts = ({ op }: { op: Operation }) => (
   <dl className="op-facts">
-    <Fact label={op.spec.removal ? op.spec.target?.kind || 'Target' : 'Target'}>{targetName(op) || '-'}</Fact>
-    {op.spec.removal ? (
+    <Fact label={op.spec.removal || op.spec.upgrade ? op.spec.target?.kind || 'Target' : 'Target'}>
+      {targetName(op) || '-'}
+    </Fact>
+    {op.spec.removal || op.spec.upgrade ? (
       op.spec.target?.tenant && <Fact label="Tenant">{op.spec.target.tenant}</Fact>
     ) : (
       <Fact label="Environment">{environmentOf(op)}</Fact>
+    )}
+    {op.spec.upgrade && (
+      <Fact label="Upgrade">
+        {op.spec.upgrade.from} → {op.spec.upgrade.to}
+      </Fact>
     )}
     {op.spec.migration && (
       <Fact label="Migration">

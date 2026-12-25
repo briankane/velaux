@@ -183,6 +183,30 @@ type AddonBaseStatus struct {
 	ManagedBy *AddonManager `json:"managedBy,omitempty"`
 	// Removal is how its removal stands, once somebody has disabled it. A list of addons leaves out canOpen.
 	Removal *Removal `json:"removal,omitempty"`
+	// Upgrade is how its upgrade stands while that waits for an Operation. A list of addons leaves out canOpen.
+	Upgrade *AddonUpgrade `json:"upgrade,omitempty"`
+}
+
+// AddonUpgrade is an upgrade that waits for an Operation. Until that lets it go the addon stays at from.
+type AddonUpgrade struct {
+	// State is Waiting, Running or Failed.
+	State   string    `json:"state"`
+	From    string    `json:"from"`
+	To      string    `json:"to"`
+	Started time.Time `json:"started"`
+	// Reason is what it is Waiting for.
+	Reason string `json:"reason,omitempty"`
+	// Operation is the Operation it waits for, by name, once KubeVela has made it.
+	Operation string `json:"operation,omitempty"`
+	CanOpen   bool   `json:"canOpen,omitempty"`
+}
+
+// AddonUpgradeHook is an OperationTemplate that runs before an addon moves between two versions, with the step in which it does.
+type AddonUpgradeHook struct {
+	Template string `json:"template"`
+	Step     string `json:"step"`
+	From     string `json:"from"`
+	To       string `json:"to"`
 }
 
 // AddonManager names the Application that manages an addon
@@ -206,6 +230,8 @@ type DetailAddonResponse struct {
 	// Conditions are what the addon's metadata.cue installs under which
 	// scenario, as written; nil for an addon without one.
 	Conditions *addon.Conditions `json:"conditions,omitempty"`
+	// UpgradeHook is what runs before the addon, which is enabled, moves to this version.
+	UpgradeHook *AddonUpgradeHook `json:"upgradeHook,omitempty"`
 }
 
 // AddonPlanStatus is what an enable does with one row of its plan.

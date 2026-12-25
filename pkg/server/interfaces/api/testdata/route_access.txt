@@ -218,6 +218,7 @@ hub POST /api/v1/addon_registries/ addonRegistry:create
 hub POST /api/v1/addons/{addonName}/disable addon:disable
 hub POST /api/v1/addons/{addonName}/enable addon:enable
 hub POST /api/v1/addons/{addonName}/plan addon:enable
+hub POST /api/v1/addons/{addonName}/upgrade/cancel addon:update
 hub POST /api/v1/applications/ application:create
 hub POST /api/v1/applications/{appName}/compare application:compare
 hub POST /api/v1/applications/{appName}/components component:create

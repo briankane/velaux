@@ -109,7 +109,7 @@ export const OperationList = (props: { rows: Folded[]; showApplication?: boolean
                 {all && <span className={`op-inside tone-${all.tone}`}><span className="status-dot" />{insideOf(all)}</span>}
               </span>
             </span>
-            {props.showApplication && <span>{op.appName || t?.application || (op.spec.removal ? '-' : t?.name) || '-'}</span>}
+            {props.showApplication && <span>{op.appName || t?.application || (op.spec.removal || op.spec.upgrade ? '-' : t?.name) || '-'}</span>}
             <TargetName op={op} />
             <span title={op.sharedNamespace ? 'Several environments share its namespace' : undefined}>
               {environmentOf(op)}

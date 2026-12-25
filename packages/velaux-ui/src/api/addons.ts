@@ -66,7 +66,12 @@ export function upgradeAddon(params: EnableAddonRequest) {
   return put(gurl, req).then((res) => res);
 }
 
-export function getAddonsStatus(params: { name: string }) {
+// cancelAddonUpgrade puts an addon back to the version installed, while its upgrade waits for an Operation.
+export function cancelAddonUpgrade(params: { name: string }) {
+  return post(`${base + addons}/${params.name}/upgrade/cancel`, params).then((res) => res);
+}
+
+export function getAddonsStatus(params: { name: string; customError?: boolean }) {
   const gurl = `${base + addons}/${params.name}/status`;
   return get(gurl, params).then((res) => res);
 }

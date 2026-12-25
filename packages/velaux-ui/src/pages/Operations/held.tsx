@@ -317,10 +317,47 @@ const Unremoved = ({ op, acts, onRestart, onSkip }: Props) => {
   );
 };
 
+// Unupgraded is the card of an addon's upgrade that is over without having succeeded.
+const Unupgraded = ({ op, acts, onRestart, onSkip }: Props) => {
+  const { from, to } = op.spec.upgrade!;
+  const went = targetWent(op);
+  return (
+    <Card
+      tone="failed"
+      title={
+        <>
+          {targetName(op)}{' '}
+          <Translation>{went ? 'was upgraded, but a step after it failed' : 'has not been upgraded'}</Translation>
+        </>
+      }
+      actions={
+        <>
+          <ActButton op={op} acts={acts} action="restart" label="Restart" primary onClick={onRestart} />
+          <ActButton op={op} acts={acts} action="skip" label="Skip" onClick={onSkip} />
+        </>
+      }
+    >
+      <p className="op-error">{messageOf(op)}</p>
+      {!went && op.dropped && (
+        <p>
+          <Translation>Its upgrade was cancelled or asked for again since, so nothing waits for this.</Translation>
+        </p>
+      )}
+      {!went && !op.dropped && (
+        <p>
+          <Translation>It stays at</Translation> {from}. <Translation>It moves to</Translation> {to}{' '}
+          <Translation>once this Operation succeeds or is skipped.</Translation>
+        </p>
+      )}
+    </Card>
+  );
+};
+
 // Skipped is the card of a run whose change went on without it.
 const Skipped = ({ op }: Props) => {
   const { by, time } = op.status.skipped!;
   const m = op.spec.migration;
+  const up = op.spec.upgrade;
   return (
     <Card
       tone="neutral"
@@ -340,6 +377,10 @@ const Skipped = ({ op }: Props) => {
         {m ? (
           <>
             <Translation>moved to</Translation> <code>{m.to}</code> <Translation>without this Operation.</Translation>
+          </>
+        ) : up ? (
+          <>
+            <Translation>moved to</Translation> {up.to} <Translation>without this Operation.</Translation>
           </>
         ) : (
           <Translation>was removed without this Operation.</Translation>
@@ -421,6 +462,9 @@ export function holding(op: Operation): React.ComponentType<Props> | undefined {
   const cancelled = s.phase === 'Cancelled';
   if (op.spec.removal && (s.phase === 'Failed' || (cancelled && !targetWent(op)))) {
     return Unremoved;
+  }
+  if (op.spec.upgrade && (s.phase === 'Failed' || (cancelled && !op.dropped && !targetWent(op)))) {
+    return Unupgraded;
   }
   if (s.phase === 'Failed' || (cancelled && op.spec.migration && !op.dropped)) {
     return Failed;

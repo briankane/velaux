@@ -62,7 +62,7 @@ func init() {
 }
 
 // OperationService is KubeVela's Operations, read and acted on as the person asking. One that removes a Tenant, a Project or
-// an addon is in no environment, so it is asked for with none.
+// an addon, or upgrades an addon, is in no environment, so it is asked for with none.
 type OperationService interface {
 	ListOperations(ctx context.Context, opts apisv1.ListOperationOptions) (*apisv1.ListOperationsResponse, error)
 	ListApplicationOperations(ctx context.Context, app *model.Application, env string) (*apisv1.ListOperationsResponse, error)
@@ -70,7 +70,7 @@ type OperationService interface {
 	ActOnOperation(ctx context.Context, appName, envName, name string, request v2alpha1.OperationRequest) (*apisv1.OperationBase, error)
 	CheckRestart(ctx context.Context, appName, envName, name string, request v2alpha1.OperationRequest) (*apisv1.RestartCheck, error)
 	RestartRemoval(ctx context.Context, target v2alpha1.OperationTarget) error
-	MayOpenAddonRemoval(ctx context.Context, name string) bool
+	MayOpenAddonOperation(ctx context.Context, name string) bool
 	ListOperationTemplates(ctx context.Context, app *model.Application) (*apisv1.ListOperationTemplatesResponse, error)
 	DetailOperationTemplate(ctx context.Context, app *model.Application, envName, id, component string) (*apisv1.OperationTemplateDetail, error)
 	RunOperation(ctx context.Context, app *model.Application, request apisv1.RunOperationRequest) (*apisv1.OperationBase, error)
@@ -159,10 +159,13 @@ func (o *operationServiceImpl) DetailOperation(ctx context.Context, appName, env
 	return base, nil
 }
 
-// dropped is whether op is a migration that stopped short and that its Application no longer waits for. KubeVela names the
-// Operation in the Application's status for as long as it does.
+// dropped is whether op stopped short and nothing waits for it any more: a migration its Application has moved on from, which
+// names the Operation in its status until then, or the upgrade of an addon that is no longer to move, or has another.
 func (o *operationServiceImpl) dropped(ctx context.Context, op *v2alpha1.Operation) bool {
 	stopped := op.Status.Phase == v2alpha1.OperationPhaseFailed || op.Status.Phase == v2alpha1.OperationPhaseCancelled
+	if op.Spec.Upgrade != nil && op.Spec.Target != nil && stopped {
+		return !targetWent(op) && o.upgradeDropped(ctx, op)
+	}
 	if op.Spec.Migration == nil || op.Spec.Target == nil || !stopped {
 		return false
 	}
@@ -443,9 +446,9 @@ func (p *operationPlaces) env(name string) *model.Env {
 
 // place is op with where it is, as project sees it, or nil where it is another project's, or for another environment than
 // envName. Its application says which environment a shared namespace's Operation is for; with none that VelaUX knows, it
-// is shown to each environment there. A removal is for none, whichever holds its namespace.
+// is shown to each environment there. A removal, or the upgrade of an addon, is for none, whichever holds its namespace.
 func (p *operationPlaces) place(op *v2alpha1.Operation, project, envName string) *apisv1.OperationBase {
-	if op.Spec.Removal != nil {
+	if inNoEnvironment(op) {
 		return nil
 	}
 	base := &apisv1.OperationBase{Operation: *op, Project: project, Env: envName, May: []v2alpha1.OperationAction{}}
@@ -487,6 +490,10 @@ func (o *operationServiceImpl) fillMay(ctx context.Context, base *apisv1.Operati
 			// Nothing waits for it any more.
 			continue
 		}
+		if action == v2alpha1.OperationActionRestart && base.Dropped && op.Spec.Upgrade != nil {
+			// It would do what comes before the upgrade, and fail there.
+			continue
+		}
 		if err := workflowoperation.Check(op, &request, nil); err != nil {
 			if action == v2alpha1.OperationActionApprove && op.AwaitsApproval() {
 				base.ApprovalRefused = err.Error()
@@ -498,7 +505,7 @@ func (o *operationServiceImpl) fillMay(ctx context.Context, base *apisv1.Operati
 		}
 	}
 	// KubeVela decides an approval and a skip each apart from the other actions, which go together, save that an Administrator
-	// may restart the removal of an addon, whatever else they may do.
+	// may restart the Operation of an addon, whatever else they may do.
 	var refused, asked bool
 	for _, action := range may {
 		request := v2alpha1.OperationRequest{Action: action, Force: action == v2alpha1.OperationActionRestart}
@@ -524,10 +531,10 @@ func (o *operationServiceImpl) fillMay(ctx context.Context, base *apisv1.Operati
 	}
 }
 
-// allows is whether VelaUX's own roles let the person take action on base. They say nothing of a removal, which is in no
+// allows is whether VelaUX's own roles let the person take action on base. They say nothing of one that is in no
 // project: the hub decides that, by whoever it is asked as.
 func (o *operationServiceImpl) allows(ctx context.Context, base *apisv1.OperationBase, action string) bool {
-	if base.Spec.Removal != nil {
+	if inNoEnvironment(&base.Operation) {
 		return true
 	}
 	ok, err := o.RBACService.Allows(ctx, resourceOperation, func(name string) string {
@@ -549,8 +556,8 @@ func (o *operationServiceImpl) allows(ctx context.Context, base *apisv1.Operatio
 
 // ask puts request to KubeVela as whoever ctx acts as. KubeVela's webhook writes who asked, and when.
 func (o *operationServiceImpl) ask(ctx context.Context, op *v2alpha1.Operation, request v2alpha1.OperationRequest, opts ...client.SubResourcePatchOption) error {
-	if by, ok := ctx.Value(addonRemovalKey{}).(removalAccess); ok {
-		return o.askOfAddonRemoval(by, op, request, opts...)
+	if by, ok := ctx.Value(addonOperationKey{}).(removalAccess); ok {
+		return o.askOfAddonOperation(by, op, request, opts...)
 	}
 	return workflowoperation.Ask(ctx, o.KubeClient, op.DeepCopy(), request, opts...)
 }

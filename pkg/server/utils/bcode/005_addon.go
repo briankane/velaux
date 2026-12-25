@@ -84,6 +84,10 @@ var (
 	// ErrAddonUpgradeNeedsAcknowledgement means an upgrade crosses a breaking
 	// boundary the user has not accepted
 	ErrAddonUpgradeNeedsAcknowledgement = NewBcode(400, 50024, "")
+
+	// ErrAddonUpgradeNotHeld means the addon has no upgrade left to cancel: it
+	// went ahead, or there was none.
+	ErrAddonUpgradeNotHeld = NewBcode(400, 50025, "the upgrade can't be cancelled any more, as it is not waiting")
 )
 
 // isGithubRateLimit check if error is github rate limit

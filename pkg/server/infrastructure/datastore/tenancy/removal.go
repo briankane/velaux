@@ -112,18 +112,12 @@ func AddonRemoval(app *v1beta1.Application, name string) *Removal {
 
 // standing is how the removal of o, which is target, stands where KubeVela holds it for reason, or for none.
 func standing(o client.Object, target v2alpha1.OperationTarget, reason, message string) *Removal {
-	r := &Removal{State: RemovalGoing, Deleted: o.GetDeletionTimestamp().Time}
-	switch reason {
-	case "":
+	r := &Removal{State: stateOf(reason), Deleted: o.GetDeletionTimestamp().Time, RestartRefused: reason == kvtenancy.RemovalRestartRefused}
+	switch r.State { //nolint:exhaustive // the rest wait for an Operation
+	case RemovalGoing:
 		return r
-	case kvtenancy.RemovalWaitingForOperation:
-		r.State = RemovalRunning
-	case kvtenancy.RemovalOperationFailed:
-		r.State = RemovalFailed
-	case kvtenancy.RemovalRestartRefused:
-		r.State, r.RestartRefused = RemovalFailed, true
-	default:
-		r.State, r.Reason = RemovalWaiting, message
+	case RemovalWaiting:
+		r.Reason = message
 		return r
 	}
 	if o.GetAnnotations()[kvtenancy.AnnotationRestartRemoval] != "" {
@@ -132,6 +126,19 @@ func standing(o client.Object, target v2alpha1.OperationTarget, reason, message 
 	}
 	r.Operation = oamoperation.NewRemoval("", target, v2alpha1.OperationRemoved{UID: o.GetUID()}).Name
 	return r
+}
+
+// stateOf is how what KubeVela holds for reason stands, or for none.
+func stateOf(reason string) RemovalState {
+	switch reason {
+	case "":
+		return RemovalGoing
+	case kvtenancy.RemovalWaitingForOperation:
+		return RemovalRunning
+	case kvtenancy.RemovalOperationFailed, kvtenancy.RemovalRestartRefused:
+		return RemovalFailed
+	}
+	return RemovalWaiting
 }
 
 func addonTarget(name string) v2alpha1.OperationTarget {
@@ -174,14 +181,19 @@ func removalHook(ctx context.Context, cli client.Client, target v2alpha1.Operati
 	if tmpl == nil {
 		return nil
 	}
-	hook := &RemovalHook{Template: tmpl.Name}
+	return &RemovalHook{Template: tmpl.Name, Step: stepTitle(tmpl, oamoperation.RemoveStepType)}
+}
+
+// stepTitle is what people call the last step of tmpl that is of kind.
+func stepTitle(tmpl *v2alpha1.OperationTemplate, kind string) string {
+	title := ""
 	for _, step := range tmpl.Spec.Workflow.Steps {
-		if step.Type != oamoperation.RemoveStepType {
+		if step.Type != kind {
 			continue
 		}
-		if hook.Step = step.Name; step.Meta != nil && step.Meta.Alias != "" {
-			hook.Step = step.Meta.Alias
+		if title = step.Name; step.Meta != nil && step.Meta.Alias != "" {
+			title = step.Meta.Alias
 		}
 	}
-	return hook
+	return title
 }
