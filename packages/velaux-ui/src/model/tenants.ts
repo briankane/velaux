@@ -1,6 +1,6 @@
 import { loadTenants } from '../api/tenants';
 import type { Tenant } from '../api/tenants';
-import { switchTenantPath, tenantName } from '../utils/tenantBase';
+import { enterTenantPath, tenantName } from '../utils/tenantBase';
 
 const lastTenant = 'tenant';
 
@@ -26,7 +26,7 @@ function settle(tenants: Tenant[]) {
   } catch (e) {
     // Nothing remembered.
   }
-  window.location.replace(switchTenantPath(window.location.pathname, names.includes(last) ? last : names[0]));
+  window.location.replace(enterTenantPath(window.location, names.includes(last) ? last : names[0]));
 }
 
 // tenants are the tenants the person may switch to; the page's tenant is read from its address.
