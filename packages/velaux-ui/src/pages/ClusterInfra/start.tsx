@@ -20,7 +20,7 @@ export const Breaks = (props: {
   props.breaks.length ? (
     <div className="op-notice tone-failed ci-breaks">
       <strong>
-        <Translation>Other clusters rely on the version these are on</Translation>
+        <Translation>Other clusters require the current version</Translation>
       </strong>
       <ul>
         {props.breaks.map((x) => (
@@ -30,7 +30,7 @@ export const Breaks = (props: {
         ))}
       </ul>
       <Checkbox checked={props.anyway} onChange={props.onChange}>
-        <Translation>Move them anyway. This is recorded on the rollout.</Translation>
+        <Translation>Roll out anyway</Translation>
       </Checkbox>
     </div>
   ) : null;
@@ -68,7 +68,7 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
       })
       .catch((e: any) => {
         setStarting(false);
-        Message.error(e?.Message || t('The hub refused the rollout'));
+        Message.error(e?.Message || t('Could not start the rollout'));
       });
   };
   const editSteps = async () => {
@@ -132,12 +132,10 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
             disabled={!moved.length || held}
             onClick={() => editSteps().catch(unread)}
           >
-            <Translation>Edit Steps for This Rollout</Translation>
+            <Translation>Edit Steps</Translation>
           </Button>
           <div className="op-help">
-            {plan
-              ? plan.description
-              : t('Every cluster moves together, and all are put back if one is not healthy in time')}
+            {plan ? plan.description : t('Updates all clusters at once, and rolls them all back if one fails')}
           </div>
         </Form.Item>
       </Form>
@@ -149,12 +147,12 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
         </ol>
       )}
       <div className="op-notice tone-progressing">
-        <strong>{moved.length}</strong> {t(moved.length === 1 ? 'cluster moves' : 'clusters move')}:{' '}
+        <strong>{moved.length}</strong> {t(moved.length === 1 ? 'cluster to update' : 'clusters to update')}:{' '}
         {moved.map((c) => c.name).join(', ')}
         <PlaneMoves b={b} from={moved.map((c) => c.revision)} to={revision} />
         {pinned > 0 && (
           <div>
-            {pinned} {t(pinned === 1 ? 'pinned cluster stays' : 'pinned clusters stay')}.
+            {pinned} {t(pinned === 1 ? 'pinned cluster skipped' : 'pinned clusters skipped')}.
           </div>
         )}
       </div>

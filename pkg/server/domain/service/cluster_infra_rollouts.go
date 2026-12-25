@@ -174,9 +174,14 @@ func waits(progress *workflowv1alpha1.WorkflowRunStatus) bool {
 
 // mayUpdate is whether VelaUX's roles let the person asking change clusters and what sets them up.
 func (s *clusterInfraServiceImpl) mayUpdate(ctx context.Context) bool {
-	ok, err := s.RBACService.Allows(ctx, "cluster", func(string) string { return "" }, "update")
+	return s.may(ctx, "update")
+}
+
+// may is whether VelaUX's roles let the person asking do action to clusters.
+func (s *clusterInfraServiceImpl) may(ctx context.Context, action string) bool {
+	ok, err := s.RBACService.Allows(ctx, "cluster", func(string) string { return "" }, action)
 	if err != nil {
-		klog.Warningf("failed to check whether somebody may update clusters: %s", err.Error())
+		klog.Warningf("failed to check whether somebody may %s clusters: %s", action, err.Error())
 	}
 	return ok && err == nil
 }

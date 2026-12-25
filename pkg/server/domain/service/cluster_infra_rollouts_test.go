@@ -43,15 +43,19 @@ import (
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
 
-// updaters lets some people update clusters, by VelaUX's own roles.
+// updaters lets some people update clusters, and some of them delete clusters, by VelaUX's own roles.
 type updaters struct {
 	RBACService
-	who map[string]bool
+	who     map[string]bool
+	deletes map[string]bool
 }
 
 func (u updaters) Allows(ctx context.Context, resource string, _ func(string) string, actions ...string) (bool, error) {
 	user, ok := request.UserFrom(ctx)
-	return ok && u.who[user.GetName()] && resource == "cluster" && len(actions) == 1 && actions[0] == "update", nil
+	if !ok || resource != "cluster" || len(actions) != 1 {
+		return false, nil
+	}
+	return actions[0] == "update" && u.who[user.GetName()] || actions[0] == "delete" && u.deletes[user.GetName()], nil
 }
 
 // editing is a hub where niamh may update clusters by VelaUX's roles, and oisin may not.

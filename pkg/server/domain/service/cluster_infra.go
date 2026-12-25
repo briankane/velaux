@@ -63,7 +63,8 @@ type ClusterInfraService interface {
 	ListClusterPlanes(ctx context.Context) (*apisv1.ListClusterPlanesResponse, error)
 	DetailClusterPlane(ctx context.Context, namespace, name string) (*apisv1.ClusterPlane, error)
 	ListClusterPools(ctx context.Context) (*apisv1.ListClusterPoolsResponse, error)
-	// ScaleClusterPool sets how many clusters a pool has or, for one that is sized by use, the fewest and the most.
+	// ScaleClusterPool sets how many clusters a pool has or, for one that is sized by use, the fewest and the most. A smaller
+	// size deletes clusters, so it takes the right to delete them.
 	ScaleClusterPool(ctx context.Context, namespace, name string, size apisv1.ScaleClusterPoolRequest) error
 
 	ListClusterRollouts(ctx context.Context) (*apisv1.ListClusterRolloutsResponse, error)

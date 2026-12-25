@@ -20,9 +20,9 @@ var (
 	// ErrSpokeClusterNotExist is a cluster that KubeVela does not manage here, or that the person may not see
 	ErrSpokeClusterNotExist = NewBcode(404, 34001, "there is no such managed cluster, or you may not see it")
 	// ErrClusterInfraNotServed is a hub whose KubeVela sets no clusters up
-	ErrClusterInfraNotServed = NewBcode(404, 34002, "this hub doesn't set clusters up from blueprints")
+	ErrClusterInfraNotServed = NewBcode(404, 34002, "cluster blueprints are not enabled on this hub")
 	// ErrClusterInfraForbidden is something of the clusters that Kubernetes does not let the person do
-	ErrClusterInfraForbidden = NewBcode(403, 34003, "the hub's access rules don't let you do this")
+	ErrClusterInfraForbidden = NewBcode(403, 34003, "you don't have permission to do this on the hub")
 	// ErrSpokeClusterRefused is a change KubeVela would not make to a cluster, with its reason
 	ErrSpokeClusterRefused = NewBcode(400, 34004, "KubeVela refused this")
 	// ErrClusterBlueprintNotExist is a blueprint, or a version of one, that a cluster cannot follow
@@ -30,7 +30,7 @@ var (
 	// ErrSpokeClusterChanged is a cluster somebody else changed at the same moment
 	ErrSpokeClusterChanged = NewBcode(409, 34006, "the cluster was changed at the same time. Try again")
 	// ErrBlueprintRefNeeded is a request that does not say which blueprint a cluster is to follow, nor that it is to follow none
-	ErrBlueprintRefNeeded = NewBcode(400, 34007, "say which blueprint the cluster follows in ref, or null for none")
+	ErrBlueprintRefNeeded = NewBcode(400, 34007, "ref is required: a blueprint, or null for none")
 	// ErrNoSuchClusterBlueprint is a blueprint that is not there, or that the person may not see
 	ErrNoSuchClusterBlueprint = NewBcode(404, 34008, "there is no such blueprint, or you may not see it")
 	// ErrNoSuchClusterPlane is a plane that is not there, or that the person may not see
@@ -46,7 +46,7 @@ var (
 	// ErrClusterRolloutChanged is a rollout somebody else changed at the same moment
 	ErrClusterRolloutChanged = NewBcode(409, 34014, "the rollout was changed at the same time. Try again")
 	// ErrClusterRolloutRequest is a rollout, or a strategy, that is not written as one
-	ErrClusterRolloutRequest = NewBcode(400, 34015, "this can't be read. Check the names and the steps")
+	ErrClusterRolloutRequest = NewBcode(400, 34015, "invalid request. Check the names and the steps")
 	// ErrNoSuchClusterRolloutStrategy is a strategy that is not there, or that the person may not see
 	ErrNoSuchClusterRolloutStrategy = NewBcode(404, 34016, "there is no such strategy, or you may not see it")
 	// ErrClusterRolloutStrategyChanged is a strategy somebody else changed since it was read
@@ -54,7 +54,9 @@ var (
 	// ErrClusterRolloutStrategyExists is a name that another strategy has
 	ErrClusterRolloutStrategyExists = NewBcode(409, 34018, "there is a strategy of this name already")
 	// ErrClusterRolloutStrategyInUse is a strategy that rollouts have still to take their steps from
-	ErrClusterRolloutStrategyInUse = NewBcode(409, 34019, "rollouts that have not started need this strategy")
+	ErrClusterRolloutStrategyInUse = NewBcode(409, 34019, "rollouts that have not started use this strategy")
 	// ErrClusterRolloutNoSteps is a rollout whose steps are asked for before it has any
 	ErrClusterRolloutNoSteps = NewBcode(400, 34020, "the rollout has no steps yet")
+	// ErrClusterPoolShrink is a smaller size from somebody who may not delete clusters
+	ErrClusterPoolShrink = NewBcode(403, 34021, "you need permission to delete clusters to make a pool smaller")
 )

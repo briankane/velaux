@@ -42,7 +42,9 @@ export const NameStrategy = (props: {
                 { required: true, pattern: checkName, message: t('Please enter a valid name') },
                 {
                   validator: (_rule: any, value: any, done: (e?: string) => void) =>
-                    done(props.taken.some((s) => s.metadata.name === value) ? t('Name is used.') : undefined),
+                    done(
+                      props.taken.some((s) => s.metadata.name === value) ? t('This name is already in use') : undefined
+                    ),
                 },
               ],
             })}
@@ -79,7 +81,7 @@ export const SaveAsStrategy = (props: {
         Message.success(t('Saved'));
         onSaved?.(values.name);
       })
-      .catch((e: any) => Message.error(e?.Message || t('The hub refused the change')))
+      .catch((e: any) => Message.error(e?.Message || t('Could not save the change')))
       .finally(() => setSaving(false));
   };
   return (

@@ -17,7 +17,7 @@ import './index.less';
 export const t = (s: string) => i18n.t(s).toString();
 
 // unread says that the choices of a dialog could not be read.
-export const unread = (e: any) => Message.error(e?.Message || t('What there is to choose from could not be read'));
+export const unread = (e: any) => Message.error(e?.Message || t('Could not load the options'));
 
 // Loaded shows what load reads once it is read, and reads it again while it may still change.
 export function Loaded<T>(props: {

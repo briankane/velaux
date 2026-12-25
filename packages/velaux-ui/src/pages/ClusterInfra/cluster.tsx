@@ -133,23 +133,22 @@ const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload:
       ))}
       {lost(c).map((r) => (
         <div key={`${r.revision}/${r.name}`} className="op-line tone-unhealthy">
-          <Translation>It still runs on what it was given, but no longer has</Translation>{' '}
-          <strong>{r.blueprint}</strong> {r.version}
+          <Translation>Requirement no longer met:</Translation> <strong>{r.blueprint}</strong> {r.version}
           {r.message && `: ${r.message}`}
         </div>
       ))}
       {c.rolling && rollout && (
         <div className={`op-line tone-${rollout.putBack ? 'unhealthy' : 'progressing'}`}>
-          <Translation>{rollout.putBack ? 'Put back on' : 'Moving to'}</Translation>{' '}
+          <Translation>{rollout.putBack ? 'Rolled back to' : 'Updating to'}</Translation>{' '}
           <strong>{versionOf(rollout.putBack ? rollout.from : rollout.to)}</strong>{' '}
-          <Translation>in the rollout</Translation>{' '}
+          <Translation>in rollout</Translation>{' '}
           <Link to={rolloutLink(rollout.name, c.metadata.namespace)}>{rollout.name}</Link>
         </div>
       )}
       {c.status.connection !== 'Connected' && (
         <div className="op-line tone-failed">
-          {(conditions || []).find((x) => x.type === 'Connected')?.message || t('The hub cannot reach it')}.{' '}
-          <Translation>Everything below is as last read</Translation> {ago(c.status.lastProbeTime)}.
+          {(conditions || []).find((x) => x.type === 'Connected')?.message || t("The hub can't reach this cluster")}.{' '}
+          <Translation>Last updated</Translation> {ago(c.status.lastProbeTime)}.
         </div>
       )}
       {health?.message && health.status === 'Degraded' && (
@@ -198,9 +197,7 @@ const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload:
             ) : (
               <div className="ci-none">
                 <Translation>
-                  {c.spec.blueprintRef
-                    ? 'Nothing of its blueprint is set up yet.'
-                    : 'No blueprint sets this cluster up yet.'}
+                  {c.spec.blueprintRef ? 'Blueprint not installed yet' : 'No blueprint assigned'}
                 </Translation>
               </div>
             )}

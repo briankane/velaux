@@ -155,11 +155,12 @@ func (c *clusterInfra) GetWebServiceRoute() *restful.WebService {
 		Returns(200, "OK", apis.ClusterPlane{}).
 		Writes(apis.ClusterPlane{}).Do(named))
 	ws.Route(ws.PUT("/pools/{namespace}/{name}/scale").To(c.scalePool).
-		Doc("set how many clusters a pool has or, for one that is sized by use, the fewest and the most").
+		Doc("set how many clusters a pool has or, for one that is sized by use, the fewest and the most. A smaller size needs cluster:delete").
 		Filter(c.RbacService.CheckPerm("cluster", "update")).
 		Reads(apis.ScaleClusterPoolRequest{}).
 		Returns(200, "OK", apis.EmptyResponse{}).
 		Returns(400, "KubeVela refused it", bcode.Bcode{}).
+		Returns(403, "it deletes clusters, which the person may not do", bcode.Bcode{}).
 		Writes(apis.EmptyResponse{}).Do(named))
 
 	c.rolloutRoutes(ws, list, named)

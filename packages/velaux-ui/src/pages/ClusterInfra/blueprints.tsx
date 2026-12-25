@@ -32,10 +32,7 @@ import type { Blueprint, BlueprintSpec } from './types';
 
 export const BlueprintTabs = (props: { active: 'blueprints' | 'planes' }) => (
   <>
-    <ListTitle
-      title="Cluster Blueprints"
-      subTitle="What the Platform sets up in every cluster, published as versions"
-    />
+    <ListTitle title="Cluster Blueprints" />
     <PageTabs>
       <PageTab label="Blueprints" to="/cluster-blueprints" active={props.active === 'blueprints'} />
       <PageTab label="Planes" to="/cluster-planes" active={props.active === 'planes'} />
@@ -60,7 +57,7 @@ const Spread = ({ b }: { b: Blueprint }) => {
         {spreadOf(b).map(({ revision, clusters }, i) => (
           <span key={i}>
             <i className={revision ? `shade-${Math.min(i, 3)}` : 'none'} />
-            {versionOf(revision?.name) || t('Not on It Yet')} <strong>{clusters.length}</strong>
+            {versionOf(revision?.name) || t('Not Installed')} <strong>{clusters.length}</strong>
           </span>
         ))}
       </span>
@@ -107,9 +104,7 @@ export const ClusterBlueprints = () => (
             })}
           </div>
         ) : (
-          <Empty
-            message={<Translation>No blueprints yet: the Platform publishes them as ClusterBlueprints</Translation>}
-          />
+          <Empty message={<Translation>No blueprints yet</Translation>} />
         )
       }
     </Loaded>
@@ -146,14 +141,13 @@ const BlueprintView = ({ b }: { b: Blueprint }) => {
       {behind > 0 && (
         <div className={`op-line tone-${b.rollout ? 'progressing' : 'suspended'}`}>
           {behind} {t(behind === 1 ? 'cluster is' : 'clusters are')} <Translation>not on</Translation>{' '}
-          {versionOf(b.latest)}{' '}
-          {b.rollout ? (
+          {versionOf(b.latest)}.
+          {b.rollout && (
             <>
-              {t(behind === 1 ? 'yet. It is being moved by' : 'yet. They are being moved by')}{' '}
+              {' '}
+              <Translation>Rollout in progress:</Translation>{' '}
               <Link to={rolloutLink(b.rollout, b.metadata.namespace)}>{b.rollout}</Link>.
             </>
-          ) : (
-            t(behind === 1 ? 'yet. A rollout moves it.' : 'yet. A rollout moves them.')
           )}
         </div>
       )}
@@ -233,11 +227,11 @@ const BlueprintView = ({ b }: { b: Blueprint }) => {
                     {q.blueprint}
                   </Link>
                   <span>
-                    <Translation>Required, as</Translation> <strong>{q.name}</strong>
+                    <Translation>Required as</Translation> <strong>{q.name}</strong>
                   </span>
                   <span className="row-list-code">{q.version}</span>
                   <span>{q.sameLabels?.join(', ') || <span className="row-list-muted">-</span>}</span>
-                  <span>{t(q.use === 'all' ? 'Every one that matches' : 'The one that matches')}</span>
+                  <span>{t(q.use === 'all' ? 'All Matching Clusters' : 'One Matching Cluster')}</span>
                 </div>
               </div>
             ))}
@@ -248,12 +242,12 @@ const BlueprintView = ({ b }: { b: Blueprint }) => {
                     {q.blueprint}
                   </Link>
                   <span>
-                    <Translation>Requires this one</Translation>
+                    <Translation>Requires this blueprint</Translation>
                   </span>
                   <span className="row-list-code">{q.version}</span>
                   <span className="row-list-muted">-</span>
                   <span>
-                    {q.clusters} {t(q.clusters === 1 ? 'cluster relies on it' : 'clusters rely on it')}
+                    {q.clusters} {t(q.clusters === 1 ? 'dependent cluster' : 'dependent clusters')}
                   </span>
                 </div>
               </div>
@@ -270,7 +264,7 @@ const BlueprintView = ({ b }: { b: Blueprint }) => {
             {spreadOf(b).map(({ revision: r, clusters }) => (
               <div key={r?.name || ''} className="op-panel">
                 <div className="ci-versions-head">
-                  <strong>{versionOf(r?.name) || t('Not on It Yet')}</strong>
+                  <strong>{versionOf(r?.name) || t('Not Installed')}</strong>
                   {r && r.name === b.latest && <Tag>{t('Newest')}</Tag>}
                   {r && <span className="row-list-muted">{ago(r.created)}</span>}
                 </div>
@@ -280,7 +274,7 @@ const BlueprintView = ({ b }: { b: Blueprint }) => {
                       key={c.name}
                       to={clusterLink(c.name)}
                       className={`component-env tone-${healthTone[c.health || ''] || 'neutral'}`}
-                      title={c.pinned ? t('Pinned: rollouts leave it where it is') : c.health && t(c.health)}
+                      title={c.health && t(c.health)}
                     >
                       <span className="status-dot" />
                       {c.name}
@@ -294,7 +288,7 @@ const BlueprintView = ({ b }: { b: Blueprint }) => {
           </div>
         ) : (
           <div className="ci-none">
-            <Translation>No cluster uses this blueprint yet.</Translation>
+            <Translation>No clusters yet</Translation>
           </div>
         )}
       </Section>

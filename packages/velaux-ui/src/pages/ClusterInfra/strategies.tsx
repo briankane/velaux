@@ -83,7 +83,7 @@ const NewStrategy = connect()((props: { strategies: Strategy[]; onClose: () => v
         />
       </Form.Item>
       {namespaces.length > 1 && (
-        <Form.Item label={t('Namespace')} help={t('It is for the blueprints there.')}>
+        <Form.Item label={t('Namespace')}>
           <Select
             value={namespace}
             disabled={!!source}
@@ -146,7 +146,7 @@ export const ClusterStrategies = () => {
               ))}
             </div>
           ) : (
-            <Empty message={<Translation>No strategies yet. Without one, every cluster moves at once.</Translation>} />
+            <Empty message={<Translation>No strategies yet</Translation>} />
           )}
           {adding && <NewStrategy strategies={strategies} onClose={() => setAdding(false)} />}
         </div>
@@ -194,7 +194,7 @@ const StepsStudio = (props: {
       .catch((e: any) => {
         setFresh(!!props.fresh);
         setSaved(saved);
-        Message.error(e?.Message || t('The hub refused the change'));
+        Message.error(e?.Message || t('Could not save the change'));
       })
       .finally(() => setSaving(false));
   };
@@ -308,7 +308,7 @@ const DeleteStrategy = (props: { of: Strategy; disabled: boolean; onDeleted: () 
       })
       .catch((e: any) => {
         setDeleting(false);
-        Message.error(e?.Message || t('The hub refused the change'));
+        Message.error(e?.Message || t('Could not save the change'));
       });
   };
   return (
@@ -331,7 +331,7 @@ const DeleteStrategy = (props: { of: Strategy; disabled: boolean; onDeleted: () 
           {waiting.length ? (
             <div className="op-notice tone-failed">
               <strong>
-                <Translation>Rollouts that have not started need it</Translation>
+                <Translation>Used by rollouts that have not started</Translation>
               </strong>
               <div>
                 <RolloutLinks names={waiting} namespace={metadata.namespace} />
@@ -342,15 +342,11 @@ const DeleteStrategy = (props: { of: Strategy; disabled: boolean; onDeleted: () 
               {!!running.length && (
                 <p>
                   <RolloutLinks names={running} namespace={metadata.namespace} />{' '}
-                  {t(
-                    running.length === 1
-                      ? 'has its steps already and carries on.'
-                      : 'have their steps already and carry on.'
-                  )}
+                  {t(running.length === 1 ? 'is running and is not affected.' : 'are running and are not affected.')}
                 </p>
               )}
               <p>
-                <Translation>A rollout that asks for it later waits until there is one of this name again.</Translation>
+                <Translation>Once deleted, new rollouts cannot use this strategy.</Translation>
               </p>
             </>
           )}
@@ -400,16 +396,12 @@ const StrategyStudio = ({ read, dispatch }: { read: Read; dispatch: Dispatch<any
         of.editable ? (
           !!running && (
             <div className="op-line tone-progressing">
-              {t(
-                running === 1
-                  ? 'A rollout is running with this strategy. A change is for the rollouts that start after it.'
-                  : 'Rollouts are running with this strategy. A change is for the rollouts that start after it.'
-              )}
+              <Translation>Changes apply to new rollouts only.</Translation>
             </div>
           )
         ) : (
           <div className="op-line tone-neutral">
-            <Translation>What the steps are set to is shown only to those who can edit the strategy.</Translation>
+            <Translation>You need edit access to see step settings.</Translation>
           </div>
         )
       }
@@ -485,15 +477,15 @@ const RolloutStudio = ({ draft, dispatch }: { draft: RolloutDraft; dispatch: Dis
         <div className="op-line tone-progressing">
           {saved ? (
             <>
-              <Translation>Saved as the strategy</Translation> {saved.name}.{' '}
-              <Translation>Steps changed after that are for this rollout only.</Translation>
+              <Translation>Saved as strategy</Translation> {saved.name}.{' '}
+              <Translation>Changes apply to this rollout only.</Translation>
             </>
           ) : (
             <>
-              <Translation>These steps are for this rollout only.</Translation>{' '}
+              <Translation>Changes apply to this rollout only.</Translation>{' '}
               {draft.strategy && (
                 <>
-                  <Translation>They started as a copy of</Translation> {draft.strategy}.
+                  <Translation>Copied from</Translation> {draft.strategy}.
                 </>
               )}
             </>

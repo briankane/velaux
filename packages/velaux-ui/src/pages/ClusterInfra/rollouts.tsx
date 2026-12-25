@@ -50,7 +50,7 @@ const Progress = ({ counts, more }: { counts?: RolloutCounts; more?: boolean }) 
   if (!total) {
     return <span className="row-list-muted">-</span>;
   }
-  const rest = [failed && `${failed} ${t('failed')}`, putBack && `${putBack} ${t('put back')}`]
+  const rest = [failed && `${failed} ${t('failed')}`, putBack && `${putBack} ${t('rolled back')}`]
     .filter(Boolean)
     .join(', ');
   return (
@@ -71,7 +71,7 @@ const Progress = ({ counts, more }: { counts?: RolloutCounts; more?: boolean }) 
 
 export const RolloutTabs = (props: { active: 'rollouts' | 'strategies'; extra?: React.ReactNode }) => (
   <>
-    <ListTitle title="Rollouts" subTitle="Blueprint versions on their way to clusters" extButtons={[props.extra]} />
+    <ListTitle title="Rollouts" extButtons={[props.extra]} />
     <PageTabs>
       <PageTab label="Rollouts" to="/cluster-rollouts" active={props.active === 'rollouts'} />
       <PageTab label="Strategies" to="/cluster-strategies" active={props.active === 'strategies'} />
@@ -90,7 +90,7 @@ const strategyOf = (r: Rollout) =>
   r.spec.strategyRef ? (
     <StrategyLink name={r.spec.strategyRef.name} namespace={r.metadata.namespace} />
   ) : (
-    t(r.spec.workflow ? 'Its Own Steps' : 'All at Once')
+    t(r.spec.workflow ? 'Custom Steps' : 'All at Once')
   );
 
 const strategyOfChild = (r: Rollout, c: RolloutChild) =>
@@ -200,7 +200,7 @@ export const ClusterRollouts = () => (
         rollouts.length ? (
           <div className="row-list ci-rollouts">
             <div className="row-list-head">
-              {['Rollout', 'Blueprint', 'Status', 'Clusters Moved', 'Strategy', 'Started', 'By'].map((h) => (
+              {['Rollout', 'Blueprint', 'Status', 'Clusters Updated', 'Strategy', 'Started', 'By'].map((h) => (
                 <span key={h}>
                   <Translation>{h}</Translation>
                 </span>
@@ -232,7 +232,7 @@ const actions: Array<{ action: RolloutAction; label: string; ask?: string }> = [
   {
     action: 'terminate',
     label: 'Terminate',
-    ask: 'It stops here. Clusters already moved stay on the new version.',
+    ask: 'The rollout stops. Updated clusters stay on the new version.',
   },
 ];
 
@@ -244,7 +244,7 @@ const stepTitle = (r: Rollout, name: string) => {
 const ClustersOf = ({ r, clusters }: { r: Rollout; clusters: RolloutCluster[] }) => (
   <div className="row-list ci-rollout-clusters">
     <div className="row-list-head">
-      {['Cluster', 'Step', 'Version', 'Status', 'Moved', 'Message'].map((h) => (
+      {['Cluster', 'Step', 'Version', 'Status', 'Updated', 'Message'].map((h) => (
         <span key={h}>
           <Translation>{h}</Translation>
         </span>
@@ -274,7 +274,7 @@ const Children = ({ r, picked, onPick }: { r: Rollout; picked?: string; onPick: 
   <Section title="Rollouts">
     <div className="row-list ci-child-rollouts">
       <div className="row-list-head">
-        {['Blueprint', 'Version', 'Step', 'Status', 'Clusters Moved', 'Strategy', 'Message'].map((h) => (
+        {['Blueprint', 'Version', 'Step', 'Status', 'Clusters Updated', 'Strategy', 'Message'].map((h) => (
           <span key={h}>
             <Translation>{h}</Translation>
           </span>
@@ -324,9 +324,7 @@ const Children = ({ r, picked, onPick }: { r: Rollout; picked?: string; onPick: 
             </span>
             <Progress />
             <span className="row-list-muted">-</span>
-            <span className="row-list-type">
-              {t(isOver(r) ? 'No step started it' : 'Its clusters are picked when it starts.')}
-            </span>
+            <span className="row-list-muted">-</span>
           </div>
         </div>
       ))}
@@ -351,7 +349,7 @@ const marksOf = (r: Rollout, x: WorkflowStepStatus) => {
         start && `${start.blueprint} ${versionOf(start.revision)}`,
         total &&
           (back
-            ? `${back} ${t('put back')}`
+            ? `${back} ${t('rolled back')}`
             : `${there} ${t('of')} ${total} ${t(total === 1 ? 'cluster' : 'clusters')}`),
       ]
         .filter(Boolean)
@@ -392,7 +390,7 @@ const RolloutView = ({ r, reload }: { r: Rollout; reload: () => void }) => {
   const act = (action: RolloutAction, at?: string) =>
     actOnRollout(namespaceOf(metadata), metadata.name, action, at)
       .then(reload)
-      .catch((e: any) => Message.error(e?.Message || t('The hub refused the change')));
+      .catch((e: any) => Message.error(e?.Message || t('Could not save the change')));
   const waiting = waitingStep(r);
   return (
     <>
@@ -452,7 +450,7 @@ const RolloutView = ({ r, reload }: { r: Rollout; reload: () => void }) => {
       )}
       <div className="environment-bar">
         <dl className="op-facts ci-facts">
-          <Fact label="Clusters Moved">
+          <Fact label="Clusters Updated">
             <Progress counts={status.counts} more={more(r)} />
           </Fact>
           {target ? (
@@ -538,7 +536,7 @@ const RolloutView = ({ r, reload }: { r: Rollout; reload: () => void }) => {
               <ClustersOf r={r} clusters={shown} />
             ) : (
               <div className="ci-none">
-                <Translation>This step moves no clusters.</Translation>
+                <Translation>No clusters</Translation>
               </div>
             )}
           </Section>

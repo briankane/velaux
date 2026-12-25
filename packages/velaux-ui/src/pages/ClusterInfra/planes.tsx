@@ -169,7 +169,7 @@ export const ClusterPlanes = () => (
       {({ planes }) =>
         planes.length ? (
           <div className="row-list ci-plane-list">
-            <Heads of={['Plane', 'Newest', 'Sets Up', 'Outputs', 'Version in Each Blueprint']} />
+            <Heads of={['Plane', 'Newest', 'Components', 'Outputs', 'Version in Each Blueprint']} />
             {planes.map((p) => {
               const newest = p.revisions[0];
               return (
@@ -199,7 +199,7 @@ export const ClusterPlanes = () => (
             })}
           </div>
         ) : (
-          <Empty message={<Translation>No planes yet: the Platform publishes them as ClusterPlanes</Translation>} />
+          <Empty message={<Translation>No planes yet</Translation>} />
         )
       }
     </Loaded>
@@ -223,7 +223,7 @@ const PlaneView = ({ p }: { p: Plane }) => {
       </PageHeader>
       <Section title="Versions">
         <div className="row-list ci-plane-versions">
-          <Heads of={['Version', 'Published', 'Sets Up', 'In Blueprint Versions', 'On Clusters']} />
+          <Heads of={['Version', 'Published', 'Components', 'In Blueprint Versions', 'On Clusters']} />
           {p.revisions.map((r) => {
             const uses = p.usedBy.filter((u) => u.plane === r.name);
             const on = p.clusters.filter((c) => c.revision === r.name);

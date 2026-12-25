@@ -80,9 +80,7 @@ export function replacement(pool: Pool): {
       { label: 'extra', value: String(maxSurge) },
       { label: 'unavailable', value: String(maxUnavailable) },
     ].filter((b) => !/^0+%?$/.test(b.value)),
-    left: left
-      ? { tone: byHand ? 'neutral' : 'progressing', label: byHand ? 'On an Old Template' : 'to Replace' }
-      : undefined,
+    left: left ? { tone: byHand ? 'neutral' : 'progressing', label: byHand ? 'Outdated' : 'to Replace' } : undefined,
   };
 }
 
@@ -108,19 +106,19 @@ export function rolloutState(phase?: RolloutPhase): State {
 // rolloutClusterState is where a cluster is in a rollout: one a finished rollout never reached is not waiting for it.
 export function rolloutClusterState(c: RolloutCluster, over: boolean): State {
   if (c.putBack) {
-    return { tone: 'unhealthy', label: 'Put Back' };
+    return { tone: 'unhealthy', label: 'Rolled Back' };
   }
   switch (c.status) {
     case 'Moving':
-      return { tone: 'progressing', label: 'Moving' };
+      return { tone: 'progressing', label: 'Updating' };
     case 'Moved':
-      return { tone: 'healthy', label: 'Moved' };
+      return { tone: 'healthy', label: 'Up to Date' };
     case 'Failed':
       return { tone: 'failed', label: 'Failed' };
     case 'PassedOver':
       return { tone: 'neutral', label: 'Skipped' };
     default:
-      return { tone: 'neutral', label: over ? 'Not Moved' : 'Waiting' };
+      return { tone: 'neutral', label: over ? 'Not Updated' : 'Waiting' };
   }
 }
 

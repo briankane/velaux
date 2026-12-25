@@ -151,7 +151,7 @@ export function clusterTree({ clusters, flows }: ClusterMap, name: string): Tree
     const from: TreeNode = {
       nodeType: 'spoke',
       resource: { name: r.blueprint, kind: 'Requirement', namespace: `${r.revision}/${r.name}` },
-      spoke: { tone: 'suspended', label: 'Not There', line: r.version, blueprint: true, message: r.message },
+      spoke: { tone: 'suspended', label: 'Missing', line: r.version, blueprint: true, message: r.message },
     };
     detached.push(from, passing(from, root, []));
   });
@@ -214,8 +214,8 @@ export function blueprintTree(b: Blueprint, r: BlueprintRevision): TreeNode {
 // unseen is the health of a resource that was not read where it is.
 const unseen = (r: PlaneResource): ResourceTreeNode['healthStatus'] =>
   r.missing
-    ? { statusCode: 'UnHealthy', reason: 'Missing', message: 'It was set up and is not there now' }
-    : { statusCode: 'UnKnown', reason: 'Unread', message: 'The cluster did not answer, or does not let it be read' };
+    ? { statusCode: 'UnHealthy', reason: 'Missing', message: 'This resource is missing from the cluster' }
+    : { statusCode: 'UnKnown', reason: 'Unread', message: 'Could not read this resource from the cluster' };
 
 // resourceTree is what each plane made in a cluster, and what came of that.
 export function resourceTree(c: FleetCluster, resources: PlaneResource[]): TreeNode {

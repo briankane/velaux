@@ -53,14 +53,14 @@ export const MapOf = (props: { root: TreeNode; nodesep?: number }) => {
 // FleetMap is every cluster, and what each gives those that require it.
 export const FleetMap = () => (
   <div>
-    <ListTitle title="Clusters" subTitle="The clusters joined to this hub, and which of them need which" />
+    <ListTitle title="Clusters" />
     <ClusterTabs active="graph" />
     <Loaded of="fleet-map" load={getFleetMap}>
       {(map) =>
         map.clusters.length > 1 ? (
           <MapOf root={fleetTree(map)} />
         ) : (
-          <Empty message={<Translation>No clusters are joined yet</Translation>} />
+          <Empty message={<Translation>No clusters yet</Translation>} />
         )
       }
     </Loaded>
@@ -82,7 +82,7 @@ export const ResourceMapOf = ({ c }: { c: FleetCluster }) => (
       resources.length ? (
         <MapOf root={resourceTree(c, resources)} />
       ) : (
-        <Empty message={<Translation>No plane has made anything here yet</Translation>} />
+        <Empty message={<Translation>No resources yet</Translation>} />
       )
     }
   </Loaded>

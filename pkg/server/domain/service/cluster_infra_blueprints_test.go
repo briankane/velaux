@@ -29,6 +29,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -281,23 +282,24 @@ func TestScaleAClusterPool(t *testing.T) {
 		"a fixed size":                       {pool: "web", size: apisv1.ScaleClusterPoolRequest{Replicas: n(5)}, want: func(s *v1beta1.ClusterPoolSpec) { s.Replicas = n(5) }},
 		"to none":                            {pool: "web", size: apisv1.ScaleClusterPoolRequest{Replicas: n(0)}, want: func(s *v1beta1.ClusterPoolSpec) { s.Replicas = n(0) }},
 		"the bounds of one sized by use":     {pool: "stores", size: apisv1.ScaleClusterPoolRequest{Min: n(2), Max: n(4)}, want: func(s *v1beta1.ClusterPoolSpec) { s.Autoscaling.MinReplicas, s.Autoscaling.MaxReplicas = 2, 4 }},
-		"a fixed size for one sized by use":  {pool: "stores", size: apisv1.ScaleClusterPoolRequest{Replicas: n(5)}, status: 400, says: "sized by use"},
-		"both for one sized by use":          {pool: "stores", size: apisv1.ScaleClusterPoolRequest{Replicas: n(5), Min: n(1), Max: n(2)}, status: 400, says: "sized by use"},
+		"a fixed size for one sized by use":  {pool: "stores", size: apisv1.ScaleClusterPoolRequest{Replicas: n(5)}, status: 400, says: "autoscaled"},
+		"both for one sized by use":          {pool: "stores", size: apisv1.ScaleClusterPoolRequest{Replicas: n(5), Min: n(1), Max: n(2)}, status: 400, says: "autoscaled"},
 		"both for a fixed size":              {pool: "web", size: apisv1.ScaleClusterPoolRequest{Replicas: n(5), Min: n(1), Max: n(2)}, status: 400, says: "fixed size"},
 		"bounds for a fixed size":            {pool: "web", size: apisv1.ScaleClusterPoolRequest{Min: n(1), Max: n(2)}, status: 400, says: "fixed size"},
 		"nothing said":                       {pool: "web", status: 400, says: "fixed size"},
-		"half said":                          {pool: "stores", size: apisv1.ScaleClusterPoolRequest{Min: n(1)}, status: 400, says: "sized by use"},
-		"fewer than none":                    {pool: "web", size: apisv1.ScaleClusterPoolRequest{Replicas: n(-1)}, status: 400, says: "fewer than 0"},
+		"half said":                          {pool: "stores", size: apisv1.ScaleClusterPoolRequest{Min: n(1)}, status: 400, says: "autoscaled"},
+		"fewer than none":                    {pool: "web", size: apisv1.ScaleClusterPoolRequest{Replicas: n(-1)}, status: 400, says: "less than 0"},
 		"by use from none":                   {pool: "stores", size: apisv1.ScaleClusterPoolRequest{Min: n(0), Max: n(2)}, status: 400, says: "at least 1"},
-		"the fewest over the most":           {pool: "stores", size: apisv1.ScaleClusterPoolRequest{Min: n(3), Max: n(2)}, status: 400, says: "can't be more than the most"},
+		"the fewest over the most":           {pool: "stores", size: apisv1.ScaleClusterPoolRequest{Min: n(3), Max: n(2)}, status: 400, says: "can't be more than max"},
 		"a pool that is not there":           {pool: "gone", size: apisv1.ScaleClusterPoolRequest{Replicas: n(1)}, status: 404, says: "no such pool"},
 		"what a webhook refuses":             {pool: "web", size: apisv1.ScaleClusterPoolRequest{Replicas: n(9)}, fail: refusal, status: 400, says: "at most 5 clusters in platform"},
-		"somebody Kubernetes does not let":   {pool: "web", size: apisv1.ScaleClusterPoolRequest{Replicas: n(9)}, fail: apierrors.NewForbidden(pools, "web", errors.New("no")), status: 403, says: "the hub's access rules"},
+		"somebody Kubernetes does not let":   {pool: "web", size: apisv1.ScaleClusterPoolRequest{Replicas: n(9)}, fail: apierrors.NewForbidden(pools, "web", errors.New("no")), status: 403, says: "you don't have permission"},
 		"one changed at the same time":       {pool: "web", size: apisv1.ScaleClusterPoolRequest{Replicas: n(9)}, fail: apierrors.NewConflict(pools, "web", errors.New("no")), status: 409, says: "the pool was changed"},
 		"one that the API server won't take": {pool: "web", size: apisv1.ScaleClusterPoolRequest{Replicas: n(9)}, fail: apierrors.NewInvalid(schema.GroupKind{Kind: "ClusterPool"}, "web", nil), status: 400, says: "invalid"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := aFleetHub(t, published()...)
+			h.svc.RBACService = updaters{who: map[string]bool{"niamh": true}, deletes: map[string]bool{"niamh": true}}
 			all := func() []v1beta1.ClusterPool {
 				l := &v1beta1.ClusterPoolList{}
 				require.NoError(t, h.cli.List(context.Background(), l))
@@ -410,4 +412,65 @@ func TestBlueprintsPlanesAndPoolsAreReadAndScaledAsThePerson(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestShrinkingAClusterPoolTakesDelete(t *testing.T) {
+	n := func(i int32) *int32 { return &i }
+	for name, tc := range map[string]struct {
+		pool    string
+		size    apisv1.ScaleClusterPoolRequest
+		refused bool
+	}{
+		"more":                   {pool: "web", size: apisv1.ScaleClusterPoolRequest{Replicas: n(3)}},
+		"as many":                {pool: "web", size: apisv1.ScaleClusterPoolRequest{Replicas: n(2)}},
+		"fewer":                  {pool: "web", size: apisv1.ScaleClusterPoolRequest{Replicas: n(1)}, refused: true},
+		"higher bounds":          {pool: "stores", size: apisv1.ScaleClusterPoolRequest{Min: n(2), Max: n(5)}},
+		"a lower most":           {pool: "stores", size: apisv1.ScaleClusterPoolRequest{Min: n(1), Max: n(2)}, refused: true},
+		"a lower fewest":         {pool: "stores-of-2", size: apisv1.ScaleClusterPoolRequest{Min: n(1), Max: n(5)}, refused: true},
+		"a lower most, more few": {pool: "stores", size: apisv1.ScaleClusterPoolRequest{Min: n(2), Max: n(2)}, refused: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for who, deletes := range map[string]bool{"oisin": false, "niamh": true} {
+				h := aFleetHub(t, published()...)
+				h.svc.RBACService = updaters{who: map[string]bool{"niamh": true, "oisin": true}, deletes: map[string]bool{"niamh": true}}
+				if tc.pool == "stores-of-2" {
+					p := &v1beta1.ClusterPool{}
+					require.NoError(t, h.cli.Get(context.Background(), types.NamespacedName{Namespace: fleetNamespace, Name: "stores"}, p))
+					p.Name, p.ResourceVersion, p.Spec.Autoscaling.MinReplicas = tc.pool, "", 2
+					require.NoError(t, h.cli.Create(context.Background(), p))
+				}
+				at := types.NamespacedName{Namespace: fleetNamespace, Name: tc.pool}
+				before, after := &v1beta1.ClusterPool{}, &v1beta1.ClusterPool{}
+				require.NoError(t, h.cli.Get(context.Background(), at, before))
+				err := h.svc.ScaleClusterPool(visiting(who), at.Namespace, at.Name, tc.size)
+				if deletes || !tc.refused {
+					require.NoError(t, err, who)
+					continue
+				}
+				assert.ErrorIs(t, err, bcode.ErrClusterPoolShrink, who)
+				require.NoError(t, h.cli.Get(context.Background(), at, after))
+				assert.Equal(t, before.Spec, after.Spec)
+			}
+		})
+	}
+	t.Run("one that grew since it was read", func(t *testing.T) {
+		h := aFleetHub(t, published()...)
+		h.svc.RBACService = updaters{who: map[string]bool{"oisin": true}}
+		at := types.NamespacedName{Namespace: fleetNamespace, Name: "web"}
+		h.fail = func(verb, _ string) error {
+			if verb != "patch" {
+				return nil
+			}
+			p := &v1beta1.ClusterPool{}
+			if err := h.cli.Get(context.Background(), at, p); err != nil {
+				return err
+			}
+			p.Spec.Replicas = n(6)
+			return h.cli.Update(context.Background(), p)
+		}
+		assert.ErrorIs(t, h.svc.ScaleClusterPool(visiting("oisin"), at.Namespace, at.Name, apisv1.ScaleClusterPoolRequest{Replicas: n(3)}), bcode.ErrClusterPoolChanged)
+		now := &v1beta1.ClusterPool{}
+		require.NoError(t, h.cli.Get(context.Background(), at, now))
+		assert.Equal(t, int32(6), *now.Spec.Replicas)
+	})
 }

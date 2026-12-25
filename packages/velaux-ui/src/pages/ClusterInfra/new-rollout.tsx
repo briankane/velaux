@@ -70,7 +70,7 @@ const Choose = (props: { onClose: () => void; dispatch?: Dispatch<any> }) => {
       .then((made) => go(rolloutLink(made.name, made.namespace)))
       .catch((e: any) => {
         setStarting(false);
-        Message.error(e?.Message || t('The hub refused the rollout'));
+        Message.error(e?.Message || t('Could not start the rollout'));
       });
   };
   const editSteps = async () => {
@@ -107,8 +107,8 @@ const Choose = (props: { onClose: () => void; dispatch?: Dispatch<any> }) => {
               ? plan.description
               : t(
                   picked.length > 1
-                    ? 'Each blueprint is rolled out once those it requires are done'
-                    : 'Every cluster moves together, and all are put back if one is not healthy in time'
+                    ? 'Rolls out required blueprints first'
+                    : 'Updates all clusters at once, and rolls them all back if one fails'
                 )}
           </div>
           {!!(plan?.steps || chain) && (
@@ -158,7 +158,7 @@ const Choose = (props: { onClose: () => void; dispatch?: Dispatch<any> }) => {
           </div>
         </Form.Item>
         <Button text type="primary" disabled={held} onClick={() => editSteps().catch(unread)}>
-          <Translation>Edit Steps for This Rollout</Translation>
+          <Translation>Edit Steps</Translation>
         </Button>
       </Form>
       <Breaks breaks={breaks} anyway={anyway} onChange={setAnyway} />

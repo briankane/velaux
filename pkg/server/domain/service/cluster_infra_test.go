@@ -564,7 +564,7 @@ func TestSetClusterBlueprint(t *testing.T) {
 		"a version that is not there":       {cluster: "data-eu", ref: &v1beta1.BlueprintReference{Name: "llm", Revision: "llm-v9.0.0"}, status: 400, says: "blueprint llm has no version llm-v9.0.0"},
 		"a version of another blueprint":    {cluster: "data-eu", ref: &v1beta1.BlueprintReference{Name: "llm", Revision: "persistence-v2.1.0"}, status: 400, says: "blueprint llm has no version persistence-v2.1.0"},
 		"what others rely on":               {cluster: "data-eu", fail: refused(breaks), status: 400, says: breaks},
-		"somebody Kubernetes does not let":  {cluster: "data-eu", fail: patchFails(apierrors.NewForbidden(spokes, "data-eu", errors.New("no"))), status: 403, says: "the hub's access rules don't let you do this"},
+		"somebody Kubernetes does not let":  {cluster: "data-eu", fail: patchFails(apierrors.NewForbidden(spokes, "data-eu", errors.New("no"))), status: 403, says: "you don't have permission to do this on the hub"},
 		"one changed at the same time":      {cluster: "data-eu", fail: patchFails(apierrors.NewConflict(spokes, "data-eu", errors.New("no"))), status: 409, says: "changed at the same time"},
 		"a value the API server won't take": {cluster: "data-eu", fail: patchFails(apierrors.NewInvalid(v1beta1.SpokeClusterGroupVersionKind.GroupKind(), "data-eu", nil)), status: 400, says: "invalid"},
 	} {

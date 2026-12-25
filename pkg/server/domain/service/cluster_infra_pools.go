@@ -25,6 +25,7 @@ import (
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
@@ -65,9 +66,13 @@ func (s *clusterInfraServiceImpl) ScaleClusterPool(ctx context.Context, namespac
 	if err := s.KubeClient.Get(ctx, types.NamespacedName{Namespace: namespace, Name: name}, pool); err != nil {
 		return clusterPoolError(err)
 	}
-	patch, err := sizePatch(pool, size)
+	mayShrink := s.may(ctx, "delete")
+	patch, err := sizePatch(pool, size, !mayShrink)
 	if err != nil {
 		return err
+	}
+	if !mayShrink && shrinks(pool, size) {
+		return bcode.ErrClusterPoolShrink
 	}
 	if err := s.KubeClient.Patch(ctx, pool, patch); err != nil {
 		return clusterPoolError(err)
@@ -75,15 +80,27 @@ func (s *clusterInfraServiceImpl) ScaleClusterPool(ctx context.Context, namespac
 	return nil
 }
 
+// shrinks is whether size, which sizePatch takes for pool, is smaller in any way. A lower bound of a pool that is sized by use
+// lets clusters be deleted later, even where none is now.
+func shrinks(pool *v1beta1.ClusterPool, size apisv1.ScaleClusterPoolRequest) bool {
+	if auto := pool.Spec.Autoscaling; auto != nil {
+		return *size.Min < auto.MinReplicas || *size.Max < auto.MaxReplicas
+	}
+	return *size.Replicas < ptr.Deref(pool.Spec.Replicas, 0)
+}
+
 // sizePatch changes spec.replicas or, for a pool that is sized by use, the bounds of spec.autoscaling, and nothing else. Where
 // the pool went from one to the other since it was read, KubeVela refuses the patch: replicas and autoscaling are not both set,
-// and autoscaling is not set without metrics.
-func sizePatch(pool *v1beta1.ClusterPool, size apisv1.ScaleClusterPoolRequest) (client.Patch, error) {
+// and autoscaling is not set without metrics. With asRead, a pool that changed in any way since it was read is a conflict.
+func sizePatch(pool *v1beta1.ClusterPool, size apisv1.ScaleClusterPoolRequest, asRead bool) (client.Patch, error) {
 	type bounds struct {
 		Min *int32 `json:"minReplicas"`
 		Max *int32 `json:"maxReplicas"`
 	}
 	var patch struct {
+		Metadata struct {
+			ResourceVersion string `json:"resourceVersion,omitempty"`
+		} `json:"metadata"`
 		Spec struct {
 			Replicas    *int32  `json:"replicas,omitempty"`
 			Autoscaling *bounds `json:"autoscaling,omitempty"`
@@ -92,21 +109,24 @@ func sizePatch(pool *v1beta1.ClusterPool, size apisv1.ScaleClusterPoolRequest) (
 	if pool.Spec.Autoscaling != nil {
 		switch {
 		case size.Replicas != nil || size.Min == nil || size.Max == nil:
-			return nil, bcode.ErrClusterPoolSize.SetMessage(fmt.Sprintf("pool %s is sized by use: give the fewest and the most clusters", pool.Name))
+			return nil, bcode.ErrClusterPoolSize.SetMessage(fmt.Sprintf("pool %s is autoscaled: set min and max", pool.Name))
 		case *size.Min < 1:
-			return nil, bcode.ErrClusterPoolSize.SetMessage("a pool that is sized by use has at least 1 cluster")
+			return nil, bcode.ErrClusterPoolSize.SetMessage("min must be at least 1")
 		case *size.Min > *size.Max:
-			return nil, bcode.ErrClusterPoolSize.SetMessage("the fewest clusters can't be more than the most")
+			return nil, bcode.ErrClusterPoolSize.SetMessage("min can't be more than max")
 		}
 		patch.Spec.Autoscaling = &bounds{Min: size.Min, Max: size.Max}
 	} else {
 		switch {
 		case size.Replicas == nil || size.Min != nil || size.Max != nil:
-			return nil, bcode.ErrClusterPoolSize.SetMessage(fmt.Sprintf("pool %s has a fixed size: give how many clusters it has", pool.Name))
+			return nil, bcode.ErrClusterPoolSize.SetMessage(fmt.Sprintf("pool %s has a fixed size: set replicas", pool.Name))
 		case *size.Replicas < 0:
-			return nil, bcode.ErrClusterPoolSize.SetMessage("a pool can't have fewer than 0 clusters")
+			return nil, bcode.ErrClusterPoolSize.SetMessage("replicas can't be less than 0")
 		}
 		patch.Spec.Replicas = size.Replicas
+	}
+	if asRead {
+		patch.Metadata.ResourceVersion = pool.ResourceVersion
 	}
 	raw, err := json.Marshal(patch)
 	return client.RawPatch(types.MergePatchType, raw), err

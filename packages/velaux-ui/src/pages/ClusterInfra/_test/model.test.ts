@@ -222,6 +222,6 @@ describe('replacement', () => {
   });
   it('says what is left to replace, or stays as it is', () => {
     expect(replacement(pool(undefined, 2)).left).to.eql({ tone: 'progressing', label: 'to Replace' });
-    expect(replacement(pool({ type: 'OnDelete' }, 2)).left).to.eql({ tone: 'neutral', label: 'On an Old Template' });
+    expect(replacement(pool({ type: 'OnDelete' }, 2)).left).to.eql({ tone: 'neutral', label: 'Outdated' });
   });
 });

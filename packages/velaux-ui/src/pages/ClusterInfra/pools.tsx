@@ -1,6 +1,9 @@
 import { Button, Dialog, Form, Message, NumberPicker } from '@alifd/next';
+import { connect } from 'dva';
 import { Link } from 'dva/router';
 import React, { useState } from 'react';
+
+import type { LoginUserInfo } from '@velaux/data';
 
 import { listPools, scalePool } from '../../api/clusterInfra';
 import Empty from '../../components/Empty';
@@ -8,14 +11,17 @@ import { ListTitle } from '../../components/ListTitle';
 import Permission from '../../components/Permission';
 import { Translation } from '../../components/Translation';
 import { locale } from '../../utils/locale';
+import { checkPermission } from '../../utils/permission';
 import { ago } from '../Operations/model';
 import { ClusterTabs } from './clusters';
 import { blueprintLink, clusterLink, memberLabel, memberTone, namespaceOf, replacement, versionOf } from './model';
 import { Badge, Fact, Loaded, t } from './shared';
 import type { Pool } from './types';
 
-const ScaleDialog = (props: { pool: Pool; onClose: () => void; onSaved: () => void }) => {
-  const { pool, onClose, onSaved } = props;
+const Scale = (props: { pool: Pool; userInfo?: LoginUserInfo; onClose: () => void; onSaved: () => void }) => {
+  const { pool, userInfo, onClose, onSaved } = props;
+  // A smaller size deletes clusters, now or later.
+  const mayShrink = checkPermission({ resource: 'cluster:*', action: 'delete' }, '', userInfo);
   const auto = pool.spec.autoscaling;
   const [replicas, setReplicas] = useState(pool.spec.replicas ?? pool.status.desiredReplicas);
   const [min, setMin] = useState(auto?.minReplicas || 0);
@@ -23,7 +29,7 @@ const ScaleDialog = (props: { pool: Pool; onClose: () => void; onSaved: () => vo
   const [saving, setSaving] = useState(false);
   // fewest is the fewest clusters the pool may be left with.
   const fewest = auto ? max : replicas;
-  const removed = pool.status.replicas - fewest;
+  const removed = pool.status.desiredReplicas - fewest;
   const save = () => {
     setSaving(true);
     scalePool(namespaceOf(pool.metadata), pool.metadata.name, auto ? { min, max } : { replicas })
@@ -31,7 +37,7 @@ const ScaleDialog = (props: { pool: Pool; onClose: () => void; onSaved: () => vo
         Message.success(t('Saved'));
         onSaved();
       })
-      .catch((e: any) => Message.error(e?.Message || t('The hub refused the change')))
+      .catch((e: any) => Message.error(e?.Message || t('Could not save the change')))
       .finally(() => setSaving(false));
   };
   return (
@@ -50,27 +56,38 @@ const ScaleDialog = (props: { pool: Pool; onClose: () => void; onSaved: () => vo
         {auto ? (
           <>
             <Form.Item label={t('Fewest Clusters')}>
-              <NumberPicker min={1} value={min} onChange={(v: number) => setMin(v)} />
+              <NumberPicker min={mayShrink ? 1 : auto.minReplicas} value={min} onChange={(v: number) => setMin(v)} />
             </Form.Item>
             <Form.Item label={t('Most Clusters')}>
-              <NumberPicker min={1} value={max} onChange={(v: number) => setMax(v)} />
+              <NumberPicker min={mayShrink ? 1 : auto.maxReplicas} value={max} onChange={(v: number) => setMax(v)} />
             </Form.Item>
           </>
         ) : (
           <Form.Item label={t('Clusters')}>
-            <NumberPicker min={0} value={replicas} onChange={(v: number) => setReplicas(v)} />
+            <NumberPicker
+              min={mayShrink ? 0 : pool.spec.replicas}
+              value={replicas}
+              onChange={(v: number) => setReplicas(v)}
+            />
           </Form.Item>
         )}
       </Form>
-      {removed > 0 && (
+      {!mayShrink && (
+        <div className="op-notice tone-neutral">
+          <Translation>You need permission to delete clusters to make a pool smaller.</Translation>
+        </div>
+      )}
+      {mayShrink && removed > 0 && (
         <div className="op-notice tone-suspended">
-          {removed} {t(removed === 1 ? 'cluster is' : 'clusters are')}{' '}
-          <Translation>drained and then deleted, with anything stored in them.</Translation>
+          {removed}{' '}
+          {t(removed === 1 ? 'cluster will be deleted with its data.' : 'clusters will be deleted with their data.')}
         </div>
       )}
     </Dialog>
   );
 };
+
+const ScaleDialog = connect((store: any) => ({ userInfo: store.user?.userInfo }))(Scale);
 
 const PoolCard = ({ pool, reload }: { pool: Pool; reload: () => void }) => {
   const [scaling, setScaling] = useState(false);
@@ -117,16 +134,15 @@ const PoolCard = ({ pool, reload }: { pool: Pool; reload: () => void }) => {
         </Fact>
         <Fact label="Size">
           {spec.autoscaling
-            ? `${spec.autoscaling.minReplicas} ${t('to')} ${spec.autoscaling.maxReplicas}, ${t('by use')}`
-            : `${t('Fixed at')} ${spec.replicas}`}
+            ? `${spec.autoscaling.minReplicas} ${t('to')} ${spec.autoscaling.maxReplicas}, ${t('Autoscaled')}`
+            : spec.replicas}
         </Fact>
-        <Fact label="Template Changes">
+        <Fact label="Update Strategy">
           {updates.byHand
-            ? t('Clusters are kept until removed')
-            : [
-                t('Clusters are replaced'),
-                ...updates.bounds.map((b) => `${t('at most')} ${b.value} ${t(b.label)}`),
-              ].join(', ')}
+            ? t('On Delete')
+            : [t('Rolling Update'), ...updates.bounds.map((b) => `${t('at most')} ${b.value} ${t(b.label)}`)].join(
+                ', '
+              )}
         </Fact>
         <Fact label="Last Scaled">{ago(status.lastScaleTime)}</Fact>
         {(status.metrics || []).map((m) => (
@@ -165,7 +181,7 @@ const PoolCard = ({ pool, reload }: { pool: Pool; reload: () => void }) => {
             <span>{m.index ?? '-'}</span>
             <span>
               <Badge state={{ tone: memberTone[m.phase], label: memberLabel(m.phase) }} />
-              {m.outdated && <span className="row-list-muted ci-old">{t('Old Template')}</span>}
+              {m.outdated && <span className="row-list-muted ci-old">{t('Outdated')}</span>}
             </span>
             <span className="row-list-type">{m.message}</span>
           </div>
@@ -188,17 +204,14 @@ const PoolCard = ({ pool, reload }: { pool: Pool; reload: () => void }) => {
 // ClusterPools lists the pools, each with its clusters.
 export const ClusterPools = () => (
   <div>
-    <ListTitle
-      title="Clusters"
-      subTitle="Groups of like clusters that are made, replaced and removed to keep to a size"
-    />
+    <ListTitle title="Clusters" />
     <ClusterTabs active="pools" />
     <Loaded of="pools" load={listPools}>
       {({ pools }, reload) =>
         pools.length ? (
           pools.map((p) => <PoolCard key={`${p.metadata.namespace}/${p.metadata.name}`} pool={p} reload={reload} />)
         ) : (
-          <Empty message={<Translation>No pools yet: the Platform adds them as ClusterPools</Translation>} />
+          <Empty message={<Translation>No pools yet</Translation>} />
         )
       }
     </Loaded>

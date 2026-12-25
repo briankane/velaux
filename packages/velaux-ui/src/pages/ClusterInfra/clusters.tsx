@@ -34,11 +34,9 @@ export const OnBlueprint = ({ c }: { c: FleetCluster }) => {
     <span className="ci-stack">
       <Link to={blueprintLink(ref.name, c.metadata.namespace)}>{ref.name}</Link>
       <span className="row-list-type">
-        {versionOf(at) || <Translation>Not assigned yet</Translation>}
-        {ref.revision && <Tag title={t('Rollouts leave it where it is')}>{t('Pinned')}</Tag>}
-        {to && to !== at && !c.rolling && (
-          <Tag title={t('The version it is to go to')}>{`${t('To')} ${versionOf(to)}`}</Tag>
-        )}
+        {versionOf(at) || <Translation>Not Assigned</Translation>}
+        {ref.revision && <Tag>{t('Pinned')}</Tag>}
+        {to && to !== at && !c.rolling && <Tag>{`${t('To')} ${versionOf(to)}`}</Tag>}
         {behind && !ref.revision && !c.rolling && (
           <Tag title={`${t('Newest')}: ${versionOf(c.newest)}`}>{t('Behind')}</Tag>
         )}
@@ -85,7 +83,7 @@ const Row = ({ c, reload }: { c: FleetCluster; reload: () => void }) => {
                   : 'ci-short'
               }
               title={
-                c.status.connection !== 'Connected' ? `${t('As last read')} ${ago(c.status.lastProbeTime)}` : undefined
+                c.status.connection !== 'Connected' ? `${t('Last updated')} ${ago(c.status.lastProbeTime)}` : undefined
               }
             >
               {health.planesHealthy || 0} <Translation>of</Translation> {health.planesTotal}
@@ -97,7 +95,7 @@ const Row = ({ c, reload }: { c: FleetCluster; reload: () => void }) => {
         <span>
           {c.rolling && rollout ? (
             <Link to={rolloutLink(rollout.name, c.metadata.namespace)}>
-              {rollout.putBack ? t('Put Back') : `${t('To')} ${versionOf(rollout.to)}`}
+              {rollout.putBack ? t('Rolled Back') : `${t('To')} ${versionOf(rollout.to)}`}
             </Link>
           ) : (
             <span className="row-list-muted">-</span>
@@ -137,7 +135,7 @@ export const FleetList = () => {
               <Select
                 value={status}
                 dataSource={[
-                  { value: every, label: t('Every Status') },
+                  { value: every, label: t('All Statuses') },
                   ...states.map((x) => ({ value: x, label: t(x) })),
                 ]}
                 onChange={(v: string) => setStatus(v)}
@@ -146,7 +144,7 @@ export const FleetList = () => {
               <Select
                 value={blueprint}
                 dataSource={[
-                  { value: every, label: t('Every Blueprint') },
+                  { value: every, label: t('All Blueprints') },
                   ...names.map((x) => ({ value: x, label: x })),
                 ]}
                 onChange={(v: string) => setBlueprint(v)}

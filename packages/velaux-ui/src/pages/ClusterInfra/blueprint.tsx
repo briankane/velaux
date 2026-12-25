@@ -33,7 +33,7 @@ function useSave({ c, onSaved }: Props) {
       })
       .catch((e: any) => {
         setSaving(false);
-        setRefused(e?.Message || t('The hub refused the change'));
+        setRefused(e?.Message || t('Could not save the change'));
       });
   };
   return { saving, refused, save };
@@ -53,7 +53,7 @@ const BlueprintDialog = (props: Props) => {
   useEffect(() => {
     listBlueprintChoices(c.metadata.name)
       .then((r) => setBlueprints(r?.blueprints || []))
-      .catch((e: any) => setUnread(e?.Message || t('The blueprints could not be read')));
+      .catch((e: any) => setUnread(e?.Message || t('Could not load blueprints')));
   }, [c.metadata.name]);
   const picked = blueprints?.find((b) => b.name === name);
   const another = !!was && !!name && name !== was.name;
@@ -90,15 +90,10 @@ const BlueprintDialog = (props: Props) => {
             <Radio.Group value={pin ? 'pin' : 'follow'} onChange={(v: any) => setPin(v === 'pin')} direction="ver">
               <Radio value="follow">
                 <Translation>Follow Rollouts</Translation>
-                <small>
-                  {another || !was
-                    ? t('It starts on the newest version, and rollouts move it from there')
-                    : t('It stays on its version until a rollout moves it')}
-                </small>
+                {(another || !was) && <small>{t('Starts on the newest version')}</small>}
               </Radio>
               <Radio value="pin">
                 <Translation>Pin a Version</Translation>
-                <small>{t('Rollouts leave it where it is')}</small>
               </Radio>
             </Radio.Group>
             {pin && (
@@ -116,14 +111,12 @@ const BlueprintDialog = (props: Props) => {
       </Form>
       {another && (
         <Notice tone="suspended">
-          <Translation>What only the old blueprint set up is removed from the cluster</Translation>: {was?.name}.
+          <Translation>Removes anything only the old blueprint installed</Translation>: {was?.name}.
         </Notice>
       )}
       {moves && (
         <Notice tone="suspended">
-          <Translation>
-            The cluster moves as soon as this is saved, with no rollout to check it or put it back.
-          </Translation>
+          <Translation>Saving updates the cluster immediately, without a rollout or automatic rollback.</Translation>
         </Notice>
       )}
       {(refused || unread) && <Notice tone="failed">{refused || unread}</Notice>}
@@ -148,11 +141,10 @@ const DetachDialog = (props: Props) => {
       okProps={{ children: t('Detach'), loading: saving, warning: true }}
     >
       <p>
-        <Translation>This removes everything in the cluster set up by</Translation>{' '}
-        <strong>{c.spec.blueprintRef?.name}</strong>.
+        <Translation>This deletes everything installed by</Translation> <strong>{c.spec.blueprintRef?.name}</strong>.
       </p>
       <p>
-        <Translation>The cluster stays joined, and whatever else runs in it is left as it is.</Translation>
+        <Translation>The cluster stays joined, and other workloads are not affected.</Translation>
       </p>
       {refused && <Notice tone="failed">{refused}</Notice>}
     </Dialog>
