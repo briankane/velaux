@@ -29,6 +29,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -74,7 +75,8 @@ func published() []client.Object {
 		p.Spec.Template = template
 		return p
 	}
-	stores := pool("stores", v1beta1.ClusterPoolSpec{Autoscaling: &v1beta1.ClusterPoolAutoscaling{MinReplicas: 1, MaxReplicas: 3, ScaleDownAfter: &metav1.Duration{Duration: 10 * time.Minute},
+	replacing := &v1beta1.ClusterPoolUpdateStrategy{Type: v1beta1.PoolRollingUpdate, MaxSurge: ptr.To(intstr.FromInt32(2)), MaxUnavailable: ptr.To(intstr.FromString("25%"))}
+	stores := pool("stores", v1beta1.ClusterPoolSpec{UpdateStrategy: replacing, Autoscaling: &v1beta1.ClusterPoolAutoscaling{MinReplicas: 1, MaxReplicas: 3, ScaleDownAfter: &metav1.Duration{Duration: 10 * time.Minute},
 		Metrics: []v1beta1.ClusterPoolMetric{{Type: "Utilization", Resource: "cpu", Target: 60}}}})
 	stores.Status = v1beta1.ClusterPoolStatus{Replicas: 1, ReadyReplicas: 1, DesiredReplicas: 2, Members: []v1beta1.ClusterPoolMember{{Name: "data-eu", Index: ptr.To(int32(0)), Phase: v1beta1.PoolMemberReady}}}
 	return append(aFleet(), pinned, down, arriving,
@@ -86,7 +88,7 @@ func published() []client.Object {
 		outputsOf(planeRevision("serve", "2.0.0", fleetComponent("api", "webservice", `{"env":"$(context.requires.db.planes.postgres.host)","all":"$(context.requires.db)"}`)), "url", "model"),
 		&v1beta1.ClusterPlane{ObjectMeta: fleetMeta("postgres"), Spec: v1beta1.ClusterPlaneSpec{Parameter: neverShown}},
 		&v1beta1.ClusterPlane{ObjectMeta: fleetMeta("unused")},
-		pool("web", v1beta1.ClusterPoolSpec{Replicas: ptr.To(int32(2))}), stores,
+		pool("web", v1beta1.ClusterPoolSpec{UpdateStrategy: replacing, Replicas: ptr.To(int32(2))}), stores,
 	)
 }
 
