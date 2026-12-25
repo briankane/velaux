@@ -7,6 +7,8 @@ import {
   replacement,
   rolloutState,
   isOver,
+  isShared,
+  placeLink,
   targeting,
   breaksOf,
   planeChanges,
@@ -223,5 +225,30 @@ describe('replacement', () => {
   it('says what is left to replace, or stays as it is', () => {
     expect(replacement(pool(undefined, 2)).left).to.eql({ tone: 'progressing', label: 'to Replace' });
     expect(replacement(pool({ type: 'OnDelete' }, 2)).left).to.eql({ tone: 'neutral', label: 'Outdated' });
+  });
+});
+
+describe('shared infrastructure', () => {
+  it('has a page of its own, by its namespace', () => {
+    expect(placeLink({ name: 'web' }, 'platform')).to.equal('/clusters/web');
+    expect(placeLink({ name: 'vpc', kind: 'SharedInfrastructure' }, 'platform')).to.equal(
+      '/shared-infrastructure/platform/vpc'
+    );
+  });
+
+  it('is told from clusters, and from nothing at all', () => {
+    expect(isShared([{ kind: 'SharedInfrastructure' }])).to.equal(true);
+    expect(isShared([{ kind: 'SharedInfrastructure' }, {}])).to.equal(false);
+    expect(isShared([])).to.equal(false);
+  });
+
+  it('is pending until it is first set up, not connected', () => {
+    const c: FleetCluster = {
+      kind: 'SharedInfrastructure',
+      metadata: { name: 'vpc' },
+      spec: {},
+      status: { connection: 'Connected' },
+    };
+    expect(clusterState(c).label).to.equal('Pending');
   });
 });

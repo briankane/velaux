@@ -4,7 +4,7 @@ import type { DataFlow, ResourceTreeNode } from '@velaux/data';
 
 import type { TreeNode } from '../../components/TreeGraph/interface';
 import { nodeKey } from '../../components/TreeGraph/keys';
-import { blueprintLink, clusterLink, clusterState, lost, revisionOn, unmet, versionOf } from './model';
+import { blueprintLink, clusterState, lost, placeLink, revisionOn, unmet, versionOf } from './model';
 import type {
   Blueprint,
   BlueprintRevision,
@@ -30,13 +30,17 @@ export function spokeOf(c: FleetCluster, here = false): TreeNode {
   const waits = unmet(c);
   return {
     nodeType: 'spoke',
-    resource: { name: c.metadata.name, kind: 'SpokeCluster' },
+    resource: { name: c.metadata.name, kind: c.kind || 'SpokeCluster' },
     spoke: {
       ...clusterState(c),
       line: c.spec.blueprintRef ? `${c.spec.blueprintRef.name} ${versionOf(revisionOn(c))}` : '',
-      to: here || c.unmanaged ? undefined : `${clusterLink(c.metadata.name)}/graph`,
+      to:
+        here || c.unmanaged
+          ? undefined
+          : `${placeLink({ name: c.metadata.name, kind: c.kind }, c.metadata.namespace)}/graph`,
       message: waits[0]?.message || c.status.health?.message,
       here,
+      shared: !!c.kind,
     },
   };
 }

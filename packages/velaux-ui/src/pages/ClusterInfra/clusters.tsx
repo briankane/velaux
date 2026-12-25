@@ -13,10 +13,11 @@ import { assigned, blueprintLink, clusterLink, clusterState, revisionOn, rollout
 import { Badge, Loaded, t, Tag } from './shared';
 import type { FleetCluster } from './types';
 
-export const ClusterTabs = (props: { active: 'clusters' | 'pools' | 'graph' }) => (
+export const ClusterTabs = (props: { active: 'clusters' | 'pools' | 'shared' | 'graph' }) => (
   <PageTabs>
     <PageTab label="Clusters" to="/clusters" active={props.active === 'clusters'} />
     <PageTab label="Pools" to="/cluster-pools" active={props.active === 'pools'} />
+    <PageTab label="Shared Infrastructure" to="/shared-infrastructure" active={props.active === 'shared'} />
     <PageTab label="Cluster Graph" to="/cluster-graph" active={props.active === 'graph'} />
   </PageTabs>
 );

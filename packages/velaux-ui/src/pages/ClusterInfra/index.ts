@@ -1,5 +1,6 @@
 export { ClusterTabs, FleetList } from './clusters';
-export { ClusterDetail } from './cluster';
+export { ClusterDetail, SharedInfrastructureDetail } from './cluster';
+export { SharedInfrastructureList } from './infrastructure';
 export { FleetMap } from './map';
 export { ClusterPools } from './pools';
 export { ClusterBlueprintDetail, ClusterBlueprints } from './blueprints';

@@ -16,9 +16,10 @@ import { MapOf } from './map';
 import { blueprintTree } from './maps';
 import {
   blueprintLink,
-  clusterLink,
   healthTone,
   inOrder,
+  isShared,
+  placeLink,
   planeLink,
   rolloutLink,
   settingsNamed,
@@ -120,7 +121,8 @@ const BlueprintView = ({ b }: { b: Blueprint }) => {
   const [starting, setStarting] = useState(false);
   const revision = b.revisions.find((r) => r.name === at) || b.revisions[0];
   const other = b.revisions.find((r) => r.name === against);
-  const behind = b.clusters.filter((c) => c.revision !== b.latest && !c.pinned).length;
+  const late = b.clusters.filter((c) => c.revision !== b.latest && !c.pinned);
+  const behind = late.length;
   const options = b.revisions.map((r) => ({ value: r.name, label: versionOf(r.name) }));
   return (
     <>
@@ -140,8 +142,10 @@ const BlueprintView = ({ b }: { b: Blueprint }) => {
       </PageHeader>
       {behind > 0 && (
         <div className={`op-line tone-${b.rollout ? 'progressing' : 'suspended'}`}>
-          {behind} {t(behind === 1 ? 'cluster is' : 'clusters are')} <Translation>not on</Translation>{' '}
-          {versionOf(b.latest)}.
+          {isShared(late)
+            ? late.map((c) => c.name).join(', ')
+            : `${behind} ${t(behind === 1 ? 'cluster is' : 'clusters are')}`}{' '}
+          <Translation>not on</Translation> {versionOf(b.latest)}.
           {b.rollout && (
             <>
               {' '}
@@ -258,7 +262,7 @@ const BlueprintView = ({ b }: { b: Blueprint }) => {
       <Section title="Plane Versions">
         <PlaneVersions b={b} at={revision?.name} onPick={setAt} />
       </Section>
-      <Section title="Clusters">
+      <Section title={isShared(b.clusters) ? 'Shared Infrastructure' : 'Clusters'}>
         {b.clusters.length ? (
           <div className="ci-versions">
             {spreadOf(b).map(({ revision: r, clusters }) => (
@@ -272,7 +276,7 @@ const BlueprintView = ({ b }: { b: Blueprint }) => {
                   {clusters.map((c) => (
                     <Link
                       key={c.name}
-                      to={clusterLink(c.name)}
+                      to={placeLink(c, b.metadata.namespace)}
                       className={`component-env tone-${healthTone[c.health || ''] || 'neutral'}`}
                       title={c.health && t(c.health)}
                     >

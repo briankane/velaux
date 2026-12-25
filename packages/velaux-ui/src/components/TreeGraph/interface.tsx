@@ -5,7 +5,7 @@ import type { DependencyItem } from '../../utils/dependencies';
 
 export interface TreeNode {
   resource: ResourceTreeNode;
-  nodeType: 
+  nodeType:
     | 'app'
     | 'cluster'
     | 'component'
@@ -42,7 +42,17 @@ export interface TreeNode {
   // For a plane node: its version and how it is there.
   plane?: { version: string; health: 'healthy' | 'progressing' | 'notReady' | 'waiting' | 'unknown'; message?: string };
   // For a spoke node, a cluster or a blueprint on the cluster graph: how it is, the line under its name, and where it leads.
-  spoke?: { tone: Tone; label?: string; line?: string; to?: string; blueprint?: boolean; message?: string; here?: boolean };
+  // shared is infrastructure that clusters share, in place of a cluster.
+  spoke?: {
+    tone: Tone;
+    label?: string;
+    line?: string;
+    to?: string;
+    blueprint?: boolean;
+    shared?: boolean;
+    message?: string;
+    here?: boolean;
+  };
 }
 
 // ResourceOrigin is the component that applied a resource, its type, and the

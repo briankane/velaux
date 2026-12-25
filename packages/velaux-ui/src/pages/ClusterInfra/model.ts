@@ -9,6 +9,7 @@ import type {
   BlueprintRevision,
   BlueprintSpec,
   FleetCluster,
+  Kind,
   MemberPhase,
   PlanePhase,
   Pool,
@@ -52,6 +53,9 @@ export function clusterState(c: FleetCluster): State {
     return { tone: 'suspended', label: 'Waiting' };
   }
   const health = c.status.health?.status;
+  if (!health && c.kind) {
+    return { tone: 'neutral', label: 'Pending' };
+  }
   return health ? { tone: healthTone[health] || 'neutral', label: health } : { tone: 'healthy', label: 'Connected' };
 }
 
@@ -131,6 +135,10 @@ const system = 'vela-system';
 export const namespaceOf = (m: { namespace?: string }) => m.namespace || system;
 
 export const clusterLink = (name: string) => `/clusters/${name}`;
+export const sharedLink = (name: string, namespace = system) => `/shared-infrastructure/${namespace}/${name}`;
+// placeLink is the page of a cluster, or of shared infrastructure that is listed with clusters.
+export const placeLink = (c: { name: string; kind?: Kind }, namespace?: string) =>
+  c.kind ? sharedLink(c.name, namespace) : clusterLink(c.name);
 export const blueprintLink = (name: string, namespace = system) => `/cluster-blueprints/${namespace}/${name}`;
 export const planeLink = (name: string, namespace = system) => `/cluster-planes/${namespace}/${name}`;
 export const strategyLink = (name: string, namespace = system) => `/cluster-strategies/${namespace}/${name}`;
@@ -201,6 +209,9 @@ export const settingsNamed = (spec: BlueprintSpec, before?: BlueprintSpec) => ({
     };
   }),
 });
+
+// isShared is whether what follows a blueprint, or has a plane, is shared infrastructure and no cluster.
+export const isShared = (all: Array<{ kind?: Kind }>) => all.length > 0 && all.every((c) => c.kind);
 
 // spreadOf is the clusters on each revision, the newest first. One that is on none is under no revision, at the end.
 export function spreadOf(b: Blueprint): Array<{ revision?: BlueprintRevision; clusters: Blueprint['clusters'] }> {

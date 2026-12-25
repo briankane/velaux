@@ -38,6 +38,8 @@ import {
   ClusterRolloutStudio,
   ClusterStrategies,
   ClusterStrategyStudio,
+  SharedInfrastructureDetail,
+  SharedInfrastructureList,
 } from '../../pages/ClusterInfra';
 import SharedWorkflows from '../../pages/SharedWorkflows';
 import SharedWorkflowStudio from '../../pages/SharedWorkflowStudio';
@@ -312,6 +314,12 @@ export default function Router() {
       />
       <Route exact path="/cluster-graph" component={FleetMap} />
       <Route exact path="/clusters/:clusterName/:view(graph|resources)?" component={ClusterDetail} />
+      <Route exact path="/shared-infrastructure" component={SharedInfrastructureList} />
+      <Route
+        exact
+        path="/shared-infrastructure/:namespace/:name/:view(graph|resources)?"
+        component={SharedInfrastructureDetail}
+      />
       <Route exact path="/cluster-pools" component={ClusterPools} />
       <Route exact path="/cluster-blueprints" component={ClusterBlueprints} />
       <Route exact path="/cluster-blueprints/:namespace/:name" component={ClusterBlueprintDetail} />

@@ -1771,6 +1771,7 @@
   "Other clusters require the current version": "其他集群依赖当前版本",
   "needs": "需要",
   "cluster to update": "个集群待更新",
+  "to update": "待更新",
   "clusters to update": "个集群待更新",
   "pinned cluster skipped": "个固定版本的集群将跳过",
   "pinned clusters skipped": "个固定版本的集群将跳过",
@@ -1860,5 +1861,19 @@
   "Rolling Update": "滚动更新",
   "at most": "最多",
   "extra": "个额外",
-  "unavailable": "个不可用"
+  "unavailable": "个不可用",
+  "Shared Infrastructure": "共享基础设施",
+  "Uses": "使用",
+  "When Deleted": "删除时",
+  "Keep Resources": "保留资源",
+  "Delete Resources": "删除资源",
+  "Required By": "被依赖",
+  "Version Required": "所需版本",
+  "Nothing requires this yet": "尚无依赖方",
+  "No shared infrastructure yet": "暂无共享基础设施",
+  "Installed On": "安装于",
+  "in use": "使用中",
+  "updated": "已更新",
+  "Infrastructure Updated": "已更新的基础设施",
+  "Default": "默认"
 }

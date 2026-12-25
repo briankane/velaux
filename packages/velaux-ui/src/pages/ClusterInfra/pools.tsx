@@ -14,8 +14,18 @@ import { locale } from '../../utils/locale';
 import { checkPermission } from '../../utils/permission';
 import { ago } from '../Operations/model';
 import { ClusterTabs } from './clusters';
-import { blueprintLink, clusterLink, memberLabel, memberTone, namespaceOf, replacement, versionOf } from './model';
-import { Badge, Fact, Loaded, t } from './shared';
+import {
+  blueprintLink,
+  clusterLink,
+  memberLabel,
+  memberTone,
+  namespaceOf,
+  placeLink,
+  replacement,
+  sharedLink,
+  versionOf,
+} from './model';
+import { Badge, Fact, Loaded, t, Tag } from './shared';
 import type { Pool } from './types';
 
 const Scale = (props: { pool: Pool; userInfo?: LoginUserInfo; onClose: () => void; onSaved: () => void }) => {
@@ -144,6 +154,22 @@ const PoolCard = ({ pool, reload }: { pool: Pool; reload: () => void }) => {
                 ', '
               )}
         </Fact>
+        {(status.requirements || []).map((r) => (
+          <Fact key={`${r.revision}/${r.name}`} label="Requires">
+            {r.clusters?.length ? (
+              r.clusters.map((c) => (
+                <span key={c.name} className="ci-each">
+                  <Link to={placeLink(c, metadata.namespace)}>{c.name}</Link> {versionOf(c.revision)}
+                </span>
+              ))
+            ) : (
+              <>
+                <Link to={blueprintLink(r.blueprint, metadata.namespace)}>{r.blueprint}</Link> {r.version}
+              </>
+            )}
+            {!r.met && <Tag title={r.message}>{t('Waiting')}</Tag>}
+          </Fact>
+        ))}
         <Fact label="Last Scaled">{ago(status.lastScaleTime)}</Fact>
         {(status.metrics || []).map((m) => (
           <div key={m.resource} className={`ci-metric tone-${m.average > m.target ? 'suspended' : 'healthy'}`}>
@@ -171,13 +197,25 @@ const PoolCard = ({ pool, reload }: { pool: Pool; reload: () => void }) => {
       {(status.members || []).map((m) => (
         <div className="row-list-row" key={m.name}>
           <div className="row-list-main">
-            {m.phase === 'Creating' ? (
-              <span className="row-list-title">{m.name}</span>
-            ) : (
-              <Link className="row-list-title" to={clusterLink(m.name)}>
-                {m.name}
-              </Link>
-            )}
+            <span className="ci-stack">
+              {m.phase === 'Creating' ? (
+                <span className="row-list-title">{m.name}</span>
+              ) : (
+                <Link className="row-list-title" to={clusterLink(m.name)}>
+                  {m.name}
+                </Link>
+              )}
+              {!!m.requires?.length && (
+                <span className="row-list-type">
+                  <Translation>Uses</Translation>{' '}
+                  {m.requires.map((x) => (
+                    <Link key={x} className="ci-each" to={sharedLink(x, metadata.namespace)}>
+                      {x}
+                    </Link>
+                  ))}
+                </span>
+              )}
+            </span>
             <span>{m.index ?? '-'}</span>
             <span>
               <Badge state={{ tone: memberTone[m.phase], label: memberLabel(m.phase) }} />

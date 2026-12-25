@@ -37,7 +37,7 @@ import { lanesNeeded, orthoPath, routeDefaults, routeEdges } from './orthogonal'
 import { Link } from 'dva/router';
 import { Dropdown, Menu, Tag, Balloon } from '@alifd/next';
 import { FaEllipsisV } from 'react-icons/fa';
-import { BsArrowReturnRight, BsBox, BsDatabase, BsGearWideConnected, BsLayers } from 'react-icons/bs';
+import { BsArrowReturnRight, BsBox, BsDatabase, BsGearWideConnected, BsLayers, BsShare } from 'react-icons/bs';
 
 import { StatusBadge } from '../StatusBadge';
 import type { Tone } from '../StatusBadge';
@@ -345,7 +345,7 @@ function renderPlaneNode(node: GraphNode) {
   );
 }
 
-// renderSpokeNode is a cluster on the cluster graph, or a blueprint, drawn like a component: its name and how it is, then its
+// renderSpokeNode is a cluster on the cluster graph, shared infrastructure, or a blueprint, drawn like a component: its name and how it is, then its
 // blueprint version.
 function renderSpokeNode(node: GraphNode) {
   const spoke = node.spoke;
@@ -359,7 +359,9 @@ function renderSpokeNode(node: GraphNode) {
       })}
       style={{ ...placeAt(node, true) }}
     >
-      <div className="icon">{spoke.blueprint ? <BsLayers /> : <img src={kubernetes} />}</div>
+      <div className="icon">
+        {spoke.blueprint ? <BsLayers /> : spoke.shared ? <BsShare /> : <img src={kubernetes} />}
+      </div>
       <div className="component-node-body">
         <div className="name">
           <div className="component-node-title">
@@ -377,7 +379,7 @@ function renderSpokeNode(node: GraphNode) {
     {
       title: node.resource.name,
       summary: [
-        { key: 'Kind', value: spoke.blueprint ? 'Blueprint' : 'Cluster' },
+        { key: 'Kind', value: spoke.blueprint ? 'Blueprint' : spoke.shared ? 'Shared Infrastructure' : 'Cluster' },
         { key: spoke.blueprint ? 'Version' : 'Blueprint', value: spoke.line || '-' },
       ],
       message: spoke.message,

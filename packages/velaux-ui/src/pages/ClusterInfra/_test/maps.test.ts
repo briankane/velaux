@@ -101,6 +101,18 @@ describe('the cluster graph', () => {
     expect(clusterState(waiting).label).to.equal('Waiting');
   });
 
+  it('draws shared infrastructure as itself, before the clusters that require it', () => {
+    const vpc: FleetCluster = { ...cluster('vpc', [['vpc', []]]), kind: 'SharedInfrastructure' };
+    vpc.metadata.namespace = 'platform';
+    const user = cluster('web', [['net', []]], [met('net', 'vpc')]);
+    const all = { clusters: [user, vpc], flows: [] };
+    const root = fleetTree(all);
+    expect(names(root.leafNodes)).to.eql(['vpc']);
+    expect(lines(root)).to.eql(['vpc>web:0']);
+    expect(root.leafNodes![0].spoke).to.include({ shared: true, to: '/shared-infrastructure/platform/vpc/graph' });
+    expect(clusterTree(all, 'vpc')!.resource.kind).to.equal('SharedInfrastructure');
+  });
+
   it('is nothing for a cluster that is not on it', () => {
     expect(clusterTree(map, 'gone')).to.equal(undefined);
   });

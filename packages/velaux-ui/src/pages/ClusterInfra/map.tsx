@@ -1,7 +1,13 @@
 import { Loading } from '@alifd/next';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 
-import { getClusterMap, getFleetMap, listClusterResources } from '../../api/clusterInfra';
+import {
+  getClusterMap,
+  getFleetMap,
+  getSharedMap,
+  listClusterResources,
+  listSharedResources,
+} from '../../api/clusterInfra';
 import Empty from '../../components/Empty';
 import { GraphFrame } from '../../components/GraphFrame';
 import { ListTitle } from '../../components/ListTitle';
@@ -11,6 +17,7 @@ import type { TreeNode } from '../../components/TreeGraph/interface';
 import { ProjectContext } from '../../context';
 import { ClusterTabs } from './clusters';
 import { clusterTree, fleetTree, resourceTree } from './maps';
+import { namespaceOf } from './model';
 import { Loaded } from './shared';
 import type { FleetCluster } from './types';
 
@@ -68,7 +75,10 @@ export const FleetMap = () => (
 );
 
 export const ClusterMapOf = ({ c }: { c: FleetCluster }) => (
-  <Loaded of={`${c.metadata.name}/graph`} load={() => getClusterMap(c.metadata.name)}>
+  <Loaded
+    of={`${c.metadata.name}/graph`}
+    load={() => (c.kind ? getSharedMap(namespaceOf(c.metadata), c.metadata.name) : getClusterMap(c.metadata.name))}
+  >
     {(map) => {
       const root = clusterTree(map, c.metadata.name);
       return root ? <MapOf root={root} nodesep={36} /> : <Loading visible className="op-loading" />;
@@ -77,7 +87,12 @@ export const ClusterMapOf = ({ c }: { c: FleetCluster }) => (
 );
 
 export const ResourceMapOf = ({ c }: { c: FleetCluster }) => (
-  <Loaded of={`${c.metadata.name}/resources`} load={() => listClusterResources(c.metadata.name)}>
+  <Loaded
+    of={`${c.metadata.name}/resources`}
+    load={() =>
+      c.kind ? listSharedResources(namespaceOf(c.metadata), c.metadata.name) : listClusterResources(c.metadata.name)
+    }
+  >
     {({ resources }) =>
       resources.length ? (
         <MapOf root={resourceTree(c, resources)} />

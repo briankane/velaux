@@ -36,6 +36,14 @@ export const getClusterMap = (name: string): Promise<ClusterMap> => get(`${base}
 export const listClusterResources = (name: string): Promise<{ resources: PlaneResource[] }> =>
   get(`${base}/clusters/${name}/resources`, own);
 
+// Shared infrastructure is read as a cluster is, but by its namespace too.
+export const listShared = (): Promise<{ sharedInfrastructure: FleetCluster[] }> => get(`${base}/shared`, own);
+export const getShared = (ns: string, name: string): Promise<FleetCluster> => get(`${base}/shared/${ns}/${name}`, own);
+export const getSharedMap = (ns: string, name: string): Promise<ClusterMap> =>
+  get(`${base}/shared/${ns}/${name}/graph`, own);
+export const listSharedResources = (ns: string, name: string): Promise<{ resources: PlaneResource[] }> =>
+  get(`${base}/shared/${ns}/${name}/resources`, own);
+
 export const listPools = (): Promise<{ pools: Pool[] }> => get(`${base}/pools`, own);
 export const scalePool = (ns: string, name: string, size: { replicas?: number; min?: number; max?: number }) =>
   put(`${base}/pools/${ns}/${name}/scale`, size, true);

@@ -15,7 +15,7 @@ import { locale } from '../../utils/locale';
 import { ago, person, took, when } from '../Operations/model';
 import {
   blueprintLink,
-  clusterLink,
+  isShared,
   isOver,
   namespaceOf,
   rolloutClusterState,
@@ -23,6 +23,7 @@ import {
   rolloutState,
   strategyLink,
   versionOf,
+  placeLink,
 } from './model';
 import {
   childAt,
@@ -244,7 +245,14 @@ const stepTitle = (r: Rollout, name: string) => {
 const ClustersOf = ({ r, clusters }: { r: Rollout; clusters: RolloutCluster[] }) => (
   <div className="row-list ci-rollout-clusters">
     <div className="row-list-head">
-      {['Cluster', 'Step', 'Version', 'Status', 'Updated', 'Message'].map((h) => (
+      {[
+        isShared(clusters) ? 'Shared Infrastructure' : 'Cluster',
+        'Step',
+        'Version',
+        'Status',
+        'Updated',
+        'Message',
+      ].map((h) => (
         <span key={h}>
           <Translation>{h}</Translation>
         </span>
@@ -253,7 +261,7 @@ const ClustersOf = ({ r, clusters }: { r: Rollout; clusters: RolloutCluster[] })
     {clusters.map((c) => (
       <div className="row-list-row" key={c.name} data-cluster={c.name}>
         <div className="row-list-main">
-          <Link className="row-list-title" to={clusterLink(c.name)}>
+          <Link className="row-list-title" to={placeLink(c, r.metadata.namespace)}>
             {c.name}
           </Link>
           <span>{c.step ? stepTitle(r, c.step) : '-'}</span>
@@ -350,7 +358,7 @@ const marksOf = (r: Rollout, x: WorkflowStepStatus) => {
         total &&
           (back
             ? `${back} ${t('rolled back')}`
-            : `${there} ${t('of')} ${total} ${t(total === 1 ? 'cluster' : 'clusters')}`),
+            : `${there} ${t('of')} ${total} ${t(isShared(mine) ? 'updated' : total === 1 ? 'cluster' : 'clusters')}`),
       ]
         .filter(Boolean)
         .join(' · ')}
@@ -450,7 +458,7 @@ const RolloutView = ({ r, reload }: { r: Rollout; reload: () => void }) => {
       )}
       <div className="environment-bar">
         <dl className="op-facts ci-facts">
-          <Fact label="Clusters Updated">
+          <Fact label={isShared(status.clusters || []) ? 'Infrastructure Updated' : 'Clusters Updated'}>
             <Progress counts={status.counts} more={more(r)} />
           </Fact>
           {target ? (
@@ -523,7 +531,7 @@ const RolloutView = ({ r, reload }: { r: Rollout; reload: () => void }) => {
         <>
           <RolloutPlanes r={r} />
           <Section
-            title="Clusters"
+            title={isShared(status.clusters || []) ? 'Shared Infrastructure' : 'Clusters'}
             aside={
               step && (
                 <Button text type="primary" onClick={() => setStep(undefined)}>

@@ -6,7 +6,7 @@ import React, { useEffect, useState } from 'react';
 import { getStrategySteps, listStrategies, startRollout } from '../../api/clusterInfra';
 import { Translation } from '../../components/Translation';
 import { locale } from '../../utils/locale';
-import { breaksOf, namespaceOf, rolloutLink, versionOf } from './model';
+import { breaksOf, isShared, namespaceOf, rolloutLink, versionOf } from './model';
 import { t, unread } from './shared';
 import { PlaneMoves } from './planes';
 import type { Blueprint, RolloutDraft, Strategy } from './types';
@@ -25,7 +25,9 @@ export const Breaks = (props: {
       <ul>
         {props.breaks.map((x) => (
           <li key={`${x.cluster}/${x.of}/${x.version}`}>
-            <strong>{x.cluster}</strong> ({x.blueprint}) <Translation>needs</Translation> {x.of} {x.version}
+            {x.kind === 'ClusterPool' && `${t('Pool')} `}
+            <strong>{x.cluster}</strong> {x.blueprint && `(${x.blueprint}) `}
+            <Translation>needs</Translation> {x.of} {x.version}
           </li>
         ))}
       </ul>
@@ -147,7 +149,8 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
         </ol>
       )}
       <div className="op-notice tone-progressing">
-        <strong>{moved.length}</strong> {t(moved.length === 1 ? 'cluster to update' : 'clusters to update')}:{' '}
+        <strong>{moved.length}</strong>{' '}
+        {t(isShared(moved) ? 'to update' : moved.length === 1 ? 'cluster to update' : 'clusters to update')}:{' '}
         {moved.map((c) => c.name).join(', ')}
         <PlaneMoves b={b} from={moved.map((c) => c.revision)} to={revision} />
         {pinned > 0 && (

@@ -7,7 +7,7 @@ import { PageHeader } from '../../components/PageHeader';
 import { Translation } from '../../components/Translation';
 import { ago } from '../Operations/model';
 import { BlueprintTabs } from './blueprints';
-import { blueprintLink, clusterLink, namespaceOf, planeChanges, planeLink, versionOf } from './model';
+import { blueprintLink, isShared, namespaceOf, placeLink, planeChanges, planeLink, versionOf } from './model';
 import type { PlaneChange } from './model';
 import { Loaded, Section, t, Tag } from './shared';
 import type { Blueprint, Plane, Rollout } from './types';
@@ -101,7 +101,8 @@ export const PlaneVersions = (props: { b: Blueprint; at?: string; onPick: (revis
               <Translation>Plane</Translation>
             </th>
             {revisions.map((r) => {
-              const on = clusters.filter((c) => c.revision === r.name).length;
+              const at = clusters.filter((c) => c.revision === r.name);
+              const on = at.length;
               return (
                 <th key={r.name} className={r.name === props.at ? 'at' : ''}>
                   <button type="button" onClick={() => props.onPick(r.name)} title={t('Show This Version')}>
@@ -109,7 +110,7 @@ export const PlaneVersions = (props: { b: Blueprint; at?: string; onPick: (revis
                   </button>
                   {r.name === latest && <Tag>{t('Newest')}</Tag>}
                   <small>
-                    {ago(r.created)} · {on} {t(on === 1 ? 'cluster' : 'clusters')}
+                    {ago(r.created)} · {on} {t(isShared(clusters) ? 'in use' : on === 1 ? 'cluster' : 'clusters')}
                   </small>
                 </th>
               );
@@ -223,7 +224,7 @@ const PlaneView = ({ p }: { p: Plane }) => {
       </PageHeader>
       <Section title="Versions">
         <div className="row-list ci-plane-versions">
-          <Heads of={['Version', 'Published', 'Components', 'In Blueprint Versions', 'On Clusters']} />
+          <Heads of={['Version', 'Published', 'Components', 'In Blueprint Versions', 'Installed On']} />
           {p.revisions.map((r) => {
             const uses = p.usedBy.filter((u) => u.plane === r.name);
             const on = p.clusters.filter((c) => c.revision === r.name);
@@ -243,7 +244,7 @@ const PlaneView = ({ p }: { p: Plane }) => {
                   </span>
                   <span className="op-chips">
                     {on.map((c) => (
-                      <Link key={c.name} className="ci-tag" to={clusterLink(c.name)}>
+                      <Link key={c.name} className="ci-tag" to={placeLink(c, p.metadata.namespace)}>
                         {c.name}
                       </Link>
                     ))}

@@ -1,7 +1,7 @@
 import { Link } from 'dva/router';
 import React, { useState } from 'react';
 
-import { getFleetCluster } from '../../api/clusterInfra';
+import { getFleetCluster, getShared } from '../../api/clusterInfra';
 import { PageHeader } from '../../components/PageHeader';
 import { PageTab, PageTabs } from '../../components/PageTabs';
 import { PropertyList } from '../../components/RowList';
@@ -13,10 +13,10 @@ import { OnBlueprint } from './clusters';
 import { ClusterMapOf, ResourceMapOf } from './map';
 import {
   blueprintLink,
-  clusterLink,
   clusterState,
   inOrder,
   lost,
+  placeLink,
   planeTone,
   requirementState,
   rolloutLink,
@@ -24,7 +24,7 @@ import {
   versionOf,
 } from './model';
 import { Badge, Fact, Loaded, PlaneGraph, Section, t, Tag } from './shared';
-import type { ClusterPlaneStatus, FleetCluster } from './types';
+import type { Break, ClusterPlaneStatus, FleetCluster } from './types';
 
 const PlaneRow = (props: { p: ClusterPlaneStatus; after: string[]; selected: boolean }) => {
   const { p, after } = props;
@@ -83,7 +83,7 @@ const Requirements = ({ c }: { c: FleetCluster }) => (
               <span className="ci-stack">
                 {(r.clusters || []).map((x) => (
                   <span key={x.name}>
-                    <Link to={clusterLink(x.name)}>{x.name}</Link>{' '}
+                    <Link to={placeLink(x, c.metadata.namespace)}>{x.name}</Link>{' '}
                     <span className="row-list-muted">{versionOf(x.revision)}</span>
                   </span>
                 ))}
@@ -98,6 +98,65 @@ const Requirements = ({ c }: { c: FleetCluster }) => (
   </Section>
 );
 
+const SharedFacts = ({ shared }: { shared: NonNullable<FleetCluster['shared']> }) => (
+  <>
+    <Fact label="Settings">
+      {Object.entries(shared.settings || {})
+        .map(([plane, names]) => `${plane}: ${names.join(', ')}`)
+        .join(' · ') || t('Default')}
+    </Fact>
+    <Fact label="When Deleted">{t(shared.deletionPolicy === 'orphan' ? 'Keep Resources' : 'Delete Resources')}</Fact>
+  </>
+);
+
+const madeOf = { ClusterPool: 'Pool', SharedInfrastructure: 'Shared Infrastructure' };
+
+// RequiredBy is the clusters and pools that use shared infrastructure, which can't be deleted while there are any.
+const RequiredBy = ({ c, by }: { c: FleetCluster; by: Break[] }) => (
+  <Section title="Required By">
+    {by.length ? (
+      <div className="row-list ci-required-by">
+        <div className="row-list-head">
+          {['Name', 'Type', 'Blueprint', 'Version Required'].map((h) => (
+            <span key={h}>
+              <Translation>{h}</Translation>
+            </span>
+          ))}
+        </div>
+        {by.map((x) => (
+          <div className="row-list-row" key={`${x.kind || ''}/${x.cluster}/${x.version || ''}`} data-by={x.cluster}>
+            <div className="row-list-main">
+              <Link
+                className="row-list-title"
+                to={
+                  x.kind === 'ClusterPool'
+                    ? '/cluster-pools'
+                    : placeLink({ name: x.cluster, kind: x.kind }, c.metadata.namespace)
+                }
+              >
+                {x.cluster}
+              </Link>
+              <span>{t(x.kind ? madeOf[x.kind] : 'Cluster')}</span>
+              <span>
+                {x.blueprint ? (
+                  <Link to={blueprintLink(x.blueprint, c.metadata.namespace)}>{x.blueprint}</Link>
+                ) : (
+                  <span className="row-list-muted">-</span>
+                )}
+              </span>
+              <span className="row-list-code">{x.version || '-'}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+    ) : (
+      <div className="ci-none">
+        <Translation>Nothing requires this yet</Translation>
+      </div>
+    )}
+  </Section>
+);
+
 type ClusterView = 'overview' | 'graph' | 'resources';
 
 const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload: () => void }) => {
@@ -108,13 +167,18 @@ const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload:
   const status = inOrder(c.status.planes || [], (p) => after(p.name));
   const failing = (conditions || []).filter((x) => x.status !== 'True');
   const waits = unmet(c);
-  const link = clusterLink(c.metadata.name);
+  const link = placeLink({ name: c.metadata.name, kind: c.kind }, c.metadata.namespace);
   return (
     <>
       <PageHeader
-        breadcrumb={[{ to: '/clusters', title: t('Clusters') }, { title: c.metadata.name }]}
+        breadcrumb={[
+          c.shared
+            ? { to: '/shared-infrastructure', title: t('Shared Infrastructure') }
+            : { to: '/clusters', title: t('Clusters') },
+          { title: c.metadata.name },
+        ]}
         title={c.alias || c.metadata.name}
-        actions={<BlueprintActions c={c} onSaved={reload} />}
+        actions={c.shared ? undefined : <BlueprintActions c={c} onSaved={reload} />}
       >
         <Badge state={clusterState(c)} title={health?.message} />
         {c.pool && <Tag>{`${t('Pool')}: ${c.pool.name}`}</Tag>}
@@ -163,13 +227,19 @@ const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload:
               <Fact label="Blueprint">
                 <OnBlueprint c={c} />
               </Fact>
-              <Fact label="Kubernetes">{info?.kubernetesVersion || '-'}</Fact>
-              <Fact label="Platform">{[info?.platform, info?.region].filter(Boolean).join(' · ') || '-'}</Fact>
-              <Fact label="Nodes Ready">
-                {info?.nodes ? `${info.nodes.ready || 0} ${t('of')} ${info.nodes.total || 0}` : '-'}
-              </Fact>
-              {cloud && <Fact label="Cloud">{[cloud.phase, cloud.version].filter(Boolean).join(' · ')}</Fact>}
-              <Fact label="Last Checked">{ago(c.status.lastProbeTime)}</Fact>
+              {c.shared ? (
+                <SharedFacts shared={c.shared} />
+              ) : (
+                <>
+                  <Fact label="Kubernetes">{info?.kubernetesVersion || '-'}</Fact>
+                  <Fact label="Platform">{[info?.platform, info?.region].filter(Boolean).join(' · ') || '-'}</Fact>
+                  <Fact label="Nodes Ready">
+                    {info?.nodes ? `${info.nodes.ready || 0} ${t('of')} ${info.nodes.total || 0}` : '-'}
+                  </Fact>
+                  {cloud && <Fact label="Cloud">{[cloud.phase, cloud.version].filter(Boolean).join(' · ')}</Fact>}
+                  <Fact label="Last Checked">{ago(c.status.lastProbeTime)}</Fact>
+                </>
+              )}
             </dl>
           </div>
           <Section title="Planes">
@@ -203,30 +273,33 @@ const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload:
             )}
           </Section>
           {!!c.status.requirements?.length && <Requirements c={c} />}
-          <Section title="Checks">
-            <div className="op-panel ci-checks">
-              {(conditions || []).map((x) => (
-                <div
-                  key={x.type}
-                  className={`tone-${x.status === 'True' ? 'healthy' : x.status === 'False' ? 'failed' : 'neutral'}`}
-                >
-                  <span className="status-dot" />
-                  <strong>{x.type.replace(/([a-z])([A-Z])/g, '$1 $2')}</strong>
-                  <span>{x.message}</span>
-                  <span className="row-list-muted">{ago(x.lastTransitionTime)}</span>
-                </div>
-              ))}
-              {!failing.length && !conditions?.length && <span className="row-list-muted">-</span>}
-              {(cloud?.issues || []).map((i) => (
-                <div key={i.code} className="tone-unhealthy">
-                  <span className="status-dot" />
-                  <strong>{i.code}</strong>
-                  <span>{i.message}</span>
-                  <span className="row-list-muted">{t('Cloud')}</span>
-                </div>
-              ))}
-            </div>
-          </Section>
+          {c.shared && <RequiredBy c={c} by={c.shared.requiredBy} />}
+          {!c.shared && (
+            <Section title="Checks">
+              <div className="op-panel ci-checks">
+                {(conditions || []).map((x) => (
+                  <div
+                    key={x.type}
+                    className={`tone-${x.status === 'True' ? 'healthy' : x.status === 'False' ? 'failed' : 'neutral'}`}
+                  >
+                    <span className="status-dot" />
+                    <strong>{x.type.replace(/([a-z])([A-Z])/g, '$1 $2')}</strong>
+                    <span>{x.message}</span>
+                    <span className="row-list-muted">{ago(x.lastTransitionTime)}</span>
+                  </div>
+                ))}
+                {!failing.length && !conditions?.length && <span className="row-list-muted">-</span>}
+                {(cloud?.issues || []).map((i) => (
+                  <div key={i.code} className="tone-unhealthy">
+                    <span className="status-dot" />
+                    <strong>{i.code}</strong>
+                    <span>{i.message}</span>
+                    <span className="row-list-muted">{t('Cloud')}</span>
+                  </div>
+                ))}
+              </div>
+            </Section>
+          )}
         </>
       )}
     </>
@@ -238,6 +311,18 @@ export const ClusterDetail = (props: { match: { params: { clusterName: string; v
   const { clusterName, view } = props.match.params;
   return (
     <Loaded key={clusterName} of={clusterName} load={() => getFleetCluster(clusterName)}>
+      {(c, reload) => <View c={c} view={view || 'overview'} reload={reload} />}
+    </Loaded>
+  );
+};
+
+// SharedInfrastructureDetail is shared infrastructure, as a cluster is shown.
+export const SharedInfrastructureDetail = (props: {
+  match: { params: { namespace: string; name: string; view?: 'graph' | 'resources' } };
+}) => {
+  const { namespace, name, view } = props.match.params;
+  return (
+    <Loaded key={`${namespace}/${name}`} of={`${namespace}/${name}`} load={() => getShared(namespace, name)}>
       {(c, reload) => <View c={c} view={view || 'overview'} reload={reload} />}
     </Loaded>
   );
