@@ -239,21 +239,30 @@ export interface RolloutDraft {
 
 export type MemberPhase = 'Creating' | 'Joining' | 'Ready' | 'NotReady' | 'Leaving';
 
+// PoolUpdateStrategy bounds how clusters made from another template are replaced. A bound is a number, or a part such as 25%.
+export interface PoolUpdateStrategy {
+  type?: 'RollingUpdate' | 'OnDelete';
+  maxSurge?: number | string;
+  maxUnavailable?: number | string;
+}
+
 export interface Pool {
   metadata: Meta;
   spec: {
     replicas?: number;
     autoscaling?: { minReplicas: number; maxReplicas: number; scaleDownAfter?: string };
+    updateStrategy?: PoolUpdateStrategy;
     template: { spec: { blueprintRef?: BlueprintRef } };
   };
   status: {
     replicas: number;
     readyReplicas: number;
     desiredReplicas: number;
+    outdatedReplicas?: number;
     metrics?: Array<{ resource: string; average: number; target: number }>;
     lastScaleTime?: string;
     message?: string;
-    members?: Array<{ name: string; index?: number; phase: MemberPhase; message?: string }>;
+    members?: Array<{ name: string; index?: number; phase: MemberPhase; outdated?: boolean; message?: string }>;
   };
 }
 

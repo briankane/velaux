@@ -4,6 +4,7 @@ import {
   assigned,
   clusterState,
   lost,
+  replacement,
   rolloutState,
   isOver,
   targeting,
@@ -16,7 +17,7 @@ import {
   unmet,
   versionOf,
 } from '../model';
-import type { Blueprint, BlueprintPlane, BlueprintRef, FleetCluster, RequirementStatus } from '../types';
+import type { Blueprint, BlueprintPlane, BlueprintRef, FleetCluster, Pool, RequirementStatus } from '../types';
 
 const plane = (name: string, version: string, extra?: Partial<BlueprintPlane>): BlueprintPlane => ({
   name,
@@ -202,5 +203,25 @@ describe('spreadOf', () => {
       '3:a',
       'none:new,odd',
     ]);
+  });
+});
+
+describe('replacement', () => {
+  const pool = (updateStrategy: Pool['spec']['updateStrategy'], outdatedReplicas?: number): Pool => ({
+    metadata: { name: 'web' },
+    spec: { updateStrategy, template: { spec: {} } },
+    status: { replicas: 3, readyReplicas: 3, desiredReplicas: 3, outdatedReplicas },
+  });
+  it('is one extra and none unavailable, unless the pool says', () => {
+    const extra = (value: string) => ({ label: 'extra', value });
+    const missing = (value: string) => ({ label: 'unavailable', value });
+    expect(replacement(pool(undefined))).to.eql({ byHand: false, bounds: [extra('1')], left: undefined });
+    const both = replacement(pool({ type: 'RollingUpdate', maxSurge: '100%', maxUnavailable: 2 }));
+    expect(both.bounds).to.eql([extra('100%'), missing('2')]);
+    expect(replacement(pool({ maxSurge: '0%', maxUnavailable: '25%' })).bounds).to.eql([missing('25%')]);
+  });
+  it('says what is left to replace, or stays as it is', () => {
+    expect(replacement(pool(undefined, 2)).left).to.eql({ tone: 'progressing', label: 'to Replace' });
+    expect(replacement(pool({ type: 'OnDelete' }, 2)).left).to.eql({ tone: 'neutral', label: 'On an Old Template' });
   });
 });

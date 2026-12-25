@@ -78,7 +78,7 @@ func published() []client.Object {
 	replacing := &v1beta1.ClusterPoolUpdateStrategy{Type: v1beta1.PoolRollingUpdate, MaxSurge: ptr.To(intstr.FromInt32(2)), MaxUnavailable: ptr.To(intstr.FromString("25%"))}
 	stores := pool("stores", v1beta1.ClusterPoolSpec{UpdateStrategy: replacing, Autoscaling: &v1beta1.ClusterPoolAutoscaling{MinReplicas: 1, MaxReplicas: 3, ScaleDownAfter: &metav1.Duration{Duration: 10 * time.Minute},
 		Metrics: []v1beta1.ClusterPoolMetric{{Type: "Utilization", Resource: "cpu", Target: 60}}}})
-	stores.Status = v1beta1.ClusterPoolStatus{Replicas: 1, ReadyReplicas: 1, DesiredReplicas: 2, Members: []v1beta1.ClusterPoolMember{{Name: "data-eu", Index: ptr.To(int32(0)), Phase: v1beta1.PoolMemberReady}}}
+	stores.Status = v1beta1.ClusterPoolStatus{Replicas: 1, ReadyReplicas: 1, DesiredReplicas: 2, OutdatedReplicas: 1, Members: []v1beta1.ClusterPoolMember{{Name: "data-eu", Index: ptr.To(int32(0)), Phase: v1beta1.PoolMemberReady, Outdated: true}}}
 	return append(aFleet(), pinned, down, arriving,
 		&v1beta1.ClusterBlueprint{ObjectMeta: fleetMeta("workload")}, &v1beta1.ClusterBlueprint{ObjectMeta: fleetMeta("draft")},
 		blueprintRevision("persistence", "1.9.0", nil, setTo(planeAt("postgres", "15.0.0"), `{"password":"`+neverShown+`","size":{"a":1,"b":2}}`)),
@@ -258,6 +258,9 @@ func TestClusterPools(t *testing.T) {
 	assert.Nil(t, stores.Spec.Replicas)
 	assert.Equal(t, int32(2), stores.Status.DesiredReplicas)
 	assert.Equal(t, "data-eu", stores.Status.Members[0].Name)
+	assert.Equal(t, int32(1), stores.Status.OutdatedReplicas)
+	assert.True(t, stores.Status.Members[0].Outdated)
+	assert.Equal(t, &v1beta1.ClusterPoolUpdateStrategy{Type: v1beta1.PoolRollingUpdate, MaxSurge: ptr.To(intstr.FromInt32(2)), MaxUnavailable: ptr.To(intstr.FromString("25%"))}, web.Spec.UpdateStrategy)
 	assert.Equal(t, ptr.To(int32(2)), web.Spec.Replicas)
 	assert.Equal(t, "llm", web.Spec.Template.Spec.BlueprintRef.Name)
 }

@@ -10,7 +10,7 @@ import { Translation } from '../../components/Translation';
 import { locale } from '../../utils/locale';
 import { ago } from '../Operations/model';
 import { ClusterTabs } from './clusters';
-import { blueprintLink, clusterLink, memberLabel, memberTone, namespaceOf, versionOf } from './model';
+import { blueprintLink, clusterLink, memberLabel, memberTone, namespaceOf, replacement, versionOf } from './model';
 import { Badge, Fact, Loaded, t } from './shared';
 import type { Pool } from './types';
 
@@ -76,6 +76,7 @@ const PoolCard = ({ pool, reload }: { pool: Pool; reload: () => void }) => {
   const [scaling, setScaling] = useState(false);
   const { spec, status, metadata } = pool;
   const ref = spec.template.spec.blueprintRef;
+  const updates = replacement(pool);
   const short = status.readyReplicas < status.desiredReplicas;
   return (
     <div className="row-list ci-pool" data-pool={metadata.name}>
@@ -93,6 +94,9 @@ const PoolCard = ({ pool, reload }: { pool: Pool; reload: () => void }) => {
               : { tone: 'neutral', label: 'Empty' }
           }
         />
+        {updates.left && (
+          <Badge state={{ ...updates.left, label: `${status.outdatedReplicas} ${t(updates.left.label)}` }} />
+        )}
         <span className="ci-end">
           <Permission request={{ resource: 'cluster:*', action: 'update' }} project="">
             <Button size="small" onClick={() => setScaling(true)}>
@@ -115,6 +119,14 @@ const PoolCard = ({ pool, reload }: { pool: Pool; reload: () => void }) => {
           {spec.autoscaling
             ? `${spec.autoscaling.minReplicas} ${t('to')} ${spec.autoscaling.maxReplicas}, ${t('by use')}`
             : `${t('Fixed at')} ${spec.replicas}`}
+        </Fact>
+        <Fact label="Template Changes">
+          {updates.byHand
+            ? t('Clusters are kept until removed')
+            : [
+                t('Clusters are replaced'),
+                ...updates.bounds.map((b) => `${t('at most')} ${b.value} ${t(b.label)}`),
+              ].join(', ')}
         </Fact>
         <Fact label="Last Scaled">{ago(status.lastScaleTime)}</Fact>
         {(status.metrics || []).map((m) => (
@@ -153,6 +165,7 @@ const PoolCard = ({ pool, reload }: { pool: Pool; reload: () => void }) => {
             <span>{m.index ?? '-'}</span>
             <span>
               <Badge state={{ tone: memberTone[m.phase], label: memberLabel(m.phase) }} />
+              {m.outdated && <span className="row-list-muted ci-old">{t('Old Template')}</span>}
             </span>
             <span className="row-list-type">{m.message}</span>
           </div>

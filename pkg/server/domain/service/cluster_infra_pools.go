@@ -50,8 +50,8 @@ func (s *clusterInfraServiceImpl) ListClusterPools(ctx context.Context) (*apisv1
 func showPool(p *v1beta1.ClusterPool) *apisv1.ClusterPool {
 	st := p.Status
 	out := &apisv1.ClusterPool{Metadata: metaOf(p),
-		Spec: apisv1.ClusterPoolSpec{Replicas: p.Spec.Replicas, Template: apisv1.ClusterPoolTemplate{Spec: apisv1.FleetClusterSpec{BlueprintRef: p.Spec.Template.Spec.BlueprintRef}}},
-		Status: apisv1.ClusterPoolStatus{Replicas: st.Replicas, ReadyReplicas: st.ReadyReplicas, DesiredReplicas: st.DesiredReplicas,
+		Spec: apisv1.ClusterPoolSpec{Replicas: p.Spec.Replicas, UpdateStrategy: p.Spec.UpdateStrategy, Template: apisv1.ClusterPoolTemplate{Spec: apisv1.FleetClusterSpec{BlueprintRef: p.Spec.Template.Spec.BlueprintRef}}},
+		Status: apisv1.ClusterPoolStatus{Replicas: st.Replicas, ReadyReplicas: st.ReadyReplicas, DesiredReplicas: st.DesiredReplicas, OutdatedReplicas: st.OutdatedReplicas,
 			Metrics: st.Metrics, LastScaleTime: st.LastScaleTime, Message: st.Message, Members: st.Members},
 	}
 	if a := p.Spec.Autoscaling; a != nil {

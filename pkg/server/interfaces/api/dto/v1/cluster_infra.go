@@ -323,7 +323,9 @@ type ClusterPool struct {
 type ClusterPoolSpec struct {
 	Replicas    *int32                  `json:"replicas,omitempty"`
 	Autoscaling *ClusterPoolAutoscaling `json:"autoscaling,omitempty"`
-	Template    ClusterPoolTemplate     `json:"template"`
+	// UpdateStrategy is how clusters made from another template are replaced.
+	UpdateStrategy *v1beta1.ClusterPoolUpdateStrategy `json:"updateStrategy,omitempty"`
+	Template       ClusterPoolTemplate                `json:"template"`
 }
 
 // ClusterPoolAutoscaling is the fewest and most clusters of a pool that is sized by use.
@@ -340,13 +342,15 @@ type ClusterPoolTemplate struct {
 
 // ClusterPoolStatus is how a pool stands.
 type ClusterPoolStatus struct {
-	Replicas        int32                             `json:"replicas"`
-	ReadyReplicas   int32                             `json:"readyReplicas"`
-	DesiredReplicas int32                             `json:"desiredReplicas"`
-	Metrics         []v1beta1.ClusterPoolMetricStatus `json:"metrics,omitempty"`
-	LastScaleTime   *metav1.Time                      `json:"lastScaleTime,omitempty"`
-	Message         string                            `json:"message,omitempty"`
-	Members         []v1beta1.ClusterPoolMember       `json:"members,omitempty"`
+	Replicas        int32 `json:"replicas"`
+	ReadyReplicas   int32 `json:"readyReplicas"`
+	DesiredReplicas int32 `json:"desiredReplicas"`
+	// OutdatedReplicas is how many clusters were made from another template than the pool has now.
+	OutdatedReplicas int32                             `json:"outdatedReplicas,omitempty"`
+	Metrics          []v1beta1.ClusterPoolMetricStatus `json:"metrics,omitempty"`
+	LastScaleTime    *metav1.Time                      `json:"lastScaleTime,omitempty"`
+	Message          string                            `json:"message,omitempty"`
+	Members          []v1beta1.ClusterPoolMember       `json:"members,omitempty"`
 }
 
 // ListClusterPoolsResponse is every ClusterPool.

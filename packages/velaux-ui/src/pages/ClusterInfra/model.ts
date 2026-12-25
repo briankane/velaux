@@ -11,6 +11,7 @@ import type {
   FleetCluster,
   MemberPhase,
   PlanePhase,
+  Pool,
   RequirementStatus,
   Rollout,
   RolloutCluster,
@@ -63,6 +64,27 @@ export const memberTone: Record<MemberPhase, Tone> = {
 };
 
 export const memberLabel = (p: MemberPhase) => (p === 'NotReady' ? 'Not Ready' : p);
+
+// replacement says how a pool replaces clusters made from another template, and how many it has.
+export function replacement(pool: Pool): {
+  byHand: boolean;
+  bounds: Array<{ label: string; value: string }>;
+  left?: State;
+} {
+  const { type, maxSurge = 1, maxUnavailable = 0 } = pool.spec.updateStrategy || {};
+  const byHand = type === 'OnDelete';
+  const left = pool.status.outdatedReplicas || 0;
+  return {
+    byHand,
+    bounds: [
+      { label: 'extra', value: String(maxSurge) },
+      { label: 'unavailable', value: String(maxUnavailable) },
+    ].filter((b) => !/^0+%?$/.test(b.value)),
+    left: left
+      ? { tone: byHand ? 'neutral' : 'progressing', label: byHand ? 'On an Old Template' : 'to Replace' }
+      : undefined,
+  };
+}
 
 export function rolloutState(phase?: RolloutPhase): State {
   switch (phase) {
