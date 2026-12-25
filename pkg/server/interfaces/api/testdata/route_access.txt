@@ -90,6 +90,12 @@ hub GET /api/v1/auth/dex_config public
 hub GET /api/v1/auth/login_type public
 hub GET /api/v1/auth/refresh_token public
 hub GET /api/v1/auth/user_info signed-in
+hub GET /api/v1/cluster_infra/clusters cluster:list
+hub GET /api/v1/cluster_infra/clusters/{clusterName} cluster:detail
+hub GET /api/v1/cluster_infra/clusters/{clusterName}/blueprint cluster:update
+hub GET /api/v1/cluster_infra/clusters/{clusterName}/graph cluster:list
+hub GET /api/v1/cluster_infra/clusters/{clusterName}/resources cluster:detail
+hub GET /api/v1/cluster_infra/graph cluster:list
 hub GET /api/v1/clusters/ cluster:list
 hub GET /api/v1/clusters/cloud_clusters/{provider}/creation cluster:create
 hub GET /api/v1/clusters/cloud_clusters/{provider}/creation/{cloudClusterName} cluster:create
@@ -330,6 +336,7 @@ hub PUT /api/v1/applications/{appName}/sources/{sourceName} source:update
 hub PUT /api/v1/applications/{appName}/triggers/{token} trigger:update
 hub PUT /api/v1/applications/{appName}/workflows/{workflowName} application/workflow:update
 hub PUT /api/v1/auth/init_admin public
+hub PUT /api/v1/cluster_infra/clusters/{clusterName}/blueprint cluster:update
 hub PUT /api/v1/clusters/{clusterName} cluster:update
 hub PUT /api/v1/configs/{configName} config:update
 hub PUT /api/v1/customisation/ systemSetting:update

@@ -1,0 +1,136 @@
+/*
+Copyright 2026 The KubeVela Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package api
+
+import (
+	"context"
+	"encoding/json"
+
+	restfulspec "github.com/emicklei/go-restful-openapi/v2"
+	"github.com/emicklei/go-restful/v3"
+
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
+
+	"github.com/kubevela/velaux/pkg/server/domain/service"
+	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
+	"github.com/kubevela/velaux/pkg/server/utils/bcode"
+)
+
+// clusterInfra is the API for the clusters KubeVela sets up from blueprints. It asks for the permissions the rest of
+// VelaUX asks for on a cluster: whoever may see or change one may see or change what sets it up.
+type clusterInfra struct {
+	RbacService         service.RBACService         `inject:""`
+	ClusterInfraService service.ClusterInfraService `inject:""`
+}
+
+// NewClusterInfra is the API for clusters and their blueprints.
+func NewClusterInfra() Interface {
+	return &clusterInfra{}
+}
+
+func (c *clusterInfra) GetWebServiceRoute() *restful.WebService {
+	ws := new(restful.WebService)
+	ws.Path(versionPrefix+"/cluster_infra").
+		Consumes(restful.MIME_XML, restful.MIME_JSON).
+		Produces(restful.MIME_JSON, restful.MIME_XML).
+		Doc("api for clusters set up from blueprints")
+	tags := []string{"cluster_infra"}
+
+	ws.Route(ws.GET("/clusters").To(answering(func(ctx context.Context, _ string) (interface{}, error) {
+		return c.ClusterInfraService.ListClusters(ctx)
+	})).
+		Doc("list every cluster joined to the hub, with the blueprint each is on").
+		Filter(c.RbacService.CheckPerm("cluster", "list")).
+		Metadata(restfulspec.KeyOpenAPITags, tags).
+		Returns(200, "OK", apis.ListFleetClustersResponse{}).
+		Writes(apis.ListFleetClustersResponse{}))
+	ws.Route(ws.GET("/graph").To(answering(func(ctx context.Context, _ string) (interface{}, error) {
+		return c.ClusterInfraService.Graph(ctx, "")
+	})).
+		Doc("every cluster, and what their planes read of each other").
+		Filter(c.RbacService.CheckPerm("cluster", "list")).
+		Metadata(restfulspec.KeyOpenAPITags, tags).
+		Returns(200, "OK", apis.FleetGraph{}).
+		Writes(apis.FleetGraph{}))
+
+	one := func(b *restful.RouteBuilder) {
+		b.Param(ws.PathParameter("clusterName", "the cluster").DataType("string")).
+			Metadata(restfulspec.KeyOpenAPITags, tags).
+			Returns(404, "Not Found", bcode.Bcode{})
+	}
+	ws.Route(ws.GET("/clusters/{clusterName}").To(answering(func(ctx context.Context, name string) (interface{}, error) {
+		return c.ClusterInfraService.DetailCluster(ctx, name)
+	})).
+		Doc("one cluster, with what its blueprint set up there").
+		Filter(c.RbacService.CheckPerm("cluster", "detail")).
+		Returns(200, "OK", apis.FleetCluster{}).
+		Writes(apis.FleetCluster{}).Do(one))
+	ws.Route(ws.GET("/clusters/{clusterName}/graph").To(answering(func(ctx context.Context, name string) (interface{}, error) {
+		return c.ClusterInfraService.Graph(ctx, name)
+	})).
+		Doc("one cluster with those it requires and those that require it, and what their planes read of each other").
+		// It shows other clusters, so it takes the right to list them.
+		Filter(c.RbacService.CheckPerm("cluster", "list")).
+		Returns(200, "OK", apis.FleetGraph{}).
+		Writes(apis.FleetGraph{}).Do(one))
+	ws.Route(ws.GET("/clusters/{clusterName}/resources").To(answering(func(ctx context.Context, name string) (interface{}, error) {
+		return c.ClusterInfraService.ListClusterResources(ctx, name)
+	})).
+		Doc("what each plane made in the cluster").
+		Filter(c.RbacService.CheckPerm("cluster", "detail")).
+		Returns(200, "OK", apis.ListPlaneResourcesResponse{}).
+		Writes(apis.ListPlaneResourcesResponse{}).Do(one))
+	ws.Route(ws.GET("/clusters/{clusterName}/blueprint").To(answering(func(ctx context.Context, name string) (interface{}, error) {
+		return c.ClusterInfraService.ListBlueprintChoices(ctx, name)
+	})).
+		Doc("the blueprints the cluster can follow, for whoever may change which it does").
+		Filter(c.RbacService.CheckPerm("cluster", "update")).
+		Returns(200, "OK", apis.ListBlueprintChoicesResponse{}).
+		Writes(apis.ListBlueprintChoicesResponse{}).Do(one))
+	ws.Route(ws.PUT("/clusters/{clusterName}/blueprint").To(c.setBlueprint).
+		Doc("have the cluster follow a blueprint, or none, which takes everything its blueprint set up out of it").
+		Filter(c.RbacService.CheckPerm("cluster", "update")).
+		Reads(apis.SetClusterBlueprintRequest{}).
+		Returns(200, "OK", apis.EmptyResponse{}).
+		Returns(400, "KubeVela refused it", bcode.Bcode{}).
+		Writes(apis.EmptyResponse{}).Do(one))
+
+	ws.Filter(authCheckFilter)
+	return ws
+}
+
+// answering answers a call with what get reads for the cluster in its path.
+func answering(get func(ctx context.Context, name string) (interface{}, error)) restful.RouteFunction {
+	return func(req *restful.Request, res *restful.Response) {
+		body, err := get(req.Request.Context(), req.PathParameter("clusterName"))
+		answer(req, res, body, err)
+	}
+}
+
+func (c *clusterInfra) setBlueprint(req *restful.Request, res *restful.Response) {
+	var body apis.SetClusterBlueprintRequest
+	if err := req.ReadEntity(&body); err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	var ref *v1beta1.BlueprintReference
+	if err := json.Unmarshal(body.Ref, &ref); err != nil || ref != nil && ref.Name == "" {
+		bcode.ReturnError(req, res, bcode.ErrBlueprintRefNeeded)
+		return
+	}
+	answer(req, res, apis.EmptyResponse{}, c.ClusterInfraService.SetBlueprint(req.Request.Context(), req.PathParameter("clusterName"), ref))
+}

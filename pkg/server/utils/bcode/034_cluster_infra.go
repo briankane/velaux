@@ -1,0 +1,34 @@
+/*
+Copyright 2026 The KubeVela Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package bcode
+
+var (
+	// ErrSpokeClusterNotExist is a cluster that KubeVela does not manage here, or that the person may not see
+	ErrSpokeClusterNotExist = NewBcode(404, 34001, "there is no such managed cluster, or you may not see it")
+	// ErrClusterInfraNotServed is a hub whose KubeVela sets no clusters up
+	ErrClusterInfraNotServed = NewBcode(404, 34002, "this hub doesn't set clusters up from blueprints")
+	// ErrClusterInfraForbidden is something of the clusters that Kubernetes does not let the person do
+	ErrClusterInfraForbidden = NewBcode(403, 34003, "the hub's access rules don't let you do this")
+	// ErrSpokeClusterRefused is a change KubeVela would not make to a cluster, with its reason
+	ErrSpokeClusterRefused = NewBcode(400, 34004, "KubeVela refused this")
+	// ErrClusterBlueprintNotExist is a blueprint, or a version of one, that a cluster cannot follow
+	ErrClusterBlueprintNotExist = NewBcode(400, 34005, "there is no such blueprint for this cluster")
+	// ErrSpokeClusterChanged is a cluster somebody else changed at the same moment
+	ErrSpokeClusterChanged = NewBcode(409, 34006, "the cluster was changed at the same time. Try again")
+	// ErrBlueprintRefNeeded is a request that does not say which blueprint a cluster is to follow, nor that it is to follow none
+	ErrBlueprintRefNeeded = NewBcode(400, 34007, "say which blueprint the cluster follows in ref, or null for none")
+)
