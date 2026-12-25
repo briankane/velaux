@@ -25,6 +25,7 @@ import (
 	workflowv1alpha1 "github.com/kubevela/workflow/api/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
+	"github.com/oam-dev/kubevela/pkg/utils/schema"
 	querytypes "github.com/oam-dev/kubevela/pkg/utils/types"
 )
 
@@ -944,15 +945,9 @@ type ListClusterCredentialProvidersResponse struct {
 	Providers []ClusterCredentialProvider `json:"providers"`
 }
 
-// ClusterCredentialProvider gives KubeVela access to clusters. Settings are those at the top of what it takes.
+// ClusterCredentialProvider gives KubeVela access to clusters. Settings is the form for what it takes, from the OpenAPI schema
+// that it registered with, and null where a form cannot hold all of it.
 type ClusterCredentialProvider struct {
-	Name     string                             `json:"name"`
-	Settings []ClusterCredentialProviderSetting `json:"settings,omitempty"`
-}
-
-// ClusterCredentialProviderSetting is a setting as the provider's schema has it.
-type ClusterCredentialProviderSetting struct {
-	Name        string `json:"name"`
-	Description string `json:"description,omitempty"`
-	Required    bool   `json:"required,omitempty"`
+	Name     string                `json:"name"`
+	Settings []*schema.UIParameter `json:"settings"`
 }

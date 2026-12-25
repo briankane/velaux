@@ -34,6 +34,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
+	uischema "github.com/oam-dev/kubevela/pkg/utils/schema"
 
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
@@ -286,11 +287,56 @@ func TestTheCredentialProvidersOfTheHub(t *testing.T) {
 		return &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-system", Name: "cluster-credential-provider-" + name, Labels: map[string]string{"cluster.core.oam.dev/cluster-credential-provider": name}},
 			Data: map[string][]byte{"schema.json": []byte(schema), "ca.crt": []byte(neverShown)}}
 	}
-	h := settingUp(t, gatewaySecret("other"), registration("vcluster", `{"required":["namespace"],"properties":{"name":{"description":"Its name"},"namespace":{}}}`), registration("aws", `not a schema`))
+	h := settingUp(t, gatewaySecret("other"),
+		registration("aws", `{"type":"object","additionalProperties":false,"required":["roleArn","clusterName","tags"],"properties":{
+			"identity":{"type":"string","enum":["podIdentity","irsa"],"default":"podIdentity"},
+			"clusterName":{"type":"string","minLength":1,"description":"Its name"},
+			"roleArn":{"type":"string","pattern":"^arn:"},
+			"timeout":{"type":"integer","minimum":1,"maximum":60},
+			"private":{"type":"boolean"},
+			"audiences":{"type":"array","items":{"type":"string"}},
+			"tags":{"type":"object","additionalProperties":{"type":"string"}},
+			"proxy":{"type":"object","required":["url"],"properties":{"url":{"type":"string"},"port":{"type":"integer"}}}}}`),
+		registration("broken", `not a schema`),
+		registration("open", `{"type":"object","properties":{"anything":{"x-kubernetes-preserve-unknown-fields":true}}}`),
+		registration("nested", `{"type":"object","properties":{"rows":{"type":"array","items":{"type":"array","items":{"type":"string"}}}}}`),
+		registration("untold", `{"type":"object"}`),
+		registration("plain", `{"type":"object","additionalProperties":false}`),
+	)
 	got, err := h.svc.ListClusterCredentialProviders(visiting("niamh"))
 	require.NoError(t, err)
-	assert.Equal(t, []apisv1.ClusterCredentialProvider{{Name: "aws"}, {Name: "vcluster", Settings: []apisv1.ClusterCredentialProviderSetting{{Name: "namespace", Required: true}, {Name: "name", Description: "Its name"}}}}, got.Providers)
 	assert.NotContains(t, shownAs(t, got), neverShown)
+	forms := map[string][]*uischema.UIParameter{}
+	for _, p := range got.Providers {
+		forms[p.Name] = p.Settings
+	}
+	require.Len(t, forms, 6)
+	for _, name := range []string{"broken", "open", "nested", "untold"} {
+		assert.Nil(t, forms[name], "%s has no form", name)
+	}
+	assert.Equal(t, []*uischema.UIParameter{}, forms["plain"], "it takes no settings")
+
+	aws := map[string]*uischema.UIParameter{}
+	var required, types []string
+	for _, s := range forms["aws"] {
+		aws[s.JSONKey] = s
+		types = append(types, s.JSONKey+"="+s.UIType)
+		if s.Validate.Required {
+			required = append(required, s.JSONKey)
+		}
+	}
+	assert.Equal(t, []string{"clusterName", "roleArn", "tags"}, required)
+	assert.ElementsMatch(t, []string{"clusterName=Input", "roleArn=Input", "tags=KV", "identity=Select", "timeout=Number", "private=Switch", "audiences=Strings", "proxy=Group"}, types)
+	assert.Equal(t, "Its name", aws["clusterName"].Description)
+	assert.Equal(t, uint64(1), aws["clusterName"].Validate.MinLength)
+	assert.Equal(t, "^arn:", aws["roleArn"].Validate.Pattern)
+	assert.Equal(t, "podIdentity", aws["identity"].Validate.DefaultValue)
+	assert.Len(t, aws["identity"].Validate.Options, 2)
+	assert.Equal(t, 60.0, *aws["timeout"].Validate.Max)
+	require.Len(t, aws["proxy"].SubParameters, 2)
+	assert.Equal(t, "url", aws["proxy"].SubParameters[0].JSONKey)
+	assert.True(t, aws["proxy"].SubParameters[0].Validate.Required)
+
 	h.fail = func(string, string) error {
 		return apierrors.NewForbidden(schema.GroupResource{Resource: "secrets"}, "", errors.New("no"))
 	}

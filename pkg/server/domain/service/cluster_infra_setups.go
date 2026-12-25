@@ -25,6 +25,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -37,6 +38,7 @@ import (
 	"github.com/oam-dev/kubevela/pkg/multicluster"
 	"github.com/oam-dev/kubevela/pkg/spokecluster/credential"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
+	uischema "github.com/oam-dev/kubevela/pkg/utils/schema"
 
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
@@ -281,29 +283,44 @@ func (s *clusterInfraServiceImpl) ListClusterCredentialProviders(ctx context.Con
 	return out, nil
 }
 
-// providerSettings reads the settings at the top of a provider's schema, those that are required first.
-func providerSettings(schema []byte) []apisv1.ClusterCredentialProviderSetting {
-	var is struct {
-		Required   []string `json:"required"`
-		Properties map[string]struct {
-			Description string `json:"description"`
-		} `json:"properties"`
-	}
-	if json.Unmarshal(schema, &is) != nil {
+// providerSettings is the form for what a provider takes, from the OpenAPI schema that it registered with. It is nil where a
+// form cannot hold all of it, and empty where there is nothing to set.
+func providerSettings(registered []byte) []*uischema.UIParameter {
+	var is openapi3.Schema
+	if is.UnmarshalJSON(registered) != nil || !fitsForm(&is, 0) {
 		return nil
 	}
-	var out []apisv1.ClusterCredentialProviderSetting
-	for _, name := range slices.Sorted(maps.Keys(is.Properties)) {
-		out = append(out, apisv1.ClusterCredentialProviderSetting{Name: name, Description: is.Properties[name].Description, Required: slices.Contains(is.Required, name)})
+	if more := is.AdditionalProperties.Has; len(is.Properties) == 0 && (more == nil || *more) {
+		return nil
 	}
-	slices.SortStableFunc(out, func(a, b apisv1.ClusterCredentialProviderSetting) int {
-		switch {
-		case a.Required == b.Required:
-			return 0
-		case a.Required:
-			return -1
+	return append([]*uischema.UIParameter{}, renderDefaultUISchema(&is)...)
+}
+
+// fitsForm is whether a form has a field for everything a schema takes. Every value needs a type, and what is in a list or a
+// map is a plain value or an object with fields.
+func fitsForm(s *openapi3.Schema, depth int) bool {
+	const deepest = 10
+	of := schemaType(s)
+	if of == "" || depth > deepest {
+		return false
+	}
+	for _, p := range s.Properties {
+		if p == nil || p.Value == nil || !fitsForm(p.Value, depth+1) {
+			return false
 		}
-		return 1
-	})
-	return out
+	}
+	each := s.AdditionalProperties.Schema
+	if of == "array" {
+		each = s.Items
+		if each == nil {
+			return false
+		}
+	}
+	if each == nil {
+		return true
+	}
+	if each.Value == nil || !fitsForm(each.Value, depth+1) {
+		return false
+	}
+	return schemaType(each.Value) != "array" && (schemaType(each.Value) != "object" || len(each.Value.Properties) > 0)
 }

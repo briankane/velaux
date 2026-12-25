@@ -2,9 +2,11 @@ import { expect } from 'chai';
 
 import {
   atATime,
+  connectionForm,
   copied,
   countOf,
   evaluated,
+  evaluatedSettings,
   example,
   fieldChanges,
   isDuration,
@@ -164,5 +166,39 @@ describe('a new pool', () => {
   it('needs a component and a way in', () => {
     expect(missing(template)).to.eql([]);
     expect(missing({ components: [], spec: {} })).to.have.length(2);
+  });
+
+  it('has a form for what a credential provider registered', () => {
+    const field = (jsonKey: string, required: boolean) =>
+      ({ jsonKey, label: jsonKey, sort: 100, uiType: 'Input', validate: { required } } as any);
+    const vcluster = { name: 'vcluster', settings: [field('name', true), field('server', false)] };
+    expect(connectionForm(vcluster, { name: 'a' })).to.equal(vcluster.settings);
+    expect(connectionForm(vcluster, { name: 'a' }, true)?.map((p) => p.validate?.required)).to.deep.equal([
+      false,
+      false,
+    ]);
+    expect(connectionForm(vcluster, { region: 'eu' })).to.equal(undefined);
+    expect(connectionForm({ name: 'any', settings: null })).to.equal(undefined);
+    expect(connectionForm(undefined, { name: 'a' })).to.equal(undefined);
+    expect(connectionForm({ name: 'none', settings: [] })).to.deep.equal([]);
+  });
+
+  it('says what settings are for one cluster', () => {
+    const known = example('web', 'web-1');
+    expect(
+      evaluatedSettings(
+        {
+          name: '$(context.cluster.name)',
+          plain: 'x',
+          port: 1,
+          ca: '$(component.a.ca)',
+          proxy: { hosts: ['$(context.pool.name).io'] },
+        },
+        known
+      )
+    ).to.deep.equal([
+      ['name', 'web-1'],
+      ['proxy.hosts.0', 'web.io'],
+    ]);
   });
 });

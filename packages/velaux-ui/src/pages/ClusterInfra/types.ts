@@ -1,6 +1,13 @@
 // The parts of KubeVela's cluster infrastructure kinds (core.oam.dev/v1beta1) the screens read, as the API has them.
 
-import type { DataFlowItem, ResourceTreeNode, WorkflowMode, WorkflowStep, WorkflowStepStatus } from '@velaux/data';
+import type {
+  DataFlowItem,
+  ResourceTreeNode,
+  UIParam,
+  WorkflowMode,
+  WorkflowStep,
+  WorkflowStepStatus,
+} from '@velaux/data';
 
 import type { OperationPhase, StepStatus, TemplateStep } from '../Operations/types';
 
@@ -642,5 +649,6 @@ export interface SetupToEdit<T> {
 
 export interface CredentialProvider {
   name: string;
-  settings?: Array<{ name: string; description?: string; required?: boolean }>;
+  // settings is the form for what it takes, or null where a form cannot hold all of it.
+  settings?: UIParam[] | null;
 }

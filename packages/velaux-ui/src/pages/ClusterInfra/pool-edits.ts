@@ -1,7 +1,10 @@
+import type { UIParam } from '@velaux/data';
+
 import type { ExpressionVariable } from '../../extends/ExpressionEditor/completion';
 import { versionOf } from './model';
 import type {
   BlueprintRef,
+  CredentialProvider,
   Pool,
   RequirementStatus,
   SpecChange,
@@ -175,6 +178,32 @@ export const example = (
   'context.cluster.name': cluster,
   ...Object.fromEntries(Object.entries(labels).map(([k, v]) => [`context.cluster.labels.${k}`, v])),
 });
+
+// connectionForm is the form for the settings of a credential provider, or undefined where they are written as YAML: the
+// provider is not registered, a form cannot hold all it takes, or something is set that it does not take. elsewhere is
+// whether the rest of the settings are read from somewhere else, so that nothing has to be filled in here.
+export function connectionForm(
+  provider: CredentialProvider | undefined,
+  config: Record<string, unknown> = {},
+  elsewhere = false
+): UIParam[] | undefined {
+  const all = provider?.settings;
+  if (!all || Object.keys(config).some((k) => !all.some((p) => p.jsonKey === k))) {
+    return undefined;
+  }
+  return elsewhere ? all.map((p) => ({ ...p, validate: { ...p.validate, required: false } })) : all;
+}
+
+// evaluatedSettings is each setting with an expression in it as it is for one cluster, by its path.
+export function evaluatedSettings(of: unknown, known: Record<string, string>, path = ''): Array<[string, string]> {
+  if (typeof of === 'string') {
+    const at = of.includes('$(') ? evaluated(of, known) : undefined;
+    return at === undefined ? [] : [[path, at]];
+  }
+  return of && typeof of === 'object'
+    ? Object.entries(of).flatMap(([k, v]) => evaluatedSettings(v, known, path ? `${path}.${k}` : k))
+    : [];
+}
 
 const variable = (name: string, type: string, description?: string, children?: ExpressionVariable[]) => ({
   name,

@@ -1,13 +1,13 @@
-import { Button, Dialog, NumberPicker, Select } from '@alifd/next';
+import { Button, Dialog, Input, NumberPicker, Select } from '@alifd/next';
+import type { UIParam } from '@velaux/data';
 import { Link } from 'dva/router';
-import React, { useEffect, useState } from 'react';
-import { AiOutlineDelete, AiOutlinePlus } from 'react-icons/ai';
+import React, { useEffect, useRef, useState } from 'react';
+import { AiOutlinePlus } from 'react-icons/ai';
 
 import { listClusterApplications, listCredentialProviders } from '../../api/clusterInfra';
-import { RowAction } from '../../components/RowAction';
 import { Translation } from '../../components/Translation';
 import { TypeLabel } from '../../components/TypeLabel';
-import ExpressionEditor from '../../extends/ExpressionEditor';
+import UISchema from '../../components/UISchema';
 import { splitType } from '../../utils/definitionVersion';
 import { locale } from '../../utils/locale';
 import {
@@ -22,12 +22,14 @@ import {
   TextField,
   YamlChanges,
 } from './editing';
-import { changesBySection, dropComponent, putNamed } from './edits';
+import { blank, changesBySection, dropComponent, putNamed } from './edits';
 import { blueprintLink, clusterLink, memberLabel, versionOf } from './model';
 import { ComponentDialog, ComponentTrait, reading } from './plane-parts';
 import {
   atATime,
+  connectionForm,
   evaluated,
+  evaluatedSettings,
   example,
   labelsError,
   memberOf,
@@ -76,64 +78,84 @@ const ask = (name: string, onOk: () => void) =>
     onOk,
   });
 
-type Row = { key: string; value: string };
+type Settings = { provider: string; config: Record<string, any>; form?: UIParam[]; text?: string };
 
 const ConnectionDialog = (props: { of: Subject; template: WrittenTemplate; onSave: Change; onClose: () => void }) => {
   const { of, template } = props;
   const { spec } = template;
   const was = spec.credential?.credentialProvider;
-  const [providers, setProviders] = useState<CredentialProvider[]>([]);
-  const [provider, setProvider] = useState(was?.name || '');
+  const [providers, setProviders] = useState<CredentialProvider[]>();
+  const [settings, setSettings] = useState<Settings>({ provider: was?.name || '', config: {} });
   const [policy, setPolicy] = useState(spec.deletionPolicy || 'detach');
-  const plain = Object.values(was?.config || {}).every((v) => typeof v === 'string');
-  const [rows, setRows] = useState<Row[]>(
-    plain ? Object.entries(was?.config || {}).map(([key, value]) => ({ key, value: value as string })) : []
-  );
-  const [text, setText] = useState(plain ? undefined : asYAML(was?.config));
   const [every, setEvery] = useState(spec.probeIntervalSeconds || 30);
   const [after, setAfter] = useState(spec.probeTimeoutSeconds || 10);
-  const [adding, setAdding] = useState<string>();
   const [tried, setTried] = useState(false);
-  useEffect(() => {
-    // Without them a provider's name is typed.
-    listCredentialProviders()
-      .then((r) => setProviders(r?.providers || []))
-      .catch(() => undefined);
-  }, []);
-  const known = providers.find((p) => p.name === provider);
-  const setting = (key: string) => known?.settings?.find((s) => s.name === key);
-  const env = reading('component', poolVariables(template, of.requirements, true));
-  const cluster = memberOf(of.name, of.pool);
-  const over = example(of.name, cluster, template.labels);
-  const add = (key: string) => {
-    if (key.trim() && !rows.some((r) => r.key === key.trim())) {
-      setRows([...rows, { key: key.trim(), value: '' }]);
-    }
-    setAdding(undefined);
+  const form = useRef<UISchema>(null);
+  const { provider, config, text } = settings;
+  // What the form can hold is settled as a provider is chosen, so that typing never swaps it for the code.
+  const choose = (all: CredentialProvider[], name: string, set: Record<string, any> = {}) => {
+    const shown = connectionForm(
+      all.find((p) => p.name === name),
+      set,
+      !!was?.configFrom && name === was.name
+    );
+    setSettings({ provider: name, config: set, form: shown, text: shown ? undefined : asYAML(set) });
   };
-  const choices = (known?.settings || []).filter((s) => !rows.some((r) => r.key === s.name));
-  const lacks = (key: string) => !!setting(key)?.required && !rows.find((r) => r.key === key)?.value.trim();
+  useEffect(() => {
+    const opened = (all: CredentialProvider[]) => {
+      setProviders(all);
+      choose(all, was?.name || '', was?.config);
+    };
+    listCredentialProviders()
+      .then((r) => opened(r?.providers || []))
+      .catch(() => opened([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const change = (name: string) => {
+    const takes = providers?.find((p) => p.name === name)?.settings;
+    const before = name === was?.name ? was.config || {} : config;
+    // A setting that both take stays as it is.
+    choose(
+      providers || [],
+      name,
+      name === was?.name || !takes
+        ? before
+        : Object.fromEntries(Object.entries(before).filter(([k]) => takes.some((p) => p.jsonKey === k)))
+    );
+  };
+  const registered = (providers || []).map((p) => p.name);
+  const cluster = memberOf(of.name, of.pool);
+  const previews = evaluatedSettings(
+    text === undefined ? config : fromYAML(text),
+    example(of.name, cluster, template.labels)
+  );
   return (
     <EditDialog
       title="Connection"
       ok="Done"
+      disabled={!providers}
       onSave={async () => {
         setTried(true);
-        const config =
-          text === undefined ? Object.fromEntries(rows.map((r) => [r.key, r.value.trim()])) : fromYAML(text);
-        if (!config) {
+        // The form checks every field once it knows that all were submitted.
+        await Promise.resolve();
+        const refused = await new Promise<unknown>((done) =>
+          form.current ? form.current.validate(done) : done(undefined)
+        );
+        const all = text === undefined ? config : fromYAML(text);
+        if (!all) {
           throw { Message: t('The settings are not valid YAML') };
         }
-        if (!provider || (text === undefined && rows.some((r) => lacks(r.key)))) {
+        if (!provider || refused) {
           throw { Message: t('Check the highlighted fields') };
         }
+        const set = Object.fromEntries(Object.entries(all).filter(([, v]) => !blank(v)));
         const { config: _config, configFrom, ...rest } = was || { name: '' };
         const credential: WrittenConnection = {
           type: 'credentialProvider',
           credentialProvider: {
             ...rest,
             name: provider,
-            ...(Object.keys(config).length && { config }),
+            ...(Object.keys(set).length && { config: set }),
             ...(configFrom && provider === was?.name && { configFrom }),
           },
         };
@@ -153,23 +175,30 @@ const ConnectionDialog = (props: { of: Subject; template: WrittenTemplate; onSav
       <Field
         label="Credential Provider"
         required
-        error={tried && !provider && 'This field is required.'}
+        error={
+          tried && !provider
+            ? 'This field is required.'
+            : !!registered.length && !!provider && !registered.includes(provider) && 'Not registered on this hub'
+        }
         help={t('How KubeVela gets access to each cluster')}
       >
-        <Select.AutoComplete
-          value={provider}
-          style={{ width: '100%' }}
-          aria-label="Credential Provider"
-          dataSource={providers.map((p) => p.name)}
-          filterLocal={false}
-          onChange={(v: string) => {
-            setProvider(v);
-            const needs = providers.find((p) => p.name === v)?.settings?.filter((s) => s.required) || [];
-            if (text === undefined && rows.every((r) => !r.value)) {
-              setRows(needs.map((s) => ({ key: s.name, value: '' })));
-            }
-          }}
-        />
+        {registered.length || !providers ? (
+          <Select
+            value={provider || undefined}
+            style={{ width: '100%' }}
+            aria-label="Credential Provider"
+            state={providers ? undefined : 'loading'}
+            dataSource={[...new Set([...registered, ...(provider ? [provider] : [])])]}
+            onChange={change}
+          />
+        ) : (
+          // Whoever may not see which are registered types the name.
+          <Input
+            value={provider}
+            aria-label="Credential Provider"
+            onChange={(v: string) => setSettings({ ...settings, provider: v.trim() })}
+          />
+        )}
       </Field>
       <Field label="When a Cluster Is Removed" help={t('The credentials that the hub reaches the cluster with')}>
         <Select
@@ -180,65 +209,37 @@ const ConnectionDialog = (props: { of: Subject; template: WrittenTemplate; onSav
           onChange={(v: 'detach' | 'orphan') => setPolicy(v)}
         />
       </Field>
-      <GroupHead aside={text === undefined && <Button onClick={() => setAdding('')}>{t('Add Setting')}</Button>}>
-        Provider Settings
-      </GroupHead>
-      {text !== undefined && (
-        <div className="ci-wide ci-edit-group">
-          <CodeField language="yaml" value={text} onChange={setText} />
-        </div>
-      )}
-      {text === undefined &&
-        rows.map((r) => {
-          const shown = r.value.includes('$(') ? evaluated(r.value, over) : undefined;
-          const help = [setting(r.key)?.description, shown && `${say('On {{cluster}}:', { cluster })} ${shown}`];
-          return (
-            <Field
-              key={r.key}
-              label={r.key}
-              required={setting(r.key)?.required}
-              error={tried && lacks(r.key) && 'This field is required.'}
-              help={help.filter(Boolean).join('. ')}
-            >
-              <div className="ci-setting" data-setting={r.key}>
-                <ExpressionEditor
-                  appName=""
-                  surface="component"
-                  unchecked
-                  env={env.env}
-                  value={r.value}
-                  onChange={(value) => setRows((all) => all.map((x) => (x.key === r.key ? { ...x, value } : x)))}
-                />
-                <RowAction
-                  icon={<AiOutlineDelete />}
-                  label="Delete"
-                  danger
-                  onClick={() => setRows(rows.filter((x) => x.key !== r.key))}
-                />
-              </div>
-            </Field>
-          );
-        })}
-      {text === undefined && !rows.length && adding === undefined && (
-        <div className="ci-wide op-help ci-edit-group">{t('No settings')}</div>
-      )}
-      {adding !== undefined && (
-        <Field label="Setting" help={choices.find((s) => s.name === adding)?.description}>
-          <div className="ci-setting">
-            <Select.AutoComplete
-              autoFocus
-              value={adding}
-              style={{ width: '100%' }}
-              placeholder={t('Name')}
-              aria-label="Setting"
-              dataSource={choices.map((s) => s.name)}
-              onChange={(v: string) => setAdding(v)}
+      <GroupHead>Provider Settings</GroupHead>
+      {providers && (
+        <div className="ci-wide ci-edit-group ci-provider-settings">
+          {settings.form?.length === 0 && <div className="op-help">{t('Nothing to set')}</div>}
+          {!!settings.form?.length && (
+            <UISchema
+              key={provider}
+              ref={form}
+              mode="edit"
+              submitted={tried}
+              uiSchema={settings.form}
+              definition={{ type: 'credential-provider', name: provider, description: '' }}
+              value={config}
+              onChange={(v: any) => setSettings((now) => ({ ...now, config: v || {} }))}
+              expressions={reading('component', poolVariables(template, of.requirements, true))}
             />
-            <Button disabled={!adding.trim()} onClick={() => add(adding)}>
-              {t('Add')}
-            </Button>
-          </div>
-        </Field>
+          )}
+          {text !== undefined && (
+            <CodeField language="yaml" value={text} onChange={(v) => setSettings((now) => ({ ...now, text: v }))} />
+          )}
+          {!!previews.length && (
+            <div className="op-help ci-previews">
+              {say('On {{cluster}}:', { cluster })}
+              {previews.map(([path, value]) => (
+                <div key={path}>
+                  {path}: <code>{value}</code>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       )}
       <GroupHead>Health Checks</GroupHead>
       <Field label="Check Every">
