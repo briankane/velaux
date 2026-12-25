@@ -404,7 +404,6 @@ export const PlaneStepsStudio = connect()(
     // The steps are edited from what was read when the page opened, and saved over nothing newer.
     const [from] = useState(editing.edit);
     const version = React.useRef(from.version);
-    const own = !!from.steps?.length;
     return (
       <StepsStudio
         name={p.metadata.name}
@@ -423,7 +422,7 @@ export const PlaneStepsStudio = connect()(
         notice={
           <>
             {props.below}
-            {!own && (
+            {!editing.edit.steps?.length && (
               <div className="op-line tone-neutral">
                 {t('Without steps, each component is installed once those it depends on are healthy.')}
               </div>
