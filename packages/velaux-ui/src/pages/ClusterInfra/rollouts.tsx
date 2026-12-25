@@ -13,27 +13,38 @@ import { stepStatus } from '../../components/PipelineGraph/status';
 import { Translation } from '../../components/Translation';
 import { locale } from '../../utils/locale';
 import { ago, person, took, when } from '../Operations/model';
-import { NewRollout } from './chain';
 import {
   blueprintLink,
   clusterLink,
   isOver,
   namespaceOf,
-  nested,
-  nestedSpec,
   rolloutClusterState,
   rolloutLink,
   rolloutState,
   strategyLink,
   versionOf,
 } from './model';
+import {
+  childAt,
+  childrenOf,
+  nested,
+  nestedSpec,
+  parentOf,
+  passedOver,
+  rolloutOf,
+  targetsOf,
+  toCome,
+  writtenStep,
+} from './nesting';
+import { NewRollout } from './new-rollout';
 import { RolloutPlanes } from './planes';
-import { Badge, Fact, FitGraph, Loaded, Section, t } from './shared';
-import type { Rollout, RolloutAction, RolloutCluster } from './types';
+import { Badge, Fact, FitGraph, Loaded, Section, t, Tag } from './shared';
+import type { BlueprintRef, Rollout, RolloutAction, RolloutChild, RolloutCluster, RolloutCounts } from './types';
 
-// Progress is how many of a rollout's clusters are there, and how many failed or were put back.
-const Progress = ({ r }: { r: Rollout }) => {
-  const { total = 0, updated = 0, failed = 0, putBack = 0 } = r.status.counts || {};
+// Progress is how many of a rollout's clusters are there, and how many failed or were put back. There are more to come
+// where not every rollout it is to start has been.
+const Progress = ({ counts, more }: { counts?: RolloutCounts; more?: boolean }) => {
+  const { total = 0, updated = 0, failed = 0, putBack = 0 } = counts || {};
   if (!total) {
     return <span className="row-list-muted">-</span>;
   }
@@ -49,7 +60,7 @@ const Progress = ({ r }: { r: Rollout }) => {
       </span>
       <span>
         {updated} <Translation>of</Translation> {total}
-        {r.rollouts?.some((c) => !c.status.phase) && !isOver(r) && ` ${t('so far')}`}
+        {more && ` ${t('so far')}`}
         {rest && <span className="op-error"> {rest}</span>}
       </span>
     </span>
@@ -66,65 +77,117 @@ export const RolloutTabs = (props: { active: 'rollouts' | 'strategies'; extra?: 
   </>
 );
 
+const more = (r: Rollout) => !isOver(r) && toCome(r).length > 0;
+
+const StrategyLink = (props: { name: string; namespace?: string }) => (
+  <Link to={strategyLink(props.name, props.namespace)}>{props.name}</Link>
+);
+
 // strategyOf is what a rollout's steps came from.
 const strategyOf = (r: Rollout) =>
   r.spec.strategyRef ? (
-    <Link to={strategyLink(r.spec.strategyRef.name, r.metadata.namespace)}>{r.spec.strategyRef.name}</Link>
+    <StrategyLink name={r.spec.strategyRef.name} namespace={r.metadata.namespace} />
   ) : (
     t(r.spec.workflow ? 'Its Own Steps' : 'All at Once')
   );
 
-// stateOf is how a rollout stands. One its parent has not started yet has no phase.
-const stateOf = (r: Rollout, over = false) =>
-  r.status.phase || !r.parent
-    ? rolloutState(r.status.phase)
-    : { tone: 'neutral' as const, label: over ? 'Not Started' : 'Waiting' };
+const strategyOfChild = (r: Rollout, c: RolloutChild) =>
+  c.strategy ? <StrategyLink name={c.strategy} namespace={r.metadata.namespace} /> : t('All at Once');
 
-const startedAt = (r: Rollout) => r.status.startTime || (r.parent ? undefined : r.metadata.creationTimestamp);
+// notStarted is how a blueprint stands in a rollout that has started none of it: it waits, unless the rollout is over.
+const notStarted = (r: Rollout) => ({ tone: 'neutral' as const, label: isOver(r) ? 'Not Started' : 'Waiting' });
 
-// RolloutRow is a rollout, or, of a rollout, one that its steps start.
-const RolloutRow = ({ r, of }: { r: Rollout; of?: Rollout }) => {
+const Ago = (props: { from?: string; to?: string }) => (
+  <span className="op-time">
+    <span>{props.from ? ago(props.from) : '-'}</span>
+    {props.to && (
+      <span className="row-list-type">
+        <Translation>Took</Translation> {took(props.from, props.to)}
+      </span>
+    )}
+  </span>
+);
+
+const BlueprintAt = (props: { name: string; revision?: string; namespace?: string }) => (
+  <span className="ci-stack">
+    <Link to={blueprintLink(props.name, props.namespace)}>{props.name}</Link>
+    <span className="row-list-type">{versionOf(props.revision)}</span>
+  </span>
+);
+
+const count = (n: number, one: string, many: string) => `${n} ${t(n === 1 ? one : many)}`;
+
+const RolloutRow = ({ r }: { r: Rollout }) => {
+  const { name, namespace, creationTimestamp } = r.metadata;
   const target = r.spec.targetBlueprint;
-  const name = target && of ? r.parent?.step : r.metadata.name;
+  const targets = targetsOf(r).length;
   return (
-    <div className={`row-list-row ${of ? 'ci-child' : ''}`} data-rollout={r.metadata.name}>
+    <div className="row-list-row" data-rollout={name}>
       <div className="row-list-main">
-        {of && !r.status.phase ? (
-          <span className="row-list-title">{name}</span>
-        ) : (
-          <Link className="row-list-title" to={rolloutLink(r.metadata.name, r.metadata.namespace)}>
-            {name}
-          </Link>
-        )}
+        <Link className="row-list-title" to={rolloutLink(name, namespace)}>
+          {name}
+        </Link>
         {target ? (
-          <span className="ci-stack">
-            <Link to={blueprintLink(target.name, r.metadata.namespace)}>{target.name}</Link>
-            <span className="row-list-type">{versionOf(r.status.targetRevision || target.revision)}</span>
-          </span>
+          <BlueprintAt name={target.name} revision={r.status.targetRevision || target.revision} namespace={namespace} />
         ) : (
           <span>
-            {r.rollouts?.length || 0} <Translation>in turn</Translation>
+            {targets ? count(targets, 'Blueprint', 'Blueprints') : count(childrenOf(r).length, 'Rollout', 'Rollouts')}
           </span>
         )}
-        <span className="ci-stack">
-          <span>
-            <Badge state={stateOf(r, of && isOver(of))} title={r.status.message} />
-          </span>
+        <span>
+          <Badge state={rolloutState(r.status.phase)} title={r.status.message} />
         </span>
-        <Progress r={r} />
+        <Progress counts={r.status.counts} more={more(r)} />
         <span>{strategyOf(r)}</span>
-        <span className="op-time">
-          <span>{startedAt(r) ? ago(startedAt(r)) : '-'}</span>
-          {r.status.completionTime && (
-            <span className="row-list-type">
-              <Translation>Took</Translation> {took(r.status.startTime, r.status.completionTime)}
-            </span>
-          )}
-        </span>
-        <span>{of ? '' : person(r.spec.invoker?.user)}</span>
+        <Ago from={r.status.startTime || creationTimestamp} to={r.status.completionTime} />
+        <span>{person(r.spec.invoker?.user)}</span>
       </div>
     </div>
   );
+};
+
+// ChildRow is a rollout that r started.
+const ChildRow = ({ r, c }: { r: Rollout; c: RolloutChild }) => (
+  <div className="row-list-row ci-child" data-rollout={c.name}>
+    <div className="row-list-main">
+      <Link className="row-list-title" to={rolloutLink(c.name, r.metadata.namespace)}>
+        {c.name}
+      </Link>
+      <BlueprintAt name={c.blueprint} revision={c.revision} namespace={r.metadata.namespace} />
+      <span>
+        <Badge state={rolloutState(c.phase)} title={c.message} />
+      </span>
+      <Progress counts={c.counts} />
+      <span>{strategyOfChild(r, c)}</span>
+      <Ago from={c.startTime} to={c.completionTime} />
+      <span />
+    </div>
+  </div>
+);
+
+// ToComeRow is a blueprint that r is for and has started no rollout of.
+const ToComeRow = ({ r, b }: { r: Rollout; b: BlueprintRef }) => (
+  <div className="row-list-row ci-child" data-to-come={b.name}>
+    <div className="row-list-main">
+      <span className="row-list-title row-list-muted">-</span>
+      <BlueprintAt name={b.name} revision={b.revision} namespace={r.metadata.namespace} />
+      <span>
+        <Badge state={notStarted(r)} />
+      </span>
+      <Progress />
+      <span className="row-list-muted">-</span>
+      <Ago />
+      <span />
+    </div>
+  </div>
+);
+
+const keyOf = (r: Rollout, name = r.metadata.name) => `${r.metadata.namespace}/${name}`;
+
+// onTheirOwn are the rollouts to list by themselves: each but those shown under the one that started them.
+const onTheirOwn = (rollouts: Rollout[]) => {
+  const shown = new Set(rollouts.flatMap((r) => childrenOf(r).map((c) => keyOf(r, c.name))));
+  return rollouts.filter((r) => !parentOf(r) || !shown.has(keyOf(r)));
 };
 
 export const ClusterRollouts = () => (
@@ -141,16 +204,17 @@ export const ClusterRollouts = () => (
                 </span>
               ))}
             </div>
-            {rollouts
-              .filter((r) => !r.parent)
-              .map((r) => (
-                <React.Fragment key={`${r.metadata.namespace}/${r.metadata.name}`}>
-                  <RolloutRow r={r} />
-                  {(r.rollouts || []).map((c) => (
-                    <RolloutRow key={c.metadata.name} r={c} of={r} />
-                  ))}
-                </React.Fragment>
-              ))}
+            {onTheirOwn(rollouts).map((r) => (
+              <React.Fragment key={keyOf(r)}>
+                <RolloutRow r={r} />
+                {childrenOf(r).map((c) => (
+                  <ChildRow key={c.name} r={r} c={c} />
+                ))}
+                {toCome(r).map((b) => (
+                  <ToComeRow key={b.name} r={r} b={b} />
+                ))}
+              </React.Fragment>
+            ))}
           </div>
         ) : (
           <Empty message={<Translation>Nothing has been rolled out yet. Start one from a blueprint.</Translation>} />
@@ -170,7 +234,10 @@ const actions: Array<{ action: RolloutAction; label: string; ask?: string }> = [
   },
 ];
 
-const stepTitle = (r: Rollout, name: string) => r.status.steps?.find((s) => s.name === name)?.meta?.alias || name;
+const stepTitle = (r: Rollout, name: string) => {
+  const step = writtenStep(r, name);
+  return (step?.name === name && step.meta?.alias) || name;
+};
 
 const ClustersOf = ({ r, clusters }: { r: Rollout; clusters: RolloutCluster[] }) => (
   <div className="row-list ci-rollout-clusters">
@@ -200,80 +267,123 @@ const ClustersOf = ({ r, clusters }: { r: Rollout; clusters: RolloutCluster[] })
   </div>
 );
 
-// Children are the rollouts that a rollout's steps start, each with its clusters once it is opened.
+// Children are the rollouts that r started, each with its clusters once it is opened, then what it has still to start.
 const Children = ({ r, picked, onPick }: { r: Rollout; picked?: string; onPick: (name?: string) => void }) => (
   <Section title="Rollouts">
     <div className="row-list ci-child-rollouts">
       <div className="row-list-head">
-        {['Blueprint', 'Version', 'Status', 'Clusters Moved', 'Strategy', 'Message'].map((h) => (
+        {['Blueprint', 'Version', 'Step', 'Status', 'Clusters Moved', 'Strategy', 'Message'].map((h) => (
           <span key={h}>
             <Translation>{h}</Translation>
           </span>
         ))}
       </div>
-      {(r.rollouts || []).map((c) => {
-        const from = Array.from(new Set((c.status.clusters || []).map((x) => x.from).filter(Boolean)));
-        const to = versionOf(c.status.targetRevision || c.spec.targetBlueprint?.revision);
-        const open = c.metadata.name === picked;
+      {childrenOf(r).map((c) => {
+        const child = rolloutOf(r, c);
+        const clusters = child?.status.clusters || [];
+        const from = Array.from(new Set(clusters.map((x) => x.from).filter(Boolean)));
+        const to = versionOf(c.revision);
+        const open = c.name === picked;
         return (
-          <div className={`row-list-row ${open ? 'expanded' : ''}`} key={c.metadata.name} data-child={c.metadata.name}>
-            <div className="row-list-main" onClick={() => onPick(open ? undefined : c.metadata.name)}>
-              <span className="row-list-title">{c.spec.targetBlueprint?.name}</span>
-              <span>{from.length === 1 ? `${versionOf(from[0])} → ${to}` : to}</span>
-              <span>
-                <Badge state={stateOf(c, isOver(r))} />
+          <div className={`row-list-row ${open ? 'expanded' : ''}`} key={c.name} data-child={c.name}>
+            <div className="row-list-main" onClick={() => onPick(open ? undefined : c.name)}>
+              <span className="ci-stack">
+                <span className="row-list-title">{c.blueprint}</span>
+                <span className="row-list-type">{c.name}</span>
               </span>
-              <Progress r={c} />
-              <span>{strategyOf(c)}</span>
-              <span className={c.status.phase === 'Failed' ? 'op-error' : 'row-list-type'}>{c.status.message}</span>
+              <span>{from.length === 1 && versionOf(from[0]) !== to ? `${versionOf(from[0])} → ${to}` : to}</span>
+              <span>{stepTitle(r, c.step)}</span>
+              <span>
+                <Badge state={rolloutState(c.phase)} />
+              </span>
+              <Progress counts={c.counts} />
+              <span>{strategyOfChild(r, c)}</span>
+              <span className={c.phase === 'Failed' ? 'op-error' : 'row-list-type'}>{c.message}</span>
             </div>
             {open && (
               <div className="ci-child-detail">
-                {c.status.clusters?.length ? (
-                  <ClustersOf r={c} clusters={c.status.clusters} />
-                ) : (
-                  <span className="row-list-muted">
-                    <Translation>Its clusters are picked when it starts.</Translation>
-                  </span>
-                )}
-                {c.status.phase && (
-                  <Link to={rolloutLink(c.metadata.name, c.metadata.namespace)}>
-                    <Translation>Open This Rollout</Translation>
-                  </Link>
-                )}
+                {child && clusters.length > 0 && <ClustersOf r={child} clusters={clusters} />}
+                <Link to={rolloutLink(c.name, r.metadata.namespace)}>
+                  <Translation>Open This Rollout</Translation>
+                </Link>
               </div>
             )}
           </div>
         );
       })}
+      {toCome(r).map((b) => (
+        <div className="row-list-row" key={b.name} data-to-come={b.name}>
+          <div className="row-list-main">
+            <span className="row-list-title">{b.name}</span>
+            <span>{versionOf(b.revision)}</span>
+            <span className="row-list-muted">-</span>
+            <span>
+              <Badge state={notStarted(r)} />
+            </span>
+            <Progress />
+            <span className="row-list-muted">-</span>
+            <span className="row-list-type">
+              {t(isOver(r) ? 'No step started it' : 'Its clusters are picked when it starts.')}
+            </span>
+          </div>
+        </div>
+      ))}
     </div>
   </Section>
 );
 
-// marksOf is how many clusters of a step, or of the rollout it starts, are there.
+// marksOf is how many clusters of a step, or of the rollout it started, are there.
 const marksOf = (r: Rollout, x: WorkflowStepStatus) => {
-  const inside = r.rollouts?.find((c) => c.parent?.step === x.name || x.id?.startsWith(`${c.metadata.name}/`));
-  const mine =
-    inside && inside.parent?.step === x.id
-      ? inside.status.clusters || []
-      : ((inside || r).status.clusters || []).filter((c) => c.step === x.name);
-  const there = mine.filter((c) => c.status === 'Moved' && !c.putBack).length;
-  const back = mine.filter((c) => c.putBack).length;
-  return mine.length ? (
+  const c = childAt(r, x.id);
+  const start = c?.name === x.id ? c : undefined;
+  const mine = ((c ? rolloutOf(r, c) : r)?.status.clusters || []).filter((k) => k.step === x.name);
+  const total = start ? start.counts?.total || 0 : mine.length;
+  const back = start ? start.counts?.putBack || 0 : mine.filter((k) => k.putBack).length;
+  const there = start ? start.counts?.updated || 0 : mine.filter((k) => k.status === 'Moved' && !k.putBack).length;
+  if (!start && !total) {
+    return null;
+  }
+  return (
     <span className="op-graph-children">
-      {back
-        ? `${back} ${t('put back')}`
-        : `${there} ${t('of')} ${mine.length} ${t(mine.length === 1 ? 'cluster' : 'clusters')}`}
+      {[
+        start && `${start.blueprint} ${versionOf(start.revision)}`,
+        total &&
+          (back
+            ? `${back} ${t('put back')}`
+            : `${there} ${t('of')} ${total} ${t(total === 1 ? 'cluster' : 'clusters')}`),
+      ]
+        .filter(Boolean)
+        .join(' · ')}
     </span>
-  ) : null;
+  );
 };
+
+// badgeOf is how a step stands or, where it started a rollout, how that does.
+const badgeOf = (r: Rollout, x: WorkflowStepStatus) => {
+  const c = childrenOf(r).find((k) => k.name === x.id);
+  return c
+    ? rolloutState(c.phase)
+    : x.phase === 'suspending'
+    ? { ...stepStatus(x), tone: 'suspended' as const }
+    : stepStatus(x);
+};
+
+const labelOf = (r: Rollout, x: WorkflowStepStatus) =>
+  childrenOf(r).some((c) => c.name === x.id)
+    ? { label: 'Rollout' }
+    : childrenOf(r).some((c) => c.step === x.name)
+    ? { label: 'Rollouts', holds: ['rollout', 'rollouts'] as [string, string] }
+    : undefined;
 
 const RolloutView = ({ r, reload }: { r: Rollout; reload: () => void }) => {
   const [step, setStep] = useState<string>();
   const { status, spec, metadata } = r;
   const s = rolloutState(status.phase);
-  const children = r.rollouts || [];
-  const [child, setChild] = useState(children.find((c) => c.status.phase && !isOver(c))?.metadata.name);
+  const children = childrenOf(r);
+  const targets = targetsOf(r);
+  const parent = parentOf(r);
+  const startsOthers = !!(children.length || targets.length);
+  const [child, setChild] = useState(children.find((c) => !c.completionTime)?.name);
   const clusters = status.clusters || [];
   const target = spec.targetBlueprint;
   const shown = step ? clusters.filter((c) => c.step === step) : clusters;
@@ -287,8 +397,8 @@ const RolloutView = ({ r, reload }: { r: Rollout; reload: () => void }) => {
       <PageHeader
         breadcrumb={[
           { to: '/cluster-rollouts', title: 'Rollouts' },
-          ...(r.parent ? [{ to: rolloutLink(r.parent.name, metadata.namespace), title: r.parent.name }] : []),
-          { title: r.parent?.step || metadata.name },
+          ...(parent ? [{ to: rolloutLink(parent.name, metadata.namespace), title: parent.name }] : []),
+          { title: metadata.name },
         ]}
         title={target ? `${target.name} ${versionOf(status.targetRevision)}` : metadata.name}
         actions={actions
@@ -338,21 +448,33 @@ const RolloutView = ({ r, reload }: { r: Rollout; reload: () => void }) => {
       <div className="environment-bar">
         <dl className="op-facts ci-facts">
           <Fact label="Clusters Moved">
-            <Progress r={r} />
+            <Progress counts={status.counts} more={more(r)} />
           </Fact>
           {target ? (
             <Fact label="Blueprint">
               <Link to={blueprintLink(target.name, metadata.namespace)}>{target.name}</Link>
             </Fact>
           ) : (
-            <Fact label="Rollouts Done">
-              {children.filter((c) => c.status.phase === 'Succeeded').length} <Translation>of</Translation>{' '}
-              {children.length}
-            </Fact>
+            <>
+              {targets.length > 0 && (
+                <Fact label="Blueprints">
+                  {targets.map((b) => (
+                    <Tag key={b.name}>
+                      <Link to={blueprintLink(b.name, metadata.namespace)}>{b.name}</Link> {versionOf(b.revision)}
+                    </Tag>
+                  ))}
+                </Fact>
+              )}
+              <Fact label="Rollouts Done">
+                {children.filter((c) => c.phase === 'Succeeded').length} <Translation>of</Translation>{' '}
+                {children.length + toCome(r).length}
+                {!targets.length && !isOver(r) && ` ${t('so far')}`}
+              </Fact>
+            </>
           )}
-          {r.parent && (
+          {parent && (
             <Fact label="Part Of">
-              <Link to={rolloutLink(r.parent.name, metadata.namespace)}>{r.parent.name}</Link>
+              <Link to={rolloutLink(parent.name, metadata.namespace)}>{parent.name}</Link>
             </Fact>
           )}
           <Fact label="Strategy">{strategyOf(r)}</Fact>
@@ -371,24 +493,28 @@ const RolloutView = ({ r, reload }: { r: Rollout; reload: () => void }) => {
                 name={metadata.name}
                 steps={nested(r)}
                 spec={nestedSpec(r)}
-                groupLabel={children.length ? 'Rollout' : undefined}
+                groupLabel={(x) => labelOf(r, x)}
                 selectGroups={!!children.length}
                 mode="StepByStep"
                 zoom={zoom}
-                selected={children.find((c) => c.metadata.name === child)?.parent?.step || step}
-                badge={(x) => (x.phase === 'suspending' ? { ...stepStatus(x), tone: 'suspended' } : stepStatus(x))}
+                selected={child || step}
+                badge={(x) => badgeOf(r, x)}
                 marks={(x) => marksOf(r, x)}
                 onNodeClick={(x) => {
-                  // In a rollout of rollouts, a step stands for the one it starts, or is in.
-                  const at = children.find((c) => c.parent?.step === x.name || x.id?.startsWith(`${c.metadata.name}/`));
-                  at ? setChild(at.metadata.name) : setStep(x.name === step ? undefined : x.name);
+                  const at = childAt(r, x.id);
+                  at ? setChild(at.name) : setStep(x.name === step ? undefined : x.name);
                 }}
               />
             )}
           </FitGraph>
         </div>
+        {passedOver(r).map((x) => (
+          <div className="op-line tone-neutral ci-passed-over" key={x.name}>
+            <strong>{stepTitle(r, x.name)}</strong>: {x.message}
+          </div>
+        ))}
       </Section>
-      {children.length ? (
+      {startsOthers ? (
         <Children r={r} picked={child} onPick={setChild} />
       ) : (
         <>

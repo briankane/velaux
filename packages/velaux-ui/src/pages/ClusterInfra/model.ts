@@ -1,10 +1,11 @@
 import { isEqual } from 'lodash';
 
 import type { Tone } from '../../components/StatusBadge';
-import type { WorkflowStep, WorkflowStepStatus } from '@velaux/data';
+import type { WorkflowStep } from '@velaux/data';
 import type {
   Blueprint,
   BlueprintPlane,
+  BlueprintRef,
   BlueprintSpec,
   FleetCluster,
   MemberPhase,
@@ -63,6 +64,8 @@ export function rolloutState(phase?: RolloutPhase): State {
       return { tone: 'progressing', label: 'In Progress' };
     case 'Paused':
       return { tone: 'suspended', label: 'Paused' };
+    case 'RollingBack':
+      return { tone: 'unhealthy', label: 'Rolling Back' };
     case 'Succeeded':
       return { tone: 'healthy', label: 'Succeeded' };
     case 'Failed':
@@ -159,12 +162,6 @@ export function planeChanges(from: BlueprintSpec | undefined, to: BlueprintSpec 
   ];
 }
 
-const moves = (type: string) => ['roll-clusters', 'start-cluster-rollout'].includes(type);
-
-// movesClusters is whether any step, in a group or not, is one that moves clusters.
-export const movesClusters = (steps: WorkflowStep[]): boolean =>
-  steps.some((s) => moves(s.type) || !!s.subSteps?.some((x) => moves(x.type)));
-
 // assigned is the revision a cluster is to be on, once that is settled.
 export function assigned(c: FleetCluster): string | undefined {
   const ref = c.spec.blueprintRef;
@@ -196,41 +193,23 @@ export const requirementState = (c: FleetCluster, r: RequirementStatus): State &
     : { tone: 'suspended', label: 'Waiting' }),
 });
 
-// chainOf is the steps that roll out several blueprints, each after those it requires.
-export function chainOf(picked: Array<{ b: Blueprint; revision?: string; strategy?: string }>): WorkflowStep[] {
+// breaksOf are the clusters that would lose what they require if the clusters of each of these moved to that version.
+export const breaksOf = (picked: Array<{ b: Blueprint; revision?: string }>) =>
+  picked.flatMap(({ b, revision }) =>
+    (b.revisions.find((r) => r.name === revision)?.breaks || []).map((x) => ({ ...x, of: b.metadata.name }))
+  );
+
+// targeting is what a rollout is for, as KubeVela has it: one blueprint, whose clusters it moves itself, or several, which
+// the rollouts that its steps start move.
+export const targeting = (targets: BlueprintRef[]) =>
+  targets.length === 1 ? { targetBlueprint: targets[0] } : { targetBlueprints: targets };
+
+// chainOf is steps that roll out several blueprints, each after those it requires.
+export function chainOf(picked: Array<{ b: Blueprint; revision?: string }>): WorkflowStep[] {
   const requires = (x: { b: Blueprint; revision?: string }) =>
     (x.b.revisions.find((r) => r.name === (x.revision || x.b.latest))?.spec.requires || []).map((r) => r.blueprint);
   return inOrder(
     picked.map((x) => ({ ...x, name: x.b.metadata.name })),
     requires
-  ).map(({ name, revision, strategy }) => ({
-    name,
-    type: 'start-cluster-rollout',
-    properties: { blueprint: name, ...(revision && { revision }), ...(strategy && { strategy }) },
-  })) as WorkflowStep[];
+  ).map(({ name }) => ({ name, type: 'start-cluster-rollout', properties: { blueprint: name } })) as WorkflowStep[];
 }
-
-// nested is a rollout's steps as the workflow graph draws them: one that starts a rollout is a group of that one's steps.
-// The id of a step inside is prefixed with the rollout it is in, since two may name their steps alike.
-export function nested(r: Rollout): WorkflowStepStatus[] {
-  const at = new Map((r.status.workflow?.steps || []).map((x) => [x.name, x]));
-  return (r.status.steps || []).map((x) => {
-    const step = { ...x, id: x.name, alias: x.meta?.alias, ...at.get(x.name) };
-    const child = r.rollouts?.find((c) => c.parent?.step === x.name);
-    return child
-      ? {
-          ...step,
-          type: 'step-group',
-          alias: step.alias || child.spec.targetBlueprint?.name,
-          subSteps: nested(child).map((s) => ({ ...s, id: `${child.metadata.name}/${s.name}` })),
-        }
-      : step;
-  }) as unknown as WorkflowStepStatus[];
-}
-
-// nestedSpec is the same steps as they are written, which the graph's lines come from.
-export const nestedSpec = (r: Rollout): any[] =>
-  (r.status.steps || []).map((x) => {
-    const child = r.rollouts?.find((c) => c.parent?.step === x.name);
-    return child ? { ...x, type: 'step-group', mode: 'StepByStep', subSteps: child.status.steps } : x;
-  });

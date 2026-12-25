@@ -25,38 +25,32 @@ import { WorkflowContext } from '../../context';
 import { checkName } from '../../utils/common';
 import { locale } from '../../utils/locale';
 import { ago } from '../Operations/model';
-import { movesClusters, namespaceOf, rolloutLink, strategyLink, versionOf } from './model';
+import { namespaceOf, rolloutLink, strategyLink, targeting, versionOf } from './model';
 import { RolloutTabs } from './rollouts';
 import { Loaded, t, Tag, unread } from './shared';
 import type { RolloutDraft, Strategy, StrategyDraft } from './types';
 
-const NewStrategy = connect()((props: { strategies: Strategy[]; onClose: () => void; dispatch?: Dispatch<any> }) => {
+// NameStrategy asks for the name of a new strategy, which none of those in taken may have, and what it is for.
+const NameStrategy = (props: {
+  title: string;
+  ok: string;
+  taken: Strategy[];
+  onOk: (values: { name: string; description?: string }) => void;
+  onClose: () => void;
+  children?: React.ReactNode;
+}) => {
   const field = Field.useField();
-  const [from, setFrom] = useState('');
-  const next = () =>
-    field.validate((error: any, values: any) => {
-      if (error) {
-        return;
-      }
-      const source = props.strategies.find((s) => s.metadata.name === from);
-      const draft: StrategyDraft = {
-        name: values.name,
-        description: values.description,
-        steps: _.cloneDeep(source?.steps || []),
-      };
-      props.dispatch?.(routerRedux.push({ pathname: '/cluster-strategies/new', state: draft }));
-    });
   return (
     <Dialog
       v2
       visible
       width={520}
-      title={t('New Strategy')}
+      title={t(props.title)}
       locale={locale().Dialog}
       onClose={props.onClose}
       onCancel={props.onClose}
-      onOk={next}
-      okProps={{ children: t('Next') }}
+      onOk={() => field.validate((error: any, values: any) => !error && props.onOk(values))}
+      okProps={{ children: t(props.ok) }}
     >
       <Form labelAlign="top" className="ci-dialog" field={field}>
         <Form.Item label={t('Name')} required>
@@ -66,7 +60,7 @@ const NewStrategy = connect()((props: { strategies: Strategy[]; onClose: () => v
                 { required: true, pattern: checkName, message: t('Please enter a valid name') },
                 {
                   validator: (_rule: any, value: any, done: (e?: string) => void) =>
-                    done(props.strategies.some((s) => s.metadata.name === value) ? t('Name is used.') : undefined),
+                    done(props.taken.some((s) => s.metadata.name === value) ? t('Name is used.') : undefined),
                 },
               ],
             })}
@@ -77,22 +71,68 @@ const NewStrategy = connect()((props: { strategies: Strategy[]; onClose: () => v
         <Form.Item label={t('Description')}>
           <Input {...field.init('description')} name="description" />
         </Form.Item>
-        <Form.Item label={t('Start From')}>
-          <Select
-            value={from}
-            style={{ width: '100%' }}
-            dataSource={[
-              { value: '', label: t('No Steps') },
-              ...props.strategies.map((s) => ({ value: s.metadata.name, label: s.metadata.name })),
-            ]}
-            onChange={(v: string) => setFrom(v)}
-            aria-label="Start From"
-          />
-        </Form.Item>
+        {props.children}
       </Form>
     </Dialog>
   );
+};
+
+const NewStrategy = connect()((props: { strategies: Strategy[]; onClose: () => void; dispatch?: Dispatch<any> }) => {
+  const [from, setFrom] = useState('');
+  const next = (values: { name: string; description?: string }) => {
+    const source = props.strategies.find((s) => s.metadata.name === from);
+    const draft: StrategyDraft = { ...values, steps: _.cloneDeep(source?.steps || []) };
+    props.dispatch?.(routerRedux.push({ pathname: '/cluster-strategies/new', state: draft }));
+  };
+  return (
+    <NameStrategy title="New Strategy" ok="Next" taken={props.strategies} onOk={next} onClose={props.onClose}>
+      <Form.Item label={t('Start From')}>
+        <Select
+          value={from}
+          style={{ width: '100%' }}
+          dataSource={[
+            { value: '', label: t('No Steps') },
+            ...props.strategies.map((s) => ({ value: s.metadata.name, label: s.metadata.name })),
+          ]}
+          onChange={(v: string) => setFrom(v)}
+          aria-label="Start From"
+        />
+      </Form.Item>
+    </NameStrategy>
+  );
 }) as unknown as (props: { strategies: Strategy[]; onClose: () => void }) => JSX.Element;
+
+// SaveAsStrategy keeps steps written for one rollout as a strategy others can go by.
+const SaveAsStrategy = (props: { steps: WorkflowStep[]; onSaved: (name: string) => void }) => {
+  const [open, setOpen] = useState(false);
+  const [taken, setTaken] = useState<Strategy[]>([]);
+  const save = (values: { name: string; description?: string }) =>
+    createStrategy({ ...values, steps: props.steps })
+      .then(() => {
+        setOpen(false);
+        Message.success(t('Saved'));
+        props.onSaved(values.name);
+      })
+      .catch((e: any) => Message.error(e?.Message || t('The hub refused the change')));
+  return (
+    <>
+      <Button
+        disabled={!props.steps?.length}
+        onClick={() => {
+          listStrategies()
+            .then((r) => setTaken(r?.strategies || []))
+            .catch(unread);
+          setOpen(true);
+        }}
+      >
+        <Translation>Save as Strategy</Translation>
+      </Button>
+      {open && (
+        <NameStrategy title="Save as Strategy" ok="Save" taken={taken} onOk={save} onClose={() => setOpen(false)} />
+      )}
+    </>
+  );
+};
 
 export const ClusterStrategies = () => {
   const [adding, setAdding] = useState(false);
@@ -161,6 +201,8 @@ const StepsStudio = (props: {
   // fresh is steps that are saved nowhere yet, so there is something to save before any is changed.
   fresh?: boolean;
   action: string;
+  // more is what else can be done with the steps as they are.
+  more?: (steps: WorkflowStep[]) => React.ReactNode;
   onSave: (steps: WorkflowStep[]) => Promise<unknown>;
   dispatch?: Dispatch<any>;
 }) => {
@@ -223,6 +265,7 @@ const StepsStudio = (props: {
                 YAML
               </Button>
             </Button.Group>
+            {props.more?.(steps)}
             {!props.readOnly && (
               <Button
                 type="primary"
@@ -240,11 +283,6 @@ const StepsStudio = (props: {
         {props.readOnly && <Tag>{t('Read-only')}</Tag>}
       </PageHeader>
       {props.notice}
-      {!!steps?.length && !movesClusters(steps) && (
-        <div className="op-line tone-suspended">
-          <Translation>No step moves any clusters. Add a roll-clusters or start-cluster-rollout step.</Translation>
-        </div>
-      )}
       <div className="run-layout ci-studio">
         {yaml ? (
           <WorkflowYAML name={props.name} steps={_.cloneDeep(steps)} onChange={(s) => setSteps(s || [])} />
@@ -341,36 +379,58 @@ export const ClusterStrategyStudio = connect()((props: StudioProps) => {
   );
 }) as unknown as React.ComponentType<any>;
 
-// ClusterRolloutStudio edits the steps of one rollout before it starts. No strategy changes.
-export const ClusterRolloutStudio = connect()((props: StudioProps) => {
-  const draft = props.location.state as RolloutDraft | undefined;
-  if (!draft) {
-    return <Redirect to="/cluster-rollouts" />;
-  }
+const RolloutStudio = ({ draft, dispatch }: { draft: RolloutDraft; dispatch: Dispatch<any> }) => {
+  // saved is the strategy the steps were last kept as.
+  const [saved, setSaved] = useState<{ name: string; steps: WorkflowStep[] }>();
+  const { targets, namespace, breakRequirements } = draft;
+  const title = targets.map((b) => `${b.name} ${versionOf(b.revision)}`).join(', ');
   return (
     <StepsStudio
-      name={draft.blueprint || t('New Rollout')}
+      name={t('New Rollout')}
       breadcrumb={[crumbs[0], { title: 'New' }]}
-      title={draft.blueprint ? `${draft.blueprint} ${versionOf(draft.revision)}` : t('New Rollout')}
+      title={title}
       steps={draft.steps}
       fresh
       action="Start Rollout"
-      dispatch={props.dispatch}
+      dispatch={dispatch}
+      more={(steps) => <SaveAsStrategy steps={steps} onSaved={(name) => setSaved({ name, steps })} />}
       notice={
         <div className="op-line tone-progressing">
-          <Translation>These steps are for this rollout only.</Translation>{' '}
-          {draft.strategy && (
+          {saved ? (
             <>
-              <Translation>They started as a copy of</Translation> {draft.strategy}.
+              <Translation>Saved as the strategy</Translation> {saved.name}.{' '}
+              <Translation>Steps changed after that are for this rollout only.</Translation>
+            </>
+          ) : (
+            <>
+              <Translation>These steps are for this rollout only.</Translation>{' '}
+              {draft.strategy && (
+                <>
+                  <Translation>They started as a copy of</Translation> {draft.strategy}.
+                </>
+              )}
             </>
           )}
         </div>
       }
       onSave={(steps) =>
-        startRollout({ blueprint: draft.blueprint, namespace: draft.namespace, revision: draft.revision, steps }).then(
-          (r: any) => props.dispatch(routerRedux.replace(rolloutLink(r.name, namespaceOf(draft))))
-        )
+        startRollout({
+          ...targeting(targets),
+          namespace,
+          breakRequirements,
+          ...(saved && _.isEqual(saved.steps, steps) ? { strategy: saved.name } : { steps }),
+        }).then((r: any) => dispatch(routerRedux.replace(rolloutLink(r.name, namespaceOf(draft)))))
       }
     />
+  );
+};
+
+// ClusterRolloutStudio edits the steps of one rollout before it starts. No strategy changes.
+export const ClusterRolloutStudio = connect()(({ location, dispatch }: StudioProps) => {
+  const draft = location.state as RolloutDraft | undefined;
+  return draft?.targets?.length ? (
+    <RolloutStudio draft={draft} dispatch={dispatch} />
+  ) : (
+    <Redirect to="/cluster-rollouts" />
   );
 }) as unknown as React.ComponentType<any>;

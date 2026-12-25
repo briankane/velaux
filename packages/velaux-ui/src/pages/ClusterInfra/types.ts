@@ -2,7 +2,7 @@
 
 import type { DataFlowItem, ResourceTreeNode, WorkflowStep } from '@velaux/data';
 
-import type { StepStatus, TemplateStep } from '../Operations/types';
+import type { Loop, StepStatus, TemplateStep } from '../Operations/types';
 
 export interface Meta {
   name: string;
@@ -220,11 +220,11 @@ export interface StrategyDraft {
 
 // RolloutDraft is a rollout whose steps are edited before it starts.
 export interface RolloutDraft {
-  // blueprint is left out where the steps start a rollout for each of several.
-  blueprint?: string;
   namespace?: string;
-  revision?: string;
+  // targets are the blueprints it is for, and strategy the one its steps are a copy of.
+  targets: BlueprintRef[];
   strategy?: string;
+  breakRequirements?: boolean;
   steps: WorkflowStep[];
 }
 
@@ -248,7 +248,7 @@ export interface Pool {
   };
 }
 
-export type RolloutPhase = 'Pending' | 'Progressing' | 'Paused' | 'Succeeded' | 'Failed' | 'RolledBack';
+export type RolloutPhase = 'Pending' | 'Progressing' | 'Paused' | 'RollingBack' | 'Succeeded' | 'Failed' | 'RolledBack';
 export type RolloutClusterStatus = 'Waiting' | 'Moving' | 'Moved' | 'Failed' | 'PassedOver';
 export type RolloutAction = 'pause' | 'resume' | 'terminate';
 
@@ -264,11 +264,34 @@ export interface RolloutCluster {
   message?: string;
 }
 
+export interface RolloutCounts {
+  total: number;
+  updated: number;
+  putBack: number;
+  failed: number;
+}
+
+// RolloutChild is a rollout that a step of another started, as that has it on record. One step may start several.
+export interface RolloutChild {
+  name: string;
+  // step is the step that started it: in a loop, the pass.
+  step: string;
+  blueprint: string;
+  revision: string;
+  strategy?: string;
+  phase?: RolloutPhase;
+  message?: string;
+  counts?: RolloutCounts;
+  startTime?: string;
+  completionTime?: string;
+}
+
 export interface Rollout {
   metadata: Meta;
   spec: {
-    // targetBlueprint is left out where the rollout's steps start others.
+    // targetBlueprint is left out where the rollout's steps start others, and targetBlueprints is what those are for.
     targetBlueprint?: BlueprintRef;
+    targetBlueprints?: BlueprintRef[];
     strategyRef?: { name: string };
     // workflow is set where the steps are the rollout's own.
     workflow?: { steps: TemplateStep[] };
@@ -279,18 +302,24 @@ export interface Rollout {
     phase?: RolloutPhase;
     message?: string;
     targetRevision?: string;
+    // targetBlueprints are those of the spec, with the versions settled as it started.
+    targetBlueprints?: BlueprintRef[];
     steps?: TemplateStep[];
     workflow?: { suspend?: boolean; steps?: StepStatus[] };
-    counts?: { total: number; updated: number; putBack: number; failed: number };
+    counts?: RolloutCounts;
     clusters?: RolloutCluster[];
+    // children are the rollouts its steps have started, in that order.
+    children?: RolloutChild[];
+    // parent is the rollout that started this one.
+    parent?: { name: string; step: string };
     requests?: Array<{ action: 'Resume' | 'Terminate'; step?: string; by?: string; time?: string }>;
     startTime?: string;
     completionTime?: string;
   };
-  // rollouts are those its steps start, in the order of the steps. One not started has no status.phase.
-  rollouts?: Rollout[];
-  // step is the step of parent that starts it.
-  parent?: { name: string; step: string };
+  // The rest is VelaUX's. childRollouts are its children in full, for their own steps and clusters.
+  childRollouts?: Rollout[];
+  // loops are its forEach steps by name: their items, and the item each pass ran for.
+  loops?: Record<string, Loop>;
   // may is what the person asking may do to it now.
   may?: RolloutAction[];
 }

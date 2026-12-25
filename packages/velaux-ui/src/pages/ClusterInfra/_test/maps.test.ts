@@ -2,8 +2,8 @@ import { expect } from 'chai';
 
 import type { TreeNode } from '../../../components/TreeGraph/interface';
 import { clusterTree, fleetTree, resourceTree } from '../maps';
-import { chainOf, clusterState, nested, nestedSpec } from '../model';
-import type { Blueprint, ClusterMap, FleetCluster, PlaneResource, RequirementStatus, Rollout } from '../types';
+import { clusterState } from '../model';
+import type { ClusterMap, FleetCluster, PlaneResource, RequirementStatus } from '../types';
 
 const cluster = (
   name: string,
@@ -130,53 +130,5 @@ describe('the resource graph', () => {
       'Missing',
       'Unread',
     ]);
-  });
-});
-
-describe('a rollout of rollouts', () => {
-  const b = (name: string, ...requires: string[]): Blueprint => ({
-    metadata: { name, creationTimestamp: '' },
-    latest: `${name}-v1.0.0`,
-    revisions: [
-      {
-        name: `${name}-v1.0.0`,
-        version: 'v1.0.0',
-        created: '',
-        spec: { planes: [], requires: requires.map((r) => ({ name: r, blueprint: r, version: '*' })) },
-      },
-    ],
-    clusters: [],
-  });
-
-  it('starts each blueprint after those it requires, whatever order they were picked in', () => {
-    const steps = chainOf([
-      { b: b('apps', 'llm', 'data') },
-      { b: b('llm', 'data'), strategy: 'canary' },
-      { b: b('data') },
-    ]);
-    expect(steps.map((s) => s.name)).to.eql(['data', 'llm', 'apps']);
-    expect(steps[1].properties).to.eql({ blueprint: 'llm', strategy: 'canary' });
-  });
-
-  it('draws the steps of each rollout inside the step that starts it', () => {
-    const step = { name: 'all', type: 'roll-clusters' };
-    const child = (name: string) =>
-      ({
-        metadata: { name: `r-${name}` },
-        parent: { name: 'r', step: name },
-        spec: { targetBlueprint: { name } },
-        status: { steps: [step] },
-      } as unknown as Rollout);
-    const r = {
-      metadata: { name: 'r' },
-      spec: {},
-      status: { steps: ['data', 'llm'].map((name) => ({ name, type: 'start-cluster-rollout' })) },
-      rollouts: [child('data'), child('llm')],
-    } as unknown as Rollout;
-    expect(nested(r).map((s) => [s.type, s.subSteps?.map((x) => x.id)])).to.eql([
-      ['step-group', ['r-data/all']],
-      ['step-group', ['r-llm/all']],
-    ]);
-    expect(nestedSpec(r).map((s) => s.subSteps)).to.eql([[step], [step]]);
   });
 });

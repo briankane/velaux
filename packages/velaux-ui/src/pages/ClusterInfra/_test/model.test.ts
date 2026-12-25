@@ -4,7 +4,10 @@ import {
   assigned,
   clusterState,
   lost,
-  movesClusters,
+  rolloutState,
+  isOver,
+  targeting,
+  breaksOf,
   planeChanges,
   requirementState,
   revisionOn,
@@ -63,12 +66,38 @@ describe('planeChanges', () => {
   });
 });
 
-describe('movesClusters', () => {
-  it('looks in groups too', () => {
-    const roll = { name: 'r', type: 'roll-clusters' };
-    expect(movesClusters([{ name: 's', type: 'suspend' }])).to.equal(false);
-    expect(movesClusters([roll])).to.equal(true);
-    expect(movesClusters([{ name: 'g', type: 'step-group', subSteps: [roll] }])).to.equal(true);
+describe('a rollout being undone', () => {
+  it('is on its way, and not over', () => {
+    expect(rolloutState('RollingBack').label).to.equal('Rolling Back');
+    expect(isOver({ metadata: { name: 'r' }, spec: {}, status: { phase: 'RollingBack' } })).to.equal(false);
+  });
+});
+
+describe('what a new rollout is for', () => {
+  it('is a blueprint of its own, or a list of them', () => {
+    const [a, b] = [{ name: 'a', revision: 'a-v1.0.0' }, { name: 'b' }];
+    expect(targeting([a])).to.eql({ targetBlueprint: a });
+    expect(targeting([a, b])).to.eql({ targetBlueprints: [a, b] });
+  });
+
+  it('breaks what the versions chosen break, whichever blueprint it is of', () => {
+    const b = (name: string, cluster: string) => ({
+      metadata: { name },
+      clusters: [],
+      revisions: ['1', '2'].map((v) => ({
+        name: `${name}-v${v}`,
+        version: `v${v}`,
+        created: '',
+        spec: { planes: [] },
+        breaks: v === '1' ? [{ cluster, blueprint: 'apps', version: '>=2' }] : undefined,
+      })),
+    });
+    const picked = [
+      { b: b('data', 'eu'), revision: 'data-v1' },
+      { b: b('llm', 'us'), revision: 'llm-v1' },
+      { b: b('edge', 'ap'), revision: 'edge-v2' },
+    ];
+    expect(breaksOf(picked).map((x) => `${x.cluster}:${x.of}`)).to.eql(['eu:data', 'us:llm']);
   });
 });
 

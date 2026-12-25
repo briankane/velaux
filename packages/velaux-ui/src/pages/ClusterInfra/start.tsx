@@ -6,10 +6,34 @@ import { listStrategies, startRollout } from '../../api/clusterInfra';
 import { Translation } from '../../components/Translation';
 import { locale } from '../../utils/locale';
 import { connect } from 'dva';
-import { namespaceOf, rolloutLink } from './model';
+import { breaksOf, namespaceOf, rolloutLink } from './model';
 import { t, unread } from './shared';
 import { PlaneMoves } from './planes';
 import type { Blueprint, RolloutDraft, Strategy } from './types';
+
+// Breaks says which clusters would lose what they require, and asks to go on all the same.
+export const Breaks = (props: {
+  breaks: ReturnType<typeof breaksOf>;
+  anyway: boolean;
+  onChange: (anyway: boolean) => void;
+}) =>
+  props.breaks.length ? (
+    <div className="op-notice tone-failed ci-breaks">
+      <strong>
+        <Translation>Other clusters rely on the version these are on</Translation>
+      </strong>
+      <ul>
+        {props.breaks.map((x) => (
+          <li key={`${x.cluster}/${x.of}`}>
+            <strong>{x.cluster}</strong> ({x.blueprint}) <Translation>needs</Translation> {x.of} {x.version}
+          </li>
+        ))}
+      </ul>
+      <Checkbox checked={props.anyway} onChange={props.onChange}>
+        <Translation>Move them anyway. This is recorded on the rollout.</Translation>
+      </Checkbox>
+    </div>
+  ) : null;
 
 const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) => void }) => {
   const { b, onClose, dispatch } = props;
@@ -23,16 +47,16 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
       .then((r) => setStrategies(r?.strategies || []))
       .catch(unread);
   }, []);
-  const breaks = b.revisions.find((r) => r.name === revision)?.breaks || [];
+  const breaks = breaksOf([{ b, revision }]);
+  const held = breaks.length > 0 && !anyway;
   const moved = b.clusters.filter((c) => !c.pinned && c.revision !== revision);
   const pinned = b.clusters.filter((c) => c.pinned).length;
   const plan = strategies.find((s) => s.metadata.name === strategy);
   const start = () => {
     setStarting(true);
     startRollout({
-      blueprint: b.metadata.name,
+      targetBlueprint: { name: b.metadata.name, revision },
       namespace: b.metadata.namespace,
-      revision,
       strategy: strategy || undefined,
       breakRequirements: (breaks.length > 0 && anyway) || undefined,
     })
@@ -45,10 +69,10 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
   };
   const editSteps = () => {
     const draft: RolloutDraft = {
-      blueprint: b.metadata.name,
+      targets: [{ name: b.metadata.name, revision }],
       namespace: b.metadata.namespace,
-      revision,
       strategy: strategy || undefined,
+      breakRequirements: (breaks.length > 0 && anyway) || undefined,
       steps: plan?.steps || [],
     };
     onClose();
@@ -67,7 +91,7 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
       okProps={{
         children: t('Start Rollout'),
         loading: starting,
-        disabled: !moved.length || (breaks.length > 0 && !anyway),
+        disabled: !moved.length || held,
       }}
     >
       <Form labelAlign="top" className="ci-dialog">
@@ -96,7 +120,7 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
             onChange={(v: string) => setStrategy(v)}
             aria-label="Strategy"
           />
-          <Button text type="primary" className="ci-edit-steps" disabled={!moved.length} onClick={editSteps}>
+          <Button text type="primary" className="ci-edit-steps" disabled={!moved.length || held} onClick={editSteps}>
             <Translation>Edit Steps for This Rollout</Translation>
           </Button>
           <div className="op-help">
@@ -123,24 +147,7 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
           </div>
         )}
       </div>
-      {breaks.length > 0 && (
-        <div className="op-notice tone-failed ci-breaks">
-          <strong>
-            <Translation>Other clusters rely on the version these are on</Translation>
-          </strong>
-          <ul>
-            {breaks.map((x) => (
-              <li key={x.cluster}>
-                <strong>{x.cluster}</strong> ({x.blueprint}) <Translation>needs</Translation> {b.metadata.name}{' '}
-                {x.version}
-              </li>
-            ))}
-          </ul>
-          <Checkbox checked={anyway} onChange={(v: boolean) => setAnyway(v)}>
-            <Translation>Move them anyway. This is recorded on the rollout.</Translation>
-          </Checkbox>
-        </div>
-      )}
+      <Breaks breaks={breaks} anyway={anyway} onChange={setAnyway} />
     </Dialog>
   );
 };

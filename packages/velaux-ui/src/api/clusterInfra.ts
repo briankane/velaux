@@ -58,9 +58,10 @@ export const listRolloutStepTypes = (): Promise<{ definitions: DefinitionBase[] 
 export const listRollouts = (): Promise<{ rollouts: Rollout[] }> => get(`${base}/rollouts`, own);
 export const getRollout = (ns: string, name: string): Promise<Rollout> => get(`${base}/rollouts/${ns}/${name}`, own);
 export const startRollout = (request: {
-  blueprint?: string;
   namespace?: string;
-  revision?: string;
+  // targetBlueprint is the one whose clusters it moves, and targetBlueprints several that its steps start rollouts of.
+  targetBlueprint?: BlueprintRef;
+  targetBlueprints?: BlueprintRef[];
   strategy?: string;
   // breakRequirements moves the clusters though others require what they are on.
   breakRequirements?: boolean;

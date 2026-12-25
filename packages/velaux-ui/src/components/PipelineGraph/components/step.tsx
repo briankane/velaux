@@ -11,6 +11,9 @@ import { Translation } from '../../Translation';
 
 import { stepCaption, stepStatus } from '../status';
 
+// GroupLabel names what a group is, and what it holds, one and many, where that is not steps.
+export type GroupLabel = (step: WorkflowStepStatus) => { label: string; holds?: [string, string] } | undefined;
+
 export interface StepProps {
   step: WorkflowStepStatus;
   width: number;
@@ -25,7 +28,7 @@ export interface StepProps {
   onNodeClick: (step: WorkflowStepStatus) => void;
   badge?: (step: WorkflowStepStatus) => { tone: Tone; label: string };
   marks?: (step: WorkflowStepStatus) => React.ReactNode;
-  groupLabel?: string;
+  groupLabel?: ReturnType<GroupLabel>;
   selectGroups?: boolean;
   children?: React.ReactNode;
 }
@@ -51,6 +54,7 @@ export const Step = (props: StepProps) => {
 
   if (group) {
     const count = step.subSteps?.length || 0;
+    const holds = props.groupLabel?.holds || ['step', 'steps'];
     return (
       <div
         className={classNames('step', 'group', `tone-${status.tone}`, {
@@ -70,7 +74,7 @@ export const Step = (props: StepProps) => {
         <div className="step-group-head">
           <span className="step-group-tag">
             <BsCollection />
-            <Translation>{props.groupLabel || 'Group'}</Translation>
+            <Translation>{props.groupLabel?.label || 'Group'}</Translation>
           </span>
           <button
             type="button"
@@ -89,7 +93,7 @@ export const Step = (props: StepProps) => {
         </div>
         <div className="step-meta">
           <span className="step-type">
-            {count} {count === 1 ? <Translation>step</Translation> : <Translation>steps</Translation>}
+            {count} <Translation>{holds[count === 1 ? 0 : 1]}</Translation>
           </span>
           <StatusBadge tone={status.tone} label={status.label} />
         </div>

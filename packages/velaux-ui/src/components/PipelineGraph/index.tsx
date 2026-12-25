@@ -6,6 +6,7 @@ import type { WorkflowStepStatus } from '@velaux/data';
 import type { Tone } from '../StatusBadge';
 import './index.less';
 import { LoopStep, mostLanes } from './components/loop-step';
+import type { GroupLabel } from './components/step';
 import { Step } from './components/step';
 import type { SpecStep } from './dependencies';
 import { groupMode, groupOpensItself, stepEdges } from './dependencies';
@@ -37,8 +38,8 @@ type StepGraphProps = {
   // badge replaces a step's status, and marks are drawn under it, where given.
   badge?: (step: WorkflowStepStatus) => { tone: Tone; label: string };
   marks?: (step: WorkflowStepStatus) => React.ReactNode;
-  // groupLabel is what a group is, in place of a step group. Its marks are then drawn too.
-  groupLabel?: string;
+  // groupLabel is what a group is, where it is not a step group. Its marks are then drawn too.
+  groupLabel?: GroupLabel;
   // selectGroups makes a click on a group or a loop select it, as on a step.
   selectGroups?: boolean;
   // startClosed draws every group and loop as a summary until someone opens it.
@@ -94,7 +95,8 @@ const StepGraph = (props: StepGraphProps) => {
           (group || looped) &&
           lanes.length <= mostLanes &&
           (opened[step.name] ?? (!startClosed && groupOpensItself(step)));
-        const groupSpec = specOf.get(step.name);
+        // A group put in place of a written step brings what it holds as that is written.
+        const groupSpec = (step as { written?: GroupSpec }).written || specOf.get(step.name);
         const bodyMode = groupMode(groupSpec?.mode, undefined, subMode);
         return (
           <div
@@ -124,6 +126,7 @@ const StepGraph = (props: StepGraphProps) => {
                     actions={actions}
                     badge={badge}
                     marks={marks}
+                    groupLabel={groupLabel}
                     selectGroups={selectGroups}
                     startClosed={startClosed}
                     onNodeClick={onNodeClick}
@@ -142,7 +145,7 @@ const StepGraph = (props: StepGraphProps) => {
                 actions={actions}
                 badge={badge}
                 marks={marks}
-                groupLabel={groupLabel}
+                groupLabel={groupLabel?.(step)}
                 selectGroups={selectGroups}
                 onNodeClick={onNodeClick}
               >
@@ -156,6 +159,7 @@ const StepGraph = (props: StepGraphProps) => {
                     actions={actions}
                     badge={badge}
                     marks={marks}
+                    groupLabel={groupLabel}
                     selectGroups={selectGroups}
                     startClosed={startClosed}
                     onNodeClick={onNodeClick}
