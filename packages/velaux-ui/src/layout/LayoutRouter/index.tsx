@@ -314,11 +314,15 @@ export default function Router() {
         }}
       />
       <Route exact path="/cluster-graph" component={FleetMap} />
-      <Route exact path="/clusters/:clusterName/:view(graph|resources|history|yaml)?" component={ClusterDetail} />
+      <Route
+        exact
+        path="/clusters/:clusterName/:view(graph|resources|triggers|history|yaml)?"
+        component={ClusterDetail}
+      />
       <Route exact path="/shared-infrastructure" component={SharedInfrastructureList} />
       <Route
         exact
-        path="/shared-infrastructure/:namespace/:name/:view(graph|resources|history|yaml)?"
+        path="/shared-infrastructure/:namespace/:name/:view(graph|resources|triggers|history|yaml)?"
         component={SharedInfrastructureDetail}
       />
       <Route exact path="/cluster-pools" component={ClusterPools} />

@@ -1886,5 +1886,14 @@
   "Started By": "发起人",
   "No rollouts yet": "暂无滚动发布",
   "Date": "日期",
-  "Default": "默认"
+  "Default": "默认",
+  "Operation Template": "操作模板",
+  "Next Run": "下一次执行",
+  "Runs": "执行时机",
+  "Recent Runs": "最近执行",
+  "No runs yet": "暂无执行",
+  "No triggers in this blueprint": "此蓝图没有触发器",
+  "When a resource changes": "资源变更时",
+  "On a schedule": "按计划",
+  "Service Account": "服务账号"
 }

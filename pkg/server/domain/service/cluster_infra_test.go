@@ -23,6 +23,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	clustercommon "github.com/oam-dev/cluster-gateway/pkg/common"
 	"github.com/stretchr/testify/assert"
@@ -46,6 +47,7 @@ import (
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/common"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
 	"github.com/oam-dev/kubevela/pkg/multicluster"
 	"github.com/oam-dev/kubevela/pkg/oam"
 	common2 "github.com/oam-dev/kubevela/pkg/utils/common"
@@ -163,8 +165,10 @@ func aFleet() []client.Object {
 		blueprintRevision("llm", "1.3.0", db, planeAt("serve", "1.0.0")), blueprintRevision("llm", "1.10.0", db, planeAt("serve", "2.0.0")),
 		blueprintRevision("llm", "1.4.0", db, planeAt("serve", "2.0.0")),
 		blueprintRevision("workload", "3.1.0", nil, planeAt("run", "1.0.0")),
-		sourcesOf(planeRevision("postgres", "16.0.0", fleetComponent("db", "helmchart", `{"password":"`+neverShown+`","allowed":["$(context.planes.networking.podCIDR)"]}`)),
+		triggersOf(sourcesOf(planeRevision("postgres", "16.0.0", fleetComponent("db", "helmchart", `{"password":"`+neverShown+`","allowed":["$(context.planes.networking.podCIDR)"]}`)),
 			v1beta1.ClusterPlaneSource{Name: "sizes", Type: "configmap-local"}, v1beta1.ClusterPlaneSource{Name: "notice", Type: "http-get", AutoUpdate: true}),
+			v1beta1.ClusterPlaneTrigger{Name: "nightly", Source: v1beta1.ClusterPlaneTriggerSource{Type: v1beta1.PlaneTriggerSchedule},
+				Operation: v1beta1.ClusterPlaneTriggerOperation{Template: "backup", ServiceAccountName: "database-operations"}}),
 		planeRevision("serve", "1.0.0", fleetComponent("api", "webservice", `{"image":"a","env":[{"value":"pg://$(context.requires.db.planes.postgres.host):$(context.requires.db.planes.postgres.port)"}]}`),
 			fleetComponent("tenant", "k8s-objects@v1", `{"objects":[{"apiVersion":"core.oam.dev/v1alpha1","kind":"TenantPlane","spec":{"x":"$(context.requires.db.planes.postgres.host)"}}]}`)),
 		planeRevision("run", "1.0.0", fleetComponent("config", "config-map", `{"models":"$(context.requires.models)","where":"$(context.cluster.name)"}`)),
@@ -330,6 +334,61 @@ func TestAClusterThatIsNotManagedOrNotThere(t *testing.T) {
 	}
 	assert.Error(t, h.svc.SetBlueprint(ctx, "twice", nil), "which of two is not guessed")
 	assert.NotContains(t, h.calls, fleetCall{"patch", "SpokeCluster", "niamh", utils.UXReaderGroup})
+}
+
+func fired(at string, result v1beta1.SpokeTriggerResult, operation string) v1beta1.SpokeClusterTriggerFiring {
+	when, _ := time.Parse(time.RFC3339, at)
+	return v1beta1.SpokeClusterTriggerFiring{Time: metav1.NewTime(when), Result: result, Operation: operation}
+}
+
+func startedFor(label, on, name string, phase v2alpha1.OperationPhase) *v2alpha1.Operation {
+	op := &v2alpha1.Operation{ObjectMeta: fleetMeta(name), Status: v2alpha1.OperationStatus{Phase: phase}}
+	op.Labels = map[string]string{label: on}
+	return op
+}
+
+func TestTheOperationsThatTriggersStarted(t *testing.T) {
+	backup := v1beta1.SpokeClusterTrigger{Plane: "postgres", Name: "nightly", Schedule: "0 2 * * *", Template: "backup", History: []v1beta1.SpokeClusterTriggerFiring{
+		fired("2026-12-25T02:00:00Z", v1beta1.SpokeTriggerStarted, "nightly-2"), fired("2026-12-24T02:00:00Z", v1beta1.SpokeTriggerStarted, "nightly-1")}}
+	c := spokeOn("backed-up", "", "")
+	c.Status.Triggers = []v1beta1.SpokeClusterTrigger{backup}
+	quiet := spokeOn("quiet", "", "")
+	quiet.Status.Triggers = []v1beta1.SpokeClusterTrigger{{Plane: "postgres", Name: "nightly", Template: "backup"}}
+	shared := &v1beta1.SharedInfrastructure{ObjectMeta: fleetMeta("backed-up")}
+	shared.Status.Triggers = []v1beta1.SpokeClusterTrigger{backup}
+	elsewhere := startedFor(labelTriggerCluster, "backed-up", "other", v2alpha1.OperationPhaseFailed)
+	elsewhere.Namespace = "elsewhere"
+	h := aFleetHub(t, c, quiet, shared, elsewhere, startedFor(labelTriggerCluster, "backed-up", "nightly-2", ""), startedFor(labelTriggerCluster, "backed-up", "nightly-1", v2alpha1.OperationPhaseSucceeded),
+		startedFor(labelTriggerInfrastructure, "backed-up", "shared-1", v2alpha1.OperationPhaseRunning))
+	ctx := visiting("niamh")
+
+	got, err := h.svc.DetailCluster(ctx, "backed-up")
+	require.NoError(t, err)
+	require.Len(t, got.Status.Triggers, 1)
+	assert.Equal(t, "nightly-2", got.Status.Triggers[0].History[0].Operation)
+	assert.Equal(t, map[string]v2alpha1.OperationPhase{"nightly-2": v2alpha1.OperationPhasePending, "nightly-1": v2alpha1.OperationPhaseSucceeded}, got.Status.Operations)
+	assert.Contains(t, h.calls, fleetCall{"list", "OperationList", "niamh", utils.UXReaderGroup})
+
+	got, err = h.svc.DetailSharedInfrastructure(ctx, fleetNamespace, "backed-up")
+	require.NoError(t, err)
+	require.Len(t, got.Status.Triggers, 1)
+	assert.Equal(t, map[string]v2alpha1.OperationPhase{"shared-1": v2alpha1.OperationPhaseRunning}, got.Status.Operations)
+
+	h.calls = nil
+	_, err = h.svc.DetailCluster(ctx, "quiet")
+	require.NoError(t, err)
+	assert.False(t, slices.ContainsFunc(h.calls, func(c fleetCall) bool { return c.kind == "OperationList" }), "nothing fired yet")
+
+	h.fail = func(verb, kind string) error {
+		if kind == "OperationList" {
+			return apierrors.NewForbidden(v2alpha1.SchemeGroupVersion.WithResource("operations").GroupResource(), "", errors.New("no"))
+		}
+		return nil
+	}
+	got, err = h.svc.DetailCluster(ctx, "backed-up")
+	require.NoError(t, err, "a cluster is shown to who may not see Operations")
+	assert.Len(t, got.Status.Triggers, 1)
+	assert.Nil(t, got.Status.Operations)
 }
 
 func TestTheClusterGraph(t *testing.T) {

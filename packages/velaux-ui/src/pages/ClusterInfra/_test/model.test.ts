@@ -3,6 +3,7 @@ import { expect } from 'chai';
 import {
   assigned,
   clusterState,
+  firingState,
   lost,
   replacement,
   rolloutState,
@@ -188,6 +189,34 @@ describe('settingsNamed', () => {
       ['mtu'],
     ]);
     expect(settingsNamed(before).planes.map((p) => p.settings)).to.eql([['password', 'size'], undefined]);
+  });
+});
+
+describe('firingState', () => {
+  const c = {
+    metadata: { name: 'a' },
+    spec: {},
+    status: { operations: { done: 'Succeeded', bad: 'Failed' } },
+  } as FleetCluster;
+  const at = '2026-12-25T02:00:00Z';
+  it('is how the Operation stands, which may have failed after it started', () => {
+    expect(firingState(c, { time: at, result: 'Started', operation: 'done' })).to.eql({
+      tone: 'healthy',
+      label: 'Succeeded',
+    });
+    expect(firingState(c, { time: at, result: 'Started', operation: 'bad' })).to.eql({
+      tone: 'failed',
+      label: 'Failed',
+    });
+  });
+  it('is only that it started where the Operation is gone or may not be seen', () => {
+    const started = { tone: 'neutral', label: 'Started' };
+    expect(firingState(c, { time: at, result: 'Started', operation: 'gone' })).to.eql(started);
+    expect(firingState({ ...c, status: {} }, { time: at, result: 'Started', operation: 'done' })).to.eql(started);
+  });
+  it('tells one that could not start from one that was skipped while the last still ran', () => {
+    expect(firingState(c, { time: at, result: 'Failed' }).label).to.equal('Not Started');
+    expect(firingState(c, { time: at, result: 'Skipped', operation: 'done' }).label).to.equal('Skipped');
   });
 });
 

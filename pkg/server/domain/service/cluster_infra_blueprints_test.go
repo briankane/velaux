@@ -63,6 +63,15 @@ func sourcesOf(r *v1beta1.ClusterPlaneRevision, all ...v1beta1.ClusterPlaneSourc
 	return r
 }
 
+func triggersOf(r *v1beta1.ClusterPlaneRevision, all ...v1beta1.ClusterPlaneTrigger) *v1beta1.ClusterPlaneRevision {
+	for _, x := range all {
+		x.Source.Properties = raw(`{"schedule":"` + neverShown + `"}`)
+		x.Operation.Parameters = raw(`{"password":"` + neverShown + `"}`)
+		r.Spec.Plane.Triggers = append(r.Spec.Plane.Triggers, x)
+	}
+	return r
+}
+
 // published is aFleet with more versions around it: persistence goes back to 1.9.0, workload requires every llm, and web is a
 // pool of a fixed size and stores one that is sized by use.
 func published() []client.Object {
@@ -243,6 +252,7 @@ func TestAPlaneWithWhereItIsUsed(t *testing.T) {
 	assert.Equal(t, []apisv1.PlaneComponent{{Name: "db", Type: "helmchart"}}, got.Revisions[0].Spec.Components)
 	assert.Equal(t, []apisv1.PlaneSource{{Name: "sizes", Type: "configmap-local"}, {Name: "notice", Type: "http-get", AutoUpdate: true}}, got.Revisions[0].Spec.Sources)
 	assert.Empty(t, got.Revisions[1].Spec.Sources)
+	assert.Equal(t, []apisv1.PlaneTrigger{{Name: "nightly", Type: "cronjob", Template: "backup", ServiceAccount: "database-operations"}}, got.Revisions[0].Spec.Triggers)
 	assert.Equal(t, []apisv1.PlaneUse{{Blueprint: "persistence", Revision: "persistence-v2.1.0", Newest: true, Plane: "postgres-v16.0.0"},
 		{Blueprint: "persistence", Revision: "persistence-v2.0.0", Plane: "postgres-v15.0.0"}, {Blueprint: "persistence", Revision: "persistence-v1.9.0", Plane: "postgres-v15.0.0"}}, got.UsedBy)
 	assert.Empty(t, got.Clusters, "no cluster was sent a revision of it yet")

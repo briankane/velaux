@@ -2,6 +2,7 @@ import { isEqual } from 'lodash';
 
 import type { Tone } from '../../components/StatusBadge';
 import type { WorkflowStep } from '@velaux/data';
+import { phaseTone } from '../Operations/model';
 import type {
   Blueprint,
   BlueprintPlane,
@@ -14,6 +15,7 @@ import type {
   PlanePhase,
   Pool,
   RequirementStatus,
+  TriggerFiring,
   RolloutCluster,
   RolloutPhase,
 } from './types';
@@ -252,6 +254,15 @@ export const unmet = (c: FleetCluster) => (c.status.requirements || []).filter((
 
 // lost is what a cluster was set up with and others no longer meet. It keeps running on what they gave it.
 export const lost = (c: FleetCluster) => (c.status.requirements || []).filter((r) => !r.met && isCurrent(c, r));
+
+// firingState is how the Operation a trigger started stands, or why there is none. One that is no longer kept reads as started.
+export const firingState = (c: FleetCluster, f: TriggerFiring): State => {
+  if (f.result !== 'Started') {
+    return f.result === 'Failed' ? { tone: 'failed', label: 'Not Started' } : { tone: 'neutral', label: 'Skipped' };
+  }
+  const phase = f.operation ? c.status.operations?.[f.operation] : undefined;
+  return phase ? { tone: phaseTone(phase), label: phase } : { tone: 'neutral', label: 'Started' };
+};
 
 // requirementState is how a requirement stands, and whether it is of the version the cluster is on or the one it goes to.
 export const requirementState = (c: FleetCluster, r: RequirementStatus): State & { of: 'Current' | 'Next' } => ({

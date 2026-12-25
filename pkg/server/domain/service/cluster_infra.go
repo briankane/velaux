@@ -35,6 +35,7 @@ import (
 
 	prismclusterv1alpha1 "github.com/kubevela/prism/pkg/apis/cluster/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
 	"github.com/oam-dev/kubevela/pkg/oam/clusterrequires"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 
@@ -189,7 +190,7 @@ func (f *fleet) show(sc *v1beta1.SpokeCluster, alias string) *apisv1.FleetCluste
 		Status: apisv1.FleetClusterStatus{
 			Connection: st.Connection, Conditions: st.Conditions, LastProbeTime: st.LastProbeTime, Cloud: st.Cloud,
 			AssignedBlueprint: st.AssignedBlueprint, DispatchedRevision: st.DispatchedRevision, Health: st.Health,
-			Planes: st.Planes, Rollout: st.Rollout, Requirements: st.Requirements,
+			Planes: st.Planes, Rollout: st.Rollout, Requirements: st.Requirements, Triggers: st.Triggers,
 		},
 		Alias: alias,
 	}
@@ -303,7 +304,38 @@ func (s *clusterInfraServiceImpl) DetailCluster(ctx context.Context, name string
 	if err != nil {
 		return nil, err
 	}
-	return f.show(sc, s.aliasOf(ctx, name)), nil
+	return s.withOperations(ctx, f.show(sc, s.aliasOf(ctx, name))), nil
+}
+
+// The labels that KubeVela puts on an Operation that a trigger started, with the name of what it is for.
+const (
+	labelTriggerCluster        = "cluster.oam.dev/cluster"
+	labelTriggerInfrastructure = "cluster.oam.dev/infrastructure"
+)
+
+// withOperations adds how the Operations that c's triggers started stand. Who may see c and not those sees c without.
+func (s *clusterInfraServiceImpl) withOperations(ctx context.Context, c *apisv1.FleetCluster) *apisv1.FleetCluster {
+	of := labelTriggerCluster
+	if c.Kind == v1beta1.SharedInfrastructureKind {
+		of = labelTriggerInfrastructure
+	}
+	if !slices.ContainsFunc(c.Status.Triggers, func(t v1beta1.SpokeClusterTrigger) bool { return len(t.History) > 0 }) {
+		return c
+	}
+	var started v2alpha1.OperationList
+	err := s.KubeClient.List(ctx, &started, client.InNamespace(c.Metadata.Namespace), client.MatchingLabels{of: c.Metadata.Name})
+	if apierrors.IsForbidden(err) {
+		return c
+	}
+	if err != nil {
+		klog.Warningf("reading the Operations that the triggers of %s started: %v", c.Metadata.Name, err)
+		return c
+	}
+	c.Status.Operations = map[string]v2alpha1.OperationPhase{}
+	for _, op := range started.Items {
+		c.Status.Operations[op.Name] = cmp.Or(op.Status.Phase, v2alpha1.OperationPhasePending)
+	}
+	return c
 }
 
 // aliasOf is what VelaUX calls a cluster, or nothing where that can't be read.

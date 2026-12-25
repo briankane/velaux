@@ -426,6 +426,9 @@ func (f *fleet) showPlane(p *v1beta1.ClusterPlane, revisions []v1beta1.ClusterPl
 		for _, x := range r.Spec.Plane.Sources {
 			spec.Sources = append(spec.Sources, apisv1.PlaneSource{Name: x.Name, Type: x.Type, AutoUpdate: x.AutoUpdate})
 		}
+		for _, x := range r.Spec.Plane.Triggers {
+			spec.Triggers = append(spec.Triggers, apisv1.PlaneTrigger{Name: x.Name, Type: string(x.Source.Type), Template: x.Operation.Template, ServiceAccount: x.Operation.ServiceAccountName})
+		}
 		out.Revisions = append(out.Revisions, apisv1.ClusterPlaneRevision{Name: r.Name, Version: r.Spec.Version, Created: r.CreationTimestamp, Spec: spec})
 	}
 	slices.SortFunc(out.Revisions, func(a, b apisv1.ClusterPlaneRevision) int { return byVersion(b.Version, a.Version) })

@@ -28,6 +28,7 @@ import {
   versionOf,
 } from './model';
 import { Badge, Fact, Loaded, PlaneGraph, Section, t, Tag } from './shared';
+import { TriggersOf } from './triggers';
 import type { Break, ClusterPlaneStatus, FleetCluster, SourceStatus } from './types';
 import { YamlOf } from './yaml';
 
@@ -207,7 +208,7 @@ const RequiredBy = ({ c, by }: { c: FleetCluster; by: Break[] }) => (
   </Section>
 );
 
-type ClusterView = 'overview' | 'graph' | 'resources' | 'history' | 'yaml';
+type ClusterView = 'overview' | 'graph' | 'resources' | 'triggers' | 'history' | 'yaml';
 
 const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload: () => void }) => {
   const [picked, setPicked] = useState<string>();
@@ -241,6 +242,7 @@ const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload:
         <PageTab label="Overview" to={link} active={view === 'overview'} />
         <PageTab label="Cluster Graph" to={`${link}/graph`} active={view === 'graph'} />
         <PageTab label="Resource Graph" to={`${link}/resources`} active={view === 'resources'} />
+        <PageTab label="Triggers" to={`${link}/triggers`} active={view === 'triggers'} />
         <PageTab label="History" to={`${link}/history`} active={view === 'history'} />
         <PageTab label="YAML" to={`${link}/yaml`} active={view === 'yaml'} />
       </PageTabs>
@@ -276,6 +278,7 @@ const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload:
       )}
       {view === 'graph' && <ClusterMapOf c={c} />}
       {view === 'resources' && <ResourceMapOf c={c} />}
+      {view === 'triggers' && <TriggersOf c={c} />}
       {view === 'history' && <HistoryOf c={c} />}
       {view === 'yaml' && <YamlOf at={placed(c)} />}
       {view === 'overview' && (

@@ -55,7 +55,7 @@ func (s *clusterInfraServiceImpl) DetailSharedInfrastructure(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return f.showShared(sc), nil
+	return s.withOperations(ctx, f.showShared(sc)), nil
 }
 
 func (s *clusterInfraServiceImpl) SharedInfrastructureGraph(ctx context.Context, namespace, name string) (*apisv1.FleetGraph, error) {

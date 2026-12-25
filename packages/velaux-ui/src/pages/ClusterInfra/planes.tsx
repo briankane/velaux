@@ -275,6 +275,25 @@ const PlaneView = ({ p }: { p: Plane }) => {
           </div>
         </Section>
       )}
+      {!!newest?.spec.triggers?.length && (
+        <Section title="Triggers">
+          <div className="row-list ci-plane-triggers">
+            <Heads of={['Trigger', 'Runs', 'Operation Template', 'Service Account']} />
+            {newest.spec.triggers.map((x) => (
+              <div className="row-list-row" key={x.name} data-trigger={x.name}>
+                <div className="row-list-main">
+                  <span className="row-list-title">{x.name}</span>
+                  <span>
+                    <Translation>{x.type === 'cronjob' ? 'On a schedule' : 'When a resource changes'}</Translation>
+                  </span>
+                  <span>{x.template}</span>
+                  <span className="row-list-type">{x.serviceAccount}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
     </>
   );
 };

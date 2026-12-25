@@ -2,7 +2,7 @@
 
 import type { DataFlowItem, ResourceTreeNode, WorkflowStep } from '@velaux/data';
 
-import type { StepStatus, TemplateStep } from '../Operations/types';
+import type { OperationPhase, StepStatus, TemplateStep } from '../Operations/types';
 
 export interface Meta {
   name: string;
@@ -34,6 +34,29 @@ export interface ClusterPlaneStatus {
   outputs?: Record<string, string>;
   // sources are what the plane reads from outside it, without what they gave.
   sources?: SourceStatus[];
+}
+
+// TriggerStatus is an Operation that a plane starts on a cluster, on a schedule or when an object on the hub changes.
+export interface TriggerStatus {
+  plane: string;
+  name: string;
+  // schedule is cron, and a trigger that watches an object has watches instead: its kind and name.
+  schedule?: string;
+  timeZone?: string;
+  watches?: string;
+  template: string;
+  // message is why it can't fire.
+  message?: string;
+  nextFire?: string;
+  // history is the last few times it fired, the latest first.
+  history?: TriggerFiring[];
+}
+
+export interface TriggerFiring {
+  time: string;
+  result: 'Started' | 'Skipped' | 'Failed';
+  operation?: string;
+  message?: string;
 }
 
 // SourceStatus is how a source of a plane was last read for a cluster.
@@ -85,6 +108,9 @@ export interface FleetCluster {
     planes?: ClusterPlaneStatus[];
     // requirements are those of the revision it is on, then those of the one it is to go to.
     requirements?: RequirementStatus[];
+    triggers?: TriggerStatus[];
+    // operations are the phases of the Operations the triggers started, of those that are still kept.
+    operations?: Record<string, OperationPhase>;
     // rollout is the last that had it.
     rollout?: { name: string; step?: string; from?: string; to: string; putBack?: boolean };
   };
@@ -234,6 +260,7 @@ export interface PlaneSpec {
   outputs?: Array<{ name: string }>;
   // autoUpdate is that a changed value is applied at once.
   sources?: Array<{ name: string; type: string; autoUpdate?: boolean }>;
+  triggers?: Array<{ name: string; type: string; template: string; serviceAccount: string }>;
 }
 
 export interface Plane {

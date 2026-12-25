@@ -24,6 +24,7 @@ import (
 	wfTypesv1alpha1 "github.com/kubevela/pkg/apis/oam/v1alpha1"
 	workflowv1alpha1 "github.com/kubevela/workflow/api/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
 	querytypes "github.com/oam-dev/kubevela/pkg/utils/types"
 )
 
@@ -90,6 +91,10 @@ type FleetClusterStatus struct {
 	Planes             []v1beta1.SpokeClusterPlane       `json:"planes,omitempty"`
 	Rollout            *v1beta1.SpokeClusterRollout      `json:"rollout,omitempty"`
 	Requirements       []v1beta1.SpokeClusterRequirement `json:"requirements,omitempty"`
+	Triggers           []v1beta1.SpokeClusterTrigger     `json:"triggers,omitempty"`
+	// Operations are the phases of the Operations that the triggers started, by name, of those that are still kept. A list
+	// leaves them out.
+	Operations map[string]v2alpha1.OperationPhase `json:"operations,omitempty"`
 }
 
 // FleetClusterInfo is what the hub found a cluster to be, without where its API server is.
@@ -343,6 +348,7 @@ type ClusterPlaneSpec struct {
 	Components  []PlaneComponent     `json:"components"`
 	Outputs     []ClusterPlaneOutput `json:"outputs,omitempty"`
 	Sources     []PlaneSource        `json:"sources,omitempty"`
+	Triggers    []PlaneTrigger       `json:"triggers,omitempty"`
 }
 
 // PlaneComponent names a component of a plane.
@@ -363,6 +369,16 @@ type PlaneSource struct {
 	Type string `json:"type"`
 	// AutoUpdate is that a changed value is applied at once, and not with the next blueprint version.
 	AutoUpdate bool `json:"autoUpdate,omitempty"`
+}
+
+// PlaneTrigger names an Operation that a plane has started on each of its clusters.
+type PlaneTrigger struct {
+	Name string `json:"name"`
+	// Type is cronjob or resource-watcher.
+	Type     string `json:"type"`
+	Template string `json:"template"`
+	// ServiceAccount is who starts it.
+	ServiceAccount string `json:"serviceAccount"`
 }
 
 // PlaneUse is a blueprint version that has a plane, and the plane's revision in it.
