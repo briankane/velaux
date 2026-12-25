@@ -2495,6 +2495,8 @@ type ControllerCapabilities struct {
 	GlobalSharedWorkflows bool `json:"globalSharedWorkflows"`
 	// Operations is whether it runs Operations.
 	Operations bool `json:"operations"`
+	// ClusterInfrastructure is whether it sets clusters up from blueprints.
+	ClusterInfrastructure bool `json:"clusterInfrastructure"`
 }
 
 // ChartVersionListResponse contains helm chart versions info
