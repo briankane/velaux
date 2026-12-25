@@ -191,15 +191,21 @@ export function blueprintTree(b: Blueprint, r: BlueprintRevision): TreeNode {
   const own = b.metadata.name;
   const flows = (from: string, to: string) =>
     inPlane((r.flows || []).filter((f) => f.from.of === from && f.to.of === to));
-  const root = node(own, r.version, true);
+  const root = node(own, versionOf(r.name), true);
+  // A blueprint can be required under several names, and is drawn once with every range.
+  const once = (all: Array<{ blueprint: string; version: string }>): Array<[string, string]> =>
+    [...new Set(all.map((q) => q.blueprint))].map((name) => [
+      name,
+      [...new Set(all.filter((q) => q.blueprint === name).map((q) => q.version))].join(', '),
+    ]);
   root.detached = [
-    ...(r.spec.requires || []).flatMap((q) => {
-      const from = node(q.blueprint, q.version);
-      return [from, passing(from, root, flows(q.blueprint, own))];
+    ...once(r.spec.requires || []).flatMap(([name, version]) => {
+      const from = node(name, version);
+      return [from, passing(from, root, flows(name, own))];
     }),
-    ...(b.requiredBy || []).flatMap((q) => {
-      const to = node(q.blueprint, `${q.version} of ${own}`);
-      return [to, passing(root, to, flows(own, q.blueprint))];
+    ...once(b.requiredBy || []).flatMap(([name, version]) => {
+      const to = node(name, `${version} of ${own}`);
+      return [to, passing(root, to, flows(own, name))];
     }),
   ];
   return root;

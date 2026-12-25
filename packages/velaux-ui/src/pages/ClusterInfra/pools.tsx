@@ -5,6 +5,7 @@ import React, { useState } from 'react';
 import { listPools, scalePool } from '../../api/clusterInfra';
 import Empty from '../../components/Empty';
 import { ListTitle } from '../../components/ListTitle';
+import Permission from '../../components/Permission';
 import { Translation } from '../../components/Translation';
 import { locale } from '../../utils/locale';
 import { ago } from '../Operations/model';
@@ -49,7 +50,7 @@ const ScaleDialog = (props: { pool: Pool; onClose: () => void; onSaved: () => vo
         {auto ? (
           <>
             <Form.Item label={t('Fewest Clusters')}>
-              <NumberPicker min={0} value={min} onChange={(v: number) => setMin(v)} />
+              <NumberPicker min={1} value={min} onChange={(v: number) => setMin(v)} />
             </Form.Item>
             <Form.Item label={t('Most Clusters')}>
               <NumberPicker min={1} value={max} onChange={(v: number) => setMax(v)} />
@@ -92,9 +93,13 @@ const PoolCard = ({ pool, reload }: { pool: Pool; reload: () => void }) => {
               : { tone: 'neutral', label: 'Empty' }
           }
         />
-        <Button size="small" className="ci-end" onClick={() => setScaling(true)}>
-          <Translation>{spec.autoscaling ? 'Change Limits' : 'Scale'}</Translation>
-        </Button>
+        <span className="ci-end">
+          <Permission request={{ resource: 'cluster:*', action: 'update' }} project="">
+            <Button size="small" onClick={() => setScaling(true)}>
+              <Translation>{spec.autoscaling ? 'Change Limits' : 'Scale'}</Translation>
+            </Button>
+          </Permission>
+        </span>
       </div>
       <dl className="op-facts ci-facts">
         <Fact label="Blueprint">
@@ -120,7 +125,7 @@ const PoolCard = ({ pool, reload }: { pool: Pool; reload: () => void }) => {
                 <i style={{ width: `${Math.min(100, m.average)}%` }} />
                 <b style={{ left: `${Math.min(100, m.target)}%` }} />
               </span>
-              {m.average}% <span className="row-list-muted">{`${t('Target')} ${m.target}%`}</span>
+              {m.average}% <span className="row-list-muted">{`${t('Target:')} ${m.target}%`}</span>
             </dd>
           </div>
         ))}

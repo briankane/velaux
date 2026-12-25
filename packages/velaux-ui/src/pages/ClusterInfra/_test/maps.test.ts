@@ -1,7 +1,7 @@
 import { expect } from 'chai';
 
 import type { TreeNode } from '../../../components/TreeGraph/interface';
-import { clusterTree, fleetTree, resourceTree } from '../maps';
+import { blueprintTree, clusterTree, fleetTree, resourceTree } from '../maps';
 import { clusterState } from '../model';
 import type { ClusterMap, FleetCluster, PlaneResource, RequirementStatus } from '../types';
 
@@ -130,5 +130,16 @@ describe('the resource graph', () => {
       'Missing',
       'Unread',
     ]);
+  });
+});
+
+describe('blueprintTree', () => {
+  it('draws a blueprint once, with every range it is required in', () => {
+    const requires = ['>=1.0.0', '>=1.2.0'].map((version, i) => ({ name: `db${i}`, blueprint: 'data', version }));
+    const r = { name: 'llm-v1.0.0', version: '1.0.0', created: '', spec: { planes: [], requires } };
+    const root = blueprintTree({ metadata: { name: 'llm' }, revisions: [r], clusters: [] }, r);
+    const drawn = (root.detached || []).filter((n) => n.nodeType === 'spoke');
+    expect(drawn.map((n) => `${n.resource.name} ${n.spoke?.line}`)).to.eql(['data >=1.0.0, >=1.2.0']);
+    expect(root.spoke?.line).to.equal('v1.0.0');
   });
 });

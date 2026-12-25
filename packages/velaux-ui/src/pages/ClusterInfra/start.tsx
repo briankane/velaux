@@ -6,7 +6,7 @@ import { listStrategies, startRollout } from '../../api/clusterInfra';
 import { Translation } from '../../components/Translation';
 import { locale } from '../../utils/locale';
 import { connect } from 'dva';
-import { breaksOf, namespaceOf, rolloutLink } from './model';
+import { breaksOf, namespaceOf, rolloutLink, versionOf } from './model';
 import { t, unread } from './shared';
 import { PlaneMoves } from './planes';
 import type { Blueprint, RolloutDraft, Strategy } from './types';
@@ -24,7 +24,7 @@ export const Breaks = (props: {
       </strong>
       <ul>
         {props.breaks.map((x) => (
-          <li key={`${x.cluster}/${x.of}`}>
+          <li key={`${x.cluster}/${x.of}/${x.version}`}>
             <strong>{x.cluster}</strong> ({x.blueprint}) <Translation>needs</Translation> {x.of} {x.version}
           </li>
         ))}
@@ -101,7 +101,7 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
             style={{ width: '100%' }}
             dataSource={b.revisions.map((r) => ({
               value: r.name,
-              label: r.name === b.latest ? `${r.version} (${t('Newest')})` : r.version,
+              label: r.name === b.latest ? `${versionOf(r.name)} (${t('Newest')})` : versionOf(r.name),
             }))}
             onChange={(v: string) => {
               setRevision(v);

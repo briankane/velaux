@@ -7,7 +7,7 @@ import type { Dispatch } from 'redux';
 import { listClusterBlueprints, listStrategies, startRollout } from '../../api/clusterInfra';
 import { Translation } from '../../components/Translation';
 import { locale } from '../../utils/locale';
-import { breaksOf, chainOf, namespaceOf, rolloutLink, targeting } from './model';
+import { breaksOf, chainOf, namespaceOf, rolloutLink, targeting, versionOf } from './model';
 import { t, unread } from './shared';
 import { Breaks } from './start';
 import type { Blueprint, RolloutDraft, Strategy } from './types';
@@ -143,7 +143,7 @@ const Choose = (props: { onClose: () => void; dispatch?: Dispatch<any> }) => {
                       disabled={!(key in versions)}
                       dataSource={b.revisions.map((r) => ({
                         value: r.name,
-                        label: r.name === b.latest ? `${r.version} (${t('Newest')})` : r.version,
+                        label: r.name === b.latest ? `${versionOf(r.name)} (${t('Newest')})` : versionOf(r.name),
                       }))}
                       onChange={(v: string) => pick(b, v)}
                       aria-label={`${b.metadata.name} version`}

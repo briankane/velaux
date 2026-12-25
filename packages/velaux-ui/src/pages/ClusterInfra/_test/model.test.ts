@@ -11,10 +11,12 @@ import {
   planeChanges,
   requirementState,
   revisionOn,
+  settingsNamed,
+  spreadOf,
   unmet,
   versionOf,
 } from '../model';
-import type { BlueprintPlane, BlueprintRef, FleetCluster, RequirementStatus } from '../types';
+import type { Blueprint, BlueprintPlane, BlueprintRef, FleetCluster, RequirementStatus } from '../types';
 
 const plane = (name: string, version: string, extra?: Partial<BlueprintPlane>): BlueprintPlane => ({
   name,
@@ -31,7 +33,7 @@ describe('planeChanges', () => {
         [plane('net', '1.0.0'), plane('dns', '1.0.0'), plane('old', '1.0.0'), plane('log', '1.0.0')],
         [
           plane('net', '1.1.0'),
-          plane('dns', '1.0.0', { values: { ttl: 5 } }),
+          plane('dns', '1.0.0', { settings: { ttl: 2 } }),
           plane('new', '1.0.0'),
           plane('log', '1.0.0'),
         ]
@@ -166,5 +168,39 @@ describe('what a cluster requires', () => {
     expect(clusterState(c).label).to.equal('Healthy');
     expect(unmet(c)).to.eql([]);
     expect(lost(c).map((r) => requirementState(c, r).label)).to.eql(['No Longer Met']);
+  });
+});
+
+describe('settingsNamed', () => {
+  it('names the settings, and says which differ, without the numbers', () => {
+    const before = { planes: [plane('db', '1.0.0', { settings: { size: 1, password: 1 } }), plane('net', '1.0.0')] };
+    const after = {
+      planes: [
+        plane('db', '1.0.0', { settings: { size: 1, password: 2, region: 1 } }),
+        plane('net', '1.0.0', { settings: { mtu: 1 } }),
+      ],
+    };
+    expect(settingsNamed(after, before).planes.map((p) => p.settings)).to.eql([
+      ['password (changed)', 'region', 'size'],
+      ['mtu'],
+    ]);
+    expect(settingsNamed(before).planes.map((p) => p.settings)).to.eql([['password', 'size'], undefined]);
+  });
+});
+
+describe('spreadOf', () => {
+  const revision = (v: string) => ({ name: `b-v${v}`, version: v, created: '', spec: { planes: [] } });
+  const on = (clusters: Blueprint['clusters']) =>
+    spreadOf({ metadata: { name: 'b' }, latest: 'b-v3', revisions: ['3', '2', '1'].map(revision), clusters }).map(
+      (x) => `${x.revision?.version || 'none'}:${x.clusters.map((c) => c.name)}`
+    );
+  it('has the newest version even with no clusters, and no other that has none', () => {
+    expect(on([{ name: 'a', revision: 'b-v1' }])).to.eql(['3:', '1:a']);
+  });
+  it('does not lose a cluster that is on no version of the blueprint yet', () => {
+    expect(on([{ name: 'a', revision: 'b-v3' }, { name: 'new' }, { name: 'odd', revision: 'c-v1' }])).to.eql([
+      '3:a',
+      'none:new,odd',
+    ]);
   });
 });

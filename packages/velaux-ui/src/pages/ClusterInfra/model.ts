@@ -6,6 +6,7 @@ import type {
   Blueprint,
   BlueprintPlane,
   BlueprintRef,
+  BlueprintRevision,
   BlueprintSpec,
   FleetCluster,
   MemberPhase,
@@ -28,7 +29,12 @@ export const planeTone: Record<PlanePhase, Tone> = {
   Removing: 'neutral',
 };
 
-const healthTone: Record<string, Tone> = { Healthy: 'healthy', Progressing: 'progressing', Degraded: 'unhealthy' };
+export const healthTone: Record<string, Tone> = {
+  Healthy: 'healthy',
+  Progressing: 'progressing',
+  Degraded: 'unhealthy',
+  Disconnected: 'failed',
+};
 
 // clusterState is how a cluster stands: whether it can be reached first, then how its blueprint is doing there.
 export function clusterState(c: FleetCluster): State {
@@ -138,7 +144,7 @@ export interface PlaneChange {
 const settings = (p: BlueprintPlane) => ({
   plane: p.ref.name,
   after: [...(p.dependsOn || [])].sort(),
-  values: p.values || {},
+  values: p.settings || {},
 });
 
 // planeChanges is what moving from one version of a blueprint to another does to each plane, in the order of the new one.
@@ -159,6 +165,32 @@ export function planeChanges(from: BlueprintSpec | undefined, to: BlueprintSpec 
     ...(from?.planes || [])
       .filter((p) => !kept.has(p.name))
       .map((p): PlaneChange => ({ name: p.name, from: p, kind: 'removed' })),
+  ];
+}
+
+// settingsNamed is a version with the settings of each plane by name, to compare as text: those that before has, set to
+// something else, say so.
+export const settingsNamed = (spec: BlueprintSpec, before?: BlueprintSpec) => ({
+  ...spec,
+  planes: spec.planes.map(({ settings: set, ...p }) => {
+    const was = before?.planes.find((x) => x.name === p.name)?.settings || {};
+    const named = Object.keys(set || {}).sort();
+    return {
+      ...p,
+      ...(named.length && { settings: named.map((k) => (k in was && was[k] !== set![k] ? `${k} (changed)` : k)) }),
+    };
+  }),
+});
+
+// spreadOf is the clusters on each revision, the newest first. One that is on none is under no revision, at the end.
+export function spreadOf(b: Blueprint): Array<{ revision?: BlueprintRevision; clusters: Blueprint['clusters'] }> {
+  const known = new Set(b.revisions.map((r) => r.name));
+  const none = b.clusters.filter((c) => !c.revision || !known.has(c.revision));
+  return [
+    ...b.revisions
+      .map((r) => ({ revision: r, clusters: b.clusters.filter((c) => c.revision === r.name) }))
+      .filter((x) => x.clusters.length || x.revision.name === b.latest),
+    ...(none.length ? [{ clusters: none }] : []),
   ];
 }
 

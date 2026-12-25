@@ -53,7 +53,7 @@ export const PlaneMoves = (props: { b: Blueprint; from: Array<string | undefined
         return (
           <div key={r.name}>
             <span className="row-list-muted">
-              {r.version} → {to.version}
+              {versionOf(r.name)} → {versionOf(to.name)}
             </span>
             {changes.length ? <Moves changes={changes} /> : <Translation>No plane changes</Translation>}
           </div>
@@ -105,7 +105,7 @@ export const PlaneVersions = (props: { b: Blueprint; at?: string; onPick: (revis
               return (
                 <th key={r.name} className={r.name === props.at ? 'at' : ''}>
                   <button type="button" onClick={() => props.onPick(r.name)} title={t('Show This Version')}>
-                    {r.version}
+                    {versionOf(r.name)}
                   </button>
                   {r.name === latest && <Tag>{t('Newest')}</Tag>}
                   <small>
@@ -181,7 +181,7 @@ export const ClusterPlanes = () => (
                       </Link>
                       <span className="row-list-type">{newest?.spec.description}</span>
                     </span>
-                    <span>{newest?.version || '-'}</span>
+                    <span>{versionOf(newest?.name) || '-'}</span>
                     <span className="row-list-type">{newest?.spec.components.map((c) => c.name).join(', ')}</span>
                     <span className="row-list-type">{newest?.spec.outputs?.map((o) => o.name).join(', ') || '-'}</span>
                     <span className="op-chips">
@@ -230,7 +230,7 @@ const PlaneView = ({ p }: { p: Plane }) => {
             return (
               <div className="row-list-row" key={r.name}>
                 <div className="row-list-main">
-                  <span className="row-list-title">{r.version}</span>
+                  <span className="row-list-title">{versionOf(r.name)}</span>
                   <span className="row-list-muted">{ago(r.created)}</span>
                   <span className="row-list-type">{r.spec.components.map((c) => c.name).join(', ')}</span>
                   <span className="op-chips">

@@ -13,11 +13,21 @@ import { Translation } from '../../components/Translation';
 import { ago } from '../Operations/model';
 import { MapOf } from './map';
 import { blueprintTree } from './maps';
-import { blueprintLink, clusterLink, inOrder, planeLink, rolloutLink, versionOf } from './model';
+import {
+  blueprintLink,
+  clusterLink,
+  healthTone,
+  inOrder,
+  planeLink,
+  rolloutLink,
+  settingsNamed,
+  spreadOf,
+  versionOf,
+} from './model';
 import { PlaneVersions } from './planes';
 import { Loaded, PlaneGraph, Section, t, Tag } from './shared';
 import { StartRollout } from './start';
-import type { Blueprint } from './types';
+import type { Blueprint, BlueprintSpec } from './types';
 
 export const BlueprintTabs = (props: { active: 'blueprints' | 'planes' }) => (
   <>
@@ -32,12 +42,6 @@ export const BlueprintTabs = (props: { active: 'blueprints' | 'planes' }) => (
   </>
 );
 
-// spreadOf is how many clusters are on each revision, the newest first.
-const spreadOf = (b: Blueprint) =>
-  b.revisions
-    .map((r) => ({ revision: r, clusters: b.clusters.filter((c) => c.revision === r.name) }))
-    .filter((x) => x.clusters.length || x.revision.name === b.latest);
-
 // Spread shows how far a blueprint's newest version has got, as a bar of the clusters on each.
 const Spread = ({ b }: { b: Blueprint }) => {
   const total = b.clusters.length;
@@ -48,14 +52,14 @@ const Spread = ({ b }: { b: Blueprint }) => {
     <span className="ci-spread">
       <span className="ci-spread-bar">
         {spreadOf(b).map(({ revision, clusters }, i) => (
-          <i key={revision.name} className={`shade-${Math.min(i, 3)}`} style={{ flex: clusters.length }} />
+          <i key={i} className={revision ? `shade-${Math.min(i, 3)}` : 'none'} style={{ flex: clusters.length }} />
         ))}
       </span>
       <span className="ci-spread-key">
         {spreadOf(b).map(({ revision, clusters }, i) => (
-          <span key={revision.name}>
-            <i className={`shade-${Math.min(i, 3)}`} />
-            {revision.version} <strong>{clusters.length}</strong>
+          <span key={i}>
+            <i className={revision ? `shade-${Math.min(i, 3)}` : 'none'} />
+            {versionOf(revision?.name) || t('Not on It Yet')} <strong>{clusters.length}</strong>
           </span>
         ))}
       </span>
@@ -88,7 +92,7 @@ export const ClusterBlueprints = () => (
                       </Link>
                       <span className="row-list-type">{newest?.spec.description}</span>
                     </span>
-                    <span>{newest?.version || '-'}</span>
+                    <span>{versionOf(newest?.name) || '-'}</span>
                     <span className="op-chips">
                       {inOrder(newest?.spec.planes || [], (p) => p.dependsOn || []).map((p) => (
                         <Tag key={p.name}>{`${p.name} ${versionOf(p.ref.revision)}`}</Tag>
@@ -111,7 +115,8 @@ export const ClusterBlueprints = () => (
   </div>
 );
 
-const text = (x: unknown) => yaml.dump(x, { noRefs: true });
+const comparable = (spec: BlueprintSpec, before?: BlueprintSpec) =>
+  yaml.dump(settingsNamed(spec, before), { noRefs: true });
 
 const BlueprintView = ({ b }: { b: Blueprint }) => {
   const [at, setAt] = useState(b.revisions[0]?.name);
@@ -120,7 +125,7 @@ const BlueprintView = ({ b }: { b: Blueprint }) => {
   const revision = b.revisions.find((r) => r.name === at) || b.revisions[0];
   const other = b.revisions.find((r) => r.name === against);
   const behind = b.clusters.filter((c) => c.revision !== b.latest && !c.pinned).length;
-  const options = b.revisions.map((r) => ({ value: r.name, label: r.version }));
+  const options = b.revisions.map((r) => ({ value: r.name, label: versionOf(r.name) }));
   return (
     <>
       <PageHeader
@@ -173,13 +178,13 @@ const BlueprintView = ({ b }: { b: Blueprint }) => {
         {other && revision ? (
           <div className="row-list">
             <div id="ci-diff" className="ci-diff" />
-            <DiffEditor id="ci-diff" base={text(other.spec)} target={text(revision.spec)} />
+            <DiffEditor id="ci-diff" base={comparable(other.spec)} target={comparable(revision.spec, other.spec)} />
           </div>
         ) : (
           <div className="row-list ci-blueprint-planes">
             <PlaneGraph key={revision?.name} planes={revision?.spec.planes || []} />
             <div className="row-list-head">
-              {['Plane', 'Version', 'After', 'Values'].map((h) => (
+              {['Plane', 'Version', 'After', 'Settings'].map((h) => (
                 <span key={h}>
                   <Translation>{h}</Translation>
                 </span>
@@ -197,13 +202,7 @@ const BlueprintView = ({ b }: { b: Blueprint }) => {
                   <span>{versionOf(p.ref.revision) || t('Newest')}</span>
                   <span>{p.dependsOn?.join(', ') || <span className="row-list-muted">-</span>}</span>
                   <span className="row-list-code">
-                    {p.values ? (
-                      Object.entries(p.values)
-                        .map(([k, v]) => `${k}: ${JSON.stringify(v)}`)
-                        .join('  ')
-                    ) : (
-                      <span className="row-list-muted">-</span>
-                    )}
+                    {Object.keys(p.settings || {}).join(', ') || <span className="row-list-muted">-</span>}
                   </span>
                 </div>
               </div>
@@ -240,7 +239,7 @@ const BlueprintView = ({ b }: { b: Blueprint }) => {
               </div>
             ))}
             {(b.requiredBy || []).map((q) => (
-              <div className="row-list-row" key={q.blueprint}>
+              <div className="row-list-row" key={`${q.blueprint}/${q.version}`}>
                 <div className="row-list-main">
                   <Link className="row-list-title" to={blueprintLink(q.blueprint, b.metadata.namespace)}>
                     {q.blueprint}
@@ -266,27 +265,19 @@ const BlueprintView = ({ b }: { b: Blueprint }) => {
         {b.clusters.length ? (
           <div className="ci-versions">
             {spreadOf(b).map(({ revision: r, clusters }) => (
-              <div key={r.name} className="op-panel">
+              <div key={r?.name || ''} className="op-panel">
                 <div className="ci-versions-head">
-                  <strong>{r.version}</strong>
-                  {r.name === b.latest && <Tag>{t('Newest')}</Tag>}
-                  <span className="row-list-muted">{ago(r.created)}</span>
+                  <strong>{versionOf(r?.name) || t('Not on It Yet')}</strong>
+                  {r && r.name === b.latest && <Tag>{t('Newest')}</Tag>}
+                  {r && <span className="row-list-muted">{ago(r.created)}</span>}
                 </div>
                 <span className="op-chips">
                   {clusters.map((c) => (
                     <Link
                       key={c.name}
                       to={clusterLink(c.name)}
-                      className={`component-env tone-${
-                        c.health === 'Healthy'
-                          ? 'healthy'
-                          : c.health === 'Progressing'
-                          ? 'progressing'
-                          : c.health === 'Disconnected'
-                          ? 'failed'
-                          : 'unhealthy'
-                      }`}
-                      title={c.pinned ? t('Pinned: rollouts leave it where it is') : c.health}
+                      className={`component-env tone-${healthTone[c.health || ''] || 'neutral'}`}
+                      title={c.pinned ? t('Pinned: rollouts leave it where it is') : c.health && t(c.health)}
                     >
                       <span className="status-dot" />
                       {c.name}

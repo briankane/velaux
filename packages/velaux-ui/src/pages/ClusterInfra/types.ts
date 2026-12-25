@@ -79,7 +79,9 @@ export interface BlueprintPlane {
   name: string;
   ref: BlueprintRef;
   dependsOn?: string[];
-  values?: Record<string, unknown>;
+  // settings are the values the blueprint sets, by name. A value can be a password, so in its place is a number, which two
+  // versions share where they set the same.
+  settings?: Record<string, number>;
 }
 
 // Requirement is a cluster of another blueprint that has to be there, and at which versions of it.
@@ -159,6 +161,7 @@ export interface BlueprintSpec {
 
 export interface Revision<T> {
   name: string;
+  // version is without the v that the name has before it.
   version: string;
   created: string;
   spec: T;
@@ -167,7 +170,7 @@ export interface Revision<T> {
 export interface BlueprintRevision extends Revision<BlueprintSpec> {
   // flows are what its planes read of the blueprints it requires, and what those that require it read of its own.
   flows?: PlaneFlow[];
-  // breaks are the clusters that would lose what they require if this blueprint's clusters moved to this version.
+  // breaks are the clusters, and the blueprint each follows, that would lose what they require if this blueprint's clusters moved to this version.
   breaks?: Array<{ cluster: string; blueprint: string; version: string }>;
 }
 
@@ -175,7 +178,7 @@ export interface Blueprint {
   metadata: Meta;
   latest?: string;
   revisions: BlueprintRevision[];
-  // clusters are those that name the blueprint, with the revision each is on.
+  // clusters are those that follow the blueprint, with the revision each is on: none for one that is still to be sent it.
   clusters: Array<{ name: string; revision?: string; pinned?: boolean; health?: string }>;
   // rollout is the one moving its clusters now.
   rollout?: string;
