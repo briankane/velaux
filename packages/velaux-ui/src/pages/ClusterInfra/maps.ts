@@ -12,6 +12,7 @@ import {
   memberTone,
   placeLink,
   revisionOn,
+  sourceState,
   unmet,
   versionOf,
 } from './model';
@@ -313,16 +314,17 @@ export function planeTree(
   );
   const outside: TreeNode[] = [];
   const source = (name: string): TreeNode => {
-    const message = on?.status.planes?.find((x) => x.name === p.name)?.sources?.find((x) => x.name === name)?.message;
+    const at = on?.status.planes?.find((x) => x.name === p.name)?.sources?.find((x) => x.name === name);
+    const state = sourceState(at);
     return {
       nodeType: 'spoke',
       resource: { name, kind: 'Source' },
       spoke: {
-        tone: message ? 'unhealthy' : 'healthy',
-        label: on && (message ? 'Not Readable' : 'Up to Date'),
+        tone: state.tone,
+        label: on && state.label,
         line: 'Source',
         source: true,
-        message,
+        message: at?.message,
       },
     };
   };

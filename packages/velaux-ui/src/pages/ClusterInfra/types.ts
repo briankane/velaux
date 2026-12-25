@@ -80,6 +80,8 @@ export interface SourceStatus {
   name: string;
   // readAt is when the value in use was read. One that is applied as it changes has none.
   readAt?: string;
+  // updateAvailable is that it has another value now, which the cluster gets when the plane's workflow next runs.
+  updateAvailable?: boolean;
   // message is why it could not be read again.
   message?: string;
 }

@@ -17,6 +17,7 @@ import type {
   PlaneWorkflow,
   Pool,
   RequirementStatus,
+  SourceStatus,
   TriggerFiring,
   RolloutCluster,
   RolloutPhase,
@@ -40,6 +41,16 @@ export const healthTone: Record<string, Tone> = {
   Degraded: 'unhealthy',
   Disconnected: 'failed',
 };
+
+// sourceState is how a source of a plane stands on a cluster.
+export function sourceState(s?: SourceStatus): State {
+  if (s?.message) {
+    return { tone: 'unhealthy', label: 'Not Readable' };
+  }
+  return s?.updateAvailable
+    ? { tone: 'suspended', label: 'Update Available' }
+    : { tone: 'healthy', label: 'Up to Date' };
+}
 
 // clusterState is how a cluster stands: whether it can be reached first, then how its blueprint is doing there.
 export function clusterState(c: FleetCluster): State {

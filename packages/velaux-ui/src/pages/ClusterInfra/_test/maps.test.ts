@@ -232,6 +232,19 @@ describe('the graph of a plane', () => {
     expect(lines(root)).to.eql(['certs>gateway:1', 'list>dns:2', 'list>gateway:1']);
   });
 
+  it('says that a source has another value', () => {
+    const held = cluster('eu', [['ingress', []]]);
+    held.status.planes![0].sources = [{ name: 'list', updateAvailable: true }];
+    const root = planeTree(
+      { name: 'ingress', components, reads: [{ from: { source: 'list' }, to: { component: 'dns' }, items: [item] }] },
+      held
+    );
+    expect(root.detached!.find((n) => n.resource.name === 'list')!.spoke).to.include({
+      tone: 'suspended',
+      label: 'Update Available',
+    });
+  });
+
   it('gives no status to a version that is on no cluster', () => {
     const root = planeTree({
       name: 'ingress',

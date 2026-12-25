@@ -5,19 +5,11 @@ import { AiOutlineDown, AiOutlineRight } from 'react-icons/ai';
 import { listPlanes } from '../../api/clusterInfra';
 import { PropertyList } from '../../components/RowList';
 import { StatusBadge } from '../../components/StatusBadge';
-import type { Tone } from '../../components/StatusBadge';
 import { Translation } from '../../components/Translation';
 import { ago } from '../Operations/model';
-import { firingState, inOrder, namespaceOf, planeTone, placeLink, versionOf } from './model';
+import { firingState, inOrder, namespaceOf, planeTone, placeLink, sourceState, versionOf } from './model';
 import { Badge, Loaded, PlaneGraph, t, Tag } from './shared';
-import type { BlueprintPlane, ClusterPlaneStatus, FleetCluster, Plane, SourceStatus } from './types';
-
-const sourceState = (s: SourceStatus): { tone: Tone; label: string } => {
-  if (s.message) {
-    return { tone: 'unhealthy', label: 'Not Readable' };
-  }
-  return { tone: 'healthy', label: 'Up to Date' };
-};
+import type { BlueprintPlane, ClusterPlaneStatus, FleetCluster, Plane } from './types';
 
 const Part = (props: { title: string; aside?: React.ReactNode; children: React.ReactNode }) => (
   <div className="ci-part">
@@ -37,7 +29,13 @@ export const SourcesOf = ({ p }: { p: ClusterPlaneStatus }) => (
         <strong>{s.name}</strong>
         <Badge state={sourceState(s)} />
         <span className={s.message ? 'op-error' : 'row-list-type'}>
-          {s.message || (s.readAt && `${t('Last updated')} ${ago(s.readAt)}`)}
+          {s.message ||
+            [
+              s.readAt && `${t('Last updated')} ${ago(s.readAt)}`,
+              s.updateAvailable && t('Applied when the plane next runs'),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
         </span>
       </div>
     ))}

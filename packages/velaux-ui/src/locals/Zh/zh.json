@@ -1811,6 +1811,8 @@
   "Removed": "已移除",
   "Settings Changed": "设置已更改",
   "In Blueprint Versions": "所在蓝图版本",
+  "Update Available": "有可用更新",
+  "Applied when the plane next runs": "平面下次运行时生效",
   "Not Readable": "无法读取",
   "Last Updated": "上次更新",
   "Changes Applied": "变更生效方式",
