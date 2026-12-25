@@ -1,0 +1,255 @@
+/*
+Copyright 2026 The KubeVela Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package service
+
+import (
+	"context"
+	"maps"
+	"slices"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
+	views "github.com/oam-dev/kubevela/pkg/apiserver/apis/v1alpha1"
+
+	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
+	"github.com/kubevela/velaux/pkg/server/utils"
+	"github.com/kubevela/velaux/pkg/server/utils/bcode"
+)
+
+// clustersMay is what VelaUX's roles let the person do to clusters: actions by cluster, with "" for every cluster.
+type clustersMay struct {
+	RBACService
+	may map[string][]string
+}
+
+func (c clustersMay) Allows(_ context.Context, resource string, path func(string) string, actions ...string) (bool, error) {
+	if resource != "cluster" {
+		return false, nil
+	}
+	return slices.Contains(c.may[""], actions[0]) || slices.Contains(c.may[path("clusterName")], actions[0]), nil
+}
+
+var everyCluster = map[string][]string{"": {"list", "detail", "operate"}}
+
+func labelled(name string, labels map[string]string) client.Object {
+	s := gatewaySecret(name)
+	set := maps.Clone(s.Labels)
+	if set == nil {
+		set = map[string]string{}
+	}
+	maps.Copy(set, labels)
+	s.Labels = set
+	return s
+}
+
+func onClustersOp(name string, labels map[string]string, clusters ...string) *v2alpha1.Operation {
+	return &v2alpha1.Operation{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-system", Name: name, Labels: labels},
+		Spec: v2alpha1.OperationSpec{Template: "check", Clusters: clusters}}
+}
+
+func poolOf(name string, members ...string) *v1beta1.ClusterPool {
+	p := &v1beta1.ClusterPool{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-system", Name: name}}
+	for _, m := range members {
+		p.Status.Members = append(p.Status.Members, v1beta1.ClusterPoolMember{Name: m})
+	}
+	return p
+}
+
+func spokeCalled(name string) *v1beta1.SpokeCluster {
+	return &v1beta1.SpokeCluster{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-system", Name: name}}
+}
+
+func clustersHub(t *testing.T, may map[string][]string, objs ...client.Object) *runHub {
+	onApp := onClustersOp("rotate-db", nil, "web-1")
+	onApp.Spec.Target = &v2alpha1.OperationTarget{Kind: v2alpha1.OperationTargetComponent, Name: "db", Application: "payments"}
+	h := runnableHub(t, append([]client.Object{
+		spokeCalled("eu"), spokeCalled("web-1"), spokeCalled("web-2"), poolOf("web", "web-1", "web-2"), poolOf("empty"),
+		&v1beta1.SharedInfrastructure{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-system", Name: "vpc"}},
+		labelled("eu", map[string]string{"region": "eu", "cluster.core.oam.dev/cluster-endpoint-type": "x"}),
+		labelled("web-1", map[string]string{"region": "eu", "pool": "web"}), labelled("web-2", map[string]string{"region": "us", "pool": "web"}),
+		onApp,
+		onClustersOp("by-hand", nil, "eu"),
+		onClustersOp("by-trigger", map[string]string{"cluster.oam.dev/cluster": "eu", "cluster.oam.dev/trigger": "nightly"}, "eu"),
+		onClustersOp("both-web", map[string]string{"cluster.oam.dev/pool": "web"}, "web-1", "web-2"),
+		onClustersOp("web-before", map[string]string{"cluster.oam.dev/pool": "web"}, "web-0"),
+		onClustersOp("one-web", nil, "web-2"),
+		onClustersOp("vpc-check", map[string]string{"cluster.oam.dev/infrastructure": "vpc"}, "local"),
+		onClustersOp("hub", nil, "local"),
+	}, objs...)...)
+	h.svc.RBACService = clustersMay{may: may}
+	in := func(name string, set map[string]string) views.OperationTemplate {
+		return offeredTemplate(t, name, v2alpha1.OperationAttach{Scope: v2alpha1.OperationAttachScopeNone, ClusterSelector: &metav1.LabelSelector{MatchLabels: set}})
+	}
+	hook := offeredTemplate(t, "hooked", v2alpha1.OperationAttach{Scope: v2alpha1.OperationAttachScopeNone, ClusterSelector: &metav1.LabelSelector{}, Hook: &v2alpha1.OperationHook{}})
+	h.templates["vela-system"] = []views.OperationTemplate{
+		in("diagnose", nil), in("eu-only", map[string]string{"region": "eu"}), in("nowhere", map[string]string{"region": "ap"}), hook,
+		offeredTemplate(t, "blueprint-rollout", v2alpha1.OperationAttach{Scope: v2alpha1.OperationAttachScopeNone}),
+		offeredTemplate(t, "failover", v2alpha1.OperationAttach{Scope: v2alpha1.OperationAttachScopeApplication, ClusterSelector: &metav1.LabelSelector{}}),
+	}
+	return h
+}
+
+func atPlace(kind, name string) context.Context {
+	place := ClusterPlace{Kind: kind, Name: name}
+	if kind != ClusterPlaceCluster {
+		place.Namespace = "vela-system"
+	}
+	return AtClusterPlace(utils.WithUserInProject(signedInAs("niamh", ""), "niamh", "", nil), place)
+}
+
+func TestOperationsOnClusters(t *testing.T) {
+	h := clustersHub(t, everyCluster)
+	for name, tc := range map[string]struct {
+		ctx  context.Context
+		want []string
+	}{
+		"a cluster's, by people and triggers and not on applications": {atPlace(ClusterPlaceCluster, "eu"), []string{"by-hand", "by-trigger"}},
+		"a cluster of a pool has the pool's too":                      {atPlace(ClusterPlaceCluster, "web-1"), []string{"both-web"}},
+		"a pool's, on clusters it had before too":                     {atPlace(ClusterPlacePool, "web"), []string{"both-web", "one-web", "web-before"}},
+		"a pool with no clusters":                                     {atPlace(ClusterPlacePool, "empty"), []string{}},
+		"shared infrastructure's, which run on the hub":               {atPlace(ClusterPlaceShared, "vpc"), []string{"vpc-check"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := h.svc.ListClusterOperations(tc.ctx)
+			require.NoError(t, err)
+			names := []string{}
+			for _, op := range got.Operations {
+				names = append(names, op.Name)
+				_, err := h.svc.DetailOperation(tc.ctx, "", "", op.Name)
+				assert.NoError(t, err)
+			}
+			assert.Equal(t, tc.want, names)
+			assert.Empty(t, got.Unreadable)
+		})
+	}
+	for _, name := range []string{"rotate-db", "one-web", "hub", "gone"} {
+		_, err := h.svc.DetailOperation(atPlace(ClusterPlaceCluster, "eu"), "", "", name)
+		assert.ErrorIs(t, err, bcode.ErrOperationNotExist, name)
+	}
+	_, err := h.svc.ListClusterOperations(atPlace(ClusterPlacePool, "nope"))
+	assert.ErrorIs(t, err, bcode.ErrNoSuchClusterPool)
+}
+
+func TestAnOperationIsNotShownToWhoMayNotSeeAllItsClusters(t *testing.T) {
+	h := clustersHub(t, map[string][]string{"web-2": {"detail", "operate"}})
+	got, err := h.svc.ListClusterOperations(atPlace(ClusterPlaceCluster, "web-2"))
+	require.NoError(t, err)
+	require.Len(t, got.Operations, 1)
+	assert.Equal(t, "one-web", got.Operations[0].Name)
+	_, err = h.svc.DetailOperation(atPlace(ClusterPlaceCluster, "web-2"), "", "", "both-web")
+	assert.ErrorIs(t, err, bcode.ErrOperationNotExist)
+}
+
+func TestActingOnAnOperationOnClustersTakesOperateOnEach(t *testing.T) {
+	running := onClustersOp("running", nil, "web-1", "web-2")
+	running.Status.Phase = v2alpha1.OperationPhaseRunning
+	for name, tc := range map[string]struct {
+		may  map[string][]string
+		want bool
+	}{
+		"on each":     {everyCluster, true},
+		"on one":      {map[string][]string{"": {"list", "detail"}, "web-1": {"operate"}}, false},
+		"only viewed": {map[string][]string{"": {"list", "detail"}}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := clustersHub(t, tc.may, running.DeepCopy())
+			got, err := h.svc.DetailOperation(atPlace(ClusterPlacePool, "web"), "", "", "running")
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, slices.Contains(got.May, v2alpha1.OperationActionTerminate))
+		})
+	}
+}
+
+func TestTheOperationsOfferedOnClusters(t *testing.T) {
+	h := clustersHub(t, everyCluster)
+	for name, tc := range map[string]struct {
+		ctx  context.Context
+		want []string
+	}{
+		"a cluster":               {atPlace(ClusterPlaceCluster, "eu"), []string{"diagnose", "eu-only"}},
+		"one it does not match":   {atPlace(ClusterPlaceCluster, "web-2"), []string{"diagnose"}},
+		"a pool, for any of it":   {atPlace(ClusterPlacePool, "web"), []string{"diagnose", "eu-only"}},
+		"a pool with no clusters": {atPlace(ClusterPlacePool, "empty"), []string{}},
+		"shared infrastructure":   {atPlace(ClusterPlaceShared, "vpc"), []string{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := h.svc.ListClusterOperationTemplates(tc.ctx)
+			require.NoError(t, err)
+			names := []string{}
+			for _, o := range got.Templates {
+				names = append(names, o.Name)
+				assert.Equal(t, []apisv1.OperationTemplateTarget{{}}, o.Targets)
+			}
+			assert.Equal(t, tc.want, names)
+		})
+	}
+
+	detail, err := h.svc.DetailClusterOperationTemplate(atPlace(ClusterPlacePool, "web"), "vela-system.eu-only")
+	require.NoError(t, err)
+	require.Len(t, detail.Clusters, 1, "only the clusters it fits")
+	assert.Equal(t, "web-1", detail.Clusters[0].Name)
+	detail, err = h.svc.DetailClusterOperationTemplate(atPlace(ClusterPlaceCluster, "eu"), "vela-system.diagnose")
+	require.NoError(t, err)
+	assert.Equal(t, "eu", detail.Clusters[0].Labels["region"])
+	assert.NotContains(t, detail.Clusters[0].Labels, "cluster.core.oam.dev/cluster-endpoint-type")
+	for _, id := range []string{"blueprint-rollout", "nowhere", "hooked", "failover", "gone"} {
+		_, err := h.svc.DetailClusterOperationTemplate(atPlace(ClusterPlaceCluster, "eu"), "vela-system."+id)
+		assert.ErrorIs(t, err, bcode.ErrOperationTemplateNotExist, id)
+	}
+}
+
+func TestRunOnClusters(t *testing.T) {
+	h := clustersHub(t, everyCluster)
+	got, err := h.svc.RunClusterOperation(atPlace(ClusterPlacePool, "web"), apisv1.RunOperationRequest{Template: "diagnose", Clusters: []string{"web-2"}, Parameters: map[string]interface{}{"since": "1h"}})
+	require.NoError(t, err)
+	assert.Regexp(t, `^diagnose-web-\d{8}-[0-9a-f]{4}$`, got.Name)
+	require.Len(t, h.created, 1)
+	op := h.created[0]
+	assert.Equal(t, "vela-system", op.Namespace)
+	assert.Nil(t, op.Spec.Target)
+	assert.Equal(t, []string{"web-2"}, op.Spec.Clusters)
+	assert.Equal(t, map[string]string{"cluster.oam.dev/pool": "web"}, op.Labels)
+	assert.JSONEq(t, `{"since":"1h"}`, string(op.Spec.Parameters.Raw))
+	assert.Contains(t, h.askedBy, "niamh")
+
+	_, err = h.svc.RunClusterOperation(atPlace(ClusterPlaceCluster, "eu"), apisv1.RunOperationRequest{Template: "diagnose", Clusters: []string{"eu"}})
+	require.NoError(t, err)
+	assert.Empty(t, h.created[1].Labels)
+
+	// KubeVela would run one that names no cluster on the hub.
+	for name, clusters := range map[string][]string{"none": nil, "the hub": {"local"}, "another's": {"web-1", "eu"}} {
+		for _, place := range []context.Context{atPlace(ClusterPlacePool, "web"), atPlace(ClusterPlaceShared, "vpc")} {
+			request := apisv1.RunOperationRequest{Template: "diagnose", Clusters: clusters}
+			_, err := h.svc.RunClusterOperation(place, request)
+			assert.ErrorContains(t, err, "cluster", name)
+			_, err = h.svc.CheckClusterOperation(place, request)
+			assert.ErrorContains(t, err, "cluster", name)
+		}
+	}
+	require.Len(t, h.created, 2)
+
+	h.refusal = denied("spec.clusters[0]: Forbidden: niamh may not operate on eu")
+	check, err := h.svc.CheckClusterOperation(atPlace(ClusterPlaceCluster, "eu"), apisv1.RunOperationRequest{Template: "diagnose", Clusters: []string{"eu"}})
+	require.NoError(t, err)
+	assert.Equal(t, "niamh may not operate on eu", check.Refused)
+}

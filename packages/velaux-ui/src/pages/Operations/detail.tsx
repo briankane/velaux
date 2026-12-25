@@ -3,6 +3,7 @@ import { Link } from 'dva/router';
 import React, { useState } from 'react';
 import { AiOutlineArrowLeft } from 'react-icons/ai';
 
+import type { Placed } from '../../api/clusterInfra';
 import { getOperation } from '../../api/operation';
 import { PropertyList } from '../../components/RowList';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -28,7 +29,10 @@ import {
   when,
   workflowState,
 } from './model';
+import { TriggerLink } from './list';
 import { account } from './offers';
+import { isPlaced, keyOf, placeOf, poolOf, triggerOf } from './place';
+import type { On } from './place';
 import { RestartDialog } from './restart';
 import { messageOf } from './restarts';
 import { SkipDialog } from './skip';
@@ -53,6 +57,7 @@ export const History = ({ op }: { op: Operation }) => {
   const m = op.spec.migration;
   const dropped = op.status.droppedAttempts || 0;
   const skipped = op.status.skipped;
+  const by = triggerOf(op);
   const rows = [
     ...(skipped && !op.status.attempts?.some((a) => a.action === 'skip' && !a.refused)
       ? [
@@ -81,15 +86,15 @@ export const History = ({ op }: { op: Operation }) => {
     })),
     {
       time: op.metadata.creationTimestamp,
-      who: person(op.spec.invoker?.user),
+      who: by ? by.name : person(op.spec.invoker?.user),
       what: begun(op) ? 'started it' : 'created it',
       more: m?.changedBy
         ? `because ${m.changedBy} changed the type`
         : op.spec.removal
-          ? op.spec.target?.kind === 'Addon'
-            ? 'because the addon was disabled'
-            : `because the ${op.spec.target?.kind} was deleted`
-          : '',
+        ? op.spec.target?.kind === 'Addon'
+          ? 'because the addon was disabled'
+          : `because the ${op.spec.target?.kind} was deleted`
+        : '',
       refused: undefined,
     },
   ];
@@ -130,32 +135,72 @@ const Fact = (props: { label: string; children: React.ReactNode }) => (
   </div>
 );
 
-const Facts = ({ op }: { op: Operation }) => (
-  <dl className="op-facts">
-    <Fact label={op.spec.removal ? op.spec.target?.kind || 'Target' : 'Target'}>{targetName(op) || '-'}</Fact>
-    {op.spec.removal ? (
-      op.spec.target?.tenant && <Fact label="Tenant">{op.spec.target.tenant}</Fact>
-    ) : (
-      <Fact label="Environment">{environmentOf(op)}</Fact>
-    )}
-    {op.spec.migration && (
-      <Fact label="Migration">
-        {op.spec.migration.from} → {op.spec.migration.to}
+const hub = 'local';
+
+// Clusters is where one on clusters runs, and the pool it was run on.
+const Clusters = ({ op }: { op: Operation }) => {
+  const pool = poolOf(op);
+  const { clusters } = op.spec;
+  return (
+    <>
+      {pool && (
+        <Fact label="Pool">
+          <Link to={placeOf({ of: 'pools', name: pool, namespace: op.metadata.namespace })}>{pool}</Link>
+        </Fact>
+      )}
+      <Fact label={clusters.length > 1 ? 'Clusters' : 'Cluster'}>
+        {clusters.map((c, i) => (
+          <React.Fragment key={c}>
+            {i > 0 && ', '}
+            {c === hub ? <Translation>Hub</Translation> : <Link to={placeOf({ of: 'clusters', name: c })}>{c}</Link>}
+          </React.Fragment>
+        ))}
       </Fact>
-    )}
-    <Fact label={begun(op) ? 'Started' : 'Created'}>
-      {ago((begun(op) && op.status.startTime) || op.metadata.creationTimestamp)} <Translation>by</Translation>{' '}
-      {person(op.spec.invoker?.user)}
-    </Fact>
-    {op.status.completionTime && <Fact label="Took">{took(op.status.startTime, op.status.completionTime)}</Fact>}
-    {parentOf(op) && (
-      <Fact label="Part Of">
-        <Link to={operationLink(op, parentOf(op)!.name)}>{parentOf(op)!.name}</Link>
+    </>
+  );
+};
+
+const Facts = ({ op }: { op: Operation }) => {
+  const by = triggerOf(op);
+  return (
+    <dl className="op-facts">
+      {op.on ? (
+        <Clusters op={op} />
+      ) : (
+        <>
+          <Fact label={op.spec.removal ? op.spec.target?.kind || 'Target' : 'Target'}>{targetName(op) || '-'}</Fact>
+          {op.spec.removal ? (
+            op.spec.target?.tenant && <Fact label="Tenant">{op.spec.target.tenant}</Fact>
+          ) : (
+            <Fact label="Environment">{environmentOf(op)}</Fact>
+          )}
+        </>
+      )}
+      {op.spec.migration && (
+        <Fact label="Migration">
+          {op.spec.migration.from} → {op.spec.migration.to}
+        </Fact>
+      )}
+      <Fact label={begun(op) ? 'Started' : 'Created'}>
+        {ago((begun(op) && op.status.startTime) || op.metadata.creationTimestamp)}{' '}
+        <Translation>{by ? 'by trigger' : 'by'}</Translation>{' '}
+        {by ? <TriggerLink by={by} /> : person(op.spec.invoker?.user)}
       </Fact>
-    )}
-    {op.status.resolved?.runAs && <Fact label="Runs As">{account(op.status.resolved.runAs)}</Fact>}
-  </dl>
-);
+      {by?.plane && (
+        <Fact label="Plane">
+          <Link to={`${by.place}/planes/${by.plane}`}>{by.plane}</Link>
+        </Fact>
+      )}
+      {op.status.completionTime && <Fact label="Took">{took(op.status.startTime, op.status.completionTime)}</Fact>}
+      {parentOf(op) && (
+        <Fact label="Part Of">
+          <Link to={operationLink(op, parentOf(op)!.name)}>{parentOf(op)!.name}</Link>
+        </Fact>
+      )}
+      {op.status.resolved?.runAs && <Fact label="Runs As">{account(op.status.resolved.runAs)}</Fact>}
+    </dl>
+  );
+};
 
 const ClusterCard = ({
   op,
@@ -194,13 +239,13 @@ const ClusterCard = ({
 // OperationView is one Operation: how each cluster stands step by step, and who did what.
 export const OperationView = (props: {
   op: Operation;
-  appName?: string;
+  on?: On;
   acts: Acts;
   onRestart: () => void;
   onSkip: () => void;
   onDue: () => void;
 }) => {
-  const { op, appName, acts, onRestart, onSkip } = props;
+  const { op, on, acts, onRestart, onSkip } = props;
   const Held = holding(op);
   // graphs are the clusters shown as a graph.
   const [graphs, setGraphs] = useState<Record<string, boolean>>({});
@@ -213,7 +258,10 @@ export const OperationView = (props: {
     <>
       <div className="environment-bar">
         <div className="environment-bar-head">
-          <Link className="environment-bar-back" to={appName ? `/applications/${appName}/operations` : '/operations'}>
+          <Link
+            className="environment-bar-back"
+            to={isPlaced(on) ? `${placeOf(on)}/operations` : on ? `/applications/${on}/operations` : '/operations'}
+          >
             <AiOutlineArrowLeft />
             <Translation>All Operations</Translation>
           </Link>
@@ -267,7 +315,7 @@ export const OperationView = (props: {
   );
 };
 
-const Acting = ({ op, appName, reload }: { op: Operation; appName?: string; reload: () => Promise<void> }) => {
+const Acting = ({ op, on, reload }: { op: Operation; on?: On; reload: () => Promise<void> }) => {
   const { failure, ...acts } = useActs(op, reload);
   const [asking, setAsking] = useState<'restart' | 'skip'>();
   const close = () => setAsking(undefined);
@@ -276,7 +324,7 @@ const Acting = ({ op, appName, reload }: { op: Operation; appName?: string; relo
       <Refused failure={asking ? undefined : failure} />
       <OperationView
         op={op}
-        appName={appName}
+        on={on}
         acts={acts}
         onRestart={() => setAsking('restart')}
         onSkip={() => setAsking('skip')}
@@ -297,11 +345,10 @@ const Acting = ({ op, appName, reload }: { op: Operation; appName?: string; relo
 
 type DetailProps = { match: { params: { appName?: string; operationEnv: string; operationName: string } } };
 
-const Polling = (props: DetailProps) => {
-  const { appName, operationEnv, operationName } = props.match.params;
+const Polling = ({ on, env, name }: { on?: On; env: string; name: string }) => {
   const { operations } = useCapabilities();
-  const { data, failure, reload } = usePolled(operations ? `${appName}/${operationEnv}/${operationName}` : undefined, {
-    load: () => getOperation(operationEnv, operationName, appName),
+  const { data, failure, reload } = usePolled(operations ? `${keyOf(on)}/${env}/${name}` : undefined, {
+    load: () => getOperation(env, name, on),
     every: refreshEvery,
     going,
     gone: lost,
@@ -315,7 +362,7 @@ const Polling = (props: DetailProps) => {
   return (
     <div className="op-detail">
       <OutOfDate failure={failure} />
-      <Acting op={data} appName={appName} reload={reload} />
+      <Acting op={data} on={on} reload={reload} />
     </div>
   );
 };
@@ -323,5 +370,12 @@ const Polling = (props: DetailProps) => {
 // OperationDetail is an Operation's page, kept up to date until the Operation is over. What is open on it is its own.
 export const OperationDetail = (props: DetailProps) => {
   const { appName, operationEnv, operationName } = props.match.params;
-  return <Polling key={`${appName}/${operationEnv}/${operationName}`} {...props} />;
+  return (
+    <Polling key={`${appName}/${operationEnv}/${operationName}`} on={appName} env={operationEnv} name={operationName} />
+  );
 };
+
+// PlacedOperation is the page of an Operation on a cluster, on a pool or on shared infrastructure.
+export const PlacedOperation = ({ on, name }: { on: Placed; name: string }) => (
+  <Polling key={`${keyOf(on)}/${name}`} on={on} env="" name={name} />
+);

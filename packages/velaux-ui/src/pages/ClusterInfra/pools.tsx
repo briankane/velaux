@@ -9,6 +9,7 @@ import { PageHeader } from '../../components/PageHeader';
 import { PageTab, PageTabs } from '../../components/PageTabs';
 import type { Tone } from '../../components/StatusBadge';
 import { Translation } from '../../components/Translation';
+import { PlacedOperation, PlacedOperations } from '../Operations';
 import { ago } from '../Operations/model';
 import { ClusterTabs } from './clusters';
 import { PoolMapOf } from './map';
@@ -172,10 +173,11 @@ const Members = ({ pool }: { pool: Pool }) => (
   </Section>
 );
 
-type PoolView = 'overview' | 'template' | 'graph' | 'yaml';
+type PoolView = 'overview' | 'template' | 'graph' | 'operations' | 'yaml';
 
 const View = asPerson(
-  ({ pool, view, reload, userInfo }: { pool: Pool; view: PoolView; reload: () => Promise<void> } & Person) => {
+  (props: { pool: Pool; view: PoolView; operationName?: string; reload: () => Promise<void> } & Person) => {
+    const { pool, view, operationName, reload, userInfo } = props;
     const { spec, status, metadata } = pool;
     const namespace = namespaceOf(metadata);
     const link = poolLink(metadata.name, namespace);
@@ -230,6 +232,7 @@ const View = asPerson(
             <PageTab label="Cluster Template" to={`${link}/template`} active={view === 'template'} />
           )}
           <PageTab label="Cluster Graph" to={`${link}/graph`} active={view === 'graph'} />
+          <PageTab label="Operations" to={`${link}/operations`} active={view === 'operations'} />
           <PageTab label="YAML" to={`${link}/yaml`} active={view === 'yaml'} />
         </PageTabs>
         {draft && open !== 'delete' && (
@@ -256,6 +259,12 @@ const View = asPerson(
           </>
         )}
         {view === 'graph' && <PoolMapOf pool={pool} />}
+        {view === 'operations' && !operationName && (
+          <PlacedOperations on={{ of: 'pools', name: metadata.name, namespace }} mayRun={may('operate', userInfo)} />
+        )}
+        {view === 'operations' && operationName && (
+          <PlacedOperation on={{ of: 'pools', name: metadata.name, namespace }} name={operationName} />
+        )}
         {view === 'yaml' && <YamlOf at={{ of: 'pools', name: metadata.name, namespace }} />}
         {view === 'overview' && (
           <>
@@ -324,12 +333,12 @@ const View = asPerson(
 
 // ClusterPoolDetail is one pool: its size, its clusters and what they require.
 export const ClusterPoolDetail = (props: {
-  match: { params: { namespace: string; name: string; view?: PoolView } };
+  match: { params: { namespace: string; name: string; view?: PoolView; operationName?: string } };
 }) => {
-  const { namespace, name, view } = props.match.params;
+  const { namespace, name, view, operationName } = props.match.params;
   return (
     <Loaded key={`${namespace}/${name}`} of={`pool/${namespace}/${name}`} load={() => getPool(namespace, name)}>
-      {(pool, reload) => <View pool={pool} view={view || 'overview'} reload={reload} />}
+      {(pool, reload) => <View pool={pool} view={view || 'overview'} operationName={operationName} reload={reload} />}
     </Loaded>
   );
 };

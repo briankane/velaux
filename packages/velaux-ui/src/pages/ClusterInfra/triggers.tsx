@@ -1,10 +1,11 @@
+import { Link } from 'dva/router';
 import React, { useState } from 'react';
 import { AiOutlineDown, AiOutlineRight } from 'react-icons/ai';
 
 import { Translation } from '../../components/Translation';
 import { describeCron } from '../../utils/schedule';
-import { when } from '../Operations/model';
-import { firingState } from './model';
+import { operationLink, when } from '../Operations/model';
+import { firingState, placed } from './model';
 import { Badge, t } from './shared';
 import type { FleetCluster, TriggerFiring, TriggerStatus } from './types';
 
@@ -26,7 +27,18 @@ const Firings = ({ c, all }: { c: FleetCluster; all: TriggerFiring[] }) => (
           <span>
             <Badge state={firingState(c, f)} />
           </span>
-          <span>{f.operation || <span className="row-list-muted">-</span>}</span>
+          <span>
+            {f.operation ? (
+              // One whose record is no longer kept has no page.
+              c.status.operations?.[f.operation] ? (
+                <Link to={operationLink({ on: placed(c), env: '' }, f.operation)}>{f.operation}</Link>
+              ) : (
+                f.operation
+              )
+            ) : (
+              <span className="row-list-muted">-</span>
+            )}
+          </span>
           <span className={f.result === 'Failed' ? 'op-error' : 'row-list-type'}>{f.message}</span>
         </div>
       </div>

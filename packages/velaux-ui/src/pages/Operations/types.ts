@@ -1,5 +1,6 @@
 // The parts of KubeVela's Operation and OperationTemplate (core.oam.dev/v2alpha1) the screens read, as the API has them.
 
+import type { Placed } from '../../api/clusterInfra';
 import type { UIParam } from '@velaux/data';
 
 // noEnvironment stands for the environment of an Operation that is in none. No environment can have the name.
@@ -117,6 +118,7 @@ export interface Operation {
     namespace: string;
     uid?: string;
     creationTimestamp: string;
+    labels?: Record<string, string>;
     ownerReferences?: Array<{ kind: string; name: string; controller?: boolean; uid?: string }>;
   };
   spec: {
@@ -170,6 +172,8 @@ export interface Operation {
   sharedNamespace?: boolean;
   // appName is VelaUX's name for the application it runs against, where that is one of VelaUX's.
   appName?: string;
+  // on is the cluster, pool or shared infrastructure it is shown under, where it is under one.
+  on?: Placed;
   project: string;
   may: OperationAction[];
   // approvalRefused is why the person may not give the approval it waits for.

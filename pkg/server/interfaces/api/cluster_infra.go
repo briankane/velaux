@@ -35,6 +35,7 @@ import (
 type clusterInfra struct {
 	RbacService         service.RBACService         `inject:""`
 	ClusterInfraService service.ClusterInfraService `inject:""`
+	OperationService    service.OperationService    `inject:""`
 }
 
 // NewClusterInfra is the API for clusters and their blueprints.
@@ -210,6 +211,14 @@ func (c *clusterInfra) GetWebServiceRoute() *restful.WebService {
 		Writes(apis.ClusterInfraYAML{}).Do(named))
 
 	c.sharedRoutes(ws, list, named)
+	c.operationRoutes(ws, "/clusters/{clusterName}", "detail", true, one, func(req *restful.Request) service.ClusterPlace {
+		return service.ClusterPlace{Kind: service.ClusterPlaceCluster, Name: req.PathParameter("clusterName")}
+	})
+	for path, kind := range map[string]string{"/pools": service.ClusterPlacePool, "/shared": service.ClusterPlaceShared} {
+		c.operationRoutes(ws, path+"/{namespace}/{name}", "list", kind == service.ClusterPlacePool, named, func(req *restful.Request) service.ClusterPlace {
+			return service.ClusterPlace{Kind: kind, Namespace: req.PathParameter("namespace"), Name: req.PathParameter("name")}
+		})
+	}
 	c.specRoutes(ws, list, named)
 	c.setupRoutes(ws, list, named)
 	c.rolloutRoutes(ws, list, named)

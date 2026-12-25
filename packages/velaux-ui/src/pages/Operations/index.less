@@ -9,6 +9,13 @@
   &.with-app {
     --row-columns: 16px minmax(200px, 1.7fr) 90px minmax(110px, 0.9fr) 90px minmax(115px, 0.8fr) 180px 105px 75px;
   }
+  &.on-clusters,
+  &.on-shared {
+    --row-columns: 16px minmax(260px, 1.6fr) minmax(180px, 1fr) minmax(180px, 0.8fr) minmax(110px, 0.5fr);
+  }
+  &.on-pools {
+    --row-columns: 16px minmax(230px, 1.5fr) minmax(150px, 0.8fr) minmax(200px, 1.2fr) 180px 110px;
+  }
   .row-list-name {
     cursor: default;
   }
@@ -92,6 +99,11 @@
   flex-direction: column;
   gap: 16px;
   align-items: center;
+}
+
+.op-hint {
+  color: @muted;
+  font-size: 13px;
 }
 
 .op-needs {

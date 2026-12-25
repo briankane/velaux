@@ -24,7 +24,7 @@ export const asPerson = connect((store: any) => ({ userInfo: store.user?.userInf
   of: React.ComponentType<P & Person>
 ) => React.ComponentType<P>;
 
-export const may = (action: 'create' | 'update' | 'delete', userInfo?: LoginUserInfo) =>
+export const may = (action: 'create' | 'update' | 'delete' | 'operate', userInfo?: LoginUserInfo) =>
   checkPermission({ resource: 'cluster:*', action }, '', userInfo);
 
 export interface Setup<T> {

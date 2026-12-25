@@ -6,6 +6,7 @@ import { PageHeader } from '../../components/PageHeader';
 import { PageTab, PageTabs } from '../../components/PageTabs';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Translation } from '../../components/Translation';
+import { PlacedOperation, PlacedOperations } from '../Operations';
 import { ago } from '../Operations/model';
 import { ApplicationsOf } from './applications';
 import { BlueprintActions } from './blueprint';
@@ -25,7 +26,8 @@ import {
   versionOf,
 } from './model';
 import { PlanesOf, PlanesSummary } from './cluster-planes';
-import { Deleting } from './setup';
+import { asPerson, Deleting, may } from './setup';
+import type { Person } from './setup';
 import { Badge, Fact, Loaded, Section, t, Tag } from './shared';
 import { SharedActions } from './shared-editor';
 import { TriggersOf } from './triggers';
@@ -136,9 +138,21 @@ const RequiredBy = ({ c, by }: { c: FleetCluster; by: Break[] }) => (
   </Section>
 );
 
-type ClusterView = 'overview' | 'planes' | 'applications' | 'graph' | 'resources' | 'triggers' | 'history' | 'yaml';
+type ClusterView =
+  | 'overview'
+  | 'planes'
+  | 'applications'
+  | 'graph'
+  | 'resources'
+  | 'triggers'
+  | 'operations'
+  | 'history'
+  | 'yaml';
 
-const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload: () => Promise<void> }) => {
+type Shown = { view?: ClusterView; operationName?: string };
+
+const View = asPerson((props: Shown & { c: FleetCluster; reload: () => Promise<void> } & Person) => {
+  const { c, view = 'overview', operationName, reload, userInfo } = props;
   const { clusterInfo: info, health, cloud, conditions, rollout } = c.status;
   const failing = (conditions || []).filter((x) => x.status !== 'True');
   const waits = unmet(c);
@@ -170,6 +184,7 @@ const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload:
         <PageTab label="Cluster Graph" to={`${link}/graph`} active={view === 'graph'} />
         <PageTab label="Resource Graph" to={`${link}/resources`} active={view === 'resources'} />
         <PageTab label="Triggers" to={`${link}/triggers`} active={view === 'triggers'} />
+        <PageTab label="Operations" to={`${link}/operations`} active={view === 'operations'} />
         <PageTab label="History" to={`${link}/history`} active={view === 'history'} />
         <PageTab label="YAML" to={`${link}/yaml`} active={view === 'yaml'} />
       </PageTabs>
@@ -208,6 +223,8 @@ const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload:
       {view === 'planes' && <PlanesOf c={c} />}
       {view === 'applications' && <ApplicationsOf c={c} />}
       {view === 'triggers' && <TriggersOf c={c} />}
+      {view === 'operations' && !operationName && <PlacedOperations on={placed(c)} mayRun={may('operate', userInfo)} />}
+      {view === 'operations' && operationName && <PlacedOperation on={placed(c)} name={operationName} />}
       {view === 'history' && <HistoryOf c={c} />}
       {view === 'yaml' && <YamlOf at={placed(c)} />}
       {view === 'overview' && (
@@ -267,26 +284,26 @@ const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload:
       )}
     </>
   );
-};
+});
 
 // ClusterDetail is one cluster: what its blueprint set up there, plane by plane.
-export const ClusterDetail = (props: { match: { params: { clusterName: string; view?: ClusterView } } }) => {
-  const { clusterName, view } = props.match.params;
+export const ClusterDetail = (props: { match: { params: { clusterName: string } & Shown } }) => {
+  const { clusterName, view, operationName } = props.match.params;
   return (
     <Loaded key={clusterName} of={clusterName} load={() => getFleetCluster(clusterName)}>
-      {(c, reload) => <View c={c} view={view || 'overview'} reload={reload} />}
+      {(c, reload) => <View c={c} view={view} operationName={operationName} reload={reload} />}
     </Loaded>
   );
 };
 
 // SharedInfrastructureDetail is shared infrastructure, as a cluster is shown.
 export const SharedInfrastructureDetail = (props: {
-  match: { params: { namespace: string; name: string; view?: ClusterView } };
+  match: { params: { namespace: string; name: string } & Shown };
 }) => {
-  const { namespace, name, view } = props.match.params;
+  const { namespace, name, view, operationName } = props.match.params;
   return (
     <Loaded key={`${namespace}/${name}`} of={`${namespace}/${name}`} load={() => getShared(namespace, name)}>
-      {(c, reload) => <View c={c} view={view || 'overview'} reload={reload} />}
+      {(c, reload) => <View c={c} view={view} operationName={operationName} reload={reload} />}
     </Loaded>
   );
 };

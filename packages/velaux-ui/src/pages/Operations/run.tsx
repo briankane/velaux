@@ -12,6 +12,8 @@ import i18n from '../../i18n';
 import { locale } from '../../utils/locale';
 import { useCapabilities } from '../../utils/useCapabilities';
 import { operationLink } from './model';
+import { isPlaced, keyOf, kinds, nameOf } from './place';
+import type { On } from './place';
 import type { Choice, Filled } from './offers';
 import {
   account,
@@ -35,25 +37,28 @@ import { ImpactTag } from './steps';
 import type { ListedOffers, Offer, OfferDetail, RunCheck } from './types';
 import './index.less';
 
-// useOffers is what the person may run on an application. It is nothing where the hub runs no Operations, or where they may
+// useOffers is what the person may run on an application or on clusters. It is nothing where the hub runs no Operations, or where they may
 // run none.
-export function useOffers(appName?: string): ListedOffers {
+export function useOffers(on?: On): ListedOffers & { known?: boolean } {
   const { operations } = useCapabilities();
-  const [listed, setListed] = useState<ListedOffers>({ offers: [], unreadable: [] });
+  const [listed, setListed] = useState<ListedOffers & { known?: boolean }>({ offers: [], unreadable: [] });
+  const key = keyOf(on);
   useEffect(() => {
     setListed({ offers: [], unreadable: [] });
-    if (!operations || !appName) {
+    if (!operations || !on) {
       return undefined;
     }
     let live = true;
-    listOffers(appName).then(
-      (l) => live && setListed(l),
+    listOffers(on).then(
+      (l) => live && setListed({ ...l, known: true }),
       () => undefined
     );
     return () => {
       live = false;
     };
-  }, [operations, appName]);
+    // key says all that on does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [operations, key]);
   return listed;
 }
 
@@ -118,8 +123,8 @@ export const OperationsMenu = (props: { offers: Offer[]; component: string; onPi
   );
 };
 
-// Picker lists what may be run on the application and on each of its components.
-export const Picker = (props: { appName: string; listed: ListedOffers; onPick: (choice: Choice) => void }) => {
+// Picker lists what may be run on the application and on each of its components, or on clusters.
+export const Picker = (props: { on: On; listed: ListedOffers; onPick: (choice: Choice) => void }) => {
   const [query, setQuery] = useState('');
   const { offers, unreadable } = props.listed;
   const groups = groupsOf(offers, query);
@@ -135,9 +140,13 @@ export const Picker = (props: { appName: string; listed: ListedOffers; onPick: (
       {groups.map((g) => (
         <div key={g.component || ''} className="op-picker-group">
           <div className="op-picker-title">
-            <strong>{g.component || props.appName}</strong>
+            <strong>{g.component || nameOf(props.on)}</strong>
             <span className="row-list-type">
-              {g.component ? g.type : <Translation>The whole application</Translation>}
+              {g.component ? (
+                g.type
+              ) : (
+                <Translation>{isPlaced(props.on) ? kinds[props.on.of] : 'The whole application'}</Translation>
+              )}
             </span>
           </div>
           {g.choices.map((c) => (
@@ -157,8 +166,10 @@ export const Where = (props: {
   check?: RunCheck;
   filled: Filled;
   onChange: (filled: Partial<Filled>) => void;
+  // clustersOnly leaves out the environment, where there is none.
+  clustersOnly?: boolean;
 }) => {
-  const { choice, detail, check, filled, onChange } = props;
+  const { choice, detail, check, filled, onChange, clustersOnly } = props;
   const [labels, setLabels] = useState<string[]>([]);
   const known = detail?.clusters || [];
   const clusters = clustersShown(known, check);
@@ -166,18 +177,22 @@ export const Where = (props: {
   const offered = labelChoices(known);
   return (
     <div className="op-where">
-      <label>
-        <Translation>Environment</Translation>
-      </label>
-      <Select
-        dataSource={choice.offers.map((o) => o.env)}
-        value={filled.env}
-        onChange={(v: string) => {
-          setLabels([]);
-          onChange({ env: v, clusters: undefined });
-        }}
-        aria-label="Environment"
-      />
+      {!clustersOnly && (
+        <>
+          <label>
+            <Translation>Environment</Translation>
+          </label>
+          <Select
+            dataSource={choice.offers.map((o) => o.env)}
+            value={filled.env}
+            onChange={(v: string) => {
+              setLabels([]);
+              onChange({ env: v, clusters: undefined });
+            }}
+            aria-label="Environment"
+          />
+        </>
+      )}
       {detail && (
         <label>
           <Translation>Clusters</Translation>
@@ -338,8 +353,9 @@ export const Stops = (props: { check?: RunCheck; incomplete: boolean; setUp?: Re
 const operationName = /^[a-z0-9][a-z0-9.-]*$/;
 
 // Waits is what comes before the first step: other runs, a delay, or somebody to start it.
-export const Waits = (props: { appName: string; env: string; offer: Offer; check?: RunCheck }) => {
-  const { appName, env, offer, check } = props;
+export const Waits = (props: { on: On; env: string; offer: Offer; check?: RunCheck }) => {
+  const { on, env, offer, check } = props;
+  const of = isPlaced(on) ? { on, env } : { appName: on, env };
   const told = toldOf(check?.warnings, offer.approval);
   if (told.length === 0 && !offer.startDelay && !offer.startSuspended) {
     return null;
@@ -356,7 +372,7 @@ export const Waits = (props: { appName: string; env: string; offer: Offer; check
                 {ahead.map((name, i) => (
                   <React.Fragment key={name}>
                     {i > 0 && ', '}
-                    {operationName.test(name) ? <Link to={operationLink({ appName, env }, name)}>{name}</Link> : name}
+                    {operationName.test(name) ? <Link to={operationLink(of, name)}>{name}</Link> : name}
                   </React.Fragment>
                 ))}
                 , <Translation>which has the same target.</Translation>

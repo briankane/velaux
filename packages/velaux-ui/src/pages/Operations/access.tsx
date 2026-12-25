@@ -59,7 +59,9 @@ export const Grants = ({ access }: { access: Access }) => {
       <Rules rules={access.rules} />
       {also.length > 0 && access.rules.length > added.length && (
         <div className="op-help">
-          <Translation>It has the same rules in each namespace, so these include what other Operations need.</Translation>
+          <Translation>
+            It has the same rules in each namespace, so these include what other Operations need.
+          </Translation>
         </div>
       )}
       {also.length > 0 && added.length > 0 && (
@@ -108,7 +110,9 @@ export const AccessStatus = (props: { access: Access; still: boolean; onSetUp: (
     case 'Ready':
       return props.still ? (
         <div>
-          <Translation>The access is set up, but the account still can&apos;t do this. A hub admin can look at</Translation>{' '}
+          <Translation>
+            The access is set up, but the account still can&apos;t do this. A hub admin can look at
+          </Translation>{' '}
           {access.application}.
         </div>
       ) : (
@@ -120,8 +124,8 @@ export const AccessStatus = (props: { access: Access; still: boolean; onSetUp: (
     case 'Failed':
       return (
         <div>
-          <Translation>KubeVela couldn&apos;t set up the access. A hub admin can look at</Translation> {access.application}.
-          {access.message && <div>{sentence(access.message)}</div>}
+          <Translation>KubeVela couldn&apos;t set up the access. A hub admin can look at</Translation>{' '}
+          {access.application}.{access.message && <div>{sentence(access.message)}</div>}
         </div>
       );
     default:

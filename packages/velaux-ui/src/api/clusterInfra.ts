@@ -59,7 +59,7 @@ export const listSharedResources = (ns: string, name: string): Promise<{ resourc
 
 // Placed is what a cluster, shared infrastructure or a pool is found by.
 export type Placed = { of: 'clusters' | 'shared' | 'pools'; name: string; namespace?: string };
-const pathOf = ({ of, name, namespace }: Placed) =>
+export const pathOf = ({ of, name, namespace }: Placed) =>
   [base, of, ...(of === 'clusters' ? [] : [namespace]), name].join('/');
 
 // getPlaneOn is a plane as it is on a cluster: its components with their traits, its policies and its workflow.

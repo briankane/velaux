@@ -1,12 +1,14 @@
 import { Button, Select } from '@alifd/next';
 import React, { useState } from 'react';
 
+import type { Placed } from '../../api/clusterInfra';
 import Empty from '../../components/Empty';
 import { Translation } from '../../components/Translation';
 import i18n from '../../i18n';
 import { matching } from './fold';
 import { OperationList } from './list';
-import { isOver, state } from './model';
+import { isOver, person, state } from './model';
+import { triggerOf } from './place';
 import type { ListedOperations, Operation } from './types';
 
 const everyStatus = 'All Statuses';
@@ -14,6 +16,13 @@ const everyEnvironment = 'All Environments';
 const statuses = [everyStatus, 'Needs You', 'Not Finished', 'Failed', 'Succeeded', 'Cancelled'];
 
 const named = (value: string) => ({ value, label: i18n.t(value) });
+
+const anyone = 'Started by Anyone';
+
+// starterOf is who or which trigger started o, as the filter names them.
+export const starterOf = (o: Operation) => triggerOf(o)?.name || person(o.spec.invoker?.user);
+
+export const startersOf = (operations: Operation[]) => Array.from(new Set(operations.map(starterOf))).sort();
 
 // needsYou is whether o is held for something the signed-in person may do.
 export const needsYou = (o: Operation) =>
@@ -64,15 +73,23 @@ export const NeedsYou = (props: { operations: Operation[]; onShow: () => void })
 // Listed is a list of Operations with its filters.
 export const Listed = (props: {
   listed: ListedOperations;
+  // on is what they were all run on, where that is not an application.
+  on?: Placed;
   showApplication?: boolean;
   empty: string;
+  // hint says how to have something to run, under empty.
+  hint?: string;
   action?: React.ReactNode;
 }) => {
   const { operations, unreadable } = props.listed;
   const [status, setStatus] = useState(everyStatus);
   const [env, setEnv] = useState(everyEnvironment);
+  const [starter, setStarter] = useState(anyone);
   const envs = [everyEnvironment, ...Array.from(new Set(operations.map((o) => o.env).filter(Boolean))).sort()];
-  const shown = matching(operations, (o) => matches(o, status, env));
+  const shown = matching(
+    operations,
+    (o) => matches(o, status, env) && (starter === anyone || starterOf(o) === starter)
+  );
   return (
     <>
       {unreadable.length > 0 && (
@@ -85,6 +102,11 @@ export const Listed = (props: {
           message={
             <div className="op-empty">
               <Translation>{props.empty}</Translation>
+              {props.hint && (
+                <span className="op-hint">
+                  <Translation>{props.hint}</Translation>
+                </span>
+              )}
               {props.action}
             </div>
           }
@@ -99,16 +121,25 @@ export const Listed = (props: {
               onChange={(v: string) => setStatus(v)}
               aria-label="Status"
             />
-            <Select
-              dataSource={envs.map(named)}
-              value={env}
-              onChange={(v: string) => setEnv(v)}
-              aria-label="Environment"
-            />
+            {props.on ? (
+              <Select
+                dataSource={[named(anyone), ...startersOf(operations).map((s) => ({ value: s, label: s }))]}
+                value={starter}
+                onChange={(v: string) => setStarter(v)}
+                aria-label="Started By"
+              />
+            ) : (
+              <Select
+                dataSource={envs.map(named)}
+                value={env}
+                onChange={(v: string) => setEnv(v)}
+                aria-label="Environment"
+              />
+            )}
             {props.action && <div className="op-toolbar-end">{props.action}</div>}
           </div>
           {shown.length > 0 ? (
-            <OperationList rows={shown} showApplication={props.showApplication} />
+            <OperationList rows={shown} on={props.on} showApplication={props.showApplication} />
           ) : (
             <Empty message={<Translation>No Operations match</Translation>} />
           )}

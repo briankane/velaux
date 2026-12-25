@@ -331,18 +331,22 @@ export default function Router() {
       <Route exact path="/cluster-graph" component={FleetMap} />
       <Route
         exact
-        path="/clusters/:clusterName/:view(planes|applications|graph|resources|triggers|history|yaml)?"
+        path="/clusters/:clusterName/:view(planes|applications|graph|resources|triggers|operations|history|yaml)?/:operationName?"
         component={ClusterDetail}
       />
       <Route exact path="/shared-infrastructure" component={SharedInfrastructureList} />
       <Route
         exact
-        path="/shared-infrastructure/:namespace/:name/:view(planes|graph|resources|triggers|history|yaml)?"
+        path="/shared-infrastructure/:namespace/:name/:view(planes|graph|resources|triggers|operations|history|yaml)?/:operationName?"
         component={SharedInfrastructureDetail}
       />
       <Route exact path="/cluster-pools" component={ClusterPools} />
       <Route exact path="/cluster-pools/new" component={NewClusterPool} />
-      <Route exact path="/cluster-pools/:namespace/:name/:view(template|graph|yaml)?" component={ClusterPoolDetail} />
+      <Route
+        exact
+        path="/cluster-pools/:namespace/:name/:view(template|graph|operations|yaml)?/:operationName?"
+        component={ClusterPoolDetail}
+      />
       <Route exact path="/cluster-blueprints" component={ClusterBlueprints} />
       <Route
         exact

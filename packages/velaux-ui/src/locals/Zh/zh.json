@@ -2168,5 +2168,13 @@
   "You need permission to change clusters to see this.": "查看此内容需要更改集群的权限。",
   "The pool has no clusters.": "集群池中没有集群。",
   "Its cluster will be deleted with everything on it.": "其集群及所有内容将被删除。",
-  "All {{count}} clusters in it will be deleted with everything on them.": "其中全部 {{count}} 个集群及所有内容将被删除。"
+  "All {{count}} clusters in it will be deleted with everything on them.": "其中全部 {{count}} 个集群及所有内容将被删除。",
+  "Started by Anyone": "任何人发起",
+  "Trigger, {{plane}} plane": "触发器，{{plane}} 平面",
+  "by trigger": "由触发器",
+  "Nothing has been run on this cluster yet": "此集群上尚未运行过任何操作",
+  "Operation Templates whose clusterSelector matches this cluster can be run here": "clusterSelector 与此集群匹配的操作模板可在此运行",
+  "Operation Templates whose clusterSelector matches this pool's clusters can be run here": "clusterSelector 与此集群池中的集群匹配的操作模板可在此运行",
+  "Nothing has been run on this pool yet": "此集群池上尚未运行过任何操作",
+  "Its triggers have not run anything yet": "其触发器尚未运行过任何操作"
 }

@@ -327,9 +327,7 @@ const ComponentList = (props: Props) => {
           </div>
         );
       })}
-      {picked && (
-        <RunOperation appName={appName} listed={listed} picked={picked} onClose={() => setPicked(undefined)} />
-      )}
+      {picked && <RunOperation on={appName} listed={listed} picked={picked} onClose={() => setPicked(undefined)} />}
     </div>
   );
 };

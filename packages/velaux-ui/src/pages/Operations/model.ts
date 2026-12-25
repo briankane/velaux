@@ -7,6 +7,7 @@ import { loopLanes, withLoops } from '../../components/PipelineGraph/loop';
 import type { Lane } from '../../components/PipelineGraph/loop';
 import { stepStatus } from '../../components/PipelineGraph/status';
 import type { Tone } from '../../components/StatusBadge';
+import { placeOf } from './place';
 import { noEnvironment } from './types';
 import type {
   Impact,
@@ -286,9 +287,11 @@ export const when = (t?: string, now = Date.now()) =>
 export const person = (user?: string) =>
   !user ? '-' : user.startsWith('system:serviceaccount:vela-system:') ? 'KubeVela' : user;
 
-// operationLink is an Operation's page, under its application where it has one.
-export const operationLink = (op: Pick<Operation, 'appName' | 'env'>, name: string) =>
-  `${op.appName ? `/applications/${op.appName}` : ''}/operations/${op.env || noEnvironment}/${name}`;
+// operationLink is an Operation's page, under its application where it has one, or what else it is on.
+export const operationLink = (op: Pick<Operation, 'appName' | 'env' | 'on'>, name: string) =>
+  op.on
+    ? `${placeOf(op.on)}/operations/${name}`
+    : `${op.appName ? `/applications/${op.appName}` : ''}/operations/${op.env || noEnvironment}/${name}`;
 
 // parentOf is the Operation a step of which started op, if one did.
 export const parentOf = (op: Operation) =>
