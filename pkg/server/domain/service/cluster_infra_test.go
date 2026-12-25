@@ -167,7 +167,7 @@ func aFleet() []client.Object {
 		planeRevision("serve", "1.0.0", fleetComponent("api", "webservice", `{"image":"a","env":[{"value":"pg://$(context.requires.db.planes.postgres.host):$(context.requires.db.planes.postgres.port)"}]}`),
 			fleetComponent("tenant", "k8s-objects@v1", `{"objects":[{"apiVersion":"core.oam.dev/v1alpha1","kind":"TenantPlane","spec":{"x":"$(context.requires.db.planes.postgres.host)"}}]}`)),
 		planeRevision("run", "1.0.0", fleetComponent("config", "config-map", `{"models":"$(context.requires.models)","where":"$(context.cluster.name)"}`)),
-		&v1beta1.ClusterRollout{ObjectMeta: fleetMeta("llm-v1-4-0"), Status: v1beta1.ClusterRolloutStatus{Phase: v1beta1.RolloutProgressing}},
+		&v1beta1.ClusterRollout{ObjectMeta: fleetMeta("llm-v1-4-0"), Spec: v1beta1.ClusterRolloutSpec{TargetBlueprint: &v1beta1.ClusterRolloutTarget{Name: "llm"}}, Status: v1beta1.ClusterRolloutStatus{Phase: v1beta1.RolloutProgressing}},
 	}
 }
 
@@ -613,7 +613,7 @@ func TestWhatKeepsTheFleetFromBeingRead(t *testing.T) {
 
 // What the pages read, the group a viewer acts in may read: nothing falls back to VelaUX's own account.
 func TestAViewerMayReadWhatTheClusterPagesAskFor(t *testing.T) {
-	for _, resource := range []string{"spokeclusters", "clusterblueprints", "clusterblueprintrevisions", "clusterplanerevisions", "clusterrollouts", "resourcetrackers"} {
+	for _, resource := range []string{"spokeclusters", "clusterblueprints", "clusterblueprintrevisions", "clusterplanes", "clusterplanerevisions", "clusterpools", "clusterrollouts", "resourcetrackers"} {
 		for _, verb := range []string{"get", "list"} {
 			assert.True(t, slices.ContainsFunc(uxReaderRules, func(r rbacv1.PolicyRule) bool {
 				return slices.Contains(r.APIGroups, v1beta1.Group) && slices.Contains(r.Resources, resource) && slices.Contains(r.Verbs, verb)

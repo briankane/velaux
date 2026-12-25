@@ -35,6 +35,7 @@ import (
 
 	prismclusterv1alpha1 "github.com/kubevela/prism/pkg/apis/cluster/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
+	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
@@ -55,6 +56,15 @@ type ClusterInfraService interface {
 	ListBlueprintChoices(ctx context.Context, name string) (*apisv1.ListBlueprintChoicesResponse, error)
 	// SetBlueprint has a cluster follow ref, or no blueprint, which takes everything its blueprint set up out of it.
 	SetBlueprint(ctx context.Context, name string, ref *v1beta1.BlueprintReference) error
+
+	// ListClusterBlueprints is every blueprint, without what its planes read of others.
+	ListClusterBlueprints(ctx context.Context) (*apisv1.ListClusterBlueprintsResponse, error)
+	DetailClusterBlueprint(ctx context.Context, namespace, name string) (*apisv1.ClusterBlueprint, error)
+	ListClusterPlanes(ctx context.Context) (*apisv1.ListClusterPlanesResponse, error)
+	DetailClusterPlane(ctx context.Context, namespace, name string) (*apisv1.ClusterPlane, error)
+	ListClusterPools(ctx context.Context) (*apisv1.ListClusterPoolsResponse, error)
+	// ScaleClusterPool sets how many clusters a pool has or, for one that is sized by use, the fewest and the most.
+	ScaleClusterPool(ctx context.Context, namespace, name string, size apisv1.ScaleClusterPoolRequest) error
 }
 
 type clusterInfraServiceImpl struct {
@@ -312,7 +322,7 @@ func (s *clusterInfraServiceImpl) ListBlueprintChoices(ctx context.Context, name
 
 // isRevisionOf is whether r is a version of blueprint, which its name says with its version.
 func isRevisionOf(r *v1beta1.ClusterBlueprintRevision, blueprint string) bool {
-	return r.Name == blueprint+"-v"+strings.TrimPrefix(r.Spec.Version, "v")
+	return r.Name == kvtenancy.RevisionName(blueprint, r.Spec.Version)
 }
 
 func byVersion(a, b string) int {
@@ -346,16 +356,23 @@ func (s *clusterInfraServiceImpl) SetBlueprint(ctx context.Context, name string,
 
 // blueprintPatch changes spec.blueprintRef and nothing else.
 func blueprintPatch(ref *v1beta1.BlueprintReference) (client.Patch, error) {
-	var to interface{}
-	if ref != nil {
-		// A merge patch keeps what it does not name, so a revision that is to go is null.
-		at := map[string]interface{}{"name": ref.Name, "revision": nil}
-		if ref.Revision != "" {
-			at["revision"] = ref.Revision
-		}
-		to = at
+	// A merge patch keeps what it does not name, so a revision that is to go is null.
+	type to struct {
+		Name     string  `json:"name"`
+		Revision *string `json:"revision"`
 	}
-	raw, err := json.Marshal(map[string]interface{}{"spec": map[string]interface{}{"blueprintRef": to}})
+	var patch struct {
+		Spec struct {
+			BlueprintRef *to `json:"blueprintRef"`
+		} `json:"spec"`
+	}
+	if ref != nil {
+		patch.Spec.BlueprintRef = &to{Name: ref.Name}
+		if ref.Revision != "" {
+			patch.Spec.BlueprintRef.Revision = &ref.Revision
+		}
+	}
+	raw, err := json.Marshal(patch)
 	return client.RawPatch(types.MergePatchType, raw), err
 }
 

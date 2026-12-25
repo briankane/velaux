@@ -1,0 +1,125 @@
+/*
+Copyright 2026 The KubeVela Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
+
+	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
+	"github.com/kubevela/velaux/pkg/server/utils/bcode"
+)
+
+func (s *clusterInfraServiceImpl) ListClusterPools(ctx context.Context) (*apisv1.ListClusterPoolsResponse, error) {
+	var pools v1beta1.ClusterPoolList
+	if err := s.KubeClient.List(ctx, &pools); err != nil {
+		return nil, clusterInfraError(err)
+	}
+	out := &apisv1.ListClusterPoolsResponse{Pools: []*apisv1.ClusterPool{}}
+	for i := range pools.Items {
+		out.Pools = append(out.Pools, showPool(&pools.Items[i]))
+	}
+	slices.SortFunc(out.Pools, func(a, b *apisv1.ClusterPool) int { return byNameThenNamespace(a.Metadata, b.Metadata) })
+	return out, nil
+}
+
+// showPool leaves out how the pool's clusters are made and signed in to: its template's components and credential.
+func showPool(p *v1beta1.ClusterPool) *apisv1.ClusterPool {
+	st := p.Status
+	out := &apisv1.ClusterPool{Metadata: metaOf(p),
+		Spec: apisv1.ClusterPoolSpec{Replicas: p.Spec.Replicas, Template: apisv1.ClusterPoolTemplate{Spec: apisv1.FleetClusterSpec{BlueprintRef: p.Spec.Template.Spec.BlueprintRef}}},
+		Status: apisv1.ClusterPoolStatus{Replicas: st.Replicas, ReadyReplicas: st.ReadyReplicas, DesiredReplicas: st.DesiredReplicas,
+			Metrics: st.Metrics, LastScaleTime: st.LastScaleTime, Message: st.Message, Members: st.Members},
+	}
+	if a := p.Spec.Autoscaling; a != nil {
+		out.Spec.Autoscaling = &apisv1.ClusterPoolAutoscaling{MinReplicas: a.MinReplicas, MaxReplicas: a.MaxReplicas, ScaleDownAfter: a.ScaleDownAfter}
+	}
+	return out
+}
+
+func (s *clusterInfraServiceImpl) ScaleClusterPool(ctx context.Context, namespace, name string, size apisv1.ScaleClusterPoolRequest) error {
+	pool := &v1beta1.ClusterPool{}
+	if err := s.KubeClient.Get(ctx, types.NamespacedName{Namespace: namespace, Name: name}, pool); err != nil {
+		return clusterPoolError(err)
+	}
+	patch, err := sizePatch(pool, size)
+	if err != nil {
+		return err
+	}
+	if err := s.KubeClient.Patch(ctx, pool, patch); err != nil {
+		return clusterPoolError(err)
+	}
+	return nil
+}
+
+// sizePatch changes spec.replicas or, for a pool that is sized by use, the bounds of spec.autoscaling, and nothing else. Where
+// the pool went from one to the other since it was read, KubeVela refuses the patch: replicas and autoscaling are not both set,
+// and autoscaling is not set without metrics.
+func sizePatch(pool *v1beta1.ClusterPool, size apisv1.ScaleClusterPoolRequest) (client.Patch, error) {
+	type bounds struct {
+		Min *int32 `json:"minReplicas"`
+		Max *int32 `json:"maxReplicas"`
+	}
+	var patch struct {
+		Spec struct {
+			Replicas    *int32  `json:"replicas,omitempty"`
+			Autoscaling *bounds `json:"autoscaling,omitempty"`
+		} `json:"spec"`
+	}
+	if pool.Spec.Autoscaling != nil {
+		switch {
+		case size.Replicas != nil || size.Min == nil || size.Max == nil:
+			return nil, bcode.ErrClusterPoolSize.SetMessage(fmt.Sprintf("pool %s is sized by use: give the fewest and the most clusters", pool.Name))
+		case *size.Min < 1:
+			return nil, bcode.ErrClusterPoolSize.SetMessage("a pool that is sized by use has at least 1 cluster")
+		case *size.Min > *size.Max:
+			return nil, bcode.ErrClusterPoolSize.SetMessage("the fewest clusters can't be more than the most")
+		}
+		patch.Spec.Autoscaling = &bounds{Min: size.Min, Max: size.Max}
+	} else {
+		switch {
+		case size.Replicas == nil || size.Min != nil || size.Max != nil:
+			return nil, bcode.ErrClusterPoolSize.SetMessage(fmt.Sprintf("pool %s has a fixed size: give how many clusters it has", pool.Name))
+		case *size.Replicas < 0:
+			return nil, bcode.ErrClusterPoolSize.SetMessage("a pool can't have fewer than 0 clusters")
+		}
+		patch.Spec.Replicas = size.Replicas
+	}
+	raw, err := json.Marshal(patch)
+	return client.RawPatch(types.MergePatchType, raw), err
+}
+
+// clusterPoolError is clusterInfraError in the words of a pool.
+func clusterPoolError(err error) error {
+	switch told := clusterInfraError(err); {
+	case apierrors.IsNotFound(err) && errors.Is(told, bcode.ErrSpokeClusterNotExist):
+		return bcode.ErrNoSuchClusterPool
+	case errors.Is(told, bcode.ErrSpokeClusterChanged):
+		return bcode.ErrClusterPoolChanged
+	default:
+		return told
+	}
+}

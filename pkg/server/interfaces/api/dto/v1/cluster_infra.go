@@ -174,3 +174,188 @@ type ListBlueprintChoicesResponse struct {
 type SetClusterBlueprintRequest struct {
 	Ref json.RawMessage `json:"ref"`
 }
+
+// ClusterBlueprint is a blueprint with every version of it that was published.
+type ClusterBlueprint struct {
+	Metadata FleetMeta `json:"metadata"`
+	// Latest is its newest revision.
+	Latest string `json:"latest,omitempty"`
+	// Revisions are the newest first.
+	Revisions []ClusterBlueprintRevision `json:"revisions"`
+	// Clusters are those that follow it.
+	Clusters []BlueprintCluster `json:"clusters"`
+	// Rollout is the one that is moving its clusters.
+	Rollout string `json:"rollout,omitempty"`
+	// RequiredBy is what the newest version of each blueprint requires of this one.
+	RequiredBy []BlueprintRequiredBy `json:"requiredBy,omitempty"`
+}
+
+// ClusterBlueprintRevision is a published version of a ClusterBlueprint.
+type ClusterBlueprintRevision struct {
+	Name string `json:"name"`
+	// Version is as KubeVela has it, without a v.
+	Version string               `json:"version"`
+	Created metav1.Time          `json:"created"`
+	Spec    ClusterBlueprintSpec `json:"spec"`
+	// Flows are what its planes read of the blueprints it requires, and what those that require it read of it. Each end is of
+	// a blueprint. A list of blueprints leaves them out.
+	Flows []PlaneFlow `json:"flows,omitempty"`
+	// Breaks are the clusters that would lose what they require if those that follow the blueprint moved to this version.
+	Breaks []BlueprintBreak `json:"breaks,omitempty"`
+}
+
+// ClusterBlueprintSpec is a ClusterBlueprint as it was published, without the values it sets on its planes.
+type ClusterBlueprintSpec struct {
+	Description string                                `json:"description,omitempty"`
+	Requires    []v1beta1.ClusterBlueprintRequirement `json:"requires,omitempty"`
+	Planes      []ClusterBlueprintPlane               `json:"planes"`
+}
+
+// ClusterBlueprintPlane is a plane of a published ClusterBlueprint. Settings names the values that the blueprint sets on it. A
+// value can be a password, so in its place is a number, which two versions share where they set the same.
+type ClusterBlueprintPlane struct {
+	FleetBlueprintPlane
+
+	Settings map[string]int `json:"settings,omitempty"`
+}
+
+// BlueprintCluster is a cluster that follows a blueprint.
+type BlueprintCluster struct {
+	Name string `json:"name"`
+	// Revision is the one it is on. It is left out for a cluster that is on none of this blueprint yet.
+	Revision string `json:"revision,omitempty"`
+	// Pinned is a cluster that names its revision, which rollouts pass over.
+	Pinned bool `json:"pinned,omitempty"`
+	// Health is that of its planes, or Disconnected.
+	Health string `json:"health,omitempty"`
+}
+
+// BlueprintRequiredBy is a blueprint that requires another, at which versions, and how many clusters it was matched for.
+type BlueprintRequiredBy struct {
+	Blueprint string `json:"blueprint"`
+	Version   string `json:"version"`
+	Clusters  int    `json:"clusters"`
+}
+
+// BlueprintBreak is a cluster that would lose what it requires: another at Version of the blueprint. Blueprint is the one it
+// follows itself.
+type BlueprintBreak struct {
+	Cluster   string `json:"cluster"`
+	Blueprint string `json:"blueprint"`
+	Version   string `json:"version"`
+}
+
+// ListClusterBlueprintsResponse is every ClusterBlueprint.
+type ListClusterBlueprintsResponse struct {
+	Blueprints []*ClusterBlueprint `json:"blueprints"`
+}
+
+// ClusterPlane is a plane with every version of it that was published.
+type ClusterPlane struct {
+	Metadata FleetMeta `json:"metadata"`
+	Latest   string    `json:"latest,omitempty"`
+	// Revisions are the newest first.
+	Revisions []ClusterPlaneRevision `json:"revisions"`
+	// UsedBy is every published blueprint version that has the plane, by blueprint and then the newest first.
+	UsedBy []PlaneUse `json:"usedBy"`
+	// Clusters are those that have the plane.
+	Clusters []PlaneCluster `json:"clusters"`
+}
+
+// ClusterPlaneRevision is a published version of a ClusterPlane.
+type ClusterPlaneRevision struct {
+	Name    string           `json:"name"`
+	Version string           `json:"version"`
+	Created metav1.Time      `json:"created"`
+	Spec    ClusterPlaneSpec `json:"spec"`
+}
+
+// ClusterPlaneSpec is what is shown of a published ClusterPlane: what it sets up by name, and not what with.
+type ClusterPlaneSpec struct {
+	Description string               `json:"description,omitempty"`
+	Namespace   string               `json:"namespace,omitempty"`
+	Components  []PlaneComponent     `json:"components"`
+	Outputs     []ClusterPlaneOutput `json:"outputs,omitempty"`
+}
+
+// PlaneComponent names a component of a plane.
+type PlaneComponent struct {
+	Name      string   `json:"name"`
+	Type      string   `json:"type"`
+	DependsOn []string `json:"dependsOn,omitempty"`
+}
+
+// ClusterPlaneOutput names an output of a plane.
+type ClusterPlaneOutput struct {
+	Name string `json:"name"`
+}
+
+// PlaneUse is a blueprint version that has a plane, and the plane's revision in it.
+type PlaneUse struct {
+	Blueprint string `json:"blueprint"`
+	Revision  string `json:"revision"`
+	Newest    bool   `json:"newest,omitempty"`
+	Plane     string `json:"plane"`
+}
+
+// PlaneCluster is a cluster that has a plane, and which revision.
+type PlaneCluster struct {
+	Name     string `json:"name"`
+	Revision string `json:"revision"`
+}
+
+// ListClusterPlanesResponse is every ClusterPlane.
+type ListClusterPlanesResponse struct {
+	Planes []*ClusterPlane `json:"planes"`
+}
+
+// ClusterPool is a pool of clusters. Of the template that they are made from it has the blueprint alone: the rest says how a
+// cluster is made and signed in to.
+type ClusterPool struct {
+	Metadata FleetMeta         `json:"metadata"`
+	Spec     ClusterPoolSpec   `json:"spec"`
+	Status   ClusterPoolStatus `json:"status"`
+}
+
+// ClusterPoolSpec is how many clusters a pool has: Replicas, or what Autoscaling keeps it within.
+type ClusterPoolSpec struct {
+	Replicas    *int32                  `json:"replicas,omitempty"`
+	Autoscaling *ClusterPoolAutoscaling `json:"autoscaling,omitempty"`
+	Template    ClusterPoolTemplate     `json:"template"`
+}
+
+// ClusterPoolAutoscaling is the fewest and most clusters of a pool that is sized by use.
+type ClusterPoolAutoscaling struct {
+	MinReplicas    int32            `json:"minReplicas"`
+	MaxReplicas    int32            `json:"maxReplicas"`
+	ScaleDownAfter *metav1.Duration `json:"scaleDownAfter,omitempty"`
+}
+
+// ClusterPoolTemplate is what is shown of what a pool's clusters are made from.
+type ClusterPoolTemplate struct {
+	Spec FleetClusterSpec `json:"spec"`
+}
+
+// ClusterPoolStatus is how a pool stands.
+type ClusterPoolStatus struct {
+	Replicas        int32                             `json:"replicas"`
+	ReadyReplicas   int32                             `json:"readyReplicas"`
+	DesiredReplicas int32                             `json:"desiredReplicas"`
+	Metrics         []v1beta1.ClusterPoolMetricStatus `json:"metrics,omitempty"`
+	LastScaleTime   *metav1.Time                      `json:"lastScaleTime,omitempty"`
+	Message         string                            `json:"message,omitempty"`
+	Members         []v1beta1.ClusterPoolMember       `json:"members,omitempty"`
+}
+
+// ListClusterPoolsResponse is every ClusterPool.
+type ListClusterPoolsResponse struct {
+	Pools []*ClusterPool `json:"pools"`
+}
+
+// ScaleClusterPoolRequest is how many clusters a pool is to have: Replicas for one of a fixed size, and Min and Max for one
+// that is sized by use.
+type ScaleClusterPoolRequest struct {
+	Replicas *int32 `json:"replicas,omitempty"`
+	Min      *int32 `json:"min,omitempty"`
+	Max      *int32 `json:"max,omitempty"`
+}

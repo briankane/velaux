@@ -31,4 +31,14 @@ var (
 	ErrSpokeClusterChanged = NewBcode(409, 34006, "the cluster was changed at the same time. Try again")
 	// ErrBlueprintRefNeeded is a request that does not say which blueprint a cluster is to follow, nor that it is to follow none
 	ErrBlueprintRefNeeded = NewBcode(400, 34007, "say which blueprint the cluster follows in ref, or null for none")
+	// ErrNoSuchClusterBlueprint is a blueprint that is not there, or that the person may not see
+	ErrNoSuchClusterBlueprint = NewBcode(404, 34008, "there is no such blueprint, or you may not see it")
+	// ErrNoSuchClusterPlane is a plane that is not there, or that the person may not see
+	ErrNoSuchClusterPlane = NewBcode(404, 34009, "there is no such plane, or you may not see it")
+	// ErrNoSuchClusterPool is a pool that is not there, or that the person may not see
+	ErrNoSuchClusterPool = NewBcode(404, 34010, "there is no such pool, or you may not see it")
+	// ErrClusterPoolSize is a size that a pool cannot have
+	ErrClusterPoolSize = NewBcode(400, 34011, "the pool can't have this size")
+	// ErrClusterPoolChanged is a pool somebody else changed at the same moment
+	ErrClusterPoolChanged = NewBcode(409, 34012, "the pool was changed at the same time. Try again")
 )

@@ -31,6 +31,7 @@ import (
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 
 	"github.com/kubevela/velaux/pkg/server/domain/service"
+	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
 
@@ -47,6 +48,13 @@ func TestClusterInfraRoutesAskForTheirAction(t *testing.T) {
 		// What it could follow matters only to who may change what it does.
 		{http.MethodGet, "/clusters/eu/blueprint", "cluster:update"},
 		{http.MethodPut, "/clusters/eu/blueprint", "cluster:update"},
+		{http.MethodGet, "/blueprints", "cluster:list"},
+		{http.MethodGet, "/planes", "cluster:list"},
+		{http.MethodGet, "/pools", "cluster:list"},
+		// Each names clusters all over the hub.
+		{http.MethodGet, "/blueprints/platform/llm", "cluster:list"},
+		{http.MethodGet, "/planes/platform/postgres", "cluster:list"},
+		{http.MethodPut, "/pools/platform/web/scale", "cluster:update"},
 	} {
 		assert.Equal(t, c.want, permOf(t, ws, c.method, "/api/v1/cluster_infra"+c.path), "%s %s", c.method, c.path)
 	}
@@ -106,6 +114,50 @@ func TestTheBlueprintAClusterIsToFollowIsAlwaysSaid(t *testing.T) {
 			assert.Equal(t, tc.want, got)
 			if tc.err != nil {
 				assert.Contains(t, rec.Body.String(), "llm-eu requires persistence")
+			}
+		})
+	}
+}
+
+// poolsScaled is the sizes pools were asked to have, by namespace and name.
+type poolsScaled struct {
+	service.ClusterInfraService
+	to  map[string]apisv1.ScaleClusterPoolRequest
+	err error
+}
+
+func (p *poolsScaled) ScaleClusterPool(_ context.Context, namespace, name string, size apisv1.ScaleClusterPoolRequest) error {
+	p.to[namespace+"/"+name] = size
+	return p.err
+}
+
+func TestScaleAPoolRoute(t *testing.T) {
+	withSessions(t, parsingSessions{})
+	n := func(i int32) *int32 { return &i }
+	for name, tc := range map[string]struct {
+		body   string
+		err    error
+		status int
+		want   map[string]apisv1.ScaleClusterPoolRequest
+	}{
+		"a size":                       {body: `{"replicas":0}`, status: 200, want: map[string]apisv1.ScaleClusterPoolRequest{"platform/web": {Replicas: n(0)}}},
+		"bounds":                       {body: `{"min":1,"max":4}`, status: 200, want: map[string]apisv1.ScaleClusterPoolRequest{"platform/web": {Min: n(1), Max: n(4)}}},
+		"not a number":                 {body: `{"replicas":"many"}`, status: 400, want: map[string]apisv1.ScaleClusterPoolRequest{}},
+		"a size that KubeVela refuses": {body: `{"replicas":9}`, status: 400, err: bcode.ErrSpokeClusterRefused.SetMessage("at most 5 clusters"), want: map[string]apisv1.ScaleClusterPoolRequest{"platform/web": {Replicas: n(9)}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := &poolsScaled{to: map[string]apisv1.ScaleClusterPoolRequest{}, err: tc.err}
+			container := restful.NewContainer()
+			container.Add((&clusterInfra{RbacService: passes{}, ClusterInfraService: svc}).GetWebServiceRoute())
+			req := httptest.NewRequest(http.MethodPut, "/api/v1/cluster_infra/pools/platform/web/scale", strings.NewReader(tc.body))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", "Bearer "+accessToken(t, "admin", time.Now().Add(time.Hour)))
+			rec := httptest.NewRecorder()
+			container.ServeHTTP(rec, req)
+			require.Equal(t, tc.status, rec.Code, rec.Body.String())
+			assert.Equal(t, tc.want, svc.to)
+			if tc.err != nil {
+				assert.Contains(t, rec.Body.String(), "at most 5 clusters")
 			}
 		})
 	}

@@ -87,7 +87,7 @@ func requires(sc *v1beta1.SpokeCluster, name string) bool {
 
 // flows is what the planes of the revision sc is on read, of each other and of the clusters it requires. The expressions are
 // those of the published planes, and the values what the hub last read of the outputs.
-func (f *fleet) flows(sc *v1beta1.SpokeCluster, published map[types.NamespacedName]*v1beta1.ClusterPlaneRevision) []apisv1.PlaneFlow {
+func (f *fleet) flows(sc *v1beta1.SpokeCluster, published planeRevisions) []apisv1.PlaneFlow {
 	rev := f.revisionOf(sc)
 	if rev == nil {
 		return nil
@@ -96,22 +96,14 @@ func (f *fleet) flows(sc *v1beta1.SpokeCluster, published map[types.NamespacedNa
 	for _, p := range sc.Status.Planes {
 		made[p.Name] = p.Outputs
 	}
-	var out []apisv1.PlaneFlow
+	var out flowList
 	for _, p := range rev.Spec.Blueprint.Planes {
 		plane := published[types.NamespacedName{Namespace: sc.Namespace, Name: p.Ref.Revision}]
 		if plane == nil {
 			continue
 		}
 		to := apisv1.PlaneFlowEnd{Of: sc.Name, Plane: p.Name}
-		add := func(from apisv1.PlaneFlowEnd, item apisv1.PlaneFlowItem) {
-			i := slices.IndexFunc(out, func(f apisv1.PlaneFlow) bool { return f.From == from && f.To == to })
-			if i < 0 {
-				i, out = len(out), append(out, apisv1.PlaneFlow{From: from, To: to})
-			}
-			if !slices.Contains(out[i].Items, item) {
-				out[i].Items = append(out[i].Items, item)
-			}
-		}
+		add := func(from apisv1.PlaneFlowEnd, item apisv1.PlaneFlowItem) { out.add(from, to, item) }
 		for _, r := range readsOf(plane.Spec.Plane.Components) {
 			if path, ok := strings.CutPrefix(r.path, planesPath); ok {
 				// An output's name has no dot in it, so what comes after a second one is not read.
@@ -126,6 +118,27 @@ func (f *fleet) flows(sc *v1beta1.SpokeCluster, published map[types.NamespacedNa
 		}
 	}
 	return out
+}
+
+// flowList is flows with one for each pair of planes, which has every item between them once.
+type flowList []apisv1.PlaneFlow
+
+func (l *flowList) add(from, to apisv1.PlaneFlowEnd, item apisv1.PlaneFlowItem) {
+	i := slices.IndexFunc(*l, func(f apisv1.PlaneFlow) bool { return f.From == from && f.To == to })
+	if i < 0 {
+		i, *l = len(*l), append(*l, apisv1.PlaneFlow{From: from, To: to})
+	}
+	if at := &(*l)[i]; !slices.Contains(at.Items, item) {
+		at.Items = append(at.Items, item)
+	}
+}
+
+// wholeRead is how an output is named where a plane reads all that a requirement gave.
+func wholeRead(requirement string, use v1beta1.ClusterRequirementUse, plane, output string) string {
+	if use == v1beta1.RequireAll {
+		requirement += "[*]"
+	}
+	return strings.Join([]string{requirement, "planes", plane, output}, ".")
 }
 
 // requiredReads adds what path, after context.requires, reads of each cluster that revision of sc's blueprint is matched with:
@@ -148,16 +161,12 @@ func requiredReads(sc *v1beta1.SpokeCluster, revision, path, property string, ad
 			add(apisv1.PlaneFlowEnd{Of: c.Name, Plane: parts[2]}, apisv1.PlaneFlowItem{Read: path, Property: property, Value: outputs[parts[2]][parts[3]]})
 			continue
 		}
-		name := need.Name
-		if need.Use == v1beta1.RequireAll {
-			name += "[*]"
-		}
 		for _, p := range c.Planes {
 			if len(parts) == 3 && parts[2] != p.Name {
 				continue
 			}
 			for _, output := range slices.Sorted(maps.Keys(p.Outputs)) {
-				add(apisv1.PlaneFlowEnd{Of: c.Name, Plane: p.Name}, apisv1.PlaneFlowItem{Read: strings.Join([]string{name, "planes", p.Name, output}, "."), Property: property, Value: p.Outputs[output]})
+				add(apisv1.PlaneFlowEnd{Of: c.Name, Plane: p.Name}, apisv1.PlaneFlowItem{Read: wholeRead(need.Name, need.Use, p.Name, output), Property: property, Value: p.Outputs[output]})
 			}
 		}
 	}

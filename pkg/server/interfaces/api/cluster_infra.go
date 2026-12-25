@@ -109,6 +109,59 @@ func (c *clusterInfra) GetWebServiceRoute() *restful.WebService {
 		Returns(400, "KubeVela refused it", bcode.Bcode{}).
 		Writes(apis.EmptyResponse{}).Do(one))
 
+	list := func(b *restful.RouteBuilder) { b.Metadata(restfulspec.KeyOpenAPITags, tags) }
+	ws.Route(ws.GET("/blueprints").To(answering(func(ctx context.Context, _ string) (interface{}, error) {
+		return c.ClusterInfraService.ListClusterBlueprints(ctx)
+	})).
+		Doc("list the cluster blueprints, with their published versions and the clusters on each").
+		Filter(c.RbacService.CheckPerm("cluster", "list")).
+		Returns(200, "OK", apis.ListClusterBlueprintsResponse{}).
+		Writes(apis.ListClusterBlueprintsResponse{}).Do(list))
+	ws.Route(ws.GET("/planes").To(answering(func(ctx context.Context, _ string) (interface{}, error) {
+		return c.ClusterInfraService.ListClusterPlanes(ctx)
+	})).
+		Doc("list the cluster planes, with their published versions and the blueprints and clusters that have each").
+		Filter(c.RbacService.CheckPerm("cluster", "list")).
+		Returns(200, "OK", apis.ListClusterPlanesResponse{}).
+		Writes(apis.ListClusterPlanesResponse{}).Do(list))
+	ws.Route(ws.GET("/pools").To(answering(func(ctx context.Context, _ string) (interface{}, error) {
+		return c.ClusterInfraService.ListClusterPools(ctx)
+	})).
+		Doc("list the cluster pools, with their clusters").
+		Filter(c.RbacService.CheckPerm("cluster", "list")).
+		Returns(200, "OK", apis.ListClusterPoolsResponse{}).
+		Writes(apis.ListClusterPoolsResponse{}).Do(list))
+
+	named := func(b *restful.RouteBuilder) {
+		b.Param(ws.PathParameter("namespace", "the namespace it is in").DataType("string")).
+			Param(ws.PathParameter("name", "its name").DataType("string")).
+			Metadata(restfulspec.KeyOpenAPITags, tags).
+			Returns(404, "Not Found", bcode.Bcode{})
+	}
+	// A blueprint, a plane and a pool each name clusters all over the hub, so they take the right to list them: a role for one
+	// cluster alone does not have it.
+	ws.Route(ws.GET("/blueprints/{namespace}/{name}").To(answeringNamed(func(ctx context.Context, namespace, name string) (interface{}, error) {
+		return c.ClusterInfraService.DetailClusterBlueprint(ctx, namespace, name)
+	})).
+		Doc("one blueprint, with what the planes of each version read of the blueprints around it").
+		Filter(c.RbacService.CheckPerm("cluster", "list")).
+		Returns(200, "OK", apis.ClusterBlueprint{}).
+		Writes(apis.ClusterBlueprint{}).Do(named))
+	ws.Route(ws.GET("/planes/{namespace}/{name}").To(answeringNamed(func(ctx context.Context, namespace, name string) (interface{}, error) {
+		return c.ClusterInfraService.DetailClusterPlane(ctx, namespace, name)
+	})).
+		Doc("one plane").
+		Filter(c.RbacService.CheckPerm("cluster", "list")).
+		Returns(200, "OK", apis.ClusterPlane{}).
+		Writes(apis.ClusterPlane{}).Do(named))
+	ws.Route(ws.PUT("/pools/{namespace}/{name}/scale").To(c.scalePool).
+		Doc("set how many clusters a pool has or, for one that is sized by use, the fewest and the most").
+		Filter(c.RbacService.CheckPerm("cluster", "update")).
+		Reads(apis.ScaleClusterPoolRequest{}).
+		Returns(200, "OK", apis.EmptyResponse{}).
+		Returns(400, "KubeVela refused it", bcode.Bcode{}).
+		Writes(apis.EmptyResponse{}).Do(named))
+
 	ws.Filter(authCheckFilter)
 	return ws
 }
@@ -119,6 +172,23 @@ func answering(get func(ctx context.Context, name string) (interface{}, error)) 
 		body, err := get(req.Request.Context(), req.PathParameter("clusterName"))
 		answer(req, res, body, err)
 	}
+}
+
+// answeringNamed answers a call with what get reads for the namespace and name in its path.
+func answeringNamed(get func(ctx context.Context, namespace, name string) (interface{}, error)) restful.RouteFunction {
+	return func(req *restful.Request, res *restful.Response) {
+		body, err := get(req.Request.Context(), req.PathParameter("namespace"), req.PathParameter("name"))
+		answer(req, res, body, err)
+	}
+}
+
+func (c *clusterInfra) scalePool(req *restful.Request, res *restful.Response) {
+	var size apis.ScaleClusterPoolRequest
+	if err := req.ReadEntity(&size); err != nil {
+		bcode.ReturnError(req, res, bcode.ErrClusterPoolSize)
+		return
+	}
+	answer(req, res, apis.EmptyResponse{}, c.ClusterInfraService.ScaleClusterPool(req.Request.Context(), req.PathParameter("namespace"), req.PathParameter("name"), size))
 }
 
 func (c *clusterInfra) setBlueprint(req *restful.Request, res *restful.Response) {
