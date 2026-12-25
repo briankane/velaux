@@ -26,10 +26,12 @@ import (
 	"strings"
 
 	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/common"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
+	"github.com/oam-dev/kubevela/pkg/oam/clusterrequires"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
@@ -43,6 +45,14 @@ const (
 )
 
 func (s *clusterInfraServiceImpl) Graph(ctx context.Context, name string) (*apisv1.FleetGraph, error) {
+	if name == "" {
+		return s.graphOf(ctx, nil)
+	}
+	return s.graphOf(ctx, func(f *fleet) (*v1beta1.SpokeCluster, error) { return f.find(name) })
+}
+
+// graphOf is the graph of the cluster or shared infrastructure that find has, or of them all.
+func (s *clusterInfraServiceImpl) graphOf(ctx context.Context, find func(*fleet) (*v1beta1.SpokeCluster, error)) (*apisv1.FleetGraph, error) {
 	f, clusters, err := s.all(ctx)
 	if err != nil {
 		return nil, err
@@ -51,24 +61,31 @@ func (s *clusterInfraServiceImpl) Graph(ctx context.Context, name string) (*apis
 	if err := s.KubeClient.List(ctx, &planes); err != nil {
 		return nil, clusterInfraError(err)
 	}
+	for i := range f.spokes {
+		if sc := &f.spokes[i]; clusterrequires.IsShared(sc) {
+			clusters = append(clusters, f.showShared(sc))
+		}
+	}
 	spokes := f.spokes
-	if name != "" {
-		sc, err := f.find(name)
+	if find != nil {
+		sc, err := find(f)
 		if err != nil {
 			return nil, err
 		}
 		near := func(o *v1beta1.SpokeCluster) bool {
-			return o == sc || o.Namespace == sc.Namespace && (requires(o, sc.Name) || requires(sc, o.Name))
+			return o.UID == sc.UID || o.Namespace == sc.Namespace && (requires(o, sc.Name) || requires(sc, o.Name))
 		}
-		shown := map[string]bool{}
+		shown := map[types.NamespacedName]bool{}
 		spokes = nil
 		for i := range f.spokes {
 			if o := &f.spokes[i]; near(o) {
-				shown[o.Name] = true
+				shown[client.ObjectKeyFromObject(o)] = true
 				spokes = append(spokes, *o)
 			}
 		}
-		clusters = slices.DeleteFunc(clusters, func(c *apisv1.FleetCluster) bool { return !shown[c.Metadata.Name] })
+		clusters = slices.DeleteFunc(clusters, func(c *apisv1.FleetCluster) bool {
+			return !shown[types.NamespacedName{Namespace: c.Metadata.Namespace, Name: c.Metadata.Name}]
+		})
 	}
 	out := &apisv1.FleetGraph{Clusters: clusters, Flows: []apisv1.PlaneFlow{}}
 	published := byKey(planes.Items)

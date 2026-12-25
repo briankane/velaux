@@ -59,4 +59,6 @@ var (
 	ErrClusterRolloutNoSteps = NewBcode(400, 34020, "the rollout has no steps yet")
 	// ErrClusterPoolShrink is a smaller size from somebody who may not delete clusters
 	ErrClusterPoolShrink = NewBcode(403, 34021, "you need permission to delete clusters to make a pool smaller")
+	// ErrNoSuchSharedInfrastructure is shared infrastructure that is not there, or that the person may not see
+	ErrNoSuchSharedInfrastructure = NewBcode(404, 34022, "there is no such shared infrastructure, or you may not see it")
 )

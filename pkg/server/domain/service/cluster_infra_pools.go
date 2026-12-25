@@ -34,6 +34,9 @@ import (
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
 
+// clusterPoolKind is the kind of a ClusterPool.
+const clusterPoolKind = "ClusterPool"
+
 func (s *clusterInfraServiceImpl) ListClusterPools(ctx context.Context) (*apisv1.ListClusterPoolsResponse, error) {
 	var pools v1beta1.ClusterPoolList
 	if err := s.KubeClient.List(ctx, &pools); err != nil {
@@ -53,7 +56,7 @@ func showPool(p *v1beta1.ClusterPool) *apisv1.ClusterPool {
 	out := &apisv1.ClusterPool{Metadata: metaOf(p),
 		Spec: apisv1.ClusterPoolSpec{Replicas: p.Spec.Replicas, UpdateStrategy: p.Spec.UpdateStrategy, Template: apisv1.ClusterPoolTemplate{Spec: apisv1.FleetClusterSpec{BlueprintRef: p.Spec.Template.Spec.BlueprintRef}}},
 		Status: apisv1.ClusterPoolStatus{Replicas: st.Replicas, ReadyReplicas: st.ReadyReplicas, DesiredReplicas: st.DesiredReplicas, OutdatedReplicas: st.OutdatedReplicas,
-			Metrics: st.Metrics, LastScaleTime: st.LastScaleTime, Message: st.Message, Members: st.Members},
+			Metrics: st.Metrics, LastScaleTime: st.LastScaleTime, Message: st.Message, Members: st.Members, Requirements: st.Requirements},
 	}
 	if a := p.Spec.Autoscaling; a != nil {
 		out.Spec.Autoscaling = &apisv1.ClusterPoolAutoscaling{MinReplicas: a.MinReplicas, MaxReplicas: a.MaxReplicas, ScaleDownAfter: a.ScaleDownAfter}

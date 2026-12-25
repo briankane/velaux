@@ -105,12 +105,43 @@ func (f *fleet) spokesIn(namespace string) []v1beta1.SpokeCluster {
 	return out
 }
 
+// requiring is what in namespace may require another.
+func (f *fleet) requiring(namespace string) clusterrequires.Fleet {
+	out := clusterrequires.Fleet{Clusters: f.spokesIn(namespace)}
+	for i := range f.pools {
+		if f.pools[i].Namespace == namespace {
+			out.Pools = append(out.Pools, f.pools[i])
+		}
+	}
+	return out
+}
+
+// breakOf is b with the blueprint that whoever has the requirement follows, where that is known.
+func breakOf(all clusterrequires.Fleet, b clusterrequires.Break) apisv1.BlueprintBreak {
+	out := apisv1.BlueprintBreak{Cluster: b.By, Version: b.Version}
+	var ref *v1beta1.BlueprintReference
+	// The space tells a pool from a cluster of the same name.
+	if name, isPool := strings.CutPrefix(b.By, "pool "); isPool {
+		out.Cluster, out.Kind = name, clusterPoolKind
+		if i := slices.IndexFunc(all.Pools, func(p v1beta1.ClusterPool) bool { return p.Name == name }); i >= 0 {
+			ref = all.Pools[i].Spec.Template.Spec.BlueprintRef
+		}
+	} else if by, err := oneNamed(all.Clusters, b.By); err == nil {
+		out.Kind, ref = clusterrequires.KindOf(by), by.Spec.BlueprintRef
+	}
+	if ref != nil {
+		out.Blueprint = ref.Name
+	}
+	return out
+}
+
 func follows(sc *v1beta1.SpokeCluster, blueprint string) bool {
 	return sc.Spec.BlueprintRef != nil && sc.Spec.BlueprintRef.Name == blueprint
 }
 
 func (f *fleet) showBlueprint(b *v1beta1.ClusterBlueprint) *apisv1.ClusterBlueprint {
 	near := f.spokesIn(b.Namespace)
+	all := f.requiring(b.Namespace)
 	versions := f.versionsOf(b.Namespace, b.Name)
 	out := &apisv1.ClusterBlueprint{Metadata: metaOf(b), Latest: b.Status.LatestRevision, Rollout: f.rollingOut(b),
 		Revisions: make([]apisv1.ClusterBlueprintRevision, len(versions)), Clusters: []apisv1.BlueprintCluster{}}
@@ -119,7 +150,7 @@ func (f *fleet) showBlueprint(b *v1beta1.ClusterBlueprint) *apisv1.ClusterBluepr
 	for i, r := range slices.Backward(versions) {
 		out.Revisions[i] = apisv1.ClusterBlueprintRevision{
 			Name: r.Name, Version: r.Spec.Version, Created: r.CreationTimestamp, Spec: settings.show(r.Spec.Blueprint),
-			Breaks: breaks(near, b.Name, r.Name),
+			Breaks: breaks(all, b.Name, r.Name),
 		}
 	}
 	for i := range near {
@@ -127,7 +158,7 @@ func (f *fleet) showBlueprint(b *v1beta1.ClusterBlueprint) *apisv1.ClusterBluepr
 		if !follows(sc, b.Name) {
 			continue
 		}
-		c := apisv1.BlueprintCluster{Name: sc.Name, Pinned: sc.Spec.BlueprintRef.Revision != "", Health: clusterHealth(sc)}
+		c := apisv1.BlueprintCluster{Name: sc.Name, Kind: clusterrequires.KindOf(sc), Pinned: sc.Spec.BlueprintRef.Revision != "", Health: clusterHealth(sc)}
 		if at := on(sc); clusterrequires.VersionOf(b.Name, at) != "" {
 			c.Revision = at
 		}
@@ -215,20 +246,15 @@ func (f *fleet) requiredBy(b *v1beta1.ClusterBlueprint) []*v1beta1.ClusterBluepr
 
 // breaks are the clusters that a rollout of revision to every cluster of blueprint would leave without what they require. The
 // clusters it would move are those that KubeVela's webhook counts: one that is pinned, or to be on revision already, is not.
-func breaks(near []v1beta1.SpokeCluster, blueprint, revision string) []apisv1.BlueprintBreak {
-	all := clusterrequires.Fleet{Clusters: near}
+func breaks(all clusterrequires.Fleet, blueprint, revision string) []apisv1.BlueprintBreak {
 	var out []apisv1.BlueprintBreak
-	for i := range near {
-		sc := &near[i]
+	for i := range all.Clusters {
+		sc := &all.Clusters[i]
 		if !follows(sc, blueprint) || sc.Spec.BlueprintRef.Revision != "" || sc.DeletionTimestamp != nil || sc.Assigned() == revision {
 			continue
 		}
 		for _, broken := range all.Broken(sc, blueprint, revision) {
-			b := apisv1.BlueprintBreak{Cluster: broken.By, Version: broken.Version}
-			if by, err := oneNamed(near, broken.By); err == nil && by.Spec.BlueprintRef != nil {
-				b.Blueprint = by.Spec.BlueprintRef.Name
-			}
-			if !slices.Contains(out, b) {
+			if b := breakOf(all, broken); !slices.Contains(out, b) {
 				out = append(out, b)
 			}
 		}
@@ -413,7 +439,7 @@ func (f *fleet) showPlane(p *v1beta1.ClusterPlane, revisions []v1beta1.ClusterPl
 	}
 	for _, sc := range f.spokesIn(p.Namespace) {
 		for _, x := range sc.Status.Planes {
-			if at := (apisv1.PlaneCluster{Name: sc.Name, Revision: x.Revision}); own[x.Revision] && !slices.Contains(out.Clusters, at) {
+			if at := (apisv1.PlaneCluster{Name: sc.Name, Kind: clusterrequires.KindOf(&sc), Revision: x.Revision}); own[x.Revision] && !slices.Contains(out.Clusters, at) {
 				out.Clusters = append(out.Clusters, at)
 			}
 		}

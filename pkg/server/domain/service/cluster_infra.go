@@ -35,6 +35,7 @@ import (
 
 	prismclusterv1alpha1 "github.com/kubevela/prism/pkg/apis/cluster/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
+	"github.com/oam-dev/kubevela/pkg/oam/clusterrequires"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
@@ -52,6 +53,13 @@ type ClusterInfraService interface {
 	// Graph is every cluster and what passes between them, or with a name that one and those it requires or that require it.
 	Graph(ctx context.Context, name string) (*apisv1.FleetGraph, error)
 	ListClusterResources(ctx context.Context, name string) (*apisv1.ListPlaneResourcesResponse, error)
+
+	// ListSharedInfrastructure is the infrastructure that clusters share, each with what a cluster has where it applies.
+	ListSharedInfrastructure(ctx context.Context) (*apisv1.ListSharedInfrastructureResponse, error)
+	DetailSharedInfrastructure(ctx context.Context, namespace, name string) (*apisv1.FleetCluster, error)
+	SharedInfrastructureGraph(ctx context.Context, namespace, name string) (*apisv1.FleetGraph, error)
+	ListSharedInfrastructureResources(ctx context.Context, namespace, name string) (*apisv1.ListPlaneResourcesResponse, error)
+
 	// ListBlueprintChoices is the blueprints a cluster can follow.
 	ListBlueprintChoices(ctx context.Context, name string) (*apisv1.ListBlueprintChoicesResponse, error)
 	// SetBlueprint has a cluster follow ref, or no blueprint, which takes everything its blueprint set up out of it.
@@ -100,7 +108,10 @@ func NewClusterInfraService() ClusterInfraService {
 
 // fleet is the SpokeClusters the person may see and what was published for them. The maps are by namespace and name.
 type fleet struct {
+	// spokes has shared infrastructure too, in the shape of a cluster. clusterrequires.IsShared tells which is which.
 	spokes     []v1beta1.SpokeCluster
+	shared     map[types.NamespacedName]*v1beta1.SharedInfrastructure
+	pools      []v1beta1.ClusterPool
 	revisions  map[types.NamespacedName]*v1beta1.ClusterBlueprintRevision
 	blueprints map[types.NamespacedName]*v1beta1.ClusterBlueprint
 	rollouts   map[types.UID]*v1beta1.ClusterRollout
@@ -111,12 +122,21 @@ func (s *clusterInfraServiceImpl) fleet(ctx context.Context) (*fleet, error) {
 	var revisions v1beta1.ClusterBlueprintRevisionList
 	var blueprints v1beta1.ClusterBlueprintList
 	var rollouts v1beta1.ClusterRolloutList
-	for _, l := range []client.ObjectList{&spokes, &revisions, &blueprints, &rollouts} {
+	var pools v1beta1.ClusterPoolList
+	for _, l := range []client.ObjectList{&spokes, &revisions, &blueprints, &rollouts, &pools} {
 		if err := s.KubeClient.List(ctx, l); err != nil {
 			return nil, clusterInfraError(err)
 		}
 	}
-	f := &fleet{spokes: spokes.Items, revisions: byKey(revisions.Items), blueprints: byKey(blueprints.Items), rollouts: map[types.UID]*v1beta1.ClusterRollout{}}
+	// A KubeVela can have clusters and blueprints and not know of shared infrastructure.
+	var shared v1beta1.SharedInfrastructureList
+	if err := s.KubeClient.List(ctx, &shared); err != nil && !meta.IsNoMatchError(err) {
+		return nil, clusterInfraError(err)
+	}
+	for i := range shared.Items {
+		spokes.Items = append(spokes.Items, *clusterrequires.Shared(&shared.Items[i]))
+	}
+	f := &fleet{spokes: spokes.Items, shared: byKey(shared.Items), pools: pools.Items, revisions: byKey(revisions.Items), blueprints: byKey(blueprints.Items), rollouts: map[types.UID]*v1beta1.ClusterRollout{}}
 	for i := range rollouts.Items {
 		f.rollouts[rollouts.Items[i].UID] = &rollouts.Items[i]
 	}
@@ -150,6 +170,7 @@ func (f *fleet) revisionOf(sc *v1beta1.SpokeCluster) *v1beta1.ClusterBlueprintRe
 func (f *fleet) show(sc *v1beta1.SpokeCluster, alias string) *apisv1.FleetCluster {
 	st := sc.Status
 	out := &apisv1.FleetCluster{
+		Kind:     clusterrequires.KindOf(sc),
 		Metadata: apisv1.FleetMeta{Name: sc.Name, Namespace: sc.Namespace, CreationTimestamp: &sc.CreationTimestamp, Labels: sc.Labels},
 		Spec:     apisv1.FleetClusterSpec{BlueprintRef: sc.Spec.BlueprintRef},
 		Status: apisv1.FleetClusterStatus{
@@ -163,7 +184,7 @@ func (f *fleet) show(sc *v1beta1.SpokeCluster, alias string) *apisv1.FleetCluste
 		out.Status.ClusterInfo = &apisv1.FleetClusterInfo{KubernetesVersion: i.KubernetesVersion, Platform: i.Platform, Region: i.Region, Nodes: i.Nodes}
 	}
 	// The pool's label could be put on anything, so its owner reference is what counts.
-	if by := metav1.GetControllerOf(sc); by != nil && by.Kind == "ClusterPool" {
+	if by := metav1.GetControllerOf(sc); by != nil && by.Kind == clusterPoolKind {
 		if gv, err := schema.ParseGroupVersion(by.APIVersion); err == nil && gv.Group == v1beta1.Group {
 			out.Pool = &apisv1.FleetPool{Name: by.Name, Namespace: sc.Namespace}
 		}
@@ -234,6 +255,9 @@ func (s *clusterInfraServiceImpl) all(ctx context.Context) (*fleet, []*apisv1.Fl
 	clusters := make([]*apisv1.FleetCluster, 0, len(joined))
 	for i := range f.spokes {
 		sc := &f.spokes[i]
+		if clusterrequires.IsShared(sc) {
+			continue
+		}
 		managed[sc.Name] = true
 		clusters = append(clusters, f.show(sc, aliases[sc.Name]))
 	}
@@ -285,7 +309,7 @@ func (s *clusterInfraServiceImpl) aliasOf(ctx context.Context, name string) stri
 
 // find is the SpokeCluster of a name, which KubeVela lets only one on the hub have.
 func (f *fleet) find(name string) (*v1beta1.SpokeCluster, error) {
-	return oneNamed(f.spokes, name)
+	return oneNamed(slices.DeleteFunc(slices.Clone(f.spokes), func(sc v1beta1.SpokeCluster) bool { return clusterrequires.IsShared(&sc) }), name)
 }
 
 func oneNamed(spokes []v1beta1.SpokeCluster, name string) (*v1beta1.SpokeCluster, error) {

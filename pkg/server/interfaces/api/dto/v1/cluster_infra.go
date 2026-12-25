@@ -37,6 +37,8 @@ type FleetMeta struct {
 
 // FleetCluster is a cluster joined to the hub. It never says how the hub signs in to it.
 type FleetCluster struct {
+	// Kind is SharedInfrastructure where it is that, which the graphs and pages show as they do a cluster, and not set for one.
+	Kind     string             `json:"kind,omitempty"`
 	Metadata FleetMeta          `json:"metadata"`
 	Spec     FleetClusterSpec   `json:"spec"`
 	Status   FleetClusterStatus `json:"status"`
@@ -52,6 +54,22 @@ type FleetCluster struct {
 	Newest string `json:"newest,omitempty"`
 	// Rolling is whether status.rollout, the last that had the cluster, is still going.
 	Rolling bool `json:"rolling,omitempty"`
+	// Shared is what only shared infrastructure has.
+	Shared *SharedInfrastructure `json:"shared,omitempty"`
+}
+
+// SharedInfrastructure is what is shown of a SharedInfrastructure beyond what it has in common with a cluster.
+type SharedInfrastructure struct {
+	DeletionPolicy v1beta1.SharedDeletionPolicy `json:"deletionPolicy"`
+	// Settings names the values that it sets on each plane, by the plane's name. A value can be a password, so none is here.
+	Settings map[string][]string `json:"settings,omitempty"`
+	// RequiredBy are the clusters and pools that keep it from being deleted, with the versions each requires.
+	RequiredBy []BlueprintBreak `json:"requiredBy"`
+}
+
+// ListSharedInfrastructureResponse is every SharedInfrastructure.
+type ListSharedInfrastructureResponse struct {
+	SharedInfrastructure []*FleetCluster `json:"sharedInfrastructure"`
 }
 
 // FleetClusterSpec is what is shown of a SpokeCluster's spec.
@@ -224,6 +242,8 @@ type ClusterBlueprintPlane struct {
 // BlueprintCluster is a cluster that follows a blueprint.
 type BlueprintCluster struct {
 	Name string `json:"name"`
+	// Kind is SharedInfrastructure where it is that, and not set for a cluster.
+	Kind string `json:"kind,omitempty"`
 	// Revision is the one it is on. It is left out for a cluster that is on none of this blueprint yet.
 	Revision string `json:"revision,omitempty"`
 	// Pinned is a cluster that names its revision, which rollouts pass over.
@@ -242,7 +262,9 @@ type BlueprintRequiredBy struct {
 // BlueprintBreak is a cluster that would lose what it requires: another at Version of the blueprint. Blueprint is the one it
 // follows itself.
 type BlueprintBreak struct {
-	Cluster   string `json:"cluster"`
+	Cluster string `json:"cluster"`
+	// Kind is ClusterPool or SharedInfrastructure where it is that, and not set for a cluster.
+	Kind      string `json:"kind,omitempty"`
 	Blueprint string `json:"blueprint"`
 	Version   string `json:"version"`
 }
@@ -302,7 +324,9 @@ type PlaneUse struct {
 
 // PlaneCluster is a cluster that has a plane, and which revision.
 type PlaneCluster struct {
-	Name     string `json:"name"`
+	Name string `json:"name"`
+	// Kind is SharedInfrastructure where it is that, and not set for a cluster.
+	Kind     string `json:"kind,omitempty"`
 	Revision string `json:"revision"`
 }
 
@@ -351,6 +375,8 @@ type ClusterPoolStatus struct {
 	LastScaleTime    *metav1.Time                      `json:"lastScaleTime,omitempty"`
 	Message          string                            `json:"message,omitempty"`
 	Members          []v1beta1.ClusterPoolMember       `json:"members,omitempty"`
+	// Requirements are what its clusters' blueprint requires. No cluster is made until all are met.
+	Requirements []v1beta1.SpokeClusterRequirement `json:"requirements,omitempty"`
 }
 
 // ListClusterPoolsResponse is every ClusterPool.

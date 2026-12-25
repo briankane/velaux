@@ -631,7 +631,7 @@ func TestWhatKeepsTheFleetFromBeingRead(t *testing.T) {
 
 // What the pages read, the group a viewer acts in may read: nothing falls back to VelaUX's own account.
 func TestAViewerMayReadWhatTheClusterPagesAskFor(t *testing.T) {
-	for _, resource := range []string{"spokeclusters", "clusterblueprints", "clusterblueprintrevisions", "clusterplanes", "clusterplanerevisions", "clusterpools", "clusterrollouts", "clusterrolloutstrategies", "resourcetrackers"} {
+	for _, resource := range []string{"spokeclusters", "sharedinfrastructures", "clusterblueprints", "clusterblueprintrevisions", "clusterplanes", "clusterplanerevisions", "clusterpools", "clusterrollouts", "clusterrolloutstrategies", "resourcetrackers"} {
 		for _, verb := range []string{"get", "list"} {
 			assert.True(t, slices.ContainsFunc(uxReaderRules, func(r rbacv1.PolicyRule) bool {
 				return slices.Contains(r.APIGroups, v1beta1.Group) && slices.Contains(r.Resources, resource) && slices.Contains(r.Verbs, verb)

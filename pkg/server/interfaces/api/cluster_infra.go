@@ -163,11 +163,44 @@ func (c *clusterInfra) GetWebServiceRoute() *restful.WebService {
 		Returns(403, "it deletes clusters, which the person may not do", bcode.Bcode{}).
 		Writes(apis.EmptyResponse{}).Do(named))
 
+	c.sharedRoutes(ws, list, named)
 	c.rolloutRoutes(ws, list, named)
 	c.strategyRoutes(ws, list, named)
 
 	ws.Filter(authCheckFilter)
 	return ws
+}
+
+// sharedRoutes take the right to list clusters, since shared infrastructure names those that require it.
+func (c *clusterInfra) sharedRoutes(ws *restful.WebService, list, named func(*restful.RouteBuilder)) {
+	ws.Route(ws.GET("/shared").To(answering(func(ctx context.Context, _ string) (interface{}, error) {
+		return c.ClusterInfraService.ListSharedInfrastructure(ctx)
+	})).
+		Doc("list the shared infrastructure").
+		Filter(c.RbacService.CheckPerm("cluster", "list")).
+		Returns(200, "OK", apis.ListSharedInfrastructureResponse{}).
+		Writes(apis.ListSharedInfrastructureResponse{}).Do(list))
+	ws.Route(ws.GET("/shared/{namespace}/{name}").To(answeringNamed(func(ctx context.Context, namespace, name string) (interface{}, error) {
+		return c.ClusterInfraService.DetailSharedInfrastructure(ctx, namespace, name)
+	})).
+		Doc("one shared infrastructure, with what its blueprint set up and who requires it").
+		Filter(c.RbacService.CheckPerm("cluster", "list")).
+		Returns(200, "OK", apis.FleetCluster{}).
+		Writes(apis.FleetCluster{}).Do(named))
+	ws.Route(ws.GET("/shared/{namespace}/{name}/graph").To(answeringNamed(func(ctx context.Context, namespace, name string) (interface{}, error) {
+		return c.ClusterInfraService.SharedInfrastructureGraph(ctx, namespace, name)
+	})).
+		Doc("one shared infrastructure with the clusters that require it, and what their planes read of it").
+		Filter(c.RbacService.CheckPerm("cluster", "list")).
+		Returns(200, "OK", apis.FleetGraph{}).
+		Writes(apis.FleetGraph{}).Do(named))
+	ws.Route(ws.GET("/shared/{namespace}/{name}/resources").To(answeringNamed(func(ctx context.Context, namespace, name string) (interface{}, error) {
+		return c.ClusterInfraService.ListSharedInfrastructureResources(ctx, namespace, name)
+	})).
+		Doc("what each plane made on the hub").
+		Filter(c.RbacService.CheckPerm("cluster", "list")).
+		Returns(200, "OK", apis.ListPlaneResourcesResponse{}).
+		Writes(apis.ListPlaneResourcesResponse{}).Do(named))
 }
 
 // rolloutRoutes take the right to update clusters for whatever a rollout does, since clusters are what it changes. Kubernetes

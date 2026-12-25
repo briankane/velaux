@@ -34,6 +34,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/apiutil"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
+	"github.com/oam-dev/kubevela/pkg/multicluster"
+	"github.com/oam-dev/kubevela/pkg/oam/clusterrequires"
 	"github.com/oam-dev/kubevela/pkg/resourcetracker"
 	velautils "github.com/oam-dev/kubevela/pkg/utils"
 	querytypes "github.com/oam-dev/kubevela/pkg/utils/types"
@@ -58,6 +60,11 @@ func (s *clusterInfraServiceImpl) ListClusterResources(ctx context.Context, name
 	if err != nil {
 		return nil, err
 	}
+	return s.resourcesOf(ctx, sc)
+}
+
+// resourcesOf is what the planes made in sc or, for shared infrastructure, on the hub.
+func (s *clusterInfraServiceImpl) resourcesOf(ctx context.Context, sc *v1beta1.SpokeCluster) (*apisv1.ListPlaneResourcesResponse, error) {
 	recorded, err := s.recorded(ctx, sc)
 	if err != nil {
 		return nil, err
@@ -69,7 +76,11 @@ func (s *clusterInfraServiceImpl) ListClusterResources(ctx context.Context, name
 // recorded is what KubeVela recorded of what the planes made in sc. A record holds the whole object, a Secret's data too, so
 // only what names it is taken.
 func (s *clusterInfraServiceImpl) recorded(ctx context.Context, sc *v1beta1.SpokeCluster) ([]apisv1.PlaneResource, error) {
-	trackers, err := resourcetracker.NewBase(resourcetracker.Owner{Kind: v1beta1.SpokeClusterKind, Namespace: sc.Namespace, Name: sc.Name, UID: sc.UID, Generation: 1}).
+	kind, in := v1beta1.SpokeClusterKind, sc.Name
+	if clusterrequires.IsShared(sc) {
+		kind, in = v1beta1.SharedInfrastructureKind, multicluster.ClusterLocalName
+	}
+	trackers, err := resourcetracker.NewBase(resourcetracker.Owner{Kind: kind, Namespace: sc.Namespace, Name: sc.Name, UID: sc.UID, Generation: 1}).
 		LoadTrackers(ctx, s.KubeClient)
 	if err != nil {
 		return nil, clusterInfraError(err)
@@ -86,7 +97,7 @@ func (s *clusterInfraServiceImpl) recorded(ctx context.Context, sc *v1beta1.Spok
 		if err != nil || o.GetLabels()[labelMadeByPlane] == "" {
 			continue
 		}
-		r := apisv1.PlaneResource{Plane: o.GetLabels()[labelMadeByPlane], Component: mr.Component, Cluster: cmp.Or(mr.Cluster, sc.Name),
+		r := apisv1.PlaneResource{Plane: o.GetLabels()[labelMadeByPlane], Component: mr.Component, Cluster: cmp.Or(mr.Cluster, in),
 			APIVersion: mr.APIVersion, Kind: mr.Kind, Namespace: mr.Namespace, Name: mr.Name}
 		r.ResourceTree = &querytypes.ResourceTreeNode{Cluster: r.Cluster, APIVersion: r.APIVersion, Kind: r.Kind, Namespace: r.Namespace, Name: r.Name}
 		out = append(out, r)
