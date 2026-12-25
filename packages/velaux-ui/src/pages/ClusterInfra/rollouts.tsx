@@ -46,7 +46,7 @@ import type { BlueprintRef, Rollout, RolloutAction, RolloutChild, RolloutCluster
 
 // Progress is how many of a rollout's clusters are there, and how many failed or were put back. There are more to come
 // where not every rollout it is to start has been.
-const Progress = ({ counts, more }: { counts?: RolloutCounts; more?: boolean }) => {
+export const Progress = ({ counts, more }: { counts?: RolloutCounts; more?: boolean }) => {
   const { total = 0, updated = 0, failed = 0, putBack = 0 } = counts || {};
   if (!total) {
     return <span className="row-list-muted">-</span>;

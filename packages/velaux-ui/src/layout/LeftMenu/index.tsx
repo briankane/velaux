@@ -94,7 +94,7 @@ const LeftMenuModule = (props: Props) => {
         }
         // Nor has one that sets no clusters up from blueprints.
         if (
-          ['cluster-blueprints', 'cluster-rollouts'].includes(childrenItem.name) &&
+          ['provisioning', 'cluster-blueprints', 'cluster-rollouts'].includes(childrenItem.name) &&
           !props.systemInfo?.capabilities?.clusterInfrastructure
         ) {
           return;

@@ -2,6 +2,9 @@ import { expect } from 'chai';
 
 import {
   assigned,
+  stepsOf,
+  waitingIn,
+  workflowOver,
   clusterState,
   firingState,
   lost,
@@ -279,5 +282,40 @@ describe('shared infrastructure', () => {
       status: { connection: 'Connected' },
     };
     expect(clusterState(c).label).to.equal('Pending');
+  });
+});
+
+describe('the workflow of a plane', () => {
+  const step = (name: string, phase: string) => ({ id: `id-${name}`, name, type: 'apply-component', phase } as any);
+  const run = (extra: object) => ({ mode: 'DAG', suspend: false, steps: [], spec: [], ...extra });
+
+  it('shows the steps that are still to come after those the run has reached', () => {
+    const w = run({
+      steps: [step('a', 'succeeded')],
+      spec: [
+        { name: 'a', type: 'apply-component' },
+        { name: 'b', type: 'apply-component' },
+      ],
+    });
+    expect(stepsOf(w).map((s) => [s.id, s.phase])).to.eql([
+      ['id-a', 'succeeded'],
+      ['b', undefined],
+    ]);
+  });
+
+  it('finds the step that waits, in a group too', () => {
+    const group = { ...step('group', 'running'), subSteps: [step('approve', 'suspending')] };
+    expect(waitingIn(run({ steps: [step('a', 'succeeded'), group] }))?.name).to.equal('approve');
+    expect(waitingIn(run({ steps: [step('a', 'running')] }))).to.equal(undefined);
+  });
+
+  it('is over once it has ended or stopped', () => {
+    expect(['executing', 'suspending', 'succeeded', 'terminated'].map((phase) => workflowOver(run({ phase })))).to.eql([
+      false,
+      false,
+      true,
+      true,
+    ]);
+    expect(workflowOver(run({ endTime: '2026-12-25T00:00:00Z' }))).to.equal(true);
   });
 });

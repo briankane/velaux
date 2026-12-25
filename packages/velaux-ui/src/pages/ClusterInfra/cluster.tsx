@@ -1,14 +1,13 @@
 import { Link } from 'dva/router';
-import React, { useState } from 'react';
+import React from 'react';
 
 import { getFleetCluster, getShared } from '../../api/clusterInfra';
 import { PageHeader } from '../../components/PageHeader';
 import { PageTab, PageTabs } from '../../components/PageTabs';
-import { PropertyList } from '../../components/RowList';
 import { StatusBadge } from '../../components/StatusBadge';
-import type { Tone } from '../../components/StatusBadge';
 import { Translation } from '../../components/Translation';
 import { ago } from '../Operations/model';
+import { ApplicationsOf } from './applications';
 import { BlueprintActions } from './blueprint';
 import { OnBlueprint } from './clusters';
 import { HistoryOf } from './history';
@@ -16,93 +15,20 @@ import { ClusterMapOf, ResourceMapOf } from './map';
 import {
   blueprintLink,
   clusterState,
-  inOrder,
   lost,
   placed,
   placeLink,
   poolLink,
-  planeTone,
   requirementState,
   rolloutLink,
   unmet,
   versionOf,
 } from './model';
-import { Badge, Fact, Loaded, PlaneGraph, Section, t, Tag } from './shared';
+import { PlanesOf, PlanesSummary } from './cluster-planes';
+import { Badge, Fact, Loaded, Section, t, Tag } from './shared';
 import { TriggersOf } from './triggers';
-import type { Break, ClusterPlaneStatus, FleetCluster, SourceStatus } from './types';
+import type { Break, FleetCluster } from './types';
 import { YamlOf } from './yaml';
-
-const PlaneRow = (props: { p: ClusterPlaneStatus; after: string[]; selected: boolean }) => {
-  const { p, after } = props;
-  return (
-    <div className={`row-list-row ${props.selected ? 'expanded' : ''}`} data-plane={p.name}>
-      <div className="row-list-main">
-        <span className="row-list-title">{p.name}</span>
-        <span>{versionOf(p.revision)}</span>
-        <span>
-          <StatusBadge tone={planeTone[p.phase]} label={p.phase} />
-        </span>
-        <span>{after.join(', ') || <span className="row-list-muted">-</span>}</span>
-        <span className={p.phase === 'Degraded' || p.phase === 'Failed' ? 'op-error' : 'row-list-type'}>
-          {p.message}
-        </span>
-      </div>
-      {props.selected && p.outputs && (
-        <div className="row-list-detail ci-outputs">
-          <div className="row-list-detail-title">
-            <Translation>Outputs</Translation>
-          </div>
-          <PropertyList properties={p.outputs} />
-        </div>
-      )}
-    </div>
-  );
-};
-
-const sourceState = (s: SourceStatus): { tone: Tone; label: string } => {
-  if (s.message) {
-    return { tone: 'unhealthy', label: 'Not Readable' };
-  }
-  return s.updateAvailable
-    ? { tone: 'suspended', label: 'Update Available' }
-    : { tone: 'healthy', label: 'Up to Date' };
-};
-
-// Sources are what the planes read from outside, and whether each has changed since.
-const Sources = ({ planes }: { planes: ClusterPlaneStatus[] }) => {
-  const all = planes.flatMap((p) => (p.sources || []).map((s) => ({ plane: p.name, s })));
-  if (!all.length) {
-    return null;
-  }
-  return (
-    <Section title="Sources">
-      <div className="row-list ci-sources">
-        <div className="row-list-head">
-          {['Source', 'Plane', 'Status', 'Last Updated', 'Message'].map((h) => (
-            <span key={h}>
-              <Translation>{h}</Translation>
-            </span>
-          ))}
-        </div>
-        {all.map(({ plane, s }) => (
-          <div className="row-list-row" key={`${plane}/${s.name}`} data-source={s.name}>
-            <div className="row-list-main">
-              <span className="row-list-title">{s.name}</span>
-              <span>{plane}</span>
-              <span>
-                <Badge state={sourceState(s)} />
-              </span>
-              <span className="row-list-muted">{s.readAt ? ago(s.readAt) : '-'}</span>
-              <span className={s.message ? 'op-error' : 'row-list-type'}>
-                {s.message || (s.updateAvailable && t('Applied with the next blueprint version'))}
-              </span>
-            </div>
-          </div>
-        ))}
-      </div>
-    </Section>
-  );
-};
 
 // Requirements are the clusters this one needs, for the version it is on and the one it goes to, and whether each is as it
 // has to be.
@@ -208,14 +134,10 @@ const RequiredBy = ({ c, by }: { c: FleetCluster; by: Break[] }) => (
   </Section>
 );
 
-type ClusterView = 'overview' | 'graph' | 'resources' | 'triggers' | 'history' | 'yaml';
+type ClusterView = 'overview' | 'planes' | 'applications' | 'graph' | 'resources' | 'triggers' | 'history' | 'yaml';
 
 const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload: () => void }) => {
-  const [picked, setPicked] = useState<string>();
   const { clusterInfo: info, health, cloud, conditions, rollout } = c.status;
-  const planes = c.blueprint?.planes || [];
-  const after = (name: string) => planes.find((p) => p.name === name)?.dependsOn || [];
-  const status = inOrder(c.status.planes || [], (p) => after(p.name));
   const failing = (conditions || []).filter((x) => x.status !== 'True');
   const waits = unmet(c);
   const link = placeLink({ name: c.metadata.name, kind: c.kind }, c.metadata.namespace);
@@ -240,6 +162,8 @@ const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload:
       </PageHeader>
       <PageTabs>
         <PageTab label="Overview" to={link} active={view === 'overview'} />
+        <PageTab label="Planes" to={`${link}/planes`} active={view === 'planes'} />
+        {!c.shared && <PageTab label="Applications" to={`${link}/applications`} active={view === 'applications'} />}
         <PageTab label="Cluster Graph" to={`${link}/graph`} active={view === 'graph'} />
         <PageTab label="Resource Graph" to={`${link}/resources`} active={view === 'resources'} />
         <PageTab label="Triggers" to={`${link}/triggers`} active={view === 'triggers'} />
@@ -273,11 +197,13 @@ const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload:
           <Translation>Last updated</Translation> {ago(c.status.lastProbeTime)}.
         </div>
       )}
-      {health?.message && health.status === 'Degraded' && (
+      {view !== 'overview' && health?.message && health.status === 'Degraded' && (
         <div className="op-line tone-unhealthy">{health.message}</div>
       )}
       {view === 'graph' && <ClusterMapOf c={c} />}
       {view === 'resources' && <ResourceMapOf c={c} />}
+      {view === 'planes' && <PlanesOf c={c} />}
+      {view === 'applications' && <ApplicationsOf c={c} />}
       {view === 'triggers' && <TriggersOf c={c} />}
       {view === 'history' && <HistoryOf c={c} />}
       {view === 'yaml' && <YamlOf at={placed(c)} />}
@@ -303,37 +229,9 @@ const View = ({ c, view, reload }: { c: FleetCluster; view: ClusterView; reload:
               )}
             </dl>
           </div>
-          <Section title="Planes">
-            {status.length ? (
-              <div className="row-list ci-planes">
-                {!!planes.length && (
-                  <PlaneGraph
-                    planes={planes}
-                    status={c.status.planes}
-                    selected={picked}
-                    onPick={(n) => setPicked(n === picked ? undefined : n)}
-                  />
-                )}
-                <div className="row-list-head">
-                  {['Plane', 'Version', 'Status', 'After', 'Message'].map((h) => (
-                    <span key={h}>
-                      <Translation>{h}</Translation>
-                    </span>
-                  ))}
-                </div>
-                {status.map((p) => (
-                  <PlaneRow key={p.name} p={p} after={after(p.name)} selected={p.name === picked} />
-                ))}
-              </div>
-            ) : (
-              <div className="ci-none">
-                <Translation>
-                  {c.spec.blueprintRef ? 'Blueprint not installed yet' : 'No blueprint assigned'}
-                </Translation>
-              </div>
-            )}
+          <Section title="Planes" aside={<Link to={`${link}/planes`}>{t('View Planes')}</Link>}>
+            <PlanesSummary c={c} />
           </Section>
-          <Sources planes={status} />
           {!!c.status.requirements?.length && <Requirements c={c} />}
           {c.shared && <RequiredBy c={c} by={c.shared.requiredBy} />}
           {!c.shared && (

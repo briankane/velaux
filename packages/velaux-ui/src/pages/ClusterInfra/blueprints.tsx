@@ -42,7 +42,7 @@ export const BlueprintTabs = (props: { active: 'blueprints' | 'planes' }) => (
 );
 
 // Spread shows how far a blueprint's newest version has got, as a bar of the clusters on each.
-const Spread = ({ b }: { b: Blueprint }) => {
+export const Spread = ({ b }: { b: Blueprint }) => {
   const total = b.clusters.length;
   if (!total) {
     return <span className="row-list-muted">{t('No clusters')}</span>;

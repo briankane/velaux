@@ -1,15 +1,20 @@
+import { Select } from '@alifd/next';
 import { Link } from 'dva/router';
 import React, { useEffect, useState } from 'react';
 
 import { getClusterBlueprint, getPlane, listPlanes } from '../../api/clusterInfra';
 import Empty from '../../components/Empty';
 import { PageHeader } from '../../components/PageHeader';
+import { PageTab, PageTabs } from '../../components/PageTabs';
 import { Translation } from '../../components/Translation';
 import { ago } from '../Operations/model';
 import { BlueprintTabs } from './blueprints';
+import { MapOf } from './map';
+import { planeTree } from './maps';
 import { blueprintLink, isShared, namespaceOf, placeLink, planeChanges, planeLink, versionOf } from './model';
 import type { PlaneChange } from './model';
-import { Loaded, Section, t, Tag } from './shared';
+import { WrittenSteps } from './plane-workflow';
+import { Heads, Loaded, Section, t, Tag } from './shared';
 import type { Blueprint, Plane, Rollout } from './types';
 
 // moveOf says what a change does to a plane.
@@ -154,16 +159,6 @@ export const PlaneVersions = (props: { b: Blueprint; at?: string; onPick: (revis
   );
 };
 
-const Heads = ({ of }: { of: string[] }) => (
-  <div className="row-list-head">
-    {of.map((h) => (
-      <span key={h}>
-        <Translation>{h}</Translation>
-      </span>
-    ))}
-  </div>
-);
-
 export const ClusterPlanes = () => (
   <div>
     <BlueprintTabs active="planes" />
@@ -208,8 +203,120 @@ export const ClusterPlanes = () => (
   </div>
 );
 
-const PlaneView = ({ p }: { p: Plane }) => {
-  const newest = p.revisions[0];
+const PlaneOverview = ({ p, at }: { p: Plane; at?: Plane['revisions'][number] }) => (
+  <>
+    <Section title="Versions">
+      <div className="row-list ci-plane-versions">
+        <Heads of={['Version', 'Published', 'Components', 'In Blueprint Versions', 'Installed On']} />
+        {p.revisions.map((r) => {
+          const uses = p.usedBy.filter((u) => u.plane === r.name);
+          const on = p.clusters.filter((c) => c.revision === r.name);
+          return (
+            <div className="row-list-row" key={r.name}>
+              <div className="row-list-main">
+                <span className="row-list-title">{versionOf(r.name)}</span>
+                <span className="row-list-muted">{ago(r.created)}</span>
+                <span className="row-list-type">{r.spec.components.map((c) => c.name).join(', ')}</span>
+                <span className="op-chips">
+                  {uses.map((u) => (
+                    <Link key={u.revision} className="ci-tag" to={blueprintLink(u.blueprint, p.metadata.namespace)}>
+                      {`${u.blueprint} ${versionOf(u.revision)}`}
+                    </Link>
+                  ))}
+                  {!uses.length && <span className="row-list-muted">-</span>}
+                </span>
+                <span className="op-chips">
+                  {on.map((c) => (
+                    <Link key={c.name} className="ci-tag" to={placeLink(c, p.metadata.namespace)}>
+                      {c.name}
+                    </Link>
+                  ))}
+                  {!on.length && <span className="row-list-muted">-</span>}
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </Section>
+    {!!at?.spec.components.length && (
+      <Section title="Components">
+        <div className="row-list ci-plane-sources">
+          <Heads of={['Component', 'Type', 'Traits']} />
+          {at.spec.components.map((c) => (
+            <div className="row-list-row" key={c.name} data-component={c.name}>
+              <div className="row-list-main">
+                <span className="row-list-title">{c.name}</span>
+                <span className="row-list-type">{c.type}</span>
+                <span className="op-chips">{c.traits?.length ? c.traits.map((x) => <Tag key={x}>{x}</Tag>) : '-'}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Section>
+    )}
+    {!!at?.spec.policies?.length && (
+      <Section title="Policies">
+        <div className="row-list ci-plane-policies">
+          <Heads of={['Policy', 'Type']} />
+          {at.spec.policies.map((x) => (
+            <div className="row-list-row" key={x.name} data-policy={x.name}>
+              <div className="row-list-main">
+                <span className="row-list-title">{x.name}</span>
+                <span className="row-list-type">{x.type}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Section>
+    )}
+    {!!at?.spec.sources?.length && (
+      <Section title="Sources">
+        <div className="row-list ci-plane-sources">
+          <Heads of={['Source', 'Type', 'Changes Applied']} />
+          {at!.spec.sources.map((s) => (
+            <div className="row-list-row" key={s.name} data-source={s.name}>
+              <div className="row-list-main">
+                <span className="row-list-title">{s.name}</span>
+                <span className="row-list-type">{s.type}</span>
+                <span>
+                  <Translation>{s.autoUpdate ? 'Automatically' : 'With the next blueprint version'}</Translation>
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Section>
+    )}
+    {!!at?.spec.triggers?.length && (
+      <Section title="Triggers">
+        <div className="row-list ci-plane-triggers">
+          <Heads of={['Trigger', 'Runs', 'Operation Template', 'Service Account']} />
+          {at!.spec.triggers.map((x) => (
+            <div className="row-list-row" key={x.name} data-trigger={x.name}>
+              <div className="row-list-main">
+                <span className="row-list-title">{x.name}</span>
+                <span>
+                  <Translation>{x.type === 'cronjob' ? 'On a schedule' : 'When a resource changes'}</Translation>
+                </span>
+                <span>{x.template}</span>
+                <span className="row-list-type">{x.serviceAccount}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Section>
+    )}
+  </>
+);
+
+type PlaneTab = 'overview' | 'workflow' | 'graph';
+
+const PlaneView = ({ p, view }: { p: Plane; view: PlaneTab }) => {
+  const [picked, setPicked] = useState<string>();
+  const at = p.revisions.find((r) => r.name === picked) || p.revisions[0];
+  const link = planeLink(p.metadata.name, p.metadata.namespace);
+  const components = at?.spec.components || [];
   return (
     <>
       <PageHeader
@@ -219,90 +326,55 @@ const PlaneView = ({ p }: { p: Plane }) => {
           { title: p.metadata.name },
         ]}
         title={p.metadata.name}
-        description={newest?.spec.description}
+        description={at?.spec.description}
+        actions={
+          p.revisions.length > 1 && (
+            <Select
+              aria-label={t('Version')}
+              label={`${t('Version')}: `}
+              value={at?.name}
+              dataSource={p.revisions.map((r) => ({ label: versionOf(r.name), value: r.name }))}
+              onChange={(v: string) => setPicked(v)}
+            />
+          )
+        }
       >
         <Tag>{`${t('Newest')}: ${versionOf(p.latest)}`}</Tag>
       </PageHeader>
-      <Section title="Versions">
-        <div className="row-list ci-plane-versions">
-          <Heads of={['Version', 'Published', 'Components', 'In Blueprint Versions', 'Installed On']} />
-          {p.revisions.map((r) => {
-            const uses = p.usedBy.filter((u) => u.plane === r.name);
-            const on = p.clusters.filter((c) => c.revision === r.name);
-            return (
-              <div className="row-list-row" key={r.name}>
-                <div className="row-list-main">
-                  <span className="row-list-title">{versionOf(r.name)}</span>
-                  <span className="row-list-muted">{ago(r.created)}</span>
-                  <span className="row-list-type">{r.spec.components.map((c) => c.name).join(', ')}</span>
-                  <span className="op-chips">
-                    {uses.map((u) => (
-                      <Link key={u.revision} className="ci-tag" to={blueprintLink(u.blueprint, p.metadata.namespace)}>
-                        {`${u.blueprint} ${versionOf(u.revision)}`}
-                      </Link>
-                    ))}
-                    {!uses.length && <span className="row-list-muted">-</span>}
-                  </span>
-                  <span className="op-chips">
-                    {on.map((c) => (
-                      <Link key={c.name} className="ci-tag" to={placeLink(c, p.metadata.namespace)}>
-                        {c.name}
-                      </Link>
-                    ))}
-                    {!on.length && <span className="row-list-muted">-</span>}
-                  </span>
-                </div>
-              </div>
-            );
+      <PageTabs>
+        <PageTab label="Overview" to={link} active={view === 'overview'} />
+        <PageTab label="Workflow" to={`${link}/workflow`} active={view === 'workflow'} />
+        <PageTab label="Component Graph" to={`${link}/graph`} active={view === 'graph'} />
+      </PageTabs>
+      {view !== 'overview' && !components.length && <div className="ci-none">{t('No components')}</div>}
+      {view === 'workflow' && !!at?.spec.workflow && (
+        <WrittenSteps key={at.name} name={p.metadata.name} {...at.spec.workflow} />
+      )}
+      {view === 'graph' && !!components.length && (
+        <MapOf
+          key={at.name}
+          root={planeTree({
+            name: p.metadata.name,
+            revision: at.name,
+            components: components.map(({ traits, ...c }) => c),
+            reads: at.spec.reads,
           })}
-        </div>
-      </Section>
-      {!!newest?.spec.sources?.length && (
-        <Section title="Sources">
-          <div className="row-list ci-plane-sources">
-            <Heads of={['Source', 'Type', 'Changes Applied']} />
-            {newest.spec.sources.map((s) => (
-              <div className="row-list-row" key={s.name} data-source={s.name}>
-                <div className="row-list-main">
-                  <span className="row-list-title">{s.name}</span>
-                  <span className="row-list-type">{s.type}</span>
-                  <span>
-                    <Translation>{s.autoUpdate ? 'Automatically' : 'With the next blueprint version'}</Translation>
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </Section>
+          nodesep={36}
+          whole
+        />
       )}
-      {!!newest?.spec.triggers?.length && (
-        <Section title="Triggers">
-          <div className="row-list ci-plane-triggers">
-            <Heads of={['Trigger', 'Runs', 'Operation Template', 'Service Account']} />
-            {newest.spec.triggers.map((x) => (
-              <div className="row-list-row" key={x.name} data-trigger={x.name}>
-                <div className="row-list-main">
-                  <span className="row-list-title">{x.name}</span>
-                  <span>
-                    <Translation>{x.type === 'cronjob' ? 'On a schedule' : 'When a resource changes'}</Translation>
-                  </span>
-                  <span>{x.template}</span>
-                  <span className="row-list-type">{x.serviceAccount}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </Section>
-      )}
+      {view === 'overview' && <PlaneOverview p={p} at={at} />}
     </>
   );
 };
 
-export const ClusterPlaneDetail = (props: { match: { params: { namespace: string; name: string } } }) => {
-  const { namespace, name } = props.match.params;
+export const ClusterPlaneDetail = (props: {
+  match: { params: { namespace: string; name: string; view?: PlaneTab } };
+}) => {
+  const { namespace, name, view } = props.match.params;
   return (
     <Loaded key={`${namespace}/${name}`} of={`${namespace}/${name}`} load={() => getPlane(namespace, name)}>
-      {(p) => <PlaneView p={p} />}
+      {(p) => <PlaneView p={p} view={view || 'overview'} />}
     </Loaded>
   );
 };

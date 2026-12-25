@@ -12,10 +12,7 @@
   --row-columns: minmax(180px, 1.5fr) minmax(120px, 1fr) minmax(140px, 1fr) minmax(120px, 1fr);
 }
 .ci-planes {
-  --row-columns: minmax(130px, 1fr) 90px 130px minmax(120px, 0.8fr) minmax(220px, 2fr);
-}
-.ci-sources {
-  --row-columns: minmax(130px, 1fr) minmax(120px, 0.8fr) 150px 110px minmax(220px, 2fr);
+  --row-columns: 16px minmax(130px, 1fr) minmax(170px, 1fr) 130px minmax(120px, 0.8fr) minmax(220px, 2fr);
 }
 .ci-plane-sources {
   --row-columns: minmax(160px, 1fr) minmax(160px, 1fr) minmax(220px, 2fr);
@@ -31,6 +28,100 @@
 }
 .ci-trigger-message {
   padding: 0 16px 12px 44px;
+}
+.ci-applications {
+  --row-columns: minmax(150px, 1.2fr) 130px minmax(100px, 0.7fr) minmax(220px, 1.8fr) minmax(170px, 1.2fr) 90px;
+}
+.ci-hidden {
+  margin-top: 12px;
+}
+.ci-attention {
+  --row-columns: 190px minmax(150px, 0.8fr) minmax(140px, 0.7fr) minmax(300px, 2.6fr);
+}
+.ci-active {
+  --row-columns: minmax(170px, 1.2fr) 130px minmax(170px, 1.2fr) minmax(140px, 0.9fr) 90px minmax(220px, 1.6fr);
+}
+.ci-adoption {
+  --row-columns: minmax(150px, 1fr) 100px 110px minmax(320px, 3fr);
+}
+.ci-counts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+.ci-count {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid @border;
+  border-radius: 8px;
+  &:hover {
+    border-color: #94a3b8;
+  }
+  strong {
+    color: @ink;
+    font-size: 28px;
+    line-height: 34px;
+  }
+}
+.ci-count-label {
+  color: #64748b;
+  font-weight: 600;
+  font-size: 13px;
+}
+.ci-count-states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  color: #475569;
+  font-size: 12px;
+  > span {
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+  }
+}
+.ci-plane-detail {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px 32px;
+  padding-top: 12px;
+}
+.ci-part .row-list-detail-title a {
+  margin-left: 8px;
+  font-weight: 500;
+  text-transform: none;
+}
+.ci-part-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 28px;
+}
+.ci-planes-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+}
+.ci-plane-components {
+  --row-columns: minmax(150px, 1fr) minmax(110px, 0.7fr) 130px minmax(130px, 0.8fr) minmax(150px, 1fr)
+    minmax(200px, 1.8fr);
+}
+.ci-plane-policies {
+  --row-columns: minmax(150px, 1fr) minmax(150px, 3fr);
+}
+.ci-workflow-bar {
+  padding-right: 16px;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+.ci-plane-steps {
+  --row-columns: minmax(160px, 1fr) minmax(140px, 0.9fr) 180px 110px 90px minmax(220px, 2fr);
 }
 .ci-pools {
   --row-columns: minmax(120px, 1fr) 150px minmax(110px, 0.8fr) 100px minmax(130px, 1fr) minmax(200px, 1.8fr) 80px;
@@ -154,10 +245,6 @@
 
 .ci-facts {
   border-top: none;
-}
-
-.ci-outputs {
-  padding-left: 16px;
 }
 
 .ci-checks > div {

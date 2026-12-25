@@ -134,6 +134,16 @@ export const PlaneGraph = (props: {
   );
 };
 
+export const Heads = ({ of }: { of: string[] }) => (
+  <div className="row-list-head">
+    {of.map((h) => (
+      <span key={h}>
+        <Translation>{h}</Translation>
+      </span>
+    ))}
+  </div>
+);
+
 export const Tag = (props: { children: React.ReactNode; title?: string }) => (
   <span className="ci-tag" title={props.title}>
     {props.children}

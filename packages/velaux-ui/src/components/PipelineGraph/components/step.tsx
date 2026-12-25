@@ -26,7 +26,7 @@ export interface StepProps {
   // actions, where given, are drawn under a step waiting for approval.
   actions?: (step: WorkflowStepStatus) => React.ReactNode;
   onNodeClick: (step: WorkflowStepStatus) => void;
-  badge?: (step: WorkflowStepStatus) => { tone: Tone; label: string };
+  badge?: (step: WorkflowStepStatus) => { tone: Tone; label: string } | undefined;
   marks?: (step: WorkflowStepStatus) => React.ReactNode;
   groupLabel?: ReturnType<GroupLabel>;
   selectGroups?: boolean;
@@ -57,7 +57,7 @@ export const Step = (props: StepProps) => {
     const holds = props.groupLabel?.holds || ['step', 'steps'];
     return (
       <div
-        className={classNames('step', 'group', `tone-${status.tone}`, {
+        className={classNames('step', 'group', `tone-${status?.tone || 'neutral'}`, {
           open: open,
           pending: !step.phase || step.phase === 'skipped',
           selectable: props.selectGroups,
@@ -95,7 +95,7 @@ export const Step = (props: StepProps) => {
           <span className="step-type">
             {count} <Translation>{holds[count === 1 ? 0 : 1]}</Translation>
           </span>
-          <StatusBadge tone={status.tone} label={status.label} />
+          {status && <StatusBadge tone={status.tone} label={status.label} />}
         </div>
         {props.groupLabel && marks && <div className="step-marks">{marks}</div>}
         {open ? (
@@ -129,7 +129,7 @@ export const Step = (props: StepProps) => {
 
   return (
     <div
-      className={classNames('step', `tone-${status.tone}`, {
+      className={classNames('step', `tone-${status?.tone || 'neutral'}`, {
         selected: !!step.id && selected === step.id,
         pending: !step.phase || step.phase === 'skipped',
       })}
@@ -144,7 +144,7 @@ export const Step = (props: StepProps) => {
       </div>
       <div className="step-meta">
         <span className="step-type">{step.type}</span>
-        <StatusBadge tone={status.tone} label={status.label} />
+        {status && <StatusBadge tone={status.tone} label={status.label} />}
       </div>
       {marks && <div className="step-marks">{marks}</div>}
       {caption.text && (

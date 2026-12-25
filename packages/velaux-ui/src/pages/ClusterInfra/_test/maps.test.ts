@@ -1,7 +1,7 @@
 import { expect } from 'chai';
 
 import type { TreeNode } from '../../../components/TreeGraph/interface';
-import { blueprintTree, clusterTree, fleetTree, poolTree, resourceTree } from '../maps';
+import { blueprintTree, clusterTree, fleetTree, planeTree, poolTree, resourceTree } from '../maps';
 import { clusterState } from '../model';
 import type { ClusterMap, FleetCluster, PlaneResource, Pool, RequirementStatus } from '../types';
 
@@ -179,5 +179,66 @@ describe('A pool on the graph', () => {
     expect(names).to.include('data');
     expect(names).to.not.include('apps');
     expect(names).to.not.include('alone');
+  });
+});
+
+describe('the graph of a plane', () => {
+  const components = [
+    { name: 'crds', type: 'k8s-objects', phase: 'Healthy' as const },
+    { name: 'gateway', type: 'helmchart', dependsOn: ['crds'], phase: 'Progressing' as const, message: '1 of 2' },
+    { name: 'dns', type: 'k8s-objects', dependsOn: ['gateway', 'absent'] },
+  ];
+  const on = cluster('eu', [
+    ['certs', []],
+    ['ingress', ['certs']],
+  ]);
+  on.status.planes![1].sources = [{ name: 'list', message: 'not found' }];
+  const item = { read: 'x', property: 'y' };
+  const after = (root: TreeNode) =>
+    [...(root.leafNodes || []), ...(root.detached || [])].flatMap((n) =>
+      (n.after || []).map((a) => `${a.split('/').pop()}>${n.resource.name}`)
+    );
+
+  it('joins components that only wait with a plain line, and labels what is read', () => {
+    const root = planeTree(
+      {
+        name: 'ingress',
+        components,
+        reads: [{ from: { component: 'gateway' }, to: { component: 'dns' }, items: [item] }],
+      },
+      on
+    );
+    expect(names(root.leafNodes)).to.eql(['crds']);
+    expect(names(root.detached)).to.eql(['gateway', 'dns']);
+    expect(after(root)).to.eql(['crds>gateway']);
+    expect(lines(root)).to.eql(['gateway>dns:1']);
+  });
+
+  it('draws each source and plane outside it once, as it is on the cluster', () => {
+    const root = planeTree(
+      {
+        name: 'ingress',
+        components,
+        reads: [
+          { from: { plane: 'certs' }, to: { component: 'gateway' }, items: [item] },
+          { from: { source: 'list' }, to: { component: 'gateway' }, items: [item] },
+          { from: { source: 'list' }, to: { component: 'dns' }, items: [item, item] },
+        ],
+      },
+      on
+    );
+    const outside = root.detached!.filter((n) => ['certs', 'list'].includes(n.resource.name));
+    expect(outside.map((n) => n.plane?.health || n.spoke?.label)).to.eql(['healthy', 'Not Readable']);
+    expect(lines(root)).to.eql(['certs>gateway:1', 'list>dns:2', 'list>gateway:1']);
+  });
+
+  it('gives no status to a version that is on no cluster', () => {
+    const root = planeTree({
+      name: 'ingress',
+      revision: 'ingress-v3.2.0',
+      components: [{ name: 'a', type: 'webservice' }],
+    });
+    expect(root.plane).to.include({ version: 'v3.2.0', health: undefined });
+    expect(root.leafNodes![0].plane).to.include({ version: 'webservice', health: undefined, component: true });
   });
 });

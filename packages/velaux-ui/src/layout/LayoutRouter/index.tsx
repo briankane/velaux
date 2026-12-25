@@ -30,6 +30,9 @@ import {
   ClusterBlueprints,
   ClusterDetail,
   FleetMap,
+  ProvisioningOverview,
+  PlaneOnCluster,
+  PlaneOnShared,
   ClusterPlaneDetail,
   ClusterPlanes,
   ClusterPoolDetail,
@@ -313,16 +316,27 @@ export default function Router() {
           return <TargetList {...props} />;
         }}
       />
+      <Route
+        exact
+        path="/clusters/:clusterName/planes/:plane/:view(workflow|graph|resources|triggers)?"
+        component={PlaneOnCluster}
+      />
+      <Route
+        exact
+        path="/shared-infrastructure/:namespace/:name/planes/:plane/:view(workflow|graph|resources|triggers)?"
+        component={PlaneOnShared}
+      />
+      <Route exact path="/provisioning" component={ProvisioningOverview} />
       <Route exact path="/cluster-graph" component={FleetMap} />
       <Route
         exact
-        path="/clusters/:clusterName/:view(graph|resources|triggers|history|yaml)?"
+        path="/clusters/:clusterName/:view(planes|applications|graph|resources|triggers|history|yaml)?"
         component={ClusterDetail}
       />
       <Route exact path="/shared-infrastructure" component={SharedInfrastructureList} />
       <Route
         exact
-        path="/shared-infrastructure/:namespace/:name/:view(graph|resources|triggers|history|yaml)?"
+        path="/shared-infrastructure/:namespace/:name/:view(planes|graph|resources|triggers|history|yaml)?"
         component={SharedInfrastructureDetail}
       />
       <Route exact path="/cluster-pools" component={ClusterPools} />
@@ -330,7 +344,7 @@ export default function Router() {
       <Route exact path="/cluster-blueprints" component={ClusterBlueprints} />
       <Route exact path="/cluster-blueprints/:namespace/:name" component={ClusterBlueprintDetail} />
       <Route exact path="/cluster-planes" component={ClusterPlanes} />
-      <Route exact path="/cluster-planes/:namespace/:name" component={ClusterPlaneDetail} />
+      <Route exact path="/cluster-planes/:namespace/:name/:view(workflow|graph)?" component={ClusterPlaneDetail} />
       <Route exact path="/cluster-rollouts" component={ClusterRollouts} />
       <Route exact path="/cluster-rollouts/new" component={ClusterRolloutStudio} />
       <Route exact path="/cluster-strategies" component={ClusterStrategies} />

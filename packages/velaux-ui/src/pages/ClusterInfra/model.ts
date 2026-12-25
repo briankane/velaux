@@ -1,7 +1,8 @@
 import { isEqual } from 'lodash';
 
+import { recordStatus } from '../../components/PipelineGraph/status';
 import type { Tone } from '../../components/StatusBadge';
-import type { WorkflowStep } from '@velaux/data';
+import type { WorkflowStep, WorkflowStepStatus } from '@velaux/data';
 import { phaseTone } from '../Operations/model';
 import type {
   Blueprint,
@@ -13,6 +14,7 @@ import type {
   Kind,
   MemberPhase,
   PlanePhase,
+  PlaneWorkflow,
   Pool,
   RequirementStatus,
   TriggerFiring,
@@ -294,3 +296,28 @@ export function chainOf(picked: Array<{ b: Blueprint; revision?: string }>): Wor
     requires
   ).map(({ name }) => ({ name, type: 'start-cluster-rollout', properties: { blueprint: name } })) as WorkflowStep[];
 }
+
+// stepsOf is every step of a workflow as it is written, with how each went where the run has reached it.
+export function stepsOf(w: PlaneWorkflow): WorkflowStepStatus[] {
+  const written = w.spec || [];
+  const ran = w.steps || [];
+  return [
+    ...written.map((s) => {
+      const at = ran.find((x) => x.name === s.name);
+      return { ...s, ...at, id: at?.id || s.name, alias: s.meta?.alias || '' } as WorkflowStepStatus;
+    }),
+    ...ran.filter((x) => !written.some((s) => s.name === x.name)),
+  ];
+}
+
+// waitingIn is the step, or the step of a group, that waits for approval.
+export const waitingIn = (w: PlaneWorkflow): WorkflowStepStatus | undefined =>
+  stepsOf(w)
+    .flatMap((s) => [...(s.subSteps || []), s])
+    .find((s) => s.phase === 'suspending');
+
+export const workflowOver = (w: PlaneWorkflow) =>
+  !!w.endTime || ['succeeded', 'failed', 'terminated', 'skipped'].includes(w.phase || '');
+
+export const planeWorkflowState = (w: PlaneWorkflow): State =>
+  w.startTime ? recordStatus(w.phase) : { tone: 'neutral', label: 'Not started' };

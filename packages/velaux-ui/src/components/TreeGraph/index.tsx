@@ -327,20 +327,18 @@ function renderPlaneNode(node: GraphNode) {
   if (!node.plane) {
     return null;
   }
-  const [tone, label] = planeTones[node.plane.health] || planeTones.unknown;
+  const [tone, label] = planeTones[node.plane.health || 'unknown'] || planeTones.unknown;
   return hoverCard(
     <div
       className={classNames('graph-node', 'graph-node-source', 'graph-node-edge', `tone-${tone}`)}
       style={{ ...placeAt(node, true) }}
     >
-      <div className="icon">
-        <BsLayers />
-      </div>
+      <div className="icon">{node.plane.component ? <BsBox /> : <BsLayers />}</div>
       <div className="component-node-body">
         <div className="name">
           <div className="component-node-title">
             <span className="component-node-name">{node.resource.name}</span>
-            <StatusBadge tone={tone} label={i18n.t(label)} />
+            {node.plane.health && <StatusBadge tone={tone} label={i18n.t(label)} />}
           </div>
           <div className="definition-line">
             <span className="definition-version">{node.plane.version}</span>
@@ -367,7 +365,15 @@ function renderSpokeNode(node: GraphNode) {
       style={{ ...placeAt(node, true) }}
     >
       <div className="icon">
-        {spoke.blueprint ? <BsLayers /> : spoke.shared ? <BsBoundingBoxCircles /> : <img src={kubernetes} />}
+        {spoke.source ? (
+          <BsDatabase />
+        ) : spoke.blueprint ? (
+          <BsLayers />
+        ) : spoke.shared ? (
+          <BsBoundingBoxCircles />
+        ) : (
+          <img src={kubernetes} />
+        )}
       </div>
       <div className="component-node-body">
         <div className="name">
@@ -388,10 +394,12 @@ function renderSpokeNode(node: GraphNode) {
     </div>,
     {
       title: node.resource.name,
-      summary: [
-        { key: 'Kind', value: spoke.blueprint ? 'Blueprint' : spoke.shared ? 'Shared Infrastructure' : 'Cluster' },
-        { key: spoke.blueprint ? 'Version' : 'Blueprint', value: spoke.line || '-' },
-      ],
+      summary: spoke.source
+        ? [{ key: 'Kind', value: 'Source' }]
+        : [
+            { key: 'Kind', value: spoke.blueprint ? 'Blueprint' : spoke.shared ? 'Shared Infrastructure' : 'Cluster' },
+            { key: spoke.blueprint ? 'Version' : 'Blueprint', value: spoke.line || '-' },
+          ],
       message: spoke.message,
     }
   );
@@ -518,6 +526,11 @@ function setLinks(graph: dagre.graphlib.Graph<GraphNode, GraphEdge>, node: TreeN
   (node.linksFrom || []).forEach((from) => {
     if (graph.hasNode(from)) {
       graph.setEdge(from, key, { link: true });
+    }
+  });
+  (node.after || []).forEach((from) => {
+    if (graph.hasNode(from)) {
+      graph.setEdge(from, key, {});
     }
   });
   node.leafNodes?.forEach((sub) => setLinks(graph, sub));

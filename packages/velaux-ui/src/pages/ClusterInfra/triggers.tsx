@@ -91,10 +91,10 @@ const Trigger = ({ c, x, only }: { c: FleetCluster; x: TriggerStatus; only: bool
 };
 
 // TriggersOf is the Operations that a cluster's planes start there, and what came of the last few times each did.
-export const TriggersOf = ({ c }: { c: FleetCluster }) => {
-  const all = c.status.triggers || [];
+export const TriggersOf = ({ c, plane }: { c: FleetCluster; plane?: string }) => {
+  const all = (c.status.triggers || []).filter((x) => !plane || x.plane === plane);
   if (!all.length) {
-    return <div className="ci-none">{t('No triggers in this blueprint')}</div>;
+    return <div className="ci-none">{t(plane ? 'No triggers in this plane' : 'No triggers in this blueprint')}</div>;
   }
   return (
     <div className="row-list ci-triggers">

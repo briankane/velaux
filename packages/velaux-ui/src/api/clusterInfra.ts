@@ -3,10 +3,12 @@ import type {
   Blueprint,
   BlueprintChoice,
   BlueprintRef,
+  ClusterApplication,
   ClusterMap,
   FleetCluster,
   History,
   Plane,
+  PlaneDetail,
   PlaneResource,
   Pool,
   Rollout,
@@ -34,6 +36,11 @@ export const listBlueprintChoices = (name: string): Promise<{ blueprints: Bluepr
 // getFleetMap is every cluster with what passes between them; getClusterMap one, with those it requires or is required by.
 export const getFleetMap = (): Promise<ClusterMap> => get(`${base}/graph`, own);
 export const getClusterMap = (name: string): Promise<ClusterMap> => get(`${base}/clusters/${name}/graph`, own);
+// hidden is how many applications on the cluster the person may not see.
+export const listClusterApplications = (
+  name: string
+): Promise<{ applications: ClusterApplication[]; hidden?: number }> =>
+  get(`${base}/clusters/${name}/applications`, own);
 export const listClusterResources = (name: string): Promise<{ resources: PlaneResource[] }> =>
   get(`${base}/clusters/${name}/resources`, own);
 
@@ -49,6 +56,12 @@ export const listSharedResources = (ns: string, name: string): Promise<{ resourc
 export type Placed = { of: 'clusters' | 'shared' | 'pools'; name: string; namespace?: string };
 const pathOf = ({ of, name, namespace }: Placed) =>
   [base, of, ...(of === 'clusters' ? [] : [namespace]), name].join('/');
+
+// getPlaneOn is a plane as it is on a cluster: its components with their traits, its policies and its workflow.
+export const getPlaneOn = (x: Placed, plane: string): Promise<PlaneDetail> => get(`${pathOf(x)}/planes/${plane}`, own);
+export type PlaneWorkflowAction = 'resume' | 'restart' | 'terminate';
+export const actOnPlaneWorkflow = (x: Placed, plane: string, action: PlaneWorkflowAction) =>
+  post(`${pathOf(x)}/planes/${plane}/workflow/${action}`, {}, true);
 
 export const getHistory = (x: Placed): Promise<History> => get(`${pathOf(x)}/history`, own);
 // getYaml is the object as the person asking may read it. hidden is whether settings were taken out of it.

@@ -26,10 +26,11 @@ import { Loaded } from './shared';
 import type { FleetCluster, Pool } from './types';
 
 // MapOf draws a tree of clusters, planes or resources as an application's graphs are drawn.
-// It begins as large as fits the page, down to a size its text can still be read at.
+// It begins as large as fits the page, down to a size its text can still be read at, or with whole, down to all of it.
 export const MapOf = (props: {
   root: TreeNode;
   nodesep?: number;
+  whole?: boolean;
   // onDetail opens a resource, and opens says which can be.
   onDetail?: (r: ResourceTreeNode) => void;
   opens?: (r: ResourceTreeNode) => boolean;
@@ -44,8 +45,9 @@ export const MapOf = (props: {
     const { left } = canvas.getBoundingClientRect();
     const nodes = Array.from(canvas.querySelectorAll('.graph-node'));
     const right = Math.max(0, ...nodes.map((n) => n.getBoundingClientRect().right - left));
-    setStart(Math.max(0.5, Math.min(0.9, Math.floor((canvas.clientWidth / (right + 40)) * 10) / 10)));
-  }, [start]);
+    const fits = Math.floor((canvas.clientWidth / (right + 80)) * 20) / 20;
+    setStart(Math.max(props.whole ? 0.2 : 0.5, Math.min(0.9, fits)));
+  }, [start, props.whole]);
   return (
     <div ref={box}>
       <GraphFrame key={start} start={start}>
@@ -111,7 +113,8 @@ export const PoolMapOf = ({ pool }: { pool: Pool }) => (
   </Loaded>
 );
 
-export const ResourceMapOf = ({ c }: { c: FleetCluster }) => {
+// ResourceMapOf is what the planes of a cluster made there, or only one of them.
+export const ResourceMapOf = ({ c, plane }: { c: FleetCluster; plane?: string }) => {
   const [shown, setShown] = useState<ResourceTreeNode>();
   const { of, name, namespace } = placed(c);
   // The panel reads again when this changes, so it does not with each read of the cluster.
@@ -127,11 +130,12 @@ export const ResourceMapOf = ({ c }: { c: FleetCluster }) => {
           c.kind ? listSharedResources(namespaceOf(c.metadata), c.metadata.name) : listClusterResources(c.metadata.name)
         }
       >
-        {({ resources }) => {
+        {({ resources: every }) => {
+          const resources = every.filter((r) => !plane || r.plane === plane);
           const absent = new Set(resources.filter((r) => r.missing || r.unread).map((r) => r.resourceTree.uid));
           return resources.length ? (
             <MapOf
-              root={resourceTree(c, resources)}
+              root={resourceTree(c, resources, plane)}
               // A Secret has its name and no more.
               opens={(r) => !!r.apiVersion && r.kind !== 'Secret' && !absent.has(r.uid)}
               onDetail={setShown}

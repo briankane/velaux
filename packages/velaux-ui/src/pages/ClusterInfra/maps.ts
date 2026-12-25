@@ -20,8 +20,10 @@ import type {
   BlueprintRevision,
   ClusterMap,
   FleetCluster,
+  PlaneDetail,
   PlaneFlow,
   PlanePhase,
+  PlaneRead,
   PlaneResource,
   Pool,
 } from './types';
@@ -265,13 +267,13 @@ const unseen = (r: PlaneResource): ResourceTreeNode['healthStatus'] =>
     : { statusCode: 'UnKnown', reason: 'Unread', message: 'Could not read this resource from the cluster' };
 
 // resourceTree is what each plane made in a cluster, and what came of that.
-export function resourceTree(c: FleetCluster, resources: PlaneResource[]): TreeNode {
+export function resourceTree(c: FleetCluster, resources: PlaneResource[], only?: string): TreeNode {
   const node = (r: ResourceTreeNode): TreeNode => ({
     nodeType: r.kind === 'Pod' ? 'pod' : 'resource',
     resource: r,
     leafNodes: (r.leafNodes || []).map(node),
   });
-  const planes = c.status.planes || [];
+  const planes = (c.status.planes || []).filter((p) => !only || p.name === only);
   const names = Array.from(new Set([...planes.map((p) => p.name), ...resources.map((r) => r.plane)]));
   return {
     ...spokeOf(c, true),
@@ -288,4 +290,75 @@ export function resourceTree(c: FleetCluster, resources: PlaneResource[]): TreeN
       };
     }),
   };
+}
+
+// planeTree is a plane's components between the sources and planes they read and the planes that read them. on is the
+// cluster it is on: without one it is a version of the plane, which has no status.
+export function planeTree(
+  p: Pick<PlaneDetail, 'name' | 'revision' | 'phase' | 'message' | 'components' | 'reads'>,
+  on?: FleetCluster
+): TreeNode {
+  const cluster = on?.metadata.name || '';
+  const node = (kind: 'Plane' | 'Component', name: string, line: string, phase?: PlanePhase, message?: string) => {
+    const made = planeNode(cluster, name, line, phase, message);
+    return {
+      ...made,
+      resource: { ...made.resource, kind },
+      plane: { ...made.plane!, component: kind === 'Component', health: on ? made.plane!.health : undefined },
+    };
+  };
+  const root = node('Plane', p.name, versionOf(p.revision), p.phase, p.message);
+  const nodes = new Map<string, TreeNode>(
+    p.components.map((x) => [`component/${x.name}`, node('Component', x.name, x.type, x.phase, x.message)])
+  );
+  const outside: TreeNode[] = [];
+  const source = (name: string): TreeNode => {
+    const message = on?.status.planes?.find((x) => x.name === p.name)?.sources?.find((x) => x.name === name)?.message;
+    return {
+      nodeType: 'spoke',
+      resource: { name, kind: 'Source' },
+      spoke: {
+        tone: message ? 'unhealthy' : 'healthy',
+        label: on && (message ? 'Not Readable' : 'Up to Date'),
+        line: 'Source',
+        source: true,
+        message,
+      },
+    };
+  };
+  const end = (e: PlaneRead['from']) => {
+    const [kind, name] = e.component
+      ? ['component', e.component]
+      : e.plane
+      ? ['plane', e.plane]
+      : ['source', e.source || ''];
+    const key = `${kind}/${name}`;
+    if (!nodes.has(key)) {
+      const other = on?.status.planes?.find((x) => x.name === name);
+      const made =
+        kind === 'source'
+          ? source(name)
+          : node(
+              kind === 'plane' ? 'Plane' : 'Component',
+              name,
+              versionOf(other?.revision),
+              other?.phase,
+              other?.message
+            );
+      nodes.set(key, made);
+      outside.push(made);
+    }
+    return nodes.get(key)!;
+  };
+  const reads = p.reads || [];
+  const lines = reads.map((r) => passing(end(r.from), end(r.to), r.items));
+  const at = (name: string) => nodes.get(`component/${name}`);
+  p.components.forEach((x) => {
+    at(x.name)!.after = (x.dependsOn || [])
+      .filter((d) => at(d) && !reads.some((r) => r.from.component === d && r.to.component === x.name))
+      .map((d) => nodeKey(at(d)!));
+  });
+  root.leafNodes = p.components.filter((x) => !x.dependsOn?.length).map((x) => at(x.name)!);
+  root.detached = [...p.components.filter((x) => x.dependsOn?.length).map((x) => at(x.name)!), ...outside, ...lines];
+  return root;
 }

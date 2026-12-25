@@ -35,8 +35,8 @@ type StepGraphProps = {
   // actions are drawn under a step waiting for approval.
   actions?: (step: WorkflowStepStatus) => React.ReactNode;
   onNodeClick: (step: WorkflowStepStatus) => void;
-  // badge replaces a step's status, and marks are drawn under it, where given.
-  badge?: (step: WorkflowStepStatus) => { tone: Tone; label: string };
+  // badge replaces a step's status, or leaves it out where it gives none, and marks are drawn under it, where given.
+  badge?: (step: WorkflowStepStatus) => { tone: Tone; label: string } | undefined;
   marks?: (step: WorkflowStepStatus) => React.ReactNode;
   // groupLabel is what a group is, where it is not a step group. Its marks are then drawn too.
   groupLabel?: GroupLabel;

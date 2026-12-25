@@ -1,4 +1,6 @@
 export { ClusterTabs, FleetList } from './clusters';
+export { ProvisioningOverview } from './overview';
+export { PlaneOnCluster, PlaneOnShared } from './cluster-plane';
 export { ClusterDetail, SharedInfrastructureDetail } from './cluster';
 export { SharedInfrastructureList } from './infrastructure';
 export { FleetMap } from './map';

@@ -1,6 +1,6 @@
 // The parts of KubeVela's cluster infrastructure kinds (core.oam.dev/v1beta1) the screens read, as the API has them.
 
-import type { DataFlowItem, ResourceTreeNode, WorkflowStep } from '@velaux/data';
+import type { DataFlowItem, ResourceTreeNode, WorkflowStep, WorkflowStepStatus } from '@velaux/data';
 
 import type { OperationPhase, StepStatus, TemplateStep } from '../Operations/types';
 
@@ -34,6 +34,9 @@ export interface ClusterPlaneStatus {
   outputs?: Record<string, string>;
   // sources are what the plane reads from outside it, without what they gave.
   sources?: SourceStatus[];
+  // application is the Application on the hub that sets the plane up on the cluster.
+  application?: string;
+  components?: Array<{ name: string; phase?: PlanePhase; message?: string }>;
 }
 
 // TriggerStatus is an Operation that a plane starts on a cluster, on a schedule or when an object on the hub changes.
@@ -59,13 +62,24 @@ export interface TriggerFiring {
   message?: string;
 }
 
+// ClusterApplication is an application in one environment, by what it has on a cluster.
+export interface ClusterApplication {
+  name: string;
+  alias?: string;
+  project: string;
+  env: string;
+  health: 'Healthy' | 'Unhealthy' | 'Progressing' | 'Unknown';
+  components: Array<{ name: string; message?: string }>;
+  // alsoOn are the other clusters it is on.
+  alsoOn: string[];
+  deployedAt?: string;
+}
+
 // SourceStatus is how a source of a plane was last read for a cluster.
 export interface SourceStatus {
   name: string;
-  // readAt is when the value in use was read.
+  // readAt is when the value in use was read. One that is applied as it changes has none.
   readAt?: string;
-  // updateAvailable is that the source has another value, which waits for the cluster's next blueprint version.
-  updateAvailable?: boolean;
   // message is why it could not be read again.
   message?: string;
 }
@@ -253,10 +267,56 @@ export interface Blueprint {
   requiredBy?: Array<{ blueprint: string; version: string; clusters: number }>;
 }
 
+export interface PlaneRead {
+  from: { component?: string; plane?: string; source?: string };
+  to: { component?: string; plane?: string };
+  items: DataFlowItem[];
+}
+
+export interface PlaneComponent {
+  name: string;
+  type: string;
+  dependsOn?: string[];
+  phase?: PlanePhase;
+  message?: string;
+  traits?: Array<{ type: string; healthy: boolean; message?: string }>;
+}
+
+export interface PlaneWorkflow {
+  mode: string;
+  phase?: string;
+  message?: string;
+  suspend: boolean;
+  startTime?: string;
+  endTime?: string;
+  // steps are those the run has reached, and spec every step as written.
+  steps: WorkflowStepStatus[];
+  spec: TemplateStep[];
+}
+
+// PlaneDetail is a plane on a cluster in full. The Application that sets it up is in namespace on the hub.
+export interface PlaneDetail {
+  name: string;
+  revision?: string;
+  phase?: PlanePhase;
+  message?: string;
+  application?: string;
+  namespace?: string;
+  components: PlaneComponent[];
+  policies?: Array<{ name: string; type: string }>;
+  workflow?: PlaneWorkflow;
+  // reads are what its components read of each other, of sources and of other planes, and what other planes read of them.
+  reads?: PlaneRead[];
+}
+
 export interface PlaneSpec {
   description?: string;
   namespace?: string;
-  components: Array<{ name: string; type: string; dependsOn?: string[] }>;
+  components: Array<{ name: string; type: string; dependsOn?: string[]; traits?: string[] }>;
+  policies?: Array<{ name: string; type: string }>;
+  // workflow is its own, or the one it is set up by without one.
+  workflow?: { mode: string; steps: TemplateStep[] };
+  reads?: PlaneRead[];
   outputs?: Array<{ name: string }>;
   // autoUpdate is that a changed value is applied at once.
   sources?: Array<{ name: string; type: string; autoUpdate?: boolean }>;

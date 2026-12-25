@@ -1,0 +1,114 @@
+import type { Tone } from '../../components/StatusBadge';
+import { clusterState, lost, placeLink, poolLink, rolloutLink, rolloutState, unmet } from './model';
+import type { FleetCluster, Pool, Rollout } from './types';
+
+export interface Issue {
+  tone: Tone;
+  label: string;
+  type: string;
+  name: string;
+  to: string;
+  message?: string;
+}
+
+const ranks: Tone[] = ['failed', 'unhealthy', 'suspended'];
+
+const ofCluster = (c: FleetCluster): Issue[] => {
+  if (c.unmanaged) {
+    return [];
+  }
+  const { name, namespace } = c.metadata;
+  const at = {
+    type: c.kind ? 'Shared Infrastructure' : 'Cluster',
+    name,
+    to: placeLink({ name, kind: c.kind }, namespace),
+  };
+  const state = clusterState(c);
+  const connected = (c.status.conditions || []).find((x) => x.type === 'Connected');
+  const out: Issue[] = [];
+  if (state.tone === 'failed') {
+    out.push({ ...at, ...state, message: connected?.message });
+  } else if (state.tone === 'unhealthy') {
+    out.push({ ...at, ...state, message: c.status.health?.message });
+  }
+  lost(c).forEach((r) =>
+    out.push({
+      ...at,
+      tone: 'unhealthy',
+      label: 'Requirement Not Met',
+      message: r.message || `${r.blueprint} ${r.version}`,
+    })
+  );
+  unmet(c).forEach((r) =>
+    out.push({ ...at, tone: 'suspended', label: 'Waiting', message: r.message || `${r.blueprint} ${r.version}` })
+  );
+  (c.status.planes || []).forEach((p) =>
+    (p.sources || [])
+      .filter((s) => s.message)
+      .forEach((s) =>
+        out.push({
+          ...at,
+          tone: 'unhealthy',
+          label: 'Source Not Readable',
+          message: `${p.name}/${s.name}: ${s.message}`,
+        })
+      )
+  );
+  (c.status.triggers || []).forEach((x) => {
+    const last = x.history?.[0];
+    const why = x.message || (last?.result === 'Failed' ? last.message : undefined);
+    if (why) {
+      out.push({
+        ...at,
+        to: `${at.to}/triggers`,
+        tone: 'unhealthy',
+        label: 'Trigger Failed',
+        message: `${x.plane}/${x.name}: ${why}`,
+      });
+    }
+  });
+  return out;
+};
+
+const ofPool = (p: Pool): Issue[] =>
+  (p.status.members || [])
+    .filter((m) => m.phase === 'NotReady')
+    .map((m) => ({
+      tone: 'unhealthy',
+      label: 'Not Ready',
+      type: 'Pool',
+      name: p.metadata.name,
+      to: poolLink(p.metadata.name, p.metadata.namespace),
+      message: `${m.name}: ${m.message || ''}`,
+    }));
+
+const ofRollout = (r: Rollout): Issue[] => {
+  const state = rolloutState(r.status.phase);
+  return r.status.phase === 'Paused' || r.status.phase === 'RollingBack'
+    ? [
+        {
+          ...state,
+          type: 'Rollout',
+          name: r.metadata.name,
+          to: rolloutLink(r.metadata.name, r.metadata.namespace),
+          message: r.status.message,
+        },
+      ]
+    : [];
+};
+
+// attention is what somebody should look at, the worst first.
+export const attention = (all: {
+  clusters: FleetCluster[];
+  shared: FleetCluster[];
+  pools: Pool[];
+  rollouts: Rollout[];
+}) =>
+  [
+    ...[...all.clusters, ...all.shared].flatMap(ofCluster),
+    ...all.pools.flatMap(ofPool),
+    ...all.rollouts.flatMap(ofRollout),
+  ]
+    .map((x, i) => ({ x, i }))
+    .sort((a, b) => ranks.indexOf(a.x.tone) - ranks.indexOf(b.x.tone) || a.i - b.i)
+    .map(({ x }) => x);
