@@ -29,7 +29,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
-	"github.com/oam-dev/kubevela/pkg/oam"
 
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
@@ -64,12 +63,13 @@ func sharing(t *testing.T) []client.Object {
 		}
 	}
 	made := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "networks", Name: "vpc-eu"}}
-	record := trackerOf(t, spokeOn("vpc-eu", "network", "network-v1.0.0"), madeBy("vpc", made))
-	record.Labels[oam.LabelOwnerKind] = v1beta1.SharedInfrastructureKind
+	app := planeApp("vpc-eu", "vpc")
+	app.Labels = map[string]string{labelMadeByPlane: "vpc", labelTriggerInfrastructure: "vpc-eu"}
+	record := trackerOf(t, app, "", made)
 	for i := range record.Spec.ManagedResources {
 		record.Spec.ManagedResources[i].Cluster = ""
 	}
-	return append(objs, vpc, other, record, made,
+	return append(objs, vpc, other, app, record, made,
 		&v1beta1.ClusterBlueprint{ObjectMeta: fleetMeta("network")}, blueprintRevision("network", "1.0.0", nil, planeAt("vpc", "1.0.0")), blueprintRevision("network", "2.0.0", nil, planeAt("vpc", "2.0.0")),
 		&v1beta1.ClusterPlane{ObjectMeta: fleetMeta("vpc")}, planeRevision("vpc", "1.0.0", fleetComponent("vpc", "k8s-objects", `{}`)),
 		planeRevision("networking", "1.0.0", fleetComponent("cni", "helmchart", `{"vpc":"$(context.requires.net.planes.vpc.id)"}`)))

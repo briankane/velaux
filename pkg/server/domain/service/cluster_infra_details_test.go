@@ -20,6 +20,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -249,10 +250,13 @@ func TestOnePool(t *testing.T) {
 func TestReadAResourceAPlaneMade(t *testing.T) {
 	h := aFleetHub(t, append(append(aFleet(), madeInLLM(t)...), &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Namespace: "llm", Name: "theirs",
 		Labels: map[string]string{labelMadeByPlane: "serve"}}})...)
+	var reading sync.Mutex
 	var read []string
 	h.svc.KubeClient = utils.NewAuthClient(interceptor.NewClient(h.cli.(client.WithWatch), interceptor.Funcs{
 		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, o client.Object, opts ...client.GetOption) error {
+			reading.Lock()
 			read = append(read, multicluster.ClusterNameInContext(ctx))
+			reading.Unlock()
 			return c.Get(ctx, key, o, opts...)
 		},
 	}))

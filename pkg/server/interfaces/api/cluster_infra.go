@@ -94,6 +94,20 @@ func (c *clusterInfra) GetWebServiceRoute() *restful.WebService {
 		Filter(c.RbacService.CheckPerm("cluster", "detail")).
 		Returns(200, "OK", apis.ListPlaneResourcesResponse{}).
 		Writes(apis.ListPlaneResourcesResponse{}).Do(one))
+	ws.Route(ws.GET("/clusters/{clusterName}/applications").To(answering(func(ctx context.Context, name string) (interface{}, error) {
+		return c.ClusterInfraService.ListClusterApplications(ctx, name)
+	})).
+		Doc("the applications on the cluster in projects the person may see, and how many more there are").
+		Filter(c.RbacService.CheckPerm("cluster", "detail")).
+		Returns(200, "OK", apis.ListClusterApplicationsResponse{}).
+		Writes(apis.ListClusterApplicationsResponse{}).Do(one))
+	c.planeRoutes(ws, "/clusters/{clusterName}", "detail", one,
+		func(req *restful.Request) (*apis.PlaneDetail, error) {
+			return c.ClusterInfraService.ClusterPlaneDetail(req.Request.Context(), req.PathParameter("clusterName"), req.PathParameter("plane"))
+		},
+		func(req *restful.Request, act apis.PlaneWorkflowAct) error {
+			return c.ClusterInfraService.ActOnClusterPlane(req.Request.Context(), req.PathParameter("clusterName"), req.PathParameter("plane"), act)
+		})
 	ws.Route(ws.GET("/clusters/{clusterName}/history").To(answering(func(ctx context.Context, name string) (interface{}, error) {
 		return c.ClusterInfraService.ClusterHistory(ctx, name)
 	})).
@@ -241,6 +255,13 @@ func (c *clusterInfra) sharedRoutes(ws *restful.WebService, list, named func(*re
 		Filter(c.RbacService.CheckPerm("cluster", "list")).
 		Returns(200, "OK", apis.ListPlaneResourcesResponse{}).
 		Writes(apis.ListPlaneResourcesResponse{}).Do(named))
+	c.planeRoutes(ws, "/shared/{namespace}/{name}", "list", named,
+		func(req *restful.Request) (*apis.PlaneDetail, error) {
+			return c.ClusterInfraService.SharedInfrastructurePlane(req.Request.Context(), req.PathParameter("namespace"), req.PathParameter("name"), req.PathParameter("plane"))
+		},
+		func(req *restful.Request, act apis.PlaneWorkflowAct) error {
+			return c.ClusterInfraService.ActOnSharedInfrastructurePlane(req.Request.Context(), req.PathParameter("namespace"), req.PathParameter("name"), req.PathParameter("plane"), act)
+		})
 	ws.Route(ws.GET("/shared/{namespace}/{name}/history").To(answeringNamed(func(ctx context.Context, namespace, name string) (interface{}, error) {
 		return c.ClusterInfraService.SharedInfrastructureHistory(ctx, namespace, name)
 	})).
@@ -260,6 +281,40 @@ func (c *clusterInfra) sharedRoutes(ws *restful.WebService, list, named func(*re
 		Filter(c.RbacService.CheckPerm("cluster", "list")).
 		Returns(200, "OK", apis.PlaneResourceDetail{}).
 		Writes(apis.PlaneResourceDetail{}).Do(named, resourceParams(ws)))
+}
+
+// planeRoutes are those of the planes of what is at path, which takes the right to read to see.
+func (c *clusterInfra) planeRoutes(ws *restful.WebService, path, read string, of func(*restful.RouteBuilder),
+	detail func(*restful.Request) (*apis.PlaneDetail, error), do func(*restful.Request, apis.PlaneWorkflowAct) error) {
+	path += "/planes/{plane}"
+	plane := ws.PathParameter("plane", "the plane's name in the blueprint").DataType("string")
+	ws.Route(ws.GET(path).To(func(req *restful.Request, res *restful.Response) {
+		body, err := detail(req)
+		answer(req, res, body, err)
+	}).
+		Doc("one of its planes, with its components, its workflow and what it reads").
+		Param(plane).
+		Filter(c.RbacService.CheckPerm("cluster", read)).
+		Returns(200, "OK", apis.PlaneDetail{}).
+		Writes(apis.PlaneDetail{}).Do(of))
+	for _, act := range []struct {
+		name apis.PlaneWorkflowAct
+		doc  string
+	}{
+		{apis.PlaneWorkflowResume, "let a plane's workflow that is suspended go on"},
+		{apis.PlaneWorkflowRestart, "run a plane's workflow again from its first step"},
+		{apis.PlaneWorkflowTerminate, "end a plane's workflow, and leave what it has applied"},
+	} {
+		ws.Route(ws.POST(path+"/workflow/"+string(act.name)).To(func(req *restful.Request, res *restful.Response) {
+			answer(req, res, apis.EmptyResponse{}, do(req, act.name))
+		}).
+			Doc(act.doc).
+			Param(plane).
+			Filter(c.RbacService.CheckPerm("cluster", "update")).
+			Returns(200, "OK", apis.EmptyResponse{}).
+			Returns(400, "the workflow is not in a state for it", bcode.Bcode{}).
+			Writes(apis.EmptyResponse{}).Do(of))
+	}
 }
 
 // resourceParams name the object that is asked for.

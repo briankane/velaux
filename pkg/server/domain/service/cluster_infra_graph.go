@@ -202,19 +202,35 @@ func requiredReads(sc *v1beta1.SpokeCluster, revision, path, property string, ad
 	}
 }
 
-// read is an expression in a component's properties: the path it reads, and the property it is in.
-type read struct{ path, property string }
+// read is an expression in a component's properties: the path it reads, and the property it is in, after the component's name
+// and, for a trait's, its type.
+type read struct{ path, property, component, trait string }
+
+// within is the property as its component, or its trait, has it.
+func (r read) within() string {
+	at := strings.TrimPrefix(r.property, r.component+".")
+	if r.trait != "" {
+		at = strings.TrimPrefix(at, r.trait+".")
+	}
+	return at
+}
 
 // readsOf is every expression that a plane's components are set up with on a cluster.
 func readsOf(components []common.ApplicationComponent) []read {
 	var out []read
+	add := func(component, trait string, reads []read) {
+		for _, r := range reads {
+			r.component, r.trait = component, trait
+			out = append(out, r)
+		}
+	}
 	for _, c := range components {
 		if c.Properties != nil {
-			out = append(out, readsIn(c.Name, forCluster(c, c.Properties.Raw))...)
+			add(c.Name, "", readsIn(c.Name, forCluster(c, c.Properties.Raw)))
 		}
 		for _, t := range c.Traits {
 			if t.Properties != nil {
-				out = append(out, readsIn(c.Name+"."+t.Type, decoded(t.Properties.Raw))...)
+				add(c.Name, t.Type, readsIn(c.Name+"."+t.Type, decoded(t.Properties.Raw)))
 			}
 		}
 	}

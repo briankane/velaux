@@ -38,8 +38,7 @@ import (
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/pkg/multicluster"
-	"github.com/oam-dev/kubevela/pkg/oam/clusterrequires"
-	"github.com/oam-dev/kubevela/pkg/resourcetracker"
+	"github.com/oam-dev/kubevela/pkg/oam"
 	velautils "github.com/oam-dev/kubevela/pkg/utils"
 	querytypes "github.com/oam-dev/kubevela/pkg/utils/types"
 	"github.com/oam-dev/kubevela/pkg/workflow/providers/query"
@@ -48,7 +47,7 @@ import (
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
 
-// labelMadeByPlane is KubeVela's label on what a plane made, with the plane's name in the blueprint.
+// labelMadeByPlane is KubeVela's label on the Application of a plane, with the plane's name in the blueprint.
 const labelMadeByPlane = "cluster.oam.dev/plane"
 
 // planeResourcesAtOnce bounds the resources read together, and planeResourcesWait how long all of them are waited for.
@@ -146,34 +145,42 @@ func (s *clusterInfraServiceImpl) resourcesOf(ctx context.Context, sc *v1beta1.S
 	return &apisv1.ListPlaneResourcesResponse{Resources: recorded}, nil
 }
 
-// recorded is what KubeVela recorded of what the planes made in sc. A record holds the whole object, a Secret's data too, so
-// only what names it is taken.
+// recorded is what KubeVela recorded of what the planes made in sc, each by its Application. A record holds the whole object,
+// a Secret's data too, so only what names it is taken.
 func (s *clusterInfraServiceImpl) recorded(ctx context.Context, sc *v1beta1.SpokeCluster) ([]apisv1.PlaneResource, error) {
-	kind, in := v1beta1.SpokeClusterKind, sc.Name
-	if clusterrequires.IsShared(sc) {
-		kind, in = v1beta1.SharedInfrastructureKind, multicluster.ClusterLocalName
+	out := []apisv1.PlaneResource{}
+	apps, err := s.planeApplications(ctx, sc)
+	if err != nil || len(apps) == 0 {
+		return out, err
 	}
-	trackers, err := resourcetracker.NewBase(resourcetracker.Owner{Kind: kind, Namespace: sc.Namespace, Name: sc.Name, UID: sc.UID, Generation: 1}).
-		LoadTrackers(ctx, s.KubeClient)
-	if err != nil {
+	var trackers v1beta1.ResourceTrackerList
+	if err := s.KubeClient.List(ctx, &trackers, client.HasLabels{oam.LabelAppName}, client.MatchingLabels{oam.LabelAppNamespace: sc.Namespace}); err != nil {
 		return nil, clusterInfraError(err)
 	}
-	out := []apisv1.PlaneResource{}
-	if trackers.Current == nil {
-		return out, nil
-	}
-	for _, mr := range trackers.Current.Spec.ManagedResources {
-		if mr.Deleted {
+	// The newest says whether an object that several have is still kept.
+	slices.SortStableFunc(trackers.Items, func(a, b v1beta1.ResourceTracker) int {
+		return cmp.Compare(b.Spec.ApplicationGeneration, a.Spec.ApplicationGeneration)
+	})
+	seen := map[apisv1.PlaneResource]bool{}
+	for _, rt := range trackers.Items {
+		app := apps[rt.Labels[oam.LabelAppName]]
+		if app == nil || rt.Spec.Type == v1beta1.ResourceTrackerTypeComponentRevision || cmp.Or(rt.Labels[oam.LabelAppUID], string(app.UID)) != string(app.UID) {
 			continue
 		}
-		o, err := mr.ToUnstructuredWithData()
-		if err != nil || o.GetLabels()[labelMadeByPlane] == "" {
-			continue
+		for _, mr := range rt.Spec.ManagedResources {
+			r := apisv1.PlaneResource{Plane: app.Labels[labelMadeByPlane], Cluster: cmp.Or(mr.Cluster, multicluster.ClusterLocalName),
+				APIVersion: mr.APIVersion, Kind: mr.Kind, Namespace: mr.Namespace, Name: mr.Name}
+			if seen[r] {
+				continue
+			}
+			seen[r] = true
+			if mr.Deleted {
+				continue
+			}
+			r.Component = mr.Component
+			r.ResourceTree = &querytypes.ResourceTreeNode{Cluster: r.Cluster, APIVersion: r.APIVersion, Kind: r.Kind, Namespace: r.Namespace, Name: r.Name}
+			out = append(out, r)
 		}
-		r := apisv1.PlaneResource{Plane: o.GetLabels()[labelMadeByPlane], Component: mr.Component, Cluster: cmp.Or(mr.Cluster, in),
-			APIVersion: mr.APIVersion, Kind: mr.Kind, Namespace: mr.Namespace, Name: mr.Name}
-		r.ResourceTree = &querytypes.ResourceTreeNode{Cluster: r.Cluster, APIVersion: r.APIVersion, Kind: r.Kind, Namespace: r.Namespace, Name: r.Name}
-		out = append(out, r)
 	}
 	slices.SortStableFunc(out, func(a, b apisv1.PlaneResource) int {
 		return cmp.Or(strings.Compare(a.Plane, b.Plane), strings.Compare(a.Namespace, b.Namespace), strings.Compare(a.Kind, b.Kind), strings.Compare(a.Name, b.Name))

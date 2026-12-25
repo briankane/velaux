@@ -43,6 +43,15 @@ func TestClusterInfraRoutesAskForTheirAction(t *testing.T) {
 		{http.MethodGet, "/graph", "cluster:list"},
 		{http.MethodGet, "/clusters/eu", "cluster:detail"},
 		{http.MethodGet, "/clusters/eu/resources", "cluster:detail"},
+		{http.MethodGet, "/clusters/eu/applications", "cluster:detail"},
+		{http.MethodGet, "/clusters/eu/planes/db", "cluster:detail"},
+		{http.MethodPost, "/clusters/eu/planes/db/workflow/resume", "cluster:update"},
+		{http.MethodPost, "/clusters/eu/planes/db/workflow/restart", "cluster:update"},
+		{http.MethodPost, "/clusters/eu/planes/db/workflow/terminate", "cluster:update"},
+		{http.MethodGet, "/shared/platform/vpc/planes/net", "cluster:list"},
+		{http.MethodPost, "/shared/platform/vpc/planes/net/workflow/resume", "cluster:update"},
+		{http.MethodPost, "/shared/platform/vpc/planes/net/workflow/restart", "cluster:update"},
+		{http.MethodPost, "/shared/platform/vpc/planes/net/workflow/terminate", "cluster:update"},
 		// It shows the clusters around this one.
 		{http.MethodGet, "/clusters/eu/graph", "cluster:list"},
 		// What it could follow matters only to who may change what it does.
@@ -253,6 +262,60 @@ func TestRolloutRoutes(t *testing.T) {
 			assert.Len(t, svc.started, tc.started)
 			assert.Contains(t, rec.Body.String(), tc.says)
 		})
+	}
+}
+
+// planesAsked is what was asked of planes.
+type planesAsked struct {
+	service.ClusterInfraService
+	asked []string
+	err   error
+}
+
+func (p *planesAsked) ClusterPlaneDetail(_ context.Context, name, plane string) (*apisv1.PlaneDetail, error) {
+	p.asked = append(p.asked, "read "+name+" "+plane)
+	return &apisv1.PlaneDetail{Name: plane}, p.err
+}
+
+func (p *planesAsked) SharedInfrastructurePlane(ctx context.Context, namespace, name, plane string) (*apisv1.PlaneDetail, error) {
+	return p.ClusterPlaneDetail(ctx, namespace+"/"+name, plane)
+}
+
+func (p *planesAsked) ActOnClusterPlane(_ context.Context, name, plane string, act apisv1.PlaneWorkflowAct) error {
+	p.asked = append(p.asked, string(act)+" "+name+" "+plane)
+	return p.err
+}
+
+func (p *planesAsked) ActOnSharedInfrastructurePlane(ctx context.Context, namespace, name, plane string, act apisv1.PlaneWorkflowAct) error {
+	return p.ActOnClusterPlane(ctx, namespace+"/"+name, plane, act)
+}
+
+func TestPlaneRoutes(t *testing.T) {
+	withSessions(t, parsingSessions{})
+	for path, where := range map[string]string{"/clusters/eu": "eu", "/shared/platform/vpc": "platform/vpc"} {
+		for _, tc := range []struct {
+			method, path, asked string
+			err                 error
+			status              int
+		}{
+			{http.MethodGet, "", "read", nil, 200},
+			{http.MethodGet, "", "read", bcode.ErrPlaneNotOnCluster, 404},
+			{http.MethodPost, "/workflow/resume", "resume", nil, 200},
+			{http.MethodPost, "/workflow/restart", "restart", nil, 200},
+			{http.MethodPost, "/workflow/terminate", "terminate", nil, 200},
+			{http.MethodPost, "/workflow/resume", "resume", bcode.ErrPlaneWorkflowNotWaiting, 400},
+		} {
+			svc := &planesAsked{err: tc.err}
+			container := restful.NewContainer()
+			container.Add((&clusterInfra{RbacService: passes{}, ClusterInfraService: svc}).GetWebServiceRoute())
+			req := httptest.NewRequest(tc.method, "/api/v1/cluster_infra"+path+"/planes/db"+tc.path, strings.NewReader("{}"))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", "Bearer "+accessToken(t, "admin", time.Now().Add(time.Hour)))
+			rec := httptest.NewRecorder()
+			container.ServeHTTP(rec, req)
+			require.Equal(t, tc.status, rec.Code, rec.Body.String())
+			assert.Equal(t, []string{tc.asked + " " + where + " db"}, svc.asked)
+		}
 	}
 }
 

@@ -416,9 +416,17 @@ func (f *fleet) showPlane(p *v1beta1.ClusterPlane, revisions []v1beta1.ClusterPl
 			continue
 		}
 		own[r.Name] = true
-		spec := apisv1.ClusterPlaneSpec{Description: r.Spec.Plane.Description, Namespace: r.Spec.Plane.Namespace, Components: []apisv1.PlaneComponent{}}
+		spec := apisv1.ClusterPlaneSpec{Description: r.Spec.Plane.Description, Namespace: r.Spec.Plane.Namespace, Components: []apisv1.ClusterPlaneComponent{},
+			Workflow: writtenWorkflow(r.Spec.Plane), Reads: f.planeReads(&v1beta1.SpokeCluster{}, p.Name, r.Spec.Plane, nil)}
 		for _, c := range r.Spec.Plane.Components {
-			spec.Components = append(spec.Components, apisv1.PlaneComponent{Name: c.Name, Type: c.Type, DependsOn: c.DependsOn})
+			shown := apisv1.ClusterPlaneComponent{PlaneComponent: apisv1.PlaneComponent{Name: c.Name, Type: unpinned(c.Type), DependsOn: c.DependsOn}}
+			for _, t := range c.Traits {
+				shown.Traits = append(shown.Traits, unpinned(t.Type))
+			}
+			spec.Components = append(spec.Components, shown)
+		}
+		for _, x := range r.Spec.Plane.Policies {
+			spec.Policies = append(spec.Policies, apisv1.PlanePolicy{Name: x.Name, Type: x.Type})
 		}
 		for _, o := range r.Spec.Plane.Outputs {
 			spec.Outputs = append(spec.Outputs, apisv1.ClusterPlaneOutput{Name: o.Name})

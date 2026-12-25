@@ -56,6 +56,12 @@ type ClusterInfraService interface {
 	ListClusterResources(ctx context.Context, name string) (*apisv1.ListPlaneResourcesResponse, error)
 	// ClusterResource is an object that a plane made in a cluster, or that was made for one. It refuses anything else.
 	ClusterResource(ctx context.Context, name string, ref apisv1.PlaneResourceRef) (*apisv1.PlaneResourceDetail, error)
+	// ListClusterApplications is the applications with anything on a cluster.
+	ListClusterApplications(ctx context.Context, name string) (*apisv1.ListClusterApplicationsResponse, error)
+	// ClusterPlaneDetail is a plane on a cluster, with its workflow.
+	ClusterPlaneDetail(ctx context.Context, name, plane string) (*apisv1.PlaneDetail, error)
+	// ActOnClusterPlane does act to the workflow that sets a plane up on a cluster.
+	ActOnClusterPlane(ctx context.Context, name, plane string, act apisv1.PlaneWorkflowAct) error
 	// ClusterHistory is what the rollouts that are kept did to a cluster.
 	ClusterHistory(ctx context.Context, name string) (*apisv1.ClusterHistory, error)
 	// ClusterYAML is the SpokeCluster with its settings hidden.
@@ -67,6 +73,8 @@ type ClusterInfraService interface {
 	SharedInfrastructureGraph(ctx context.Context, namespace, name string) (*apisv1.FleetGraph, error)
 	ListSharedInfrastructureResources(ctx context.Context, namespace, name string) (*apisv1.ListPlaneResourcesResponse, error)
 	SharedInfrastructureResource(ctx context.Context, namespace, name string, ref apisv1.PlaneResourceRef) (*apisv1.PlaneResourceDetail, error)
+	SharedInfrastructurePlane(ctx context.Context, namespace, name, plane string) (*apisv1.PlaneDetail, error)
+	ActOnSharedInfrastructurePlane(ctx context.Context, namespace, name, plane string, act apisv1.PlaneWorkflowAct) error
 	SharedInfrastructureHistory(ctx context.Context, namespace, name string) (*apisv1.ClusterHistory, error)
 	SharedInfrastructureYAML(ctx context.Context, namespace, name string) (*apisv1.ClusterInfraYAML, error)
 
@@ -112,6 +120,7 @@ type clusterInfraServiceImpl struct {
 	KubeClient        client.Client       `inject:"kubeClient"`
 	Store             datastore.DataStore `inject:"datastore"`
 	RBACService       RBACService         `inject:""`
+	ProjectService    ProjectService      `inject:""`
 	DefinitionService DefinitionService   `inject:""`
 }
 
@@ -307,7 +316,8 @@ func (s *clusterInfraServiceImpl) DetailCluster(ctx context.Context, name string
 	return s.withOperations(ctx, f.show(sc, s.aliasOf(ctx, name))), nil
 }
 
-// The labels that KubeVela puts on an Operation that a trigger started, with the name of what it is for.
+// The labels that KubeVela puts on an Operation that a trigger started, and on the Application of a plane, with the name of
+// what it is for.
 const (
 	labelTriggerCluster        = "cluster.oam.dev/cluster"
 	labelTriggerInfrastructure = "cluster.oam.dev/infrastructure"

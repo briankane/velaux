@@ -23,6 +23,8 @@ import (
 	"testing"
 	"time"
 
+	wfTypesv1alpha1 "github.com/kubevela/pkg/apis/oam/v1alpha1"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -249,7 +251,9 @@ func TestAPlaneWithWhereItIsUsed(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, got.Revisions, 2)
 	assert.Equal(t, "postgres-v16.0.0", got.Revisions[0].Name)
-	assert.Equal(t, []apisv1.PlaneComponent{{Name: "db", Type: "helmchart"}}, got.Revisions[0].Spec.Components)
+	assert.Equal(t, []apisv1.ClusterPlaneComponent{{PlaneComponent: apisv1.PlaneComponent{Name: "db", Type: "helmchart"}}}, got.Revisions[0].Spec.Components)
+	assert.Equal(t, &apisv1.ClusterPlaneWorkflow{Mode: "DAG", Steps: []apisv1.PlaneWorkflowStep{{PlaneWorkflowStepBase: apisv1.PlaneWorkflowStepBase{Name: "db", Type: "apply-component"}}}},
+		got.Revisions[0].Spec.Workflow)
 	assert.Equal(t, []apisv1.PlaneSource{{Name: "sizes", Type: "configmap-local"}, {Name: "notice", Type: "http-get", AutoUpdate: true}}, got.Revisions[0].Spec.Sources)
 	assert.Empty(t, got.Revisions[1].Spec.Sources)
 	assert.Equal(t, []apisv1.PlaneTrigger{{Name: "nightly", Type: "cronjob", Template: "backup", ServiceAccount: "database-operations"}}, got.Revisions[0].Spec.Triggers)
@@ -268,6 +272,35 @@ func TestAPlaneWithWhereItIsUsed(t *testing.T) {
 	require.Len(t, all.Planes, 2)
 	assert.Equal(t, []apisv1.PlaneCluster{{Name: "data-eu", Revision: "postgres-v16.0.0"}}, all.Planes[0].Clusters)
 	assert.Equal(t, &apisv1.ClusterPlane{Metadata: all.Planes[1].Metadata, Revisions: []apisv1.ClusterPlaneRevision{}, UsedBy: []apisv1.PlaneUse{}, Clusters: []apisv1.PlaneCluster{}}, all.Planes[1])
+}
+
+func TestAPublishedPlaneWithAWorkflowOfItsOwn(t *testing.T) {
+	step := func(name, kind, props string) wfTypesv1alpha1.WorkflowStep {
+		return wfTypesv1alpha1.WorkflowStep{WorkflowStepBase: wfTypesv1alpha1.WorkflowStepBase{Name: name, Type: kind, Properties: &runtime.RawExtension{Raw: []byte(props)}}}
+	}
+	objs := published()
+	for _, o := range objs {
+		if r, ok := o.(*v1beta1.ClusterPlaneRevision); ok && r.Name == "postgres-v16.0.0" {
+			plane := &r.Spec.Plane
+			plane.Components = append(plane.Components, common.ApplicationComponent{Name: "users", Type: "k8s-objects", DependsOn: []string{"db"},
+				Properties: &runtime.RawExtension{Raw: []byte(`{"size":"$(source.sizes.data.small)"}`)}, Traits: []common.ApplicationTrait{{Type: "labels"}}})
+			plane.Policies = []v1beta1.AppPolicy{{Name: "keep", Type: "garbage-collect"}}
+			plane.Workflow = &v1beta1.Workflow{Steps: []wfTypesv1alpha1.WorkflowStep{step("install", "apply-component", `{"component":"db"}`),
+				step("approve", "suspend", `{"message":"`+neverShown+`"}`), step("people", "apply-component", `{"component":"users"}`)}}
+		}
+	}
+	got, err := aFleetHub(t, objs...).svc.DetailClusterPlane(visiting("niamh"), fleetNamespace, "postgres")
+	require.NoError(t, err)
+	spec := got.Revisions[0].Spec
+	assert.Equal(t, []string{"labels"}, spec.Components[1].Traits)
+	assert.Equal(t, []apisv1.PlanePolicy{{Name: "keep", Type: "garbage-collect"}}, spec.Policies)
+	assert.Equal(t, "StepByStep", spec.Workflow.Mode)
+	assert.Equal(t, []string{"install", "approve", "people"}, []string{spec.Workflow.Steps[0].Name, spec.Workflow.Steps[1].Name, spec.Workflow.Steps[2].Name})
+	assert.Contains(t, spec.Reads, apisv1.PlaneRead{From: apisv1.PlaneReadEnd{Source: "sizes"}, To: apisv1.PlaneReadEnd{Component: "users"},
+		Items: []apisv1.DataFlowItem{{Read: "source.sizes.data.small", Property: "size"}}})
+	raw, err := json.Marshal(got)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), neverShown)
 }
 
 func TestClusterPools(t *testing.T) {

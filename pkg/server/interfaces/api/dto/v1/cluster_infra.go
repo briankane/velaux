@@ -156,6 +156,141 @@ type FleetGraph struct {
 	Flows    []PlaneFlow     `json:"flows"`
 }
 
+// ClusterApplicationHealth is how what an application has on one cluster is.
+type ClusterApplicationHealth string
+
+// The healths of an application on a cluster. Unknown is one with objects there and no component that says how it is.
+const (
+	ClusterApplicationHealthy     ClusterApplicationHealth = "Healthy"
+	ClusterApplicationUnhealthy   ClusterApplicationHealth = "Unhealthy"
+	ClusterApplicationProgressing ClusterApplicationHealth = "Progressing"
+	ClusterApplicationUnknown     ClusterApplicationHealth = "Unknown"
+)
+
+// ClusterApplication is an application in one environment, by what it has on a cluster.
+type ClusterApplication struct {
+	Name       string                        `json:"name"`
+	Alias      string                        `json:"alias,omitempty"`
+	Project    string                        `json:"project"`
+	Env        string                        `json:"env"`
+	Health     ClusterApplicationHealth      `json:"health"`
+	Components []ClusterApplicationComponent `json:"components"`
+	// AlsoOn are the other clusters it is on.
+	AlsoOn []string `json:"alsoOn"`
+	// DeployedAt is when its last workflow started.
+	DeployedAt *metav1.Time `json:"deployedAt,omitempty"`
+}
+
+// ClusterApplicationComponent is a component on the cluster. Message is what one that is not healthy says.
+type ClusterApplicationComponent struct {
+	Name    string `json:"name"`
+	Message string `json:"message,omitempty"`
+}
+
+// ListClusterApplicationsResponse is the applications on a cluster, without those that planes are set up by.
+type ListClusterApplicationsResponse struct {
+	Applications []ClusterApplication `json:"applications"`
+	// Hidden is how many more there are that the person may not see.
+	Hidden int `json:"hidden"`
+}
+
+// PlaneDetail is a plane on one cluster, or in shared infrastructure, as the Application that sets it up has it.
+type PlaneDetail struct {
+	Name     string                  `json:"name"`
+	Revision string                  `json:"revision,omitempty"`
+	Phase    v1beta1.SpokePlanePhase `json:"phase"`
+	Message  string                  `json:"message,omitempty"`
+	// Application is left out until the plane is first sent. Namespace is the one it is in, on the hub.
+	Application string                 `json:"application,omitempty"`
+	Namespace   string                 `json:"namespace"`
+	Components  []PlaneDetailComponent `json:"components"`
+	Policies    []PlanePolicy          `json:"policies,omitempty"`
+	Workflow    *PlaneWorkflow         `json:"workflow,omitempty"`
+	// Reads are what its components read of each other, of its sources and of other planes, and what other planes read of them.
+	Reads []PlaneRead `json:"reads,omitempty"`
+}
+
+// PlaneDetailComponent is a component of a plane, and how it is.
+type PlaneDetailComponent struct {
+	PlaneComponent
+
+	Phase   v1beta1.SpokePlanePhase `json:"phase,omitempty"`
+	Message string                  `json:"message,omitempty"`
+	// Traits are those that KubeVela has said something of.
+	Traits []PlaneTrait `json:"traits,omitempty"`
+}
+
+// PlaneTrait is how a trait of a component is.
+type PlaneTrait struct {
+	Type    string `json:"type"`
+	Healthy bool   `json:"healthy"`
+	Message string `json:"message,omitempty"`
+}
+
+// PlanePolicy names a policy of the Application.
+type PlanePolicy struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+// PlaneWorkflow is the steps that set a plane up, and how far they are.
+type PlaneWorkflow struct {
+	// Mode is DAG or StepByStep.
+	Mode string `json:"mode"`
+	// Phase is initializing until the first step starts.
+	Phase     workflowv1alpha1.WorkflowRunPhase `json:"phase"`
+	Message   string                            `json:"message,omitempty"`
+	Suspend   bool                              `json:"suspend"`
+	StartTime *metav1.Time                      `json:"startTime,omitempty"`
+	EndTime   *metav1.Time                      `json:"endTime,omitempty"`
+	// Steps are those of the last run, with each that has not started as pending.
+	Steps []workflowv1alpha1.WorkflowStepStatus `json:"steps"`
+	Spec  []PlaneWorkflowStep                   `json:"spec"`
+}
+
+// PlaneWorkflowStepBase is a step without what it is given. If is as the plane was published, before a blueprint's values,
+// which can be passwords, are in it. DependsOn has what a run adds for the component that a step applies.
+type PlaneWorkflowStepBase struct {
+	Name      string   `json:"name"`
+	Type      string   `json:"type"`
+	DependsOn []string `json:"dependsOn,omitempty"`
+	If        string   `json:"if,omitempty"`
+}
+
+// PlaneWorkflowStep is a step, or a group of them.
+type PlaneWorkflowStep struct {
+	PlaneWorkflowStepBase
+
+	SubSteps []PlaneWorkflowStepBase `json:"subSteps,omitempty"`
+}
+
+// PlaneRead is what one component reads of another, of a source, or of another plane, or that plane of it.
+type PlaneRead struct {
+	From PlaneReadEnd `json:"from"`
+	To   PlaneReadEnd `json:"to"`
+	// Items have the value of a plane's output alone, and never that of a source.
+	Items []DataFlowItem `json:"items"`
+}
+
+// PlaneReadEnd has one of its fields set.
+type PlaneReadEnd struct {
+	Component string `json:"component,omitempty"`
+	Plane     string `json:"plane,omitempty"`
+	Source    string `json:"source,omitempty"`
+}
+
+// PlaneWorkflowAct is something a person does to the workflow of a plane.
+type PlaneWorkflowAct string
+
+const (
+	// PlaneWorkflowResume lets a workflow that waits for somebody go on.
+	PlaneWorkflowResume PlaneWorkflowAct = "resume"
+	// PlaneWorkflowRestart runs it again from its first step.
+	PlaneWorkflowRestart PlaneWorkflowAct = "restart"
+	// PlaneWorkflowTerminate ends it, and leaves what it has applied.
+	PlaneWorkflowTerminate PlaneWorkflowAct = "terminate"
+)
+
 // PlaneResource is an object a plane made in a cluster, with what was made for it below. A Secret is named and never read.
 type PlaneResource struct {
 	Plane      string `json:"plane"`
@@ -343,12 +478,31 @@ type ClusterPlaneRevision struct {
 
 // ClusterPlaneSpec is what is shown of a published ClusterPlane: what it sets up by name, and not what with.
 type ClusterPlaneSpec struct {
-	Description string               `json:"description,omitempty"`
-	Namespace   string               `json:"namespace,omitempty"`
-	Components  []PlaneComponent     `json:"components"`
-	Outputs     []ClusterPlaneOutput `json:"outputs,omitempty"`
-	Sources     []PlaneSource        `json:"sources,omitempty"`
-	Triggers    []PlaneTrigger       `json:"triggers,omitempty"`
+	Description string                  `json:"description,omitempty"`
+	Namespace   string                  `json:"namespace,omitempty"`
+	Components  []ClusterPlaneComponent `json:"components"`
+	Policies    []PlanePolicy           `json:"policies,omitempty"`
+	// Workflow is its own, or the one it is set up by without one.
+	Workflow *ClusterPlaneWorkflow `json:"workflow,omitempty"`
+	// Reads are what its components read of each other, of its sources and of other planes.
+	Reads    []PlaneRead          `json:"reads,omitempty"`
+	Outputs  []ClusterPlaneOutput `json:"outputs,omitempty"`
+	Sources  []PlaneSource        `json:"sources,omitempty"`
+	Triggers []PlaneTrigger       `json:"triggers,omitempty"`
+}
+
+// ClusterPlaneComponent names a component of a published plane and the types of its traits.
+type ClusterPlaneComponent struct {
+	PlaneComponent
+
+	Traits []string `json:"traits,omitempty"`
+}
+
+// ClusterPlaneWorkflow is the steps of a published plane.
+type ClusterPlaneWorkflow struct {
+	// Mode is DAG or StepByStep.
+	Mode  string              `json:"mode"`
+	Steps []PlaneWorkflowStep `json:"steps"`
 }
 
 // PlaneComponent names a component of a plane.

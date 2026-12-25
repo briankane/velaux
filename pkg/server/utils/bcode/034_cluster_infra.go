@@ -67,4 +67,10 @@ var (
 	ErrPlaneResourceSecret = NewBcode(403, 34024, "Secrets are not shown")
 	// ErrPlaneResourceOutOfReach is an object in a cluster that is not connected
 	ErrPlaneResourceOutOfReach = NewBcode(400, 34025, "the cluster is not connected")
+	// ErrPlaneNotOnCluster is a plane that the cluster's blueprint does not have
+	ErrPlaneNotOnCluster = NewBcode(404, 34026, "this plane is not on the cluster")
+	// ErrPlaneWorkflowNotStarted is a plane whose workflow has not run for its current version
+	ErrPlaneWorkflowNotStarted = NewBcode(400, 34027, "the plane's workflow has not started yet")
+	// ErrPlaneWorkflowNotWaiting is a workflow that is asked to go on and is not suspended
+	ErrPlaneWorkflowNotWaiting = NewBcode(400, 34028, "the plane's workflow is not suspended")
 )

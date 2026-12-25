@@ -110,15 +110,16 @@ func gatewaySecret(name string) *corev1.Secret {
 		Data: map[string][]byte{"endpoint": []byte("https://" + neverShown), "token": []byte(neverShown)}}
 }
 
-func madeBy(plane string, o client.Object) client.Object {
-	o.SetLabels(map[string]string{labelMadeByPlane: plane})
-	return o
+// planeApp is the Application that sets a plane up on a cluster.
+func planeApp(cluster, plane string) *v1beta1.Application {
+	return &v1beta1.Application{ObjectMeta: metav1.ObjectMeta{Namespace: fleetNamespace, Name: cluster + "-" + plane, UID: types.UID(cluster + "-" + plane),
+		Labels: map[string]string{labelMadeByPlane: plane, labelTriggerCluster: cluster}}}
 }
 
-// trackerOf is what KubeVela recorded of what sc's planes made, whole objects and all, as its deliverer does.
-func trackerOf(t *testing.T, sc *v1beta1.SpokeCluster, made ...client.Object) *v1beta1.ResourceTracker {
-	rt := &v1beta1.ResourceTracker{ObjectMeta: metav1.ObjectMeta{Name: sc.Name + "-v1", Labels: map[string]string{
-		oam.LabelOwnerKind: v1beta1.SpokeClusterKind, oam.LabelOwnerName: sc.Name, oam.LabelOwnerNamespace: sc.Namespace, oam.LabelOwnerUID: string(sc.UID)}},
+// trackerOf is what KubeVela recorded of what app made in cluster, whole objects and all.
+func trackerOf(t *testing.T, app *v1beta1.Application, cluster string, made ...client.Object) *v1beta1.ResourceTracker {
+	rt := &v1beta1.ResourceTracker{ObjectMeta: metav1.ObjectMeta{Name: app.Name + "-v1", Labels: map[string]string{
+		oam.LabelAppName: app.Name, oam.LabelAppNamespace: app.Namespace, oam.LabelAppUID: string(app.UID)}},
 		Spec: v1beta1.ResourceTrackerSpec{Type: v1beta1.ResourceTrackerTypeVersioned, ApplicationGeneration: 1}}
 	for _, o := range made {
 		gvk, err := apiutil.GVKForObject(o, common2.Scheme)
@@ -127,8 +128,8 @@ func trackerOf(t *testing.T, sc *v1beta1.SpokeCluster, made ...client.Object) *v
 		require.NoError(t, err)
 		u := &unstructured.Unstructured{Object: raw}
 		u.SetGroupVersionKind(gvk)
-		u.SetAnnotations(map[string]string{oam.AnnotationAppName: sc.Name})
-		oam.SetCluster(u, sc.Name)
+		u.SetLabels(map[string]string{oam.LabelAppComponent: "made"})
+		oam.SetCluster(u, cluster)
 		rt.AddManagedResource(u, false, false, "")
 	}
 	return rt
@@ -249,7 +250,13 @@ func aFleetHub(t *testing.T, objs ...client.Object) *fleetHub {
 			}
 			return c.SubResource(sub).Patch(ctx, o, p, opts...)
 		},
-	}).WithStatusSubresource(&v1beta1.ClusterRollout{}).Build()
+		SubResourceUpdate: func(ctx context.Context, c client.Client, sub string, o client.Object, opts ...client.SubResourceUpdateOption) error {
+			if err := h.see(ctx, "update "+sub, o); err != nil {
+				return err
+			}
+			return c.SubResource(sub).Update(ctx, o, opts...)
+		},
+	}).WithStatusSubresource(&v1beta1.ClusterRollout{}, &v1beta1.Application{}).Build()
 	plain := fake.NewClientBuilder().WithScheme(common2.Scheme).Build()
 	store, err := kubeapi.New(context.Background(), datastore.Config{Database: "kubevela"}, plain)
 	require.NoError(t, err)
@@ -425,10 +432,12 @@ func madeInLLM(t *testing.T) []client.Object {
 	set := &appsv1.ReplicaSet{ObjectMeta: at("api-1")}
 	set.UID = "set"
 	set.OwnerReferences = []metav1.OwnerReference{{APIVersion: "apps/v1", Kind: "Deployment", Name: "api", UID: "deploy"}}
-	sc := spokeOn("llm-eu", "llm", "llm-v1.3.0")
-	made := []client.Object{madeBy("serve", deploy), madeBy("serve", secret), madeBy("base", &corev1.ConfigMap{ObjectMeta: at("gone")}),
-		&corev1.ConfigMap{ObjectMeta: at("not-a-planes")}}
-	return []client.Object{trackerOf(t, sc, made...), deploy, secret, set}
+	serve, base := planeApp("llm-eu", "serve"), planeApp("llm-eu", "base")
+	// An Application that is no plane's, beside those that are.
+	other := planeApp("llm-eu", "other")
+	other.Labels = nil
+	return []client.Object{serve, base, other, trackerOf(t, serve, "llm-eu", deploy, secret), trackerOf(t, base, "llm-eu", &corev1.ConfigMap{ObjectMeta: at("gone")}),
+		trackerOf(t, other, "llm-eu", &corev1.ConfigMap{ObjectMeta: at("not-a-planes")}), deploy, secret, set}
 }
 
 func TestWhatThePlanesMade(t *testing.T) {
@@ -449,7 +458,7 @@ func TestWhatThePlanesMade(t *testing.T) {
 	gone, deploy, secret := got.Resources[0], got.Resources[1], got.Resources[2]
 	assert.Equal(t, []string{"base", "ConfigMap", "gone", "llm-eu"}, []string{gone.Plane, gone.Kind, gone.Name, gone.Cluster})
 	assert.True(t, gone.Missing)
-	assert.Equal(t, []string{"serve", "Deployment", "api"}, []string{deploy.Plane, deploy.Kind, deploy.Name})
+	assert.Equal(t, []string{"serve", "Deployment", "api", "made"}, []string{deploy.Plane, deploy.Kind, deploy.Name, deploy.Component})
 	require.Len(t, deploy.ResourceTree.LeafNodes, 1)
 	assert.Equal(t, "ReplicaSet", deploy.ResourceTree.LeafNodes[0].Kind)
 	assert.Equal(t, []string{"serve", "Secret", "keys"}, []string{secret.Plane, secret.Kind, secret.Name})
@@ -468,6 +477,33 @@ func TestWhatThePlanesMade(t *testing.T) {
 	assert.Equal(t, []apisv1.PlaneResource{}, none.Resources)
 }
 
+// Until an older version's objects are cleaned up there are several records, and the newest says what is kept.
+func TestWhatAPlaneMadeIsReadOfEachOfItsRecords(t *testing.T) {
+	config := func(name string) client.Object {
+		return &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "llm", Name: name}}
+	}
+	app := planeApp("llm-eu", "serve")
+	old, now := trackerOf(t, app, "llm-eu", config("kept"), config("dropped"), config("old")), trackerOf(t, app, "llm-eu", config("kept"), config("dropped"))
+	now.Name, now.Spec.ApplicationGeneration = "newer", 2
+	now.Spec.ManagedResources[1].Deleted = true
+	revisions := trackerOf(t, app, "llm-eu", config("a-revision"))
+	revisions.Name, revisions.Spec.Type = "revisions", v1beta1.ResourceTrackerTypeComponentRevision
+	before := trackerOf(t, app, "llm-eu", config("before"))
+	before.Name, before.Labels[oam.LabelAppUID] = "before", "an-earlier-one"
+	elsewhere := planeApp("llm-eu", "serve")
+	elsewhere.Namespace = "elsewhere"
+	theirs := trackerOf(t, elsewhere, "llm-eu", config("theirs"))
+	theirs.Name = "theirs"
+	h := aFleetHub(t, append(aFleet(), app, elsewhere, old, now, revisions, before, theirs)...)
+	got, err := h.svc.ListClusterResources(visiting("niamh"), "llm-eu")
+	require.NoError(t, err)
+	var names []string
+	for _, r := range got.Resources {
+		names = append(names, r.Name)
+	}
+	assert.Equal(t, []string{"kept", "old"}, names)
+}
+
 func TestAFluxReleaseIsShownWithoutItsSecrets(t *testing.T) {
 	at := func(name string) metav1.ObjectMeta {
 		return metav1.ObjectMeta{Namespace: "llm", Name: name, Labels: map[string]string{"helm.toolkit.fluxcd.io/name": "chart", "helm.toolkit.fluxcd.io/namespace": "llm"}}
@@ -477,7 +513,8 @@ func TestAFluxReleaseIsShownWithoutItsSecrets(t *testing.T) {
 	release.SetKind("HelmRelease")
 	release.SetNamespace("llm")
 	release.SetName("chart")
-	h := aFleetHub(t, append(aFleet(), trackerOf(t, spokeOn("llm-eu", "llm", "llm-v1.3.0"), madeBy("serve", release)), release,
+	app := planeApp("llm-eu", "serve")
+	h := aFleetHub(t, append(aFleet(), app, trackerOf(t, app, "llm-eu", release), release,
 		&corev1.ConfigMap{ObjectMeta: at("settings")}, &corev1.Secret{ObjectMeta: at("password"), Data: map[string][]byte{"token": []byte(neverShown)}})...)
 	got, err := h.svc.ListClusterResources(visiting("niamh"), "llm-eu")
 	require.NoError(t, err)
