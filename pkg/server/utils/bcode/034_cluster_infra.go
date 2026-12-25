@@ -41,4 +41,20 @@ var (
 	ErrClusterPoolSize = NewBcode(400, 34011, "the pool can't have this size")
 	// ErrClusterPoolChanged is a pool somebody else changed at the same moment
 	ErrClusterPoolChanged = NewBcode(409, 34012, "the pool was changed at the same time. Try again")
+	// ErrNoSuchClusterRollout is a rollout that is not there, or that the person may not see
+	ErrNoSuchClusterRollout = NewBcode(404, 34013, "there is no such rollout, or you may not see it")
+	// ErrClusterRolloutChanged is a rollout somebody else changed at the same moment
+	ErrClusterRolloutChanged = NewBcode(409, 34014, "the rollout was changed at the same time. Try again")
+	// ErrClusterRolloutRequest is a rollout, or a strategy, that is not written as one
+	ErrClusterRolloutRequest = NewBcode(400, 34015, "this can't be read. Check the names and the steps")
+	// ErrNoSuchClusterRolloutStrategy is a strategy that is not there, or that the person may not see
+	ErrNoSuchClusterRolloutStrategy = NewBcode(404, 34016, "there is no such strategy, or you may not see it")
+	// ErrClusterRolloutStrategyChanged is a strategy somebody else changed since it was read
+	ErrClusterRolloutStrategyChanged = NewBcode(409, 34017, "somebody else changed the strategy. Open it again")
+	// ErrClusterRolloutStrategyExists is a name that another strategy has
+	ErrClusterRolloutStrategyExists = NewBcode(409, 34018, "there is a strategy of this name already")
+	// ErrClusterRolloutStrategyInUse is a strategy that rollouts have still to take their steps from
+	ErrClusterRolloutStrategyInUse = NewBcode(409, 34019, "rollouts that have not started need this strategy")
+	// ErrClusterRolloutNoSteps is a rollout whose steps are asked for before it has any
+	ErrClusterRolloutNoSteps = NewBcode(400, 34020, "the rollout has no steps yet")
 )

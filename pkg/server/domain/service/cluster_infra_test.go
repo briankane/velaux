@@ -226,7 +226,25 @@ func aFleetHub(t *testing.T, objs ...client.Object) *fleetHub {
 			}
 			return c.Patch(ctx, o, p, opts...)
 		},
-	}).Build()
+		Create: func(ctx context.Context, c client.WithWatch, o client.Object, opts ...client.CreateOption) error {
+			if err := h.see(ctx, "create", o); err != nil {
+				return err
+			}
+			return c.Create(ctx, o, opts...)
+		},
+		Delete: func(ctx context.Context, c client.WithWatch, o client.Object, opts ...client.DeleteOption) error {
+			if err := h.see(ctx, "delete", o); err != nil {
+				return err
+			}
+			return c.Delete(ctx, o, opts...)
+		},
+		SubResourcePatch: func(ctx context.Context, c client.Client, sub string, o client.Object, p client.Patch, opts ...client.SubResourcePatchOption) error {
+			if err := h.see(ctx, "patch "+sub, o); err != nil {
+				return err
+			}
+			return c.SubResource(sub).Patch(ctx, o, p, opts...)
+		},
+	}).WithStatusSubresource(&v1beta1.ClusterRollout{}).Build()
 	plain := fake.NewClientBuilder().WithScheme(common2.Scheme).Build()
 	store, err := kubeapi.New(context.Background(), datastore.Config{Database: "kubevela"}, plain)
 	require.NoError(t, err)
@@ -613,7 +631,7 @@ func TestWhatKeepsTheFleetFromBeingRead(t *testing.T) {
 
 // What the pages read, the group a viewer acts in may read: nothing falls back to VelaUX's own account.
 func TestAViewerMayReadWhatTheClusterPagesAskFor(t *testing.T) {
-	for _, resource := range []string{"spokeclusters", "clusterblueprints", "clusterblueprintrevisions", "clusterplanes", "clusterplanerevisions", "clusterpools", "clusterrollouts", "resourcetrackers"} {
+	for _, resource := range []string{"spokeclusters", "clusterblueprints", "clusterblueprintrevisions", "clusterplanes", "clusterplanerevisions", "clusterpools", "clusterrollouts", "clusterrolloutstrategies", "resourcetrackers"} {
 		for _, verb := range []string{"get", "list"} {
 			assert.True(t, slices.ContainsFunc(uxReaderRules, func(r rbacv1.PolicyRule) bool {
 				return slices.Contains(r.APIGroups, v1beta1.Group) && slices.Contains(r.Resources, resource) && slices.Contains(r.Verbs, verb)

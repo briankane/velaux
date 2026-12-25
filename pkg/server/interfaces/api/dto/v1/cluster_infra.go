@@ -21,6 +21,8 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	wfTypesv1alpha1 "github.com/kubevela/pkg/apis/oam/v1alpha1"
+	workflowv1alpha1 "github.com/kubevela/workflow/api/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	querytypes "github.com/oam-dev/kubevela/pkg/utils/types"
 )
@@ -358,4 +360,175 @@ type ScaleClusterPoolRequest struct {
 	Replicas *int32 `json:"replicas,omitempty"`
 	Min      *int32 `json:"min,omitempty"`
 	Max      *int32 `json:"max,omitempty"`
+}
+
+// ClusterRollout is a rollout as the screens have it.
+type ClusterRollout struct {
+	Metadata FleetMeta            `json:"metadata"`
+	Spec     ClusterRolloutSpec   `json:"spec"`
+	Status   ClusterRolloutStatus `json:"status"`
+	// ChildRollouts are those that it started, with their steps and clusters. A list leaves them out.
+	ChildRollouts []*ClusterRollout `json:"childRollouts,omitempty"`
+	// May is what the person asking may do to it now. A list leaves it out.
+	May []ClusterRolloutAct `json:"may,omitempty"`
+}
+
+// ClusterRolloutSpec is what is shown of a ClusterRollout's spec.
+type ClusterRolloutSpec struct {
+	TargetBlueprint  *v1beta1.ClusterRolloutTarget            `json:"targetBlueprint,omitempty"`
+	TargetBlueprints []v1beta1.ClusterRolloutTarget           `json:"targetBlueprints,omitempty"`
+	StrategyRef      *v1beta1.ClusterRolloutStrategyReference `json:"strategyRef,omitempty"`
+	// Workflow is set where the steps are the rollout's own. A list leaves the steps out of it.
+	Workflow          *ClusterRolloutWorkflow `json:"workflow,omitempty"`
+	Paused            bool                    `json:"paused,omitempty"`
+	BreakRequirements bool                    `json:"breakRequirements,omitempty"`
+	Invoker           *ClusterRolloutInvoker  `json:"invoker,omitempty"`
+}
+
+// ClusterRolloutInvoker is who started a rollout, without the groups they are in.
+type ClusterRolloutInvoker struct {
+	User string `json:"user"`
+}
+
+// ClusterRolloutWorkflow is the steps of a rollout.
+type ClusterRolloutWorkflow struct {
+	Steps []ClusterRolloutStep `json:"steps"`
+}
+
+// ClusterRolloutStatus is what is shown of a ClusterRollout's status. A list leaves out the steps and the clusters.
+type ClusterRolloutStatus struct {
+	Phase            v1beta1.ClusterRolloutPhase     `json:"phase,omitempty"`
+	Message          string                          `json:"message,omitempty"`
+	TargetRevision   string                          `json:"targetRevision,omitempty"`
+	TargetBlueprints []v1beta1.ClusterRolloutTarget  `json:"targetBlueprints,omitempty"`
+	Steps            []ClusterRolloutStep            `json:"steps,omitempty"`
+	Workflow         *ClusterRolloutProgress         `json:"workflow,omitempty"`
+	Counts           *v1beta1.ClusterRolloutCounts   `json:"counts,omitempty"`
+	Clusters         []v1beta1.ClusterRolloutCluster `json:"clusters,omitempty"`
+	Children         []v1beta1.ClusterRolloutChild   `json:"children,omitempty"`
+	Parent           *v1beta1.ClusterRolloutParent   `json:"parent,omitempty"`
+	Requests         []v1beta1.ClusterRolloutRequest `json:"requests,omitempty"`
+	StartTime        *metav1.Time                    `json:"startTime,omitempty"`
+	CompletionTime   *metav1.Time                    `json:"completionTime,omitempty"`
+}
+
+// ClusterRolloutProgress is how far the steps of a rollout are.
+type ClusterRolloutProgress struct {
+	Suspend bool                                  `json:"suspend,omitempty"`
+	Steps   []workflowv1alpha1.WorkflowStepStatus `json:"steps,omitempty"`
+}
+
+// ClusterRolloutStepBase is a step of a rollout, without what it is given: its properties, its condition and the items of a
+// loop can each hold a password.
+type ClusterRolloutStepBase struct {
+	Name      string                            `json:"name"`
+	Type      string                            `json:"type"`
+	Alias     string                            `json:"alias,omitempty"`
+	Meta      *wfTypesv1alpha1.WorkflowStepMeta `json:"meta,omitempty"`
+	DependsOn []string                          `json:"dependsOn,omitempty"`
+}
+
+// ClusterRolloutStep is a step, or a group of them.
+type ClusterRolloutStep struct {
+	ClusterRolloutStepBase
+
+	Mode     string                   `json:"mode,omitempty"`
+	SubSteps []ClusterRolloutStepBase `json:"subSteps,omitempty"`
+	// ForEach is set for a step that repeats.
+	ForEach *ClusterRolloutLoop `json:"forEach,omitempty"`
+}
+
+// ClusterRolloutLoop is whether a step repeats for one item after another or for all at once.
+type ClusterRolloutLoop struct {
+	Mode string `json:"mode,omitempty"`
+}
+
+// ClusterRolloutAct is something a person does to a rollout.
+type ClusterRolloutAct string
+
+const (
+	// RolloutActPause keeps it from doing more.
+	RolloutActPause ClusterRolloutAct = "pause"
+	// RolloutActUnpause lets it go on.
+	RolloutActUnpause ClusterRolloutAct = "unpause"
+	// RolloutActResume lets a step that waits for somebody go on.
+	RolloutActResume ClusterRolloutAct = "resume"
+	// RolloutActTerminate ends it, and leaves each cluster on the version it is on.
+	RolloutActTerminate ClusterRolloutAct = "terminate"
+)
+
+// ListClusterRolloutsResponse is every ClusterRollout, the newest first.
+type ListClusterRolloutsResponse struct {
+	Rollouts []*ClusterRollout `json:"rollouts"`
+}
+
+// StartClusterRolloutRequest is a rollout to start: of one blueprint, whose clusters it moves, or of several that its steps
+// start rollouts of. It goes by a strategy, by steps of its own or, with neither, moves every cluster at once.
+type StartClusterRolloutRequest struct {
+	Namespace         string                         `json:"namespace,omitempty" optional:"true"`
+	TargetBlueprint   *v1beta1.ClusterRolloutTarget  `json:"targetBlueprint,omitempty" optional:"true"`
+	TargetBlueprints  []v1beta1.ClusterRolloutTarget `json:"targetBlueprints,omitempty" optional:"true"`
+	Strategy          string                         `json:"strategy,omitempty" optional:"true"`
+	Steps             []WorkflowStep                 `json:"steps,omitempty" optional:"true"`
+	BreakRequirements bool                           `json:"breakRequirements,omitempty" optional:"true"`
+}
+
+// ActOnClusterRolloutRequest names the step to resume. Left out, it is every one that waits.
+type ActOnClusterRolloutRequest struct {
+	Step string `json:"step,omitempty" optional:"true"`
+}
+
+// ClusterInfraRef names what a call made.
+type ClusterInfraRef struct {
+	Name      string `json:"name"`
+	Namespace string `json:"namespace"`
+}
+
+// ClusterRolloutStrategy is a strategy and the rollouts that went by it.
+type ClusterRolloutStrategy struct {
+	Metadata    FleetMeta            `json:"metadata"`
+	Description string               `json:"description,omitempty"`
+	Steps       []ClusterRolloutStep `json:"steps"`
+	// Rollouts is how many went by it, of those that are kept, and LastUsed when the last of them was created.
+	Rollouts int          `json:"rollouts,omitempty"`
+	LastUsed *metav1.Time `json:"lastUsed,omitempty"`
+	// Running have started, so they have its steps as they were then.
+	Running []string `json:"running,omitempty"`
+	// Waiting have not started, and take its steps when they do.
+	Waiting []string `json:"waiting,omitempty"`
+	// Editable is whether the person asking may change it. A list leaves it out.
+	Editable bool `json:"editable,omitempty"`
+}
+
+// ListClusterRolloutStrategiesResponse is every ClusterRolloutStrategy.
+type ListClusterRolloutStrategiesResponse struct {
+	Strategies []*ClusterRolloutStrategy `json:"strategies"`
+}
+
+// ClusterRolloutStrategySteps is the steps of a strategy with what each is given, for whoever may change them.
+type ClusterRolloutStrategySteps struct {
+	Steps []WorkflowStep `json:"steps"`
+	// Version is the strategy's as it was read, which a change to it is refused without.
+	Version string `json:"version"`
+}
+
+// CreateClusterRolloutStrategyRequest is a strategy to create, with Steps or a copy of those that Rollout runs.
+type CreateClusterRolloutStrategyRequest struct {
+	Namespace   string         `json:"namespace,omitempty" optional:"true"`
+	Name        string         `json:"name"`
+	Description string         `json:"description,omitempty" optional:"true"`
+	Steps       []WorkflowStep `json:"steps,omitempty" optional:"true"`
+	Rollout     string         `json:"rollout,omitempty" optional:"true"`
+}
+
+// UpdateClusterRolloutStrategyRequest is what a strategy is to be. Version is the one that ClusterRolloutStrategySteps gave.
+type UpdateClusterRolloutStrategyRequest struct {
+	Description string         `json:"description,omitempty" optional:"true"`
+	Steps       []WorkflowStep `json:"steps"`
+	Version     string         `json:"version"`
+}
+
+// ClusterRolloutStrategyVersion is a strategy's as it was left by a change, which the next change to it names.
+type ClusterRolloutStrategyVersion struct {
+	Version string `json:"version"`
 }

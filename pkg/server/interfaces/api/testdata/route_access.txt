@@ -9,6 +9,7 @@ hub DELETE /api/v1/applications/{appName}/sources/{sourceName} source:delete
 hub DELETE /api/v1/applications/{appName}/triggers/{token} trigger:delete
 hub DELETE /api/v1/applications/{appName}/workflows/{workflowName} application/workflow:delete
 hub DELETE /api/v1/cloudshell/ cloudshell:delete
+hub DELETE /api/v1/cluster_infra/strategies/{namespace}/{name} cluster:update
 hub DELETE /api/v1/clusters/cloud_clusters/{provider}/creation/{cloudClusterName} cluster:create
 hub DELETE /api/v1/clusters/{clusterName} cluster:delete
 hub DELETE /api/v1/configs/{configName} config:delete
@@ -101,6 +102,12 @@ hub GET /api/v1/cluster_infra/graph cluster:list
 hub GET /api/v1/cluster_infra/planes cluster:list
 hub GET /api/v1/cluster_infra/planes/{namespace}/{name} cluster:list
 hub GET /api/v1/cluster_infra/pools cluster:list
+hub GET /api/v1/cluster_infra/rollouts cluster:list
+hub GET /api/v1/cluster_infra/rollouts/{namespace}/{name} cluster:list
+hub GET /api/v1/cluster_infra/step_types cluster:list
+hub GET /api/v1/cluster_infra/strategies cluster:list
+hub GET /api/v1/cluster_infra/strategies/{namespace}/{name} cluster:list
+hub GET /api/v1/cluster_infra/strategies/{namespace}/{name}/steps cluster:update
 hub GET /api/v1/clusters/ cluster:list
 hub GET /api/v1/clusters/cloud_clusters/{provider}/creation cluster:create
 hub GET /api/v1/clusters/cloud_clusters/{provider}/creation/{cloudClusterName} cluster:create
@@ -261,6 +268,12 @@ hub POST /api/v1/approvals/{requestID} signed-in
 hub POST /api/v1/auth/login public
 hub POST /api/v1/auth/logout signed-in
 hub POST /api/v1/cloudshell/ cloudshell:create
+hub POST /api/v1/cluster_infra/rollouts cluster:update
+hub POST /api/v1/cluster_infra/rollouts/{namespace}/{name}/pause cluster:update
+hub POST /api/v1/cluster_infra/rollouts/{namespace}/{name}/resume cluster:update
+hub POST /api/v1/cluster_infra/rollouts/{namespace}/{name}/terminate cluster:update
+hub POST /api/v1/cluster_infra/rollouts/{namespace}/{name}/unpause cluster:update
+hub POST /api/v1/cluster_infra/strategies cluster:update
 hub POST /api/v1/clusters/ cluster:create
 hub POST /api/v1/clusters/cloud_clusters/{provider} cluster:create
 hub POST /api/v1/clusters/cloud_clusters/{provider}/connect cluster:create
@@ -343,6 +356,7 @@ hub PUT /api/v1/applications/{appName}/workflows/{workflowName} application/work
 hub PUT /api/v1/auth/init_admin public
 hub PUT /api/v1/cluster_infra/clusters/{clusterName}/blueprint cluster:update
 hub PUT /api/v1/cluster_infra/pools/{namespace}/{name}/scale cluster:update
+hub PUT /api/v1/cluster_infra/strategies/{namespace}/{name} cluster:update
 hub PUT /api/v1/clusters/{clusterName} cluster:update
 hub PUT /api/v1/configs/{configName} config:update
 hub PUT /api/v1/customisation/ systemSetting:update

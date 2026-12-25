@@ -65,11 +65,31 @@ type ClusterInfraService interface {
 	ListClusterPools(ctx context.Context) (*apisv1.ListClusterPoolsResponse, error)
 	// ScaleClusterPool sets how many clusters a pool has or, for one that is sized by use, the fewest and the most.
 	ScaleClusterPool(ctx context.Context, namespace, name string, size apisv1.ScaleClusterPoolRequest) error
+
+	ListClusterRollouts(ctx context.Context) (*apisv1.ListClusterRolloutsResponse, error)
+	// DetailClusterRollout is one rollout, with those that its steps started.
+	DetailClusterRollout(ctx context.Context, namespace, name string) (*apisv1.ClusterRollout, error)
+	StartClusterRollout(ctx context.Context, request apisv1.StartClusterRolloutRequest) (*apisv1.ClusterInfraRef, error)
+	// ActOnClusterRollout does act to a rollout. KubeVela may not have done it yet.
+	ActOnClusterRollout(ctx context.Context, namespace, name string, act apisv1.ClusterRolloutAct, step string) error
+
+	ListClusterRolloutStrategies(ctx context.Context) (*apisv1.ListClusterRolloutStrategiesResponse, error)
+	DetailClusterRolloutStrategy(ctx context.Context, namespace, name string) (*apisv1.ClusterRolloutStrategy, error)
+	// ClusterRolloutStrategySteps is the steps with what each is given, for whoever may change them.
+	ClusterRolloutStrategySteps(ctx context.Context, namespace, name string) (*apisv1.ClusterRolloutStrategySteps, error)
+	CreateClusterRolloutStrategy(ctx context.Context, request apisv1.CreateClusterRolloutStrategyRequest) (*apisv1.ClusterInfraRef, error)
+	UpdateClusterRolloutStrategy(ctx context.Context, namespace, name string, request apisv1.UpdateClusterRolloutStrategyRequest) (*apisv1.ClusterRolloutStrategyVersion, error)
+	// DeleteClusterRolloutStrategy refuses while a rollout that has not started is to take its steps from it.
+	DeleteClusterRolloutStrategy(ctx context.Context, namespace, name string) error
+	// ListClusterRolloutStepTypes is the step types that a rollout can run.
+	ListClusterRolloutStepTypes(ctx context.Context) (*apisv1.ListDefinitionResponse, error)
 }
 
 type clusterInfraServiceImpl struct {
-	KubeClient client.Client       `inject:"kubeClient"`
-	Store      datastore.DataStore `inject:"datastore"`
+	KubeClient        client.Client       `inject:"kubeClient"`
+	Store             datastore.DataStore `inject:"datastore"`
+	RBACService       RBACService         `inject:""`
+	DefinitionService DefinitionService   `inject:""`
 }
 
 // NewClusterInfraService is the service for clusters and their blueprints.

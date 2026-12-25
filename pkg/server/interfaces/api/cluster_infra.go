@@ -162,8 +162,149 @@ func (c *clusterInfra) GetWebServiceRoute() *restful.WebService {
 		Returns(400, "KubeVela refused it", bcode.Bcode{}).
 		Writes(apis.EmptyResponse{}).Do(named))
 
+	c.rolloutRoutes(ws, list, named)
+	c.strategyRoutes(ws, list, named)
+
 	ws.Filter(authCheckFilter)
 	return ws
+}
+
+// rolloutRoutes take the right to update clusters for whatever a rollout does, since clusters are what it changes. Kubernetes
+// then decides whether the person may start one or act on it, and KubeVela whether they may move each cluster.
+func (c *clusterInfra) rolloutRoutes(ws *restful.WebService, list, named func(*restful.RouteBuilder)) {
+	ws.Route(ws.GET("/rollouts").To(answering(func(ctx context.Context, _ string) (interface{}, error) {
+		return c.ClusterInfraService.ListClusterRollouts(ctx)
+	})).
+		Doc("list the rollouts, without their steps and clusters").
+		Filter(c.RbacService.CheckPerm("cluster", "list")).
+		Returns(200, "OK", apis.ListClusterRolloutsResponse{}).
+		Writes(apis.ListClusterRolloutsResponse{}).Do(list))
+	ws.Route(ws.POST("/rollouts").To(c.startRollout).
+		Doc("roll out one blueprint, or several, by a strategy, by steps of its own, or all at once").
+		Filter(c.RbacService.CheckPerm("cluster", "update")).
+		Reads(apis.StartClusterRolloutRequest{}).
+		Returns(200, "OK", apis.ClusterInfraRef{}).
+		Returns(400, "KubeVela refused it", bcode.Bcode{}).
+		Writes(apis.ClusterInfraRef{}).Do(list))
+	ws.Route(ws.GET("/rollouts/{namespace}/{name}").To(answeringNamed(func(ctx context.Context, namespace, name string) (interface{}, error) {
+		return c.ClusterInfraService.DetailClusterRollout(ctx, namespace, name)
+	})).
+		Doc("one rollout, with those that its steps started. What its steps are given is left out").
+		Filter(c.RbacService.CheckPerm("cluster", "list")).
+		Returns(200, "OK", apis.ClusterRollout{}).
+		Writes(apis.ClusterRollout{}).Do(named))
+	for _, act := range []struct {
+		name apis.ClusterRolloutAct
+		doc  string
+	}{
+		{apis.RolloutActPause, "keep a rollout from doing more"},
+		{apis.RolloutActUnpause, "let a paused rollout go on"},
+		{apis.RolloutActResume, "let a step that waits for somebody go on"},
+		{apis.RolloutActTerminate, "end a rollout, and leave each cluster on the version it is on"},
+	} {
+		ws.Route(ws.POST("/rollouts/{namespace}/{name}/"+string(act.name)).To(c.actOnRollout(act.name)).
+			Doc(act.doc).
+			Filter(c.RbacService.CheckPerm("cluster", "update")).
+			Reads(apis.ActOnClusterRolloutRequest{}).
+			Returns(200, "OK", apis.EmptyResponse{}).
+			Returns(400, "KubeVela refused it", bcode.Bcode{}).
+			Writes(apis.EmptyResponse{}).Do(named))
+	}
+}
+
+// strategyRoutes show what the steps of a strategy are given to whoever may change it, and to nobody else.
+func (c *clusterInfra) strategyRoutes(ws *restful.WebService, list, named func(*restful.RouteBuilder)) {
+	ws.Route(ws.GET("/strategies").To(answering(func(ctx context.Context, _ string) (interface{}, error) {
+		return c.ClusterInfraService.ListClusterRolloutStrategies(ctx)
+	})).
+		Doc("list the rollout strategies, with the rollouts that go by each").
+		Filter(c.RbacService.CheckPerm("cluster", "list")).
+		Returns(200, "OK", apis.ListClusterRolloutStrategiesResponse{}).
+		Writes(apis.ListClusterRolloutStrategiesResponse{}).Do(list))
+	ws.Route(ws.POST("/strategies").To(c.createStrategy).
+		Doc("create a strategy, with steps or a copy of those that a rollout runs").
+		Filter(c.RbacService.CheckPerm("cluster", "update")).
+		Reads(apis.CreateClusterRolloutStrategyRequest{}).
+		Returns(200, "OK", apis.ClusterInfraRef{}).
+		Returns(400, "KubeVela refused it", bcode.Bcode{}).
+		Writes(apis.ClusterInfraRef{}).Do(list))
+	ws.Route(ws.GET("/strategies/{namespace}/{name}").To(answeringNamed(func(ctx context.Context, namespace, name string) (interface{}, error) {
+		return c.ClusterInfraService.DetailClusterRolloutStrategy(ctx, namespace, name)
+	})).
+		Doc("one strategy. What its steps are given is left out").
+		Filter(c.RbacService.CheckPerm("cluster", "list")).
+		Returns(200, "OK", apis.ClusterRolloutStrategy{}).
+		Writes(apis.ClusterRolloutStrategy{}).Do(named))
+	ws.Route(ws.GET("/strategies/{namespace}/{name}/steps").To(answeringNamed(func(ctx context.Context, namespace, name string) (interface{}, error) {
+		return c.ClusterInfraService.ClusterRolloutStrategySteps(ctx, namespace, name)
+	})).
+		Doc("the steps of a strategy with what each is given, for whoever may change them").
+		Filter(c.RbacService.CheckPerm("cluster", "update")).
+		Returns(200, "OK", apis.ClusterRolloutStrategySteps{}).
+		Writes(apis.ClusterRolloutStrategySteps{}).Do(named))
+	ws.Route(ws.PUT("/strategies/{namespace}/{name}").To(c.updateStrategy).
+		Doc("change a strategy, for the rollouts that start after it").
+		Filter(c.RbacService.CheckPerm("cluster", "update")).
+		Reads(apis.UpdateClusterRolloutStrategyRequest{}).
+		Returns(200, "OK", apis.ClusterRolloutStrategyVersion{}).
+		Returns(400, "KubeVela refused it", bcode.Bcode{}).
+		Writes(apis.ClusterRolloutStrategyVersion{}).Do(named))
+	ws.Route(ws.DELETE("/strategies/{namespace}/{name}").To(answeringNamed(func(ctx context.Context, namespace, name string) (interface{}, error) {
+		return apis.EmptyResponse{}, c.ClusterInfraService.DeleteClusterRolloutStrategy(ctx, namespace, name)
+	})).
+		Doc("delete a strategy that no rollout has still to start by").
+		Filter(c.RbacService.CheckPerm("cluster", "update")).
+		Returns(200, "OK", apis.EmptyResponse{}).
+		Returns(409, "a rollout has still to start by it", bcode.Bcode{}).
+		Writes(apis.EmptyResponse{}).Do(named))
+	ws.Route(ws.GET("/step_types").To(answering(func(ctx context.Context, _ string) (interface{}, error) {
+		return c.ClusterInfraService.ListClusterRolloutStepTypes(ctx)
+	})).
+		Doc("list the step types that a rollout can run").
+		Filter(c.RbacService.CheckPerm("cluster", "list")).
+		Returns(200, "OK", apis.ListDefinitionResponse{}).
+		Writes(apis.ListDefinitionResponse{}).Do(list))
+}
+
+func (c *clusterInfra) startRollout(req *restful.Request, res *restful.Response) {
+	var request apis.StartClusterRolloutRequest
+	if err := req.ReadEntity(&request); err != nil {
+		bcode.ReturnError(req, res, bcode.ErrClusterRolloutRequest)
+		return
+	}
+	made, err := c.ClusterInfraService.StartClusterRollout(req.Request.Context(), request)
+	answer(req, res, made, err)
+}
+
+func (c *clusterInfra) actOnRollout(act apis.ClusterRolloutAct) restful.RouteFunction {
+	return func(req *restful.Request, res *restful.Response) {
+		var request apis.ActOnClusterRolloutRequest
+		if err := req.ReadEntity(&request); err != nil {
+			bcode.ReturnError(req, res, bcode.ErrClusterRolloutRequest)
+			return
+		}
+		answer(req, res, apis.EmptyResponse{}, c.ClusterInfraService.ActOnClusterRollout(req.Request.Context(), req.PathParameter("namespace"), req.PathParameter("name"), act, request.Step))
+	}
+}
+
+func (c *clusterInfra) createStrategy(req *restful.Request, res *restful.Response) {
+	var request apis.CreateClusterRolloutStrategyRequest
+	if err := req.ReadEntity(&request); err != nil {
+		bcode.ReturnError(req, res, bcode.ErrClusterRolloutRequest)
+		return
+	}
+	made, err := c.ClusterInfraService.CreateClusterRolloutStrategy(req.Request.Context(), request)
+	answer(req, res, made, err)
+}
+
+func (c *clusterInfra) updateStrategy(req *restful.Request, res *restful.Response) {
+	var request apis.UpdateClusterRolloutStrategyRequest
+	if err := req.ReadEntity(&request); err != nil {
+		bcode.ReturnError(req, res, bcode.ErrClusterRolloutRequest)
+		return
+	}
+	left, err := c.ClusterInfraService.UpdateClusterRolloutStrategy(req.Request.Context(), req.PathParameter("namespace"), req.PathParameter("name"), request)
+	answer(req, res, left, err)
 }
 
 // answering answers a call with what get reads for the cluster in its path.

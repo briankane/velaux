@@ -55,6 +55,21 @@ func TestClusterInfraRoutesAskForTheirAction(t *testing.T) {
 		{http.MethodGet, "/blueprints/platform/llm", "cluster:list"},
 		{http.MethodGet, "/planes/platform/postgres", "cluster:list"},
 		{http.MethodPut, "/pools/platform/web/scale", "cluster:update"},
+		{http.MethodGet, "/rollouts", "cluster:list"},
+		{http.MethodGet, "/rollouts/platform/r", "cluster:list"},
+		{http.MethodPost, "/rollouts", "cluster:update"},
+		{http.MethodPost, "/rollouts/platform/r/pause", "cluster:update"},
+		{http.MethodPost, "/rollouts/platform/r/unpause", "cluster:update"},
+		{http.MethodPost, "/rollouts/platform/r/resume", "cluster:update"},
+		{http.MethodPost, "/rollouts/platform/r/terminate", "cluster:update"},
+		{http.MethodGet, "/strategies", "cluster:list"},
+		{http.MethodGet, "/strategies/platform/s", "cluster:list"},
+		// What a step is given can be a password.
+		{http.MethodGet, "/strategies/platform/s/steps", "cluster:update"},
+		{http.MethodPost, "/strategies", "cluster:update"},
+		{http.MethodPut, "/strategies/platform/s", "cluster:update"},
+		{http.MethodDelete, "/strategies/platform/s", "cluster:update"},
+		{http.MethodGet, "/step_types", "cluster:list"},
 	} {
 		assert.Equal(t, c.want, permOf(t, ws, c.method, "/api/v1/cluster_infra"+c.path), "%s %s", c.method, c.path)
 	}
@@ -159,6 +174,75 @@ func TestScaleAPoolRoute(t *testing.T) {
 			if tc.err != nil {
 				assert.Contains(t, rec.Body.String(), "at most 5 clusters")
 			}
+		})
+	}
+}
+
+// rolloutCalls is what was asked of rollouts and strategies.
+type rolloutCalls struct {
+	service.ClusterInfraService
+	acts    []string
+	started []apisv1.StartClusterRolloutRequest
+	err     error
+}
+
+func (r *rolloutCalls) ActOnClusterRollout(_ context.Context, namespace, name string, act apisv1.ClusterRolloutAct, step string) error {
+	r.acts = append(r.acts, namespace+"/"+name+" "+string(act)+" "+step)
+	return r.err
+}
+
+func (r *rolloutCalls) StartClusterRollout(_ context.Context, request apisv1.StartClusterRolloutRequest) (*apisv1.ClusterInfraRef, error) {
+	r.started = append(r.started, request)
+	if r.err != nil {
+		return nil, r.err
+	}
+	return &apisv1.ClusterInfraRef{Name: "r-x", Namespace: "platform"}, nil
+}
+
+func (r *rolloutCalls) DeleteClusterRolloutStrategy(context.Context, string, string) error {
+	return r.err
+}
+
+func TestRolloutRoutes(t *testing.T) {
+	withSessions(t, parsingSessions{})
+	refused := bcode.ErrSpokeClusterRefused.SetMessage("no step waits to be resumed")
+	for name, tc := range map[string]struct {
+		method, path, body string
+		err                error
+		status             int
+		acts               []string
+		started            int
+		says               string
+	}{
+		"pause":                        {path: "/rollouts/platform/r/pause", body: `{}`, status: 200, acts: []string{"platform/r pause "}},
+		"unpause":                      {path: "/rollouts/platform/r/unpause", body: `{}`, status: 200, acts: []string{"platform/r unpause "}},
+		"terminate":                    {path: "/rollouts/platform/r/terminate", body: `{}`, status: 200, acts: []string{"platform/r terminate "}},
+		"resume a step":                {path: "/rollouts/platform/r/resume", body: `{"step":"ask"}`, status: 200, acts: []string{"platform/r resume ask"}},
+		"resume that KubeVela refuses": {path: "/rollouts/platform/r/resume", body: `{}`, status: 400, acts: []string{"platform/r resume "}, err: refused, says: "no step waits"},
+		"an act with a bad body":       {path: "/rollouts/platform/r/resume", body: `{"step":1}`, status: 400},
+		"start":                        {path: "/rollouts", body: `{"targetBlueprint":{"name":"llm"}}`, status: 200, started: 1, says: `"name": "r-x"`},
+		"start with a bad body":        {path: "/rollouts", body: `{"steps":"all"}`, status: 400},
+		"a strategy with a bad body":   {path: "/strategies", body: `{"steps":"all"}`, status: 400},
+		"a change with a bad body":     {method: http.MethodPut, path: "/strategies/platform/s", body: `{"steps":"all"}`, status: 400},
+		"delete a strategy in use":     {method: http.MethodDelete, path: "/strategies/platform/s", status: 409, err: bcode.ErrClusterRolloutStrategyInUse.SetMessage("r-1 needs it"), says: "r-1 needs it"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := &rolloutCalls{err: tc.err}
+			container := restful.NewContainer()
+			container.Add((&clusterInfra{RbacService: passes{}, ClusterInfraService: svc}).GetWebServiceRoute())
+			method := tc.method
+			if method == "" {
+				method = http.MethodPost
+			}
+			req := httptest.NewRequest(method, "/api/v1/cluster_infra"+tc.path, strings.NewReader(tc.body))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", "Bearer "+accessToken(t, "admin", time.Now().Add(time.Hour)))
+			rec := httptest.NewRecorder()
+			container.ServeHTTP(rec, req)
+			require.Equal(t, tc.status, rec.Code, rec.Body.String())
+			assert.Equal(t, tc.acts, svc.acts)
+			assert.Len(t, svc.started, tc.started)
+			assert.Contains(t, rec.Body.String(), tc.says)
 		})
 	}
 }
