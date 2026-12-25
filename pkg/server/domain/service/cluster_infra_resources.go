@@ -20,6 +20,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -104,6 +105,8 @@ func (s *clusterInfraServiceImpl) resourceOf(ctx context.Context, sc *v1beta1.Sp
 	switch err := (withoutSecrets{s.KubeClient}).Get(ctx, client.ObjectKey{Namespace: found.Namespace, Name: found.Name}, o); {
 	case apierrors.IsNotFound(err), meta.IsNoMatchError(err):
 		return nil, bcode.ErrNoSuchPlaneResource
+	case apierrors.IsForbidden(err) && found.Cluster != "" && found.Cluster != multicluster.ClusterLocalName:
+		return nil, bcode.ErrClusterInfraForbidden.SetMessage(fmt.Sprintf("you don't have permission to do this in %s: %s", found.Cluster, refusalOf(err)))
 	case err != nil:
 		return nil, clusterInfraError(err)
 	}

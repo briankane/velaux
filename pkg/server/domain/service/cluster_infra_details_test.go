@@ -293,6 +293,24 @@ func TestReadAResourceAPlaneMade(t *testing.T) {
 	}
 }
 
+// The person's rights in the cluster are what count, so that is where the refusal says they lack one.
+func TestARefusalNamesTheClusterThatMadeIt(t *testing.T) {
+	h := aFleetHub(t, append(aFleet(), madeInLLM(t)...)...)
+	h.svc.KubeClient = utils.NewAuthClient(interceptor.NewClient(h.cli.(client.WithWatch), interceptor.Funcs{
+		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, o client.Object, opts ...client.GetOption) error {
+			if multicluster.ClusterNameInContext(ctx) == "llm-eu" {
+				return apierrors.NewForbidden(schema.GroupResource{Group: "apps", Resource: "deployments"}, key.Name, errors.New("no"))
+			}
+			return c.Get(ctx, key, o, opts...)
+		},
+	}))
+	_, err := h.svc.ClusterResource(visiting("niamh"), "llm-eu", apisv1.PlaneResourceRef{APIVersion: "apps/v1", Kind: "Deployment", Namespace: "llm", Name: "api"})
+	var refused *bcode.Bcode
+	require.ErrorAs(t, err, &refused)
+	assert.Equal(t, bcode.ErrClusterInfraForbidden.BusinessCode, refused.BusinessCode)
+	assert.ErrorContains(t, err, "you don't have permission to do this in llm-eu: ")
+}
+
 func TestReadAResourceOnTheHub(t *testing.T) {
 	h := aFleetHub(t, append(sharing(t), spokeOn("vpc-eu", "", ""))...)
 	made := apisv1.PlaneResourceRef{APIVersion: "v1", Kind: "ConfigMap", Namespace: "networks", Name: "vpc-eu"}
