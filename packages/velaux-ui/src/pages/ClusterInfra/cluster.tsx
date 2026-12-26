@@ -29,6 +29,7 @@ import {
   versionOf,
 } from './model';
 import { PlanesOf, PlanesSummary } from './cluster-planes';
+import { DeleteCluster } from './delete-cluster';
 import { asPerson, Deleting, may } from './setup';
 import type { Person } from './setup';
 import { Badge, Fact, Loaded, Section, t, Tag } from './shared';
@@ -119,7 +120,14 @@ const View = asPerson((props: Shown & { c: FleetCluster; reload: () => Promise<v
       <PageHeader
         breadcrumb={[{ to: '/clusters', title: t('Clusters') }, { title: c.metadata.name }]}
         title={c.alias || c.metadata.name}
-        actions={<BlueprintActions c={c} onSaved={reload} />}
+        actions={
+          c.metadata.deleting ? undefined : (
+            <>
+              <BlueprintActions c={c} onSaved={reload} />
+              <DeleteCluster c={c} />
+            </>
+          )
+        }
       >
         <Badge state={clusterState(c)} title={health?.message} />
         <Deleting of={c.metadata} />
@@ -140,6 +148,7 @@ const View = asPerson((props: Shown & { c: FleetCluster; reload: () => Promise<v
         <PageTab label="History" to={`${link}/history`} active={view === 'history'} />
         <PageTab label="YAML" to={`${link}/yaml`} active={view === 'yaml'} />
       </PageTabs>
+      {c.metadata.deleting && health?.message && <div className="op-line tone-suspended">{health.message}</div>}
       {waits.map((r) => (
         <div key={`${r.revision}/${r.name}`} className="op-line tone-suspended">
           <strong>{versionOf(r.revision)}</strong> <Translation>is waiting for</Translation>{' '}

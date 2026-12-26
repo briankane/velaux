@@ -7,7 +7,6 @@ import Empty from '../../components/Empty';
 import { ListTitle } from '../../components/ListTitle';
 import { PageHeader } from '../../components/PageHeader';
 import { PageTab, PageTabs } from '../../components/PageTabs';
-import type { Tone } from '../../components/StatusBadge';
 import { Translation } from '../../components/Translation';
 import { PlacedOperation, PlacedOperations } from '../Operations';
 import { ago } from '../Operations/model';
@@ -23,6 +22,7 @@ import {
   planeLink,
   poolLink,
   progress,
+  readiness,
   replacement,
   sharedLink,
   stageOf,
@@ -38,13 +38,21 @@ import type { Person } from './setup';
 import type { Pool, RequirementStatus, Stage, WrittenPool, WrittenTemplate } from './types';
 import { YamlOf } from './yaml';
 
-// poolState is how many of a pool's clusters are ready.
-const poolState = ({ status }: Pool): { tone: Tone; label: string } =>
-  status.readyReplicas < status.desiredReplicas
-    ? { tone: 'progressing', label: `${status.readyReplicas} ${t('of')} ${status.desiredReplicas} ${t('Ready')}` }
-    : status.desiredReplicas
-    ? { tone: 'healthy', label: `${status.readyReplicas} ${t('Ready')}` }
-    : { tone: 'neutral', label: 'Empty' };
+// PoolBadge is how many of a pool's clusters are ready, or that it is being deleted.
+const PoolBadge = ({ pool }: { pool: Pool }) => {
+  const { ready, wanted } = readiness(pool);
+  if (pool.metadata.deleting) {
+    return <Deleting of={pool.metadata} />;
+  }
+  if (!wanted) {
+    return <Badge state={{ tone: 'neutral', label: 'Empty' }} />;
+  }
+  return ready < wanted ? (
+    <Badge state={{ tone: 'progressing', label: `${ready} ${t('of')} ${wanted} ${t('Ready')}` }} />
+  ) : (
+    <Badge state={{ tone: 'healthy', label: `${ready} ${t('Ready')}` }} />
+  );
+};
 
 const Replacing = ({ pool }: { pool: Pool }) => {
   const { left } = replacement(pool);
@@ -112,9 +120,8 @@ const Row = ({ pool }: { pool: Pool }) => {
           {metadata.name}
         </Link>
         <span className="op-chips">
-          <Badge state={poolState(pool)} />
+          <PoolBadge pool={pool} />
           <Replacing pool={pool} />
-          <Deleting of={metadata} />
         </span>
         <OnTemplate pool={pool} />
         <span className="ci-stack">
@@ -297,9 +304,8 @@ const View = asPerson(
             )
           }
         >
-          <Badge state={poolState(pool)} />
+          <PoolBadge pool={pool} />
           <Replacing pool={pool} />
-          <Deleting of={metadata} />
         </PageHeader>
         <PageTabs>
           <PageTab label="Overview" to={link} active={view === 'overview'} />

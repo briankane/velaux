@@ -309,6 +309,12 @@ export const requirementState = (c: FleetCluster, r: RequirementStatus): State &
     : { tone: 'suspended', label: 'Waiting' }),
 });
 
+// readiness is how many of a pool's clusters are ready, of how many it is to have. It says so itself once it has started.
+export const readiness = ({ spec, status }: Pool) => ({
+  ready: status.readyReplicas || 0,
+  wanted: status.desiredReplicas || spec.autoscaling?.minReplicas || spec.replicas || 0,
+});
+
 // breaksOf are the clusters that would lose what they require if the clusters of each of these moved to that version.
 export const breaksOf = (picked: Array<{ b: Blueprint; revision?: string }>) =>
   picked.flatMap(({ b, revision }) =>

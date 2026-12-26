@@ -26,6 +26,7 @@ import (
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/common"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
+	"github.com/oam-dev/kubevela/pkg/oam"
 
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
@@ -103,4 +104,75 @@ func TestWhatARolloutWouldDo(t *testing.T) {
 	}
 	_, err := h.svc.PreviewClusterRollout(visiting("niamh"), apisv1.PreviewClusterRolloutRequest{Namespace: fleetNamespace, Targets: []v1beta1.ClusterRolloutTarget{{Name: "gpu", Revision: "gpu-v9.0.0"}}})
 	assert.ErrorIs(t, err, bcode.ErrClusterBlueprintNotExist)
+}
+
+// placedOn is an Application with something on each of clusters, and a component whose definition needs plane.
+func placedOn(namespace, name, plane string, clusters ...string) []client.Object {
+	app := deployedApp(namespace, name, common.ApplicationRunning)
+	app.Status.LatestRevision = &common.Revision{Name: name + "-v1"}
+	rev := &v1beta1.ApplicationRevision{ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: name + "-v1"}}
+	d := &v1beta1.ComponentDefinition{}
+	d.Spec.Requirements = &v1beta1.DefinitionRequirements{Planes: []string{plane}}
+	rev.Spec.ComponentDefinitions = map[string]*v1beta1.ComponentDefinition{"llm-service": d}
+	rt := &v1beta1.ResourceTracker{ObjectMeta: metav1.ObjectMeta{Name: namespace + "-" + name, Labels: map[string]string{oam.LabelAppNamespace: namespace, oam.LabelAppName: name, oam.LabelAppUID: name}}}
+	for _, c := range clusters {
+		rt.Spec.ManagedResources = append(rt.Spec.ManagedResources, v1beta1.ManagedResource{ClusterObjectReference: common.ClusterObjectReference{Cluster: c}})
+	}
+	return []client.Object{app, rev, rt}
+}
+
+func TestARolloutThatTakesAPlaneAway(t *testing.T) {
+	on := func(name string) *v1beta1.SpokeCluster {
+		sc := spokeOn(name, "gpu", "gpu-v1.0.0")
+		sc.Status.Planes = []v1beta1.SpokeClusterPlane{{Name: "gpu-net", Phase: v1beta1.SpokePlaneHealthy}, {Name: "gpu-serve", Phase: v1beta1.SpokePlaneHealthy}}
+		return sc
+	}
+	pinned := on("g3")
+	pinned.Spec.BlueprintRef.Revision = "gpu-v1.0.0"
+	objs := []client.Object{&v1beta1.ClusterBlueprint{ObjectMeta: fleetMeta("gpu")}, on("g1"), on("g2"), pinned,
+		planeRevision("gpu-net", "1.0.0"), planeRevision("gpu-serve", "1.0.0"),
+		blueprintRevision("gpu", "1.0.0", nil, planeAt("gpu-net", "1.0.0"), planeAt("gpu-serve", "1.0.0")),
+		blueprintRevision("gpu", "2.0.0", nil, planeAt("gpu-net", "1.0.0")),
+		blueprintRevision("gpu", "3.0.0", nil, planeAt("gpu-net", "1.0.0"), planeAt("gpu-serve", "1.0.0"))}
+	for _, a := range [][]client.Object{placedOn("shop-prod", "cart-live", "gpu-serve", "g1", "g2", "g3"), placedOn("shop-prod", "web", "gpu-net", "g1"), placedOn("bank-prod", "ledger", "gpu-serve", "g1")} {
+		objs = append(objs, a...)
+	}
+	h := withApplications(t, objs...)
+	preview := func(revision string) *apisv1.ClusterRolloutPreview {
+		got, err := h.svc.PreviewClusterRollout(signedIn("niamh"), apisv1.PreviewClusterRolloutRequest{Namespace: fleetNamespace, Targets: []v1beta1.ClusterRolloutTarget{{Name: "gpu", Revision: revision}}})
+		require.NoError(t, err)
+		return got
+	}
+	got := preview("gpu-v2.0.0")
+	assert.Equal(t, []apisv1.ClusterRolloutPreviewLoss{{Name: "cart", Alias: "Shopping Cart", Env: "prod", Planes: []string{"gpu-serve"}, Clusters: []string{"g1", "g2"}}}, got.Losses)
+	assert.Equal(t, 1, got.HiddenLosses, "one of a project that niamh may not list")
+	assert.Len(t, got.Changes, 3)
+	got = preview("gpu-v3.0.0")
+	assert.Empty(t, got.Losses)
+	assert.Zero(t, got.HiddenLosses)
+}
+
+func TestDeleteProvisionedCluster(t *testing.T) {
+	made := func(name string, policy v1beta1.ProvisionDeletionPolicy) *v1beta1.SpokeCluster {
+		sc := spokeOn(name, "gpu", "gpu-v1.0.0")
+		sc.Spec.Mode, sc.Spec.Provision = v1beta1.SpokeClusterModeProvision, &v1beta1.SpokeClusterProvision{DeletionPolicy: policy}
+		return sc
+	}
+	member := made("member", v1beta1.ProvisionDeletionPolicyDelete)
+	member.OwnerReferences = []metav1.OwnerReference{{APIVersion: "core.oam.dev/v1beta1", Kind: "ClusterPool", Name: "llm", UID: "llm", Controller: ptr.To(true)}}
+	busy, over := made("busy", v1beta1.ProvisionDeletionPolicyDelete), made("over", v1beta1.ProvisionDeletionPolicyDelete)
+	over.Annotations = map[string]string{v1beta1.AnnotationBreakRequirements: "true"}
+	objs := []client.Object{member, busy, over, made("free", v1beta1.ProvisionDeletionPolicyDelete), made("stays", v1beta1.ProvisionDeletionPolicyOrphan), spokeOn("joined", "gpu", "gpu-v1.0.0")}
+	h := aFleetHub(t, append(objs, placedOn("shop-prod", "cart", "serve", "busy", "over", "stays")...)...)
+	for name, want := range map[string]*bcode.Bcode{"member": bcode.ErrSpokeClusterNotDeletable, "joined": bcode.ErrSpokeClusterNotDeletable, "busy": bcode.ErrSpokeClusterOccupied,
+		"none": bcode.ErrSpokeClusterNotExist, "free": nil, "over": nil, "stays": nil} {
+		err := h.svc.DeleteProvisionedCluster(visiting("niamh"), name)
+		if want != nil {
+			isCode(t, want, err, name)
+			continue
+		}
+		require.NoError(t, err, name)
+		_, err = h.svc.spoke(visiting("niamh"), name)
+		isCode(t, bcode.ErrSpokeClusterNotExist, err, name)
+	}
 }

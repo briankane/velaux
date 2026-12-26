@@ -14,9 +14,9 @@ import type {
   PlaneDetail,
   PlaneResource,
   Pool,
-  PreviewChange,
   Rollout,
   RolloutAction,
+  RolloutPreview,
   SetupToEdit,
   SpecToEdit,
   Strategy,
@@ -35,6 +35,8 @@ export const getFleetCluster = (name: string): Promise<FleetCluster> => get(`${b
 // setClusterBlueprint has a cluster follow ref, or no blueprint, which removes all that its blueprint set up there.
 export const setClusterBlueprint = (name: string, ref?: BlueprintRef) =>
   put(`${base}/clusters/${name}/blueprint`, { ref: ref || null }, true);
+// deleteFleetCluster deletes a cluster that its blueprint made and that is in no pool.
+export const deleteFleetCluster = (name: string) => rdelete(`${base}/clusters/${name}`, {}, true);
 // listBlueprintChoices is the blueprints a cluster can follow, for whoever may change which it does.
 export const listBlueprintChoices = (name: string): Promise<{ blueprints: BlueprintChoice[] }> =>
   get(`${base}/clusters/${name}/blueprint`, own);
@@ -165,10 +167,8 @@ export const startRollout = (request: {
   steps?: WorkflowStep[];
 }): Promise<{ name: string; namespace: string }> => post(`${base}/rollouts`, request, true);
 // previewRollout is what a rollout to those versions would do to each cluster, were it to start now.
-export const previewRollout = (request: {
-  namespace?: string;
-  targets: BlueprintRef[];
-}): Promise<{ changes: PreviewChange[] }> => post(`${base}/rollouts/preview`, request, true);
+export const previewRollout = (request: { namespace?: string; targets: BlueprintRef[] }): Promise<RolloutPreview> =>
+  post(`${base}/rollouts/preview`, request, true);
 // actOnRollout can resume one step alone, of several that wait.
 export const actOnRollout = (ns: string, name: string, action: RolloutAction, step?: string) =>
   post(`${base}/rollouts/${ns}/${name}/${action}`, { step }, true);

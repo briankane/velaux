@@ -6,7 +6,7 @@ import type { Tone } from '../../components/StatusBadge';
 import { clusterLink, poolLink } from './model';
 import { say } from './setup';
 import { Badge, Heads, t } from './shared';
-import type { BlueprintRef, PreviewChange } from './types';
+import type { BlueprintRef, PreviewChange, RolloutPreview } from './types';
 
 const states: Record<PreviewChange['what'], { tone: Tone; label: string }> = {
   replaced: { tone: 'suspended', label: 'Replaced' },
@@ -21,7 +21,7 @@ export const countOf = (changes: PreviewChange[], ...what: Array<PreviewChange['
 
 // usePreview is what a rollout to targets does to each cluster, or nothing until that is known.
 export function usePreview(namespace: string | undefined, targets: BlueprintRef[]) {
-  const [read, setRead] = useState<{ of: string; changes?: PreviewChange[]; failure?: string }>();
+  const [read, setRead] = useState<{ of: string; failure?: string } & Partial<RolloutPreview>>();
   const of = JSON.stringify({ namespace, targets });
   useEffect(() => {
     const request = JSON.parse(of);
@@ -30,7 +30,7 @@ export function usePreview(namespace: string | undefined, targets: BlueprintRef[
     }
     let gone = false;
     previewRollout(request)
-      .then((r) => !gone && setRead({ of, changes: r?.changes || [] }))
+      .then((r) => !gone && setRead({ ...r, of, changes: r?.changes || [] }))
       .catch((e: any) => !gone && setRead({ of, failure: e?.Message || t('Could not load the preview') }));
     return () => {
       gone = true;

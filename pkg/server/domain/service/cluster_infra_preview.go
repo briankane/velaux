@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strings"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
@@ -30,6 +31,7 @@ import (
 	"github.com/oam-dev/kubevela/pkg/oam/clusterplane"
 	"github.com/oam-dev/kubevela/pkg/oam/clusterpool"
 	"github.com/oam-dev/kubevela/pkg/oam/clusterrequires"
+	"github.com/oam-dev/kubevela/pkg/oam/planeneeds"
 
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
@@ -42,6 +44,7 @@ func (s *clusterInfraServiceImpl) PreviewClusterRollout(ctx context.Context, req
 		return nil, err
 	}
 	out := &apisv1.ClusterRolloutPreview{Changes: []apisv1.ClusterRolloutPreviewChange{}}
+	lost := map[types.NamespacedName]*apisv1.ClusterRolloutPreviewLoss{}
 	for _, target := range request.Targets {
 		all := f.versionsOf(namespace, target.Name)
 		i := slices.IndexFunc(all, func(r *v1beta1.ClusterBlueprintRevision) bool {
@@ -58,6 +61,9 @@ func (s *clusterInfraServiceImpl) PreviewClusterRollout(ctx context.Context, req
 			change, err := s.previewOf(ctx, f, sc, all[i])
 			if err != nil {
 				return nil, clusterInfraError(err)
+			}
+			if err := s.losses(ctx, sc, all[i].Name, lost); err != nil {
+				return nil, err
 			}
 			change.Blueprint, change.From = target.Name, clusterrequires.VersionOf(target.Name, on(sc))
 			change.Name = sc.Name
@@ -77,7 +83,57 @@ func (s *clusterInfraServiceImpl) PreviewClusterRollout(ctx context.Context, req
 	slices.SortStableFunc(out.Changes, func(a, b apisv1.ClusterRolloutPreviewChange) int {
 		return cmp.Or(strings.Compare(a.Blueprint, b.Blueprint), strings.Compare(a.Name, b.Name))
 	})
+	if len(lost) == 0 {
+		return out, nil
+	}
+	seen, err := s.applicationsSeen(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for key, l := range lost {
+		app, ok := seen[key]
+		if !ok {
+			out.HiddenLosses++
+			continue
+		}
+		l.Name, l.Alias, l.Env = app.Name, app.Alias, app.Env
+		slices.Sort(l.Planes)
+		slices.Sort(l.Clusters)
+		out.Losses = append(out.Losses, *l)
+	}
+	slices.SortFunc(out.Losses, func(a, b apisv1.ClusterRolloutPreviewLoss) int {
+		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.Env, b.Env))
+	})
 	return out, nil
+}
+
+// losses adds to all the Applications on sc that need a plane it would not have on revision. Whoever may not read what
+// Applications have is told by KubeVela, as the rollout starts.
+func (s *clusterInfraServiceImpl) losses(ctx context.Context, sc *v1beta1.SpokeCluster, revision string, all map[types.NamespacedName]*apisv1.ClusterRolloutPreviewLoss) error {
+	if sc.Spec.BlueprintRef.Revision != "" || sc.Assigned() == revision {
+		return nil
+	}
+	found, err := planeneeds.Losses(ctx, s.KubeClient, sc, revision)
+	if err != nil {
+		if apierrors.IsForbidden(err) {
+			return nil
+		}
+		return clusterInfraError(err)
+	}
+	for _, f := range found {
+		l := all[f.Application]
+		if l == nil {
+			l = &apisv1.ClusterRolloutPreviewLoss{}
+			all[f.Application] = l
+		}
+		l.Clusters = append(l.Clusters, sc.Name)
+		for _, n := range f.Needs {
+			if !slices.Contains(l.Planes, n.Plane) {
+				l.Planes = append(l.Planes, n.Plane)
+			}
+		}
+	}
+	return nil
 }
 
 // poolOf is the pool that made sc and keeps it, or nil.

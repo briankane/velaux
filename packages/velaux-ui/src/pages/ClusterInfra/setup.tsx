@@ -6,6 +6,7 @@ import { AiOutlineDelete } from 'react-icons/ai';
 
 import type { LoginUserInfo } from '@velaux/data';
 import {
+  deleteFleetCluster,
   deleteSetup,
   editSetup,
   getSetup,
@@ -231,13 +232,14 @@ export const BlueprintFields = (props: {
   );
 };
 
-// DeleteSetup deletes a pool or shared infrastructure once its name is typed.
+// DeleteSetup deletes a pool, a cluster or shared infrastructure once its name is typed.
 export const DeleteSetup = connect()(
   (props: {
-    of: SetupKind;
+    of: SetupKind | 'clusters';
     metadata: Meta;
     list: string;
     children: React.ReactNode;
+    disabled?: boolean;
     onClose: () => void;
     dispatch?: any;
   }) => {
@@ -248,9 +250,9 @@ export const DeleteSetup = connect()(
         title={`${t('Delete')} ${metadata.name}?`}
         ok="Delete"
         width={560}
-        disabled={name !== metadata.name}
+        disabled={props.disabled || name !== metadata.name}
         onSave={async () => {
-          await deleteSetup(of, metadata);
+          await (of === 'clusters' ? deleteFleetCluster(metadata.name) : deleteSetup(of, metadata));
           Message.success(t('Deleting'));
           dispatch?.(routerRedux.push(list));
         }}
@@ -267,10 +269,11 @@ export const DeleteSetup = connect()(
     );
   }
 ) as unknown as (props: {
-  of: SetupKind;
+  of: SetupKind | 'clusters';
   metadata: Meta;
   list: string;
   children: React.ReactNode;
+  disabled?: boolean;
   onClose: () => void;
 }) => JSX.Element;
 

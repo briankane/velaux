@@ -91,6 +91,8 @@ type FleetClusterSpec struct {
 	Shared map[string]v1beta1.SharedInfrastructureReference `json:"shared,omitempty"`
 	// Properties names the parameters that it sets on each plane, by the plane's name. A value can be a password, so none is here.
 	Properties map[string][]string `json:"properties,omitempty"`
+	// DeletionPolicy is what becomes of a cluster that its blueprint made once its SpokeCluster is deleted.
+	DeletionPolicy v1beta1.ProvisionDeletionPolicy `json:"deletionPolicy,omitempty"`
 }
 
 // FleetClusterStatus is what is shown of a SpokeCluster's status.
@@ -778,6 +780,20 @@ type PreviewClusterRolloutRequest struct {
 // ClusterRolloutPreview is what a rollout started now would do.
 type ClusterRolloutPreview struct {
 	Changes []ClusterRolloutPreviewChange `json:"changes"`
+	// Losses are the Applications that need a plane the clusters would no longer have. KubeVela refuses the rollout for them
+	// unless it is to break requirements.
+	Losses []ClusterRolloutPreviewLoss `json:"losses,omitempty"`
+	// HiddenLosses is how many more there are that the person may not see.
+	HiddenLosses int `json:"hiddenLosses,omitempty"`
+}
+
+// ClusterRolloutPreviewLoss is an application that would lose planes it needs.
+type ClusterRolloutPreviewLoss struct {
+	Name     string   `json:"name"`
+	Alias    string   `json:"alias,omitempty"`
+	Env      string   `json:"env,omitempty"`
+	Planes   []string `json:"planes"`
+	Clusters []string `json:"clusters"`
 }
 
 // ClusterRolloutPreviewChange is what becomes of a cluster, or of those of a pool that the same becomes of.

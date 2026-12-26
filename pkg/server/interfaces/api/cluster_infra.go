@@ -143,6 +143,16 @@ func (c *clusterInfra) GetWebServiceRoute() *restful.WebService {
 		Returns(400, "KubeVela refused it", bcode.Bcode{}).
 		Writes(apis.EmptyResponse{}).Do(one))
 
+	ws.Route(ws.DELETE("/clusters/{clusterName}").To(answering(func(ctx context.Context, name string) (interface{}, error) {
+		return apis.EmptyResponse{}, c.ClusterInfraService.DeleteProvisionedCluster(ctx, name)
+	})).
+		Doc("delete a cluster that its blueprint made and that is in no pool").
+		Filter(c.RbacService.CheckPerm("cluster", "delete")).
+		Returns(200, "OK", apis.EmptyResponse{}).
+		Returns(400, "its pool made it, or KubeVela did not", bcode.Bcode{}).
+		Returns(409, "applications are still on it", bcode.Bcode{}).
+		Writes(apis.EmptyResponse{}).Do(one))
+
 	list := func(b *restful.RouteBuilder) { b.Metadata(restfulspec.KeyOpenAPITags, tags) }
 	ws.Route(ws.GET("/blueprints").To(answering(func(ctx context.Context, _ string) (interface{}, error) {
 		return c.ClusterInfraService.ListClusterBlueprints(ctx)

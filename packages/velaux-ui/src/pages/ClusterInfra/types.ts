@@ -129,6 +129,8 @@ export interface FleetClusterSpec {
   shared?: Record<string, { name: string }>;
   // properties are the names of those set, by plane.
   properties?: Record<string, string[]>;
+  // deletionPolicy is what becomes of a cluster that its blueprint made.
+  deletionPolicy?: 'delete' | 'orphan';
 }
 
 // FleetCluster is a cluster, or infrastructure that several share, which is one plane and has no blueprint.
@@ -585,6 +587,22 @@ export interface PreviewChange {
   from?: string;
   what: 'replaced' | 'updated' | 'skipped' | 'waiting' | 'failed';
   why?: string;
+}
+
+// PreviewLoss is an application that would lose planes it needs.
+export interface PreviewLoss {
+  name: string;
+  alias?: string;
+  env?: string;
+  planes: string[];
+  clusters: string[];
+}
+
+// RolloutPreview is what a rollout started now would do. hiddenLosses are the applications that the person may not see.
+export interface RolloutPreview {
+  changes: PreviewChange[];
+  losses?: PreviewLoss[];
+  hiddenLosses?: number;
 }
 
 export interface RolloutCluster {

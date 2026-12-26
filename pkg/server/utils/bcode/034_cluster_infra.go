@@ -85,4 +85,8 @@ var (
 	ErrClusterSpecNeverPublished = NewBcode(400, 34034, "there is no published version to go back to")
 	// ErrSharedInfrastructureInUse is shared infrastructure to delete that clusters or pools still require
 	ErrSharedInfrastructureInUse = NewBcode(409, 34035, "this shared infrastructure is still in use")
+	// ErrSpokeClusterNotDeletable is a cluster that its pool made, or that KubeVela did not make
+	ErrSpokeClusterNotDeletable = NewBcode(400, 34036, "only a provisioned cluster outside a pool can be deleted here")
+	// ErrSpokeClusterOccupied is a cluster to delete with Applications still on it
+	ErrSpokeClusterOccupied = NewBcode(409, 34037, "applications are still on this cluster. Remove them first")
 )

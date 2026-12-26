@@ -40,6 +40,7 @@ import (
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
 	"github.com/oam-dev/kubevela/pkg/oam/clusterplane"
 	"github.com/oam-dev/kubevela/pkg/oam/clusterrequires"
+	"github.com/oam-dev/kubevela/pkg/oam/planeneeds"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
@@ -84,6 +85,8 @@ type ClusterInfraService interface {
 	ListBlueprintChoices(ctx context.Context, name string) (*apisv1.ListBlueprintChoicesResponse, error)
 	// SetBlueprint has a cluster follow ref, or no blueprint, which takes everything its blueprint set up out of it.
 	SetBlueprint(ctx context.Context, name string, ref *v1beta1.BlueprintReference) error
+	// DeleteProvisionedCluster deletes a cluster that its blueprint made and that is in no pool.
+	DeleteProvisionedCluster(ctx context.Context, name string) error
 
 	// ListClusterBlueprints is every blueprint, without what its planes read of others.
 	ListClusterBlueprints(ctx context.Context) (*apisv1.ListClusterBlueprintsResponse, error)
@@ -232,7 +235,11 @@ func kindOf(sc *v1beta1.SpokeCluster) string {
 
 // showSpec is spec without how to sign in to the cluster, and with only the names of what it sets.
 func showSpec(spec v1beta1.SpokeClusterSpec) apisv1.FleetClusterSpec {
-	return apisv1.FleetClusterSpec{Mode: spec.Mode, BlueprintRef: spec.BlueprintRef, Shared: spec.Shared, Properties: propertyNames(spec.Properties)}
+	out := apisv1.FleetClusterSpec{Mode: spec.Mode, BlueprintRef: spec.BlueprintRef, Shared: spec.Shared, Properties: propertyNames(spec.Properties)}
+	if spec.Provision != nil {
+		out.DeletionPolicy = spec.Provision.DeletionPolicy
+	}
+	return out
 }
 
 // propertyNames is the names of what properties sets on each plane that it sets anything on.
@@ -493,6 +500,34 @@ func (s *clusterInfraServiceImpl) spoke(ctx context.Context, name string) (*v1be
 		return nil, clusterInfraError(err)
 	}
 	return oneNamed(spokes.Items, name)
+}
+
+func (s *clusterInfraServiceImpl) DeleteProvisionedCluster(ctx context.Context, name string) error {
+	sc, err := s.spoke(ctx, name)
+	if err != nil {
+		return err
+	}
+	if sc.Spec.Mode != v1beta1.SpokeClusterModeProvision || metav1.GetControllerOf(sc) != nil {
+		return bcode.ErrSpokeClusterNotDeletable
+	}
+	if sc.TakesDown() && !clusterrequires.MayBreak(sc) {
+		// KubeVela waits for them too, so whoever may not read what Applications have is let through to that.
+		on, err := planeneeds.On(ctx, s.KubeClient, sc)
+		if err != nil && !apierrors.IsForbidden(err) {
+			return clusterInfraError(err)
+		}
+		if len(on) > 0 {
+			return bcode.ErrSpokeClusterOccupied
+		}
+	}
+	return clusterInfraFailure(s.KubeClient.Delete(ctx, sc, client.Preconditions{UID: &sc.UID}))
+}
+
+func clusterInfraFailure(err error) error {
+	if err == nil {
+		return nil
+	}
+	return clusterInfraError(err)
 }
 
 func (s *clusterInfraServiceImpl) ListBlueprintChoices(ctx context.Context, name string) (*apisv1.ListBlueprintChoicesResponse, error) {

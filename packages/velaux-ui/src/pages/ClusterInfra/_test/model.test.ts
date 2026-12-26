@@ -14,6 +14,7 @@ import {
   isBeingMade,
   placeLink,
   progress,
+  readiness,
   targeting,
   breaksOf,
   planeChanges,
@@ -347,5 +348,17 @@ describe('the workflow of a plane', () => {
       true,
     ]);
     expect(workflowOver(run({ endTime: '2026-12-25T00:00:00Z' }))).to.equal(true);
+  });
+});
+
+describe('readiness', () => {
+  const pool = (spec: Partial<Pool['spec']>, status: Partial<Pool['status']>) => readiness({ spec, status } as Pool);
+  it('is of the size asked for until the pool says how many it is to have', () => {
+    expect(pool({ replicas: 2 }, { readyReplicas: 0, desiredReplicas: 0 })).to.eql({ ready: 0, wanted: 2 });
+    expect(pool({ autoscaling: { minReplicas: 3, maxReplicas: 9 } }, {})).to.eql({ ready: 0, wanted: 3 });
+    expect(pool({ replicas: 2 }, { readyReplicas: 4, desiredReplicas: 5 })).to.eql({ ready: 4, wanted: 5 });
+  });
+  it('wants none of a pool of no clusters', () => {
+    expect(pool({ replicas: 0 }, { readyReplicas: 0, desiredReplicas: 0 }).wanted).to.equal(0);
   });
 });

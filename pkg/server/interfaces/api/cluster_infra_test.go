@@ -59,6 +59,7 @@ func TestClusterInfraRoutesAskForTheirAction(t *testing.T) {
 		// What it could follow matters only to who may change what it does.
 		{http.MethodGet, "/clusters/eu/blueprint", "cluster:update"},
 		{http.MethodPut, "/clusters/eu/blueprint", "cluster:update"},
+		{http.MethodDelete, "/clusters/eu", "cluster:delete"},
 		{http.MethodGet, "/blueprints", "cluster:list"},
 		{http.MethodGet, "/planes", "cluster:list"},
 		{http.MethodGet, "/pools", "cluster:list"},

@@ -12,26 +12,57 @@ import { PlaneMoves } from './planes';
 import { countOf, Preview, usePreview } from './preview';
 import type { Blueprint, RolloutDraft, Strategy } from './types';
 
-// Breaks says which clusters would lose what they require, and asks to go on all the same.
+// losesAny is whether a rollout takes planes away from applications that need them.
+export const losesAny = (preview: ReturnType<typeof usePreview>) =>
+  !!preview?.losses?.length || !!preview?.hiddenLosses;
+
+// Breaks says which clusters would lose what they require, and which applications a plane they need, and asks to go on all
+// the same.
 export const Breaks = (props: {
   breaks: ReturnType<typeof breaksOf>;
+  preview: ReturnType<typeof usePreview>;
   anyway: boolean;
   onChange: (anyway: boolean) => void;
 }) =>
-  props.breaks.length ? (
+  props.breaks.length || losesAny(props.preview) ? (
     <div className="op-notice tone-failed ci-breaks">
-      <strong>
-        <Translation>Other clusters require the current version</Translation>
-      </strong>
-      <ul>
-        {props.breaks.map((x) => (
-          <li key={`${x.cluster}/${x.of}/${x.version}`}>
-            {x.kind === 'ClusterPool' && `${t('Pool')} `}
-            <strong>{x.cluster}</strong> {x.blueprint && `(${x.blueprint}) `}
-            <Translation>needs</Translation> {x.of} {x.version}
-          </li>
-        ))}
-      </ul>
+      {!!props.breaks.length && (
+        <>
+          <strong>
+            <Translation>Other clusters require the current version</Translation>
+          </strong>
+          <ul>
+            {props.breaks.map((x) => (
+              <li key={`${x.cluster}/${x.of}/${x.version}`}>
+                {x.kind === 'ClusterPool' && `${t('Pool')} `}
+                <strong>{x.cluster}</strong> {x.blueprint && `(${x.blueprint}) `}
+                <Translation>needs</Translation> {x.of} {x.version}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {losesAny(props.preview) && (
+        <>
+          <strong>
+            <Translation>Applications need planes this version removes</Translation>
+          </strong>
+          <ul>
+            {(props.preview?.losses || []).map((x) => (
+              <li key={`${x.name}/${x.env}`} data-loses={x.name}>
+                <strong>{x.alias || x.name}</strong> {x.env && `(${x.env}) `}
+                <Translation>needs</Translation> {x.planes.join(', ')} <Translation>on</Translation>{' '}
+                {x.clusters.join(', ')}
+              </li>
+            ))}
+            {!!props.preview?.hiddenLosses && (
+              <li>
+                {t('Applications outside your projects')}: {props.preview.hiddenLosses}
+              </li>
+            )}
+          </ul>
+        </>
+      )}
       <Checkbox checked={props.anyway} onChange={props.onChange}>
         <Translation>Roll out anyway</Translation>
       </Checkbox>
@@ -51,9 +82,10 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
       .catch(unread);
   }, []);
   const breaks = breaksOf([{ b, revision }]);
-  const held = breaks.length > 0 && !anyway;
   const moved = b.clusters.filter((c) => !c.pinned && c.revision !== revision);
   const preview = usePreview(namespaceOf(b.metadata), revision ? [{ name: b.metadata.name, revision }] : []);
+  const breaking = breaks.length > 0 || losesAny(preview);
+  const held = breaking && !anyway;
   // Until it is known what would happen, or where that can't be read, those on another version are there to be moved.
   const none = preview?.changes ? !countOf(preview.changes, 'replaced', 'updated', 'waiting') : !moved.length;
   // A rollout goes by a strategy of its own namespace.
@@ -65,7 +97,7 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
       targetBlueprint: { name: b.metadata.name, revision },
       namespace: b.metadata.namespace,
       strategy: strategy || undefined,
-      breakRequirements: (breaks.length > 0 && anyway) || undefined,
+      breakRequirements: (breaking && anyway) || undefined,
     })
       .then((made) => {
         onClose();
@@ -82,7 +114,7 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
       targets: [{ name: b.metadata.name, revision }],
       namespace: b.metadata.namespace,
       strategy: strategy || undefined,
-      breakRequirements: (breaks.length > 0 && anyway) || undefined,
+      breakRequirements: (breaking && anyway) || undefined,
       steps: copied?.steps || [],
     };
     onClose();
@@ -151,7 +183,7 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
       )}
       <Preview of={preview} namespace={b.metadata.namespace} />
       <PlaneMoves b={b} from={moved.map((c) => c.revision)} to={revision} />
-      <Breaks breaks={breaks} anyway={anyway} onChange={setAnyway} />
+      <Breaks breaks={breaks} preview={preview} anyway={anyway} onChange={setAnyway} />
     </Dialog>
   );
 };
