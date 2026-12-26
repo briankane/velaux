@@ -119,7 +119,7 @@ func TestReconciliationNeedsTheController(t *testing.T) {
 
 func TestWithNoClusterToAskEveryCapabilityIsAssumed(t *testing.T) {
 	caps := controllerCapabilities(context.Background(), nil)
-	assert.Equal(t, apisv1.ControllerCapabilities{ReconcileInterval: true, WorkflowRestart: true, WorkflowLoops: true, GlobalSharedWorkflows: true}, caps)
+	assert.Equal(t, apisv1.ControllerCapabilities{ReconcileInterval: true, WorkflowRestart: true, WorkflowLoops: true, GlobalSharedWorkflows: true, ApplicationTriggers: true}, caps)
 }
 
 // needsNewerKubeVela asserts err refuses for the controller's version, naming
