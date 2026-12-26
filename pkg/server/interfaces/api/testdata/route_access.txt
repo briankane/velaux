@@ -129,7 +129,6 @@ hub GET /api/v1/cluster_infra/rollouts/{namespace}/{name} cluster:list
 hub GET /api/v1/cluster_infra/shared cluster:list
 hub GET /api/v1/cluster_infra/shared/{namespace}/{name} cluster:list
 hub GET /api/v1/cluster_infra/shared/{namespace}/{name}/graph cluster:list
-hub GET /api/v1/cluster_infra/shared/{namespace}/{name}/history cluster:list
 hub GET /api/v1/cluster_infra/shared/{namespace}/{name}/operations cluster:list
 hub GET /api/v1/cluster_infra/shared/{namespace}/{name}/operations/{operationName} cluster:list
 hub GET /api/v1/cluster_infra/shared/{namespace}/{name}/planes/{plane} cluster:list
@@ -330,6 +329,7 @@ hub POST /api/v1/cluster_infra/pools/{namespace}/{name}/operations/{operationNam
 hub POST /api/v1/cluster_infra/pools/{namespace}/{name}/operations/{operationName}/suspend cluster:operate
 hub POST /api/v1/cluster_infra/pools/{namespace}/{name}/operations/{operationName}/terminate cluster:operate
 hub POST /api/v1/cluster_infra/rollouts cluster:update
+hub POST /api/v1/cluster_infra/rollouts/preview cluster:list
 hub POST /api/v1/cluster_infra/rollouts/{namespace}/{name}/pause cluster:update
 hub POST /api/v1/cluster_infra/rollouts/{namespace}/{name}/resume cluster:update
 hub POST /api/v1/cluster_infra/rollouts/{namespace}/{name}/terminate cluster:update

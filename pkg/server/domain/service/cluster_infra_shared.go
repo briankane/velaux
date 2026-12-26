@@ -19,9 +19,10 @@ package service
 import (
 	"cmp"
 	"context"
-	"maps"
 	"slices"
+	"strings"
 
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
@@ -97,27 +98,27 @@ func (f *fleet) findShared(namespace, name string) (*v1beta1.SpokeCluster, error
 	return &f.spokes[i], nil
 }
 
-// showShared is show, with what only shared infrastructure has. The values it sets on its planes stay here: only their names go.
+// showShared is show, with what only shared infrastructure has.
 func (f *fleet) showShared(sc *v1beta1.SpokeCluster) *apisv1.FleetCluster {
 	out := f.show(sc, "")
 	si := f.shared[client.ObjectKeyFromObject(sc)]
-	out.Shared = &apisv1.SharedInfrastructure{DeletionPolicy: cmp.Or(si.Spec.DeletionPolicy, v1beta1.SharedDeletionPolicyDelete), RequiredBy: []apisv1.BlueprintBreak{}}
-	if v := si.Spec.Properties; v != nil {
-		planes, _ := decoded(v.Raw).(map[string]interface{})
-		for plane, set := range planes {
-			if names, _ := set.(map[string]interface{}); len(names) > 0 {
-				if out.Shared.Settings == nil {
-					out.Shared.Settings = map[string][]string{}
-				}
-				out.Shared.Settings[plane] = slices.Sorted(maps.Keys(names))
-			}
+	out.Shared = &apisv1.SharedInfrastructure{DeletionPolicy: cmp.Or(si.Spec.DeletionPolicy, v1beta1.SharedDeletionPolicyDelete),
+		Plane: f.showPlaneSpec(v1beta1.SharedInfrastructurePlane, si.Spec.Plane.Plane()), UsedBy: f.usersOf(si)}
+	return out
+}
+
+// usersOf is what uses si.
+func (f *fleet) usersOf(si *v1beta1.SharedInfrastructure) []apisv1.SharedInfrastructureUser {
+	out := []apisv1.SharedInfrastructureUser{}
+	for _, by := range f.requiring(si.Namespace).UsedBy(si.Name) {
+		user := apisv1.SharedInfrastructureUser{Name: by}
+		// The space tells a pool from a cluster of the same name.
+		if name, isPool := strings.CutPrefix(by, "pool "); isPool {
+			user = apisv1.SharedInfrastructureUser{Name: name, Kind: clusterPoolKind}
+		} else if f.shared[types.NamespacedName{Namespace: si.Namespace, Name: by}] != nil {
+			user.Kind = v1beta1.SharedInfrastructureKind
 		}
-	}
-	all := f.requiring(sc.Namespace)
-	for _, b := range all.Broken(sc, "", "") {
-		if by := breakOf(all, b); !slices.Contains(out.Shared.RequiredBy, by) {
-			out.Shared.RequiredBy = append(out.Shared.RequiredBy, by)
-		}
+		out = append(out, user)
 	}
 	return out
 }

@@ -28,6 +28,8 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"k8s.io/apimachinery/pkg/runtime"
+
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/common"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
@@ -38,10 +40,11 @@ import (
 )
 
 const (
-	// planesPath and requiresPath are what a plane's properties read the planes before it, and the clusters its blueprint
-	// requires, by.
+	// planesPath, requiresPath and sharedPath are what properties read the planes before them, the clusters that the blueprint
+	// requires, and shared infrastructure by.
 	planesPath   = "context.planes."
 	requiresPath = "context.requires."
+	sharedPath   = "context.shared."
 )
 
 func (s *clusterInfraServiceImpl) Graph(ctx context.Context, name string) (*apisv1.FleetGraph, error) {
@@ -54,7 +57,7 @@ func (s *clusterInfraServiceImpl) Graph(ctx context.Context, name string) (*apis
 // choice is which clusters and shared infrastructure a graph has.
 type choice func(sc *v1beta1.SpokeCluster) bool
 
-// around chooses what find has, with what it requires and what requires it.
+// around chooses what find has, with what it uses and what uses it.
 func around(find func(*fleet) (*v1beta1.SpokeCluster, error)) func(*fleet) (choice, error) {
 	return func(f *fleet) (choice, error) {
 		sc, err := find(f)
@@ -62,7 +65,7 @@ func around(find func(*fleet) (*v1beta1.SpokeCluster, error)) func(*fleet) (choi
 			return nil, err
 		}
 		return func(o *v1beta1.SpokeCluster) bool {
-			return o.UID == sc.UID || o.Namespace == sc.Namespace && (requires(o, sc.Name) || requires(sc, o.Name))
+			return o.UID == sc.UID || o.Namespace == sc.Namespace && (uses(o, sc) || uses(sc, o))
 		}, nil
 	}
 }
@@ -72,10 +75,6 @@ func (s *clusterInfraServiceImpl) graphOf(ctx context.Context, choose func(*flee
 	f, clusters, err := s.all(ctx)
 	if err != nil {
 		return nil, err
-	}
-	var planes v1beta1.ClusterPlaneRevisionList
-	if err := s.KubeClient.List(ctx, &planes); err != nil {
-		return nil, clusterInfraError(err)
 	}
 	for i := range f.spokes {
 		if sc := &f.spokes[i]; clusterrequires.IsShared(sc) {
@@ -101,9 +100,8 @@ func (s *clusterInfraServiceImpl) graphOf(ctx context.Context, choose func(*flee
 		})
 	}
 	out := &apisv1.FleetGraph{Clusters: clusters, Flows: []apisv1.PlaneFlow{}}
-	published := byKey(planes.Items)
 	for i := range spokes {
-		out.Flows = append(out.Flows, f.flows(&spokes[i], published)...)
+		out.Flows = append(out.Flows, f.flows(&spokes[i])...)
 	}
 	return out, nil
 }
@@ -115,26 +113,83 @@ func requires(sc *v1beta1.SpokeCluster, name string) bool {
 	})
 }
 
-// flows is what the planes of the revision sc is on read, of each other and of the clusters it requires. The expressions are
-// those of the published planes, and the values what the hub last read of the outputs.
-func (f *fleet) flows(sc *v1beta1.SpokeCluster, published planeRevisions) []apisv1.PlaneFlow {
+// uses is whether sc has something of o, a cluster that it requires or shared infrastructure.
+func uses(sc, o *v1beta1.SpokeCluster) bool {
+	if !clusterrequires.IsShared(o) {
+		return requires(sc, o.Name)
+	}
+	for _, ref := range sc.Spec.Shared {
+		if ref.Name == o.Name {
+			return true
+		}
+	}
+	return slices.ContainsFunc(sc.Status.Shared, func(u v1beta1.SharedInfrastructureUse) bool { return u.Infrastructure == o.Name })
+}
+
+// planeReading is what a plane is given: given is the values of its parameters that are set, inPlace those that can be changed on
+// a cluster that it made, and reads every expression in it and in them.
+type planeReading struct {
+	name    string
+	given   map[string]interface{}
+	inPlace []string
+	reads   []read
+}
+
+// readings is every plane that sc has, or is to have by the revision it is on, with what each reads. A cluster's planes are given
+// some by the blueprint and some by the cluster.
+func (f *fleet) readings(sc *v1beta1.SpokeCluster) []planeReading {
+	if si := f.shared[client.ObjectKeyFromObject(sc)]; clusterrequires.IsShared(sc) && si != nil {
+		return []planeReading{{name: v1beta1.SharedInfrastructurePlane, reads: readsOf(si.Spec.Plane.Components)}}
+	}
 	rev := f.revisionOf(sc)
 	if rev == nil {
 		return nil
 	}
+	return f.readingsOf(rev, sc.Spec.Properties, func(v1beta1.ClusterPlaneSpec) bool { return true })
+}
+
+// readingsOf is the planes of rev that want has, with what each reads where a cluster sets properties.
+func (f *fleet) readingsOf(rev *v1beta1.ClusterBlueprintRevision, properties *runtime.RawExtension, want func(v1beta1.ClusterPlaneSpec) bool) []planeReading {
+	var set map[string]interface{}
+	if properties != nil {
+		set, _ = decoded(properties.Raw).(map[string]interface{})
+	}
+	var out []planeReading
+	for _, p := range rev.Spec.Blueprint.Planes {
+		plane := f.planes[types.NamespacedName{Namespace: rev.Namespace, Name: p.Ref.Revision}]
+		if plane == nil || !want(plane.Spec.Plane) {
+			continue
+		}
+		given := map[string]interface{}{}
+		if p.Properties != nil {
+			if of, ok := decoded(p.Properties.Raw).(map[string]interface{}); ok {
+				given = of
+			}
+		}
+		own, _ := set[p.Name].(map[string]interface{})
+		maps.Copy(given, own)
+		at := planeReading{name: p.Name, given: given}
+		if in := plane.Spec.Plane.InPlace; in != nil {
+			at.inPlace = in.Parameters
+		}
+		at.reads = append(readsOf(plane.Spec.Plane.Components), readsIn("parameter", given)...)
+		out = append(out, at)
+	}
+	return out
+}
+
+// flows is what the planes of sc read, of each other, of the clusters it requires and of shared infrastructure. The expressions
+// are those that are written, and the values what the hub last read of the outputs.
+func (f *fleet) flows(sc *v1beta1.SpokeCluster) []apisv1.PlaneFlow {
 	made := map[string]map[string]string{}
 	for _, p := range sc.Status.Planes {
 		made[p.Name] = p.Outputs
 	}
 	var out flowList
-	for _, p := range rev.Spec.Blueprint.Planes {
-		plane := published[types.NamespacedName{Namespace: sc.Namespace, Name: p.Ref.Revision}]
-		if plane == nil {
-			continue
-		}
-		to := apisv1.PlaneFlowEnd{Of: sc.Name, Plane: p.Name}
+	for _, p := range f.readings(sc) {
+		to := apisv1.PlaneFlowEnd{Of: sc.Name, Plane: p.name}
 		add := func(from apisv1.PlaneFlowEnd, item apisv1.PlaneFlowItem) { out.add(from, to, item) }
-		for _, r := range readsOf(plane.Spec.Plane.Components) {
+		for _, r := range p.reads {
 			if path, ok := strings.CutPrefix(r.path, planesPath); ok {
 				// An output's name has no dot in it, so what comes after a second one is not read.
 				if parts := strings.Split(path, "."); len(parts) >= 2 {
@@ -144,10 +199,30 @@ func (f *fleet) flows(sc *v1beta1.SpokeCluster, published planeRevisions) []apis
 			}
 			if path, ok := strings.CutPrefix(r.path, requiresPath); ok {
 				requiredReads(sc, on(sc), path, r.property, add)
+				continue
+			}
+			if path, ok := strings.CutPrefix(r.path, sharedPath); ok {
+				sharedReads(sc, path, r, add)
 			}
 		}
 	}
 	return out
+}
+
+// sharedReads adds what r, whose path after context.shared is path, reads of the shared infrastructure that sc uses.
+func sharedReads(sc *v1beta1.SpokeCluster, path string, r read, add func(apisv1.PlaneFlowEnd, apisv1.PlaneFlowItem)) {
+	alias, output, _ := strings.Cut(path, ".")
+	ref, ok := sc.Spec.Shared[alias]
+	if !ok || output == "" {
+		return
+	}
+	item := apisv1.PlaneFlowItem{Read: r.path, Property: r.property}
+	for _, u := range sc.Status.Shared {
+		if u.Name == alias && u.Infrastructure == ref.Name {
+			item.Value = u.Outputs[output]
+		}
+	}
+	add(apisv1.PlaneFlowEnd{Of: ref.Name, Plane: v1beta1.SharedInfrastructurePlane}, item)
 }
 
 // flowList is flows with one for each pair of planes, which has every item between them once.

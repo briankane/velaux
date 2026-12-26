@@ -21,6 +21,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -28,6 +29,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/klog/v2"
@@ -36,6 +38,7 @@ import (
 	prismclusterv1alpha1 "github.com/kubevela/prism/pkg/apis/cluster/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
+	"github.com/oam-dev/kubevela/pkg/oam/clusterplane"
 	"github.com/oam-dev/kubevela/pkg/oam/clusterrequires"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 
@@ -75,7 +78,6 @@ type ClusterInfraService interface {
 	SharedInfrastructureResource(ctx context.Context, namespace, name string, ref apisv1.PlaneResourceRef) (*apisv1.PlaneResourceDetail, error)
 	SharedInfrastructurePlane(ctx context.Context, namespace, name, plane string) (*apisv1.PlaneDetail, error)
 	ActOnSharedInfrastructurePlane(ctx context.Context, namespace, name, plane string, act apisv1.PlaneWorkflowAct) error
-	SharedInfrastructureHistory(ctx context.Context, namespace, name string) (*apisv1.ClusterHistory, error)
 	SharedInfrastructureYAML(ctx context.Context, namespace, name string) (*apisv1.ClusterInfraYAML, error)
 
 	// ListBlueprintChoices is the blueprints a cluster can follow.
@@ -118,6 +120,8 @@ type ClusterInfraService interface {
 	ListClusterRollouts(ctx context.Context) (*apisv1.ListClusterRolloutsResponse, error)
 	// DetailClusterRollout is one rollout, with those that its steps started.
 	DetailClusterRollout(ctx context.Context, namespace, name string) (*apisv1.ClusterRollout, error)
+	// PreviewClusterRollout is what a rollout to request would do now.
+	PreviewClusterRollout(ctx context.Context, request apisv1.PreviewClusterRolloutRequest) (*apisv1.ClusterRolloutPreview, error)
 	StartClusterRollout(ctx context.Context, request apisv1.StartClusterRolloutRequest) (*apisv1.ClusterInfraRef, error)
 	// ActOnClusterRollout does act to a rollout. KubeVela may not have done it yet.
 	ActOnClusterRollout(ctx context.Context, namespace, name string, act apisv1.ClusterRolloutAct, step string) error
@@ -156,6 +160,7 @@ type fleet struct {
 	revisions  map[types.NamespacedName]*v1beta1.ClusterBlueprintRevision
 	blueprints map[types.NamespacedName]*v1beta1.ClusterBlueprint
 	rollouts   map[types.UID]*v1beta1.ClusterRollout
+	planes     planeRevisions
 }
 
 func (s *clusterInfraServiceImpl) fleet(ctx context.Context) (*fleet, error) {
@@ -164,7 +169,8 @@ func (s *clusterInfraServiceImpl) fleet(ctx context.Context) (*fleet, error) {
 	var blueprints v1beta1.ClusterBlueprintList
 	var rollouts v1beta1.ClusterRolloutList
 	var pools v1beta1.ClusterPoolList
-	for _, l := range []client.ObjectList{&spokes, &revisions, &blueprints, &rollouts, &pools} {
+	var planes v1beta1.ClusterPlaneRevisionList
+	for _, l := range []client.ObjectList{&spokes, &revisions, &blueprints, &rollouts, &pools, &planes} {
 		if err := s.KubeClient.List(ctx, l); err != nil {
 			return nil, clusterInfraError(err)
 		}
@@ -177,7 +183,7 @@ func (s *clusterInfraServiceImpl) fleet(ctx context.Context) (*fleet, error) {
 	for i := range shared.Items {
 		spokes.Items = append(spokes.Items, *clusterrequires.Shared(&shared.Items[i]))
 	}
-	f := &fleet{spokes: spokes.Items, shared: byKey(shared.Items), pools: pools.Items, revisions: byKey(revisions.Items), blueprints: byKey(blueprints.Items), rollouts: map[types.UID]*v1beta1.ClusterRollout{}}
+	f := &fleet{spokes: spokes.Items, shared: byKey(shared.Items), pools: pools.Items, revisions: byKey(revisions.Items), blueprints: byKey(blueprints.Items), rollouts: map[types.UID]*v1beta1.ClusterRollout{}, planes: byKey(planes.Items)}
 	for i := range rollouts.Items {
 		f.rollouts[rollouts.Items[i].UID] = &rollouts.Items[i]
 	}
@@ -206,13 +212,85 @@ func (f *fleet) revisionOf(sc *v1beta1.SpokeCluster) *v1beta1.ClusterBlueprintRe
 	return f.revisions[types.NamespacedName{Namespace: sc.Namespace, Name: on(sc)}]
 }
 
-// withoutRuns is planes without how each is deployed, which its own page has.
+// withoutRuns is planes without how each is deployed, which its own page has, and without what each was given, which can be a
+// password.
 func withoutRuns(planes []v1beta1.SpokeClusterPlane) []v1beta1.SpokeClusterPlane {
 	out := slices.Clone(planes)
 	for i := range out {
-		out[i].Run = nil
+		out[i].Run, out[i].Given = nil, nil
 	}
 	return out
+}
+
+// kindOf is what sc is where that is not a cluster.
+func kindOf(sc *v1beta1.SpokeCluster) string {
+	if clusterrequires.IsShared(sc) {
+		return v1beta1.SharedInfrastructureKind
+	}
+	return ""
+}
+
+// showSpec is spec without how to sign in to the cluster, and with only the names of what it sets.
+func showSpec(spec v1beta1.SpokeClusterSpec) apisv1.FleetClusterSpec {
+	return apisv1.FleetClusterSpec{Mode: spec.Mode, BlueprintRef: spec.BlueprintRef, Shared: spec.Shared, Properties: propertyNames(spec.Properties)}
+}
+
+// propertyNames is the names of what properties sets on each plane that it sets anything on.
+func propertyNames(properties *runtime.RawExtension) map[string][]string {
+	if properties == nil {
+		return nil
+	}
+	out := map[string][]string{}
+	planes, _ := decoded(properties.Raw).(map[string]interface{})
+	for plane, set := range planes {
+		if names, _ := set.(map[string]interface{}); len(names) > 0 {
+			out[plane] = slices.Sorted(maps.Keys(names))
+		}
+	}
+	return out
+}
+
+// showPublished is a published blueprint without the values it sets.
+func (f *fleet) showPublished(rev *v1beta1.ClusterBlueprintRevision) *apisv1.FleetBlueprint {
+	b := rev.Spec.Blueprint
+	out := &apisv1.FleetBlueprint{Description: b.Description, Requires: b.Requires, Planes: []apisv1.FleetBlueprintPlane{}, Kubernetes: f.kubernetes(rev.Namespace, b)}
+	for _, p := range b.Planes {
+		out.Planes = append(out.Planes, f.showBlueprintPlane(rev.Namespace, p))
+	}
+	return out
+}
+
+func (f *fleet) showBlueprintPlane(namespace string, p v1beta1.ClusterBlueprintPlane) apisv1.FleetBlueprintPlane {
+	out := apisv1.FleetBlueprintPlane{Name: p.Name, Ref: p.Ref, DependsOn: p.DependsOn}
+	if r := f.planeAt(namespace, p.Ref); r != nil {
+		out.Stage = r.Spec.Plane.StageOf()
+	}
+	return out
+}
+
+// planeAt is the version that ref names or, where it names none, the newest.
+func (f *fleet) planeAt(namespace string, ref v1beta1.BlueprintReference) *v1beta1.ClusterPlaneRevision {
+	if ref.Revision != "" {
+		return f.planes[types.NamespacedName{Namespace: namespace, Name: ref.Revision}]
+	}
+	var newest *v1beta1.ClusterPlaneRevision
+	for _, r := range f.planes {
+		if r.Namespace == namespace && r.Name == kvtenancy.RevisionName(ref.Name, r.Spec.Version) && (newest == nil || byVersion(r.Spec.Version, newest.Spec.Version) > 0) {
+			newest = r
+		}
+	}
+	return newest
+}
+
+// kubernetes is the lowest version of it that will do for b and its Deploy planes, or "".
+func (f *fleet) kubernetes(namespace string, b v1beta1.ClusterBlueprintSpec) string {
+	needs, _ := clusterplane.NeedsKubernetes(b, func(p v1beta1.ClusterBlueprintPlane) (*v1beta1.ClusterPlaneRevision, error) {
+		if r := f.planeAt(namespace, p.Ref); r != nil {
+			return r, nil
+		}
+		return nil, bcode.ErrNoSuchClusterPlane
+	})
+	return needs.Needs
 }
 
 // show is a cluster as the screens have it. What it leaves out of the SpokeCluster is left out on purpose: spec.credential,
@@ -220,13 +298,14 @@ func withoutRuns(planes []v1beta1.SpokeClusterPlane) []v1beta1.SpokeClusterPlane
 func (f *fleet) show(sc *v1beta1.SpokeCluster, alias string) *apisv1.FleetCluster {
 	st := sc.Status
 	out := &apisv1.FleetCluster{
-		Kind:     clusterrequires.KindOf(sc),
+		Kind:     kindOf(sc),
 		Metadata: apisv1.FleetMeta{Name: sc.Name, Namespace: sc.Namespace, CreationTimestamp: &sc.CreationTimestamp, Labels: sc.Labels, Deleting: sc.DeletionTimestamp != nil},
-		Spec:     apisv1.FleetClusterSpec{BlueprintRef: sc.Spec.BlueprintRef},
+		Spec:     showSpec(sc.Spec),
 		Status: apisv1.FleetClusterStatus{
 			Connection: st.Connection, Conditions: st.Conditions, LastProbeTime: st.LastProbeTime, Cloud: st.Cloud,
 			AssignedBlueprint: st.AssignedBlueprint, DispatchedRevision: st.DispatchedRevision, Health: st.Health,
 			Planes: withoutRuns(st.Planes), Rollout: st.Rollout, Requirements: st.Requirements, Triggers: st.Triggers,
+			Shared: st.Shared, NeedsReplacement: st.NeedsReplacement,
 		},
 		Alias: alias,
 	}
@@ -240,11 +319,7 @@ func (f *fleet) show(sc *v1beta1.SpokeCluster, alias string) *apisv1.FleetCluste
 		}
 	}
 	if rev := f.revisionOf(sc); rev != nil {
-		b := rev.Spec.Blueprint
-		out.Blueprint = &apisv1.FleetBlueprint{Description: b.Description, Requires: b.Requires, Planes: []apisv1.FleetBlueprintPlane{}}
-		for _, p := range b.Planes {
-			out.Blueprint.Planes = append(out.Blueprint.Planes, apisv1.FleetBlueprintPlane{Name: p.Name, Ref: p.Ref, DependsOn: p.DependsOn})
-		}
+		out.Blueprint = f.showPublished(rev)
 	}
 	if ref := sc.Spec.BlueprintRef; ref != nil {
 		if b := f.blueprints[types.NamespacedName{Namespace: sc.Namespace, Name: ref.Name}]; b != nil {

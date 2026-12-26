@@ -29,22 +29,13 @@ import (
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 )
 
+// ClusterHistory finds a cluster in a rollout by its UID, which no other of its name has.
 func (s *clusterInfraServiceImpl) ClusterHistory(ctx context.Context, name string) (*apisv1.ClusterHistory, error) {
-	return s.historyOf(ctx, func(f *fleet) (*v1beta1.SpokeCluster, error) { return f.find(name) })
-}
-
-func (s *clusterInfraServiceImpl) SharedInfrastructureHistory(ctx context.Context, namespace, name string) (*apisv1.ClusterHistory, error) {
-	return s.historyOf(ctx, func(f *fleet) (*v1beta1.SpokeCluster, error) { return f.findShared(namespace, name) })
-}
-
-// historyOf is what each rollout that is kept did to the cluster or shared infrastructure that find has. A rollout knows it by
-// its UID, which no other of its name has.
-func (s *clusterInfraServiceImpl) historyOf(ctx context.Context, find func(*fleet) (*v1beta1.SpokeCluster, error)) (*apisv1.ClusterHistory, error) {
 	f, err := s.fleet(ctx)
 	if err != nil {
 		return nil, err
 	}
-	sc, err := find(f)
+	sc, err := f.find(name)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +75,7 @@ func (s *clusterInfraServiceImpl) historyOf(ctx context.Context, find func(*flee
 	})
 	settings := settingNumbers{}
 	for _, r := range named {
-		out.Revisions[r.Name] = settings.show(r.Spec.Blueprint)
+		out.Revisions[r.Name] = f.showBlueprintSpec(r.Namespace, r.Spec.Blueprint, settings)
 	}
 	return out, nil
 }

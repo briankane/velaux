@@ -65,10 +65,17 @@ type FleetCluster struct {
 // SharedInfrastructure is what is shown of a SharedInfrastructure beyond what it has in common with a cluster.
 type SharedInfrastructure struct {
 	DeletionPolicy v1beta1.SharedDeletionPolicy `json:"deletionPolicy"`
-	// Settings names the values that it sets on each plane, by the plane's name. A value can be a password, so none is here.
-	Settings map[string][]string `json:"settings,omitempty"`
-	// RequiredBy are the clusters and pools that keep it from being deleted, with the versions each requires.
-	RequiredBy []BlueprintBreak `json:"requiredBy"`
+	// Plane is what it is made of. Its name, where a cluster's planes have theirs, is v1beta1.SharedInfrastructurePlane.
+	Plane ClusterPlaneSpec `json:"plane"`
+	// UsedBy are the clusters, pools and other shared infrastructure that keep it from being deleted.
+	UsedBy []SharedInfrastructureUser `json:"usedBy"`
+}
+
+// SharedInfrastructureUser is what uses shared infrastructure.
+type SharedInfrastructureUser struct {
+	Name string `json:"name"`
+	// Kind is ClusterPool or SharedInfrastructure where it is that, and not set for a cluster.
+	Kind string `json:"kind,omitempty"`
 }
 
 // ListSharedInfrastructureResponse is every SharedInfrastructure.
@@ -78,7 +85,12 @@ type ListSharedInfrastructureResponse struct {
 
 // FleetClusterSpec is what is shown of a SpokeCluster's spec.
 type FleetClusterSpec struct {
+	Mode         v1beta1.SpokeClusterMode    `json:"mode,omitempty"`
 	BlueprintRef *v1beta1.BlueprintReference `json:"blueprintRef,omitempty"`
+	// Shared names the shared infrastructure it uses, by the name its planes read each by.
+	Shared map[string]v1beta1.SharedInfrastructureReference `json:"shared,omitempty"`
+	// Properties names the parameters that it sets on each plane, by the plane's name. A value can be a password, so none is here.
+	Properties map[string][]string `json:"properties,omitempty"`
 }
 
 // FleetClusterStatus is what is shown of a SpokeCluster's status.
@@ -95,6 +107,9 @@ type FleetClusterStatus struct {
 	Rollout            *v1beta1.SpokeClusterRollout      `json:"rollout,omitempty"`
 	Requirements       []v1beta1.SpokeClusterRequirement `json:"requirements,omitempty"`
 	Triggers           []v1beta1.SpokeClusterTrigger     `json:"triggers,omitempty"`
+	Shared             []v1beta1.SharedInfrastructureUse `json:"shared,omitempty"`
+	// NeedsReplacement is why it takes a new cluster to have what it is set to.
+	NeedsReplacement string `json:"needsReplacement,omitempty"`
 	// Operations are the phases of the Operations that the triggers started, by name, of those that are still kept. A list
 	// leaves them out.
 	Operations map[string]v2alpha1.OperationPhase `json:"operations,omitempty"`
@@ -119,6 +134,8 @@ type FleetBlueprint struct {
 	Description string                                `json:"description,omitempty"`
 	Requires    []v1beta1.ClusterBlueprintRequirement `json:"requires,omitempty"`
 	Planes      []FleetBlueprintPlane                 `json:"planes"`
+	// Kubernetes is the lowest version of it that will do for the blueprint and its Deploy planes.
+	Kubernetes string `json:"kubernetes,omitempty"`
 }
 
 // FleetBlueprintPlane is a plane of a published ClusterBlueprint.
@@ -126,6 +143,8 @@ type FleetBlueprintPlane struct {
 	Name      string                     `json:"name"`
 	Ref       v1beta1.BlueprintReference `json:"ref"`
 	DependsOn []string                   `json:"dependsOn,omitempty"`
+	// Stage is left out where the plane is not there to say.
+	Stage v1beta1.ClusterPlaneStage `json:"stage,omitempty"`
 }
 
 // ListFleetClustersResponse is every cluster joined to the hub.
@@ -333,7 +352,7 @@ type ClusterInfraYAML struct {
 	Hidden bool   `json:"hidden,omitempty"`
 }
 
-// ClusterHistory is what rollouts did to a cluster or to shared infrastructure.
+// ClusterHistory is what rollouts did to a cluster.
 type ClusterHistory struct {
 	// Entries are the newest first.
 	Entries []ClusterHistoryEntry `json:"entries"`
@@ -416,6 +435,8 @@ type ClusterBlueprintSpec struct {
 	Description string                                `json:"description,omitempty"`
 	Requires    []v1beta1.ClusterBlueprintRequirement `json:"requires,omitempty"`
 	Planes      []ClusterBlueprintPlane               `json:"planes"`
+	// Kubernetes is the lowest version of it that will do for the blueprint and its Deploy planes.
+	Kubernetes string `json:"kubernetes,omitempty"`
 }
 
 // ClusterBlueprintPlane is a plane of a published ClusterBlueprint. Settings names the values that the blueprint sets on it. A
@@ -429,8 +450,6 @@ type ClusterBlueprintPlane struct {
 // BlueprintCluster is a cluster that follows a blueprint.
 type BlueprintCluster struct {
 	Name string `json:"name"`
-	// Kind is SharedInfrastructure where it is that, and not set for a cluster.
-	Kind string `json:"kind,omitempty"`
 	// Revision is the one it is on. It is left out for a cluster that is on none of this blueprint yet.
 	Revision string `json:"revision,omitempty"`
 	// Pinned is a cluster that names its revision, which rollouts pass over.
@@ -450,7 +469,7 @@ type BlueprintRequiredBy struct {
 // follows itself.
 type BlueprintBreak struct {
 	Cluster string `json:"cluster"`
-	// Kind is ClusterPool or SharedInfrastructure where it is that, and not set for a cluster.
+	// Kind is ClusterPool where it is that, and not set for a cluster.
 	Kind      string `json:"kind,omitempty"`
 	Blueprint string `json:"blueprint"`
 	Version   string `json:"version"`
@@ -485,10 +504,15 @@ type ClusterPlaneRevision struct {
 
 // ClusterPlaneSpec is what is shown of a published ClusterPlane: what it sets up by name, and not what with.
 type ClusterPlaneSpec struct {
-	Description string                  `json:"description,omitempty"`
-	Namespace   string                  `json:"namespace,omitempty"`
-	Components  []ClusterPlaneComponent `json:"components"`
-	Policies    []PlanePolicy           `json:"policies,omitempty"`
+	Description string                    `json:"description,omitempty"`
+	Stage       v1beta1.ClusterPlaneStage `json:"stage"`
+	// InPlace is which changes to a Provision plane a cluster can take without being replaced.
+	InPlace *v1beta1.ClusterPlaneInPlace `json:"inPlace,omitempty"`
+	// Kubernetes is the lowest version of it that will do, of the hub for a Provision plane.
+	Kubernetes string                  `json:"kubernetes,omitempty"`
+	Namespace  string                  `json:"namespace,omitempty"`
+	Components []ClusterPlaneComponent `json:"components"`
+	Policies   []PlanePolicy           `json:"policies,omitempty"`
 	// Workflow is its own, or the one it is set up by without one.
 	Workflow *ClusterPlaneWorkflow `json:"workflow,omitempty"`
 	// Reads are what its components read of each other, of its sources and of other planes.
@@ -564,9 +588,7 @@ type PlaneUse struct {
 
 // PlaneCluster is a cluster that has a plane, and which revision.
 type PlaneCluster struct {
-	Name string `json:"name"`
-	// Kind is SharedInfrastructure where it is that, and not set for a cluster.
-	Kind     string `json:"kind,omitempty"`
+	Name     string `json:"name"`
 	Revision string `json:"revision"`
 }
 
@@ -575,12 +597,16 @@ type ListClusterPlanesResponse struct {
 	Planes []*ClusterPlane `json:"planes"`
 }
 
-// ClusterPool is a pool of clusters. Of the template that they are made from it has the blueprint alone: the rest says how a
-// cluster is made and signed in to.
+// ClusterPool is a pool of clusters. Of the template that they are made from it leaves out what a value can be a password in.
 type ClusterPool struct {
 	Metadata FleetMeta         `json:"metadata"`
 	Spec     ClusterPoolSpec   `json:"spec"`
 	Status   ClusterPoolStatus `json:"status"`
+	// Blueprint is the version that a new cluster starts on, and Revision its name.
+	Blueprint *FleetBlueprint `json:"blueprint,omitempty"`
+	Revision  string          `json:"revision,omitempty"`
+	// Shared is what the shared infrastructure that its template names has now.
+	Shared []v1beta1.SharedInfrastructureUse `json:"shared,omitempty"`
 }
 
 // ClusterPoolSpec is how many clusters a pool has: Replicas, or what Autoscaling keeps it within.
@@ -599,7 +625,7 @@ type ClusterPoolAutoscaling struct {
 	ScaleDownAfter *metav1.Duration `json:"scaleDownAfter,omitempty"`
 }
 
-// ClusterPoolTemplate is what is shown of what a pool's clusters are made from.
+// ClusterPoolTemplate is what is shown of the template of a pool's clusters.
 type ClusterPoolTemplate struct {
 	Spec FleetClusterSpec `json:"spec"`
 }
@@ -734,6 +760,48 @@ type StartClusterRolloutRequest struct {
 	Steps             []WorkflowStep                 `json:"steps,omitempty" optional:"true"`
 	BreakRequirements bool                           `json:"breakRequirements,omitempty" optional:"true"`
 }
+
+// PreviewClusterRolloutRequest is what a rollout would move clusters to.
+type PreviewClusterRolloutRequest struct {
+	Namespace string `json:"namespace,omitempty" optional:"true"`
+	// Targets are blueprints. One with no revision is its newest.
+	Targets []v1beta1.ClusterRolloutTarget `json:"targets"`
+}
+
+// ClusterRolloutPreview is what a rollout started now would do.
+type ClusterRolloutPreview struct {
+	Changes []ClusterRolloutPreviewChange `json:"changes"`
+}
+
+// ClusterRolloutPreviewChange is what becomes of a cluster, or of those of a pool that the same becomes of.
+type ClusterRolloutPreviewChange struct {
+	Name string `json:"name"`
+	// Kind is ClusterPool where it is that, and not set for a cluster.
+	Kind      string `json:"kind,omitempty"`
+	Blueprint string `json:"blueprint"`
+	Clusters  int    `json:"clusters"`
+	// From is the version that they are on.
+	From string                      `json:"from,omitempty"`
+	What ClusterRolloutPreviewAction `json:"what"`
+	// Why says more of it, where there is more to say.
+	Why string `json:"why,omitempty"`
+}
+
+// ClusterRolloutPreviewAction is what a rollout does with a cluster.
+type ClusterRolloutPreviewAction string
+
+const (
+	// RolloutReplaces has the pool make a new cluster and delete this one.
+	RolloutReplaces ClusterRolloutPreviewAction = "replaced"
+	// RolloutUpdates changes the cluster as it is.
+	RolloutUpdates ClusterRolloutPreviewAction = "updated"
+	// RolloutSkips leaves the cluster as it is.
+	RolloutSkips ClusterRolloutPreviewAction = "skipped"
+	// RolloutWaits holds the cluster until what it needs is there.
+	RolloutWaits ClusterRolloutPreviewAction = "waiting"
+	// RolloutFails can't move the cluster, and counts it as failed.
+	RolloutFails ClusterRolloutPreviewAction = "failed"
+)
 
 // ActOnClusterRolloutRequest names the step to resume. Left out, it is every one that waits.
 type ActOnClusterRolloutRequest struct {
@@ -909,17 +977,16 @@ type ClusterSpecVersion struct {
 type ClusterSetupToEdit struct {
 	Spec   json.RawMessage   `json:"spec"`
 	Labels map[string]string `json:"labels,omitempty"`
-	// ReadBy is, of shared infrastructure, the pools that make their clusters with values of it.
+	// ReadBy is, of shared infrastructure, the pools that make their clusters with outputs of it.
 	ReadBy []SharedInfrastructureReader `json:"readBy,omitempty"`
 	// Version is the object's as it was read, which a change to it is refused without.
 	Version string `json:"version"`
 }
 
-// SharedInfrastructureReader is a pool whose template reads outputs of shared infrastructure. Its clusters are replaced as they
-// change, unless Waits.
+// SharedInfrastructureReader is a pool whose Provision planes read outputs of shared infrastructure. Its clusters
+// can be replaced as they change, unless Waits.
 type SharedInfrastructureReader struct {
-	Pool string `json:"pool"`
-	// Reads are the outputs as plane.output.
+	Pool  string   `json:"pool"`
 	Reads []string `json:"reads"`
 	Waits bool     `json:"waits,omitempty"`
 }

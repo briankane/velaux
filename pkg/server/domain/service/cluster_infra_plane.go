@@ -34,6 +34,7 @@ import (
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/pkg/oam"
 	"github.com/oam-dev/kubevela/pkg/oam/clusterplane"
+	"github.com/oam-dev/kubevela/pkg/oam/clusterrequires"
 	oamutil "github.com/oam-dev/kubevela/pkg/oam/util"
 	"github.com/oam-dev/kubevela/pkg/workflow/operation"
 
@@ -118,13 +119,10 @@ func (s *clusterInfraServiceImpl) planeOf(ctx context.Context, find func(*fleet)
 	if err != nil {
 		return nil, err
 	}
-	var revisions v1beta1.ClusterPlaneRevisionList
-	if err := s.KubeClient.List(ctx, &revisions, client.InNamespace(sc.Namespace)); err != nil {
-		return nil, clusterInfraError(err)
-	}
-	published := byKey(revisions.Items)
 	var written v1beta1.ClusterPlaneSpec
-	if r := published[types.NamespacedName{Namespace: sc.Namespace, Name: f.planeRevision(sc, p)}]; r != nil {
+	if si := f.shared[client.ObjectKeyFromObject(sc)]; clusterrequires.IsShared(sc) && si != nil {
+		written = si.Spec.Plane.Plane()
+	} else if r := f.planes[types.NamespacedName{Namespace: sc.Namespace, Name: f.planeRevision(sc, p)}]; r != nil {
 		written = r.Spec.Plane
 	}
 	app, _, err := s.planeRun(ctx, sc, p, written)
@@ -133,7 +131,7 @@ func (s *clusterInfraServiceImpl) planeOf(ctx context.Context, find func(*fleet)
 	}
 
 	out := &apisv1.PlaneDetail{Name: p.Name, Revision: p.Revision, Phase: p.Phase, Message: p.Message, Namespace: sc.Namespace,
-		Components: []apisv1.PlaneDetailComponent{}, Reads: f.planeReads(sc, p.Name, written, published)}
+		Components: []apisv1.PlaneDetailComponent{}, Reads: f.planeReads(sc, p.Name, written)}
 	var services []common.ApplicationComponentStatus
 	if app != nil {
 		out.Workflow = planeWorkflow(app)
@@ -321,8 +319,8 @@ func (l *planeReadList) add(from, to apisv1.PlaneReadEnd, item apisv1.DataFlowIt
 }
 
 // planeReads is what the components of the plane name, as written, read on sc, and what its other planes read of them. What is
-// read of a cluster that the blueprint requires is on the graph of clusters.
-func (f *fleet) planeReads(sc *v1beta1.SpokeCluster, name string, written v1beta1.ClusterPlaneSpec, published planeRevisions) []apisv1.PlaneRead {
+// read of another cluster or of shared infrastructure is on the graph of clusters.
+func (f *fleet) planeReads(sc *v1beta1.SpokeCluster, name string, written v1beta1.ClusterPlaneSpec) []apisv1.PlaneRead {
 	outputs := map[string]map[string]string{}
 	for _, p := range sc.Status.Planes {
 		outputs[p.Name] = p.Outputs
@@ -366,7 +364,7 @@ func (f *fleet) planeReads(sc *v1beta1.SpokeCluster, name string, written v1beta
 	for _, o := range written.Outputs {
 		from[o.Name] = o.ValueFrom.Component
 	}
-	for _, flow := range f.flows(sc, published) {
+	for _, flow := range f.flows(sc) {
 		if flow.From != (apisv1.PlaneFlowEnd{Of: sc.Name, Plane: name}) || flow.To.Of != sc.Name || flow.To.Plane == name {
 			continue
 		}

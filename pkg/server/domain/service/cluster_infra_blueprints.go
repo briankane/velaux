@@ -70,17 +70,12 @@ func (s *clusterInfraServiceImpl) DetailClusterBlueprint(ctx context.Context, na
 	if b == nil {
 		return nil, bcode.ErrNoSuchClusterBlueprint
 	}
-	var planes v1beta1.ClusterPlaneRevisionList
-	if err := s.KubeClient.List(ctx, &planes); err != nil {
-		return nil, clusterInfraError(err)
-	}
-	published := byKey(planes.Items)
 	out := f.showBlueprint(b)
 	out.Unpublished.ClusterSpecPublication = blueprintPublication(b, f.versionsOf(namespace, name))
 	s.mayChange(ctx, b, &out.Unpublished.ClusterSpecPublication)
 	for i := range out.Revisions {
 		r := &out.Revisions[i]
-		r.Flows = f.blueprintFlows(b, f.revisions[types.NamespacedName{Namespace: namespace, Name: r.Name}], published)
+		r.Flows = f.blueprintFlows(b, f.revisions[types.NamespacedName{Namespace: namespace, Name: r.Name}], f.planes)
 	}
 	return out, nil
 }
@@ -129,7 +124,7 @@ func breakOf(all clusterrequires.Fleet, b clusterrequires.Break) apisv1.Blueprin
 			ref = all.Pools[i].Spec.Template.Spec.BlueprintRef
 		}
 	} else if by, err := oneNamed(all.Clusters, b.By); err == nil {
-		out.Kind, ref = clusterrequires.KindOf(by), by.Spec.BlueprintRef
+		ref = by.Spec.BlueprintRef
 	}
 	if ref != nil {
 		out.Blueprint = ref.Name
@@ -151,17 +146,17 @@ func (f *fleet) showBlueprint(b *v1beta1.ClusterBlueprint) *apisv1.ClusterBluepr
 	// The oldest is numbered first, so its settings are 1 and the numbers go up from there.
 	for i, r := range slices.Backward(versions) {
 		out.Revisions[i] = apisv1.ClusterBlueprintRevision{
-			Name: r.Name, Version: r.Spec.Version, Created: r.CreationTimestamp, Spec: settings.show(r.Spec.Blueprint),
+			Name: r.Name, Version: r.Spec.Version, Created: r.CreationTimestamp, Spec: f.showBlueprintSpec(b.Namespace, r.Spec.Blueprint, settings),
 			Breaks: breaks(all, b.Name, r.Name),
 		}
 	}
-	out.Unpublished.Spec = settings.show(b.Spec)
+	out.Unpublished.Spec = f.showBlueprintSpec(b.Namespace, b.Spec, settings)
 	for i := range near {
 		sc := &near[i]
 		if !follows(sc, b.Name) {
 			continue
 		}
-		c := apisv1.BlueprintCluster{Name: sc.Name, Kind: clusterrequires.KindOf(sc), Pinned: sc.Spec.BlueprintRef.Revision != "", Health: clusterHealth(sc)}
+		c := apisv1.BlueprintCluster{Name: sc.Name, Pinned: sc.Spec.BlueprintRef.Revision != "", Health: clusterHealth(sc)}
 		if at := on(sc); clusterrequires.VersionOf(b.Name, at) != "" {
 			c.Revision = at
 		}
@@ -269,11 +264,10 @@ func breaks(all clusterrequires.Fleet, blueprint, revision string) []apisv1.Blue
 // What is shown of a value is its place in that, which tells one from another and nothing more.
 type settingNumbers map[[2]string][]string
 
-func (n settingNumbers) show(b v1beta1.ClusterBlueprintSpec) apisv1.ClusterBlueprintSpec {
-	out := apisv1.ClusterBlueprintSpec{Description: b.Description, Requires: b.Requires, Planes: []apisv1.ClusterBlueprintPlane{}}
+func (f *fleet) showBlueprintSpec(namespace string, b v1beta1.ClusterBlueprintSpec, settings settingNumbers) apisv1.ClusterBlueprintSpec {
+	out := apisv1.ClusterBlueprintSpec{Description: b.Description, Requires: b.Requires, Planes: []apisv1.ClusterBlueprintPlane{}, Kubernetes: f.kubernetes(namespace, b)}
 	for _, p := range b.Planes {
-		out.Planes = append(out.Planes, apisv1.ClusterBlueprintPlane{
-			FleetBlueprintPlane: apisv1.FleetBlueprintPlane{Name: p.Name, Ref: p.Ref, DependsOn: p.DependsOn}, Settings: n.of(p.Name, p.Properties)})
+		out.Planes = append(out.Planes, apisv1.ClusterBlueprintPlane{FleetBlueprintPlane: f.showBlueprintPlane(namespace, p), Settings: settings.of(p.Name, p.Properties)})
 	}
 	return out
 }
@@ -398,33 +392,29 @@ func (s *clusterInfraServiceImpl) planes(ctx context.Context, want func(v1beta1.
 	if err := s.KubeClient.List(ctx, &planes); err != nil {
 		return nil, clusterInfraError(err)
 	}
-	var revisions v1beta1.ClusterPlaneRevisionList
-	if err := s.KubeClient.List(ctx, &revisions); err != nil {
-		return nil, clusterInfraError(err)
-	}
 	out := &apisv1.ListClusterPlanesResponse{Planes: []*apisv1.ClusterPlane{}}
 	for i := range planes.Items {
 		if want(planes.Items[i]) {
-			out.Planes = append(out.Planes, f.showPlane(&planes.Items[i], revisions.Items))
+			out.Planes = append(out.Planes, f.showPlane(&planes.Items[i]))
 		}
 	}
 	slices.SortFunc(out.Planes, func(a, b *apisv1.ClusterPlane) int { return byNameThenNamespace(a.Metadata, b.Metadata) })
 	return out, nil
 }
 
-func (f *fleet) showPlane(p *v1beta1.ClusterPlane, revisions []v1beta1.ClusterPlaneRevision) *apisv1.ClusterPlane {
+func (f *fleet) showPlane(p *v1beta1.ClusterPlane) *apisv1.ClusterPlane {
 	out := &apisv1.ClusterPlane{Metadata: metaOf(p), Latest: p.Status.LatestRevision, Revisions: []apisv1.ClusterPlaneRevision{},
 		UsedBy: []apisv1.PlaneUse{}, Clusters: []apisv1.PlaneCluster{}}
 	own := map[string]bool{}
 	var newest *v1beta1.ClusterPlaneRevision
-	for i, r := range revisions {
+	for _, r := range f.planes {
 		if r.Namespace != p.Namespace || r.Name != kvtenancy.RevisionName(p.Name, r.Spec.Version) {
 			continue
 		}
 		own[r.Name] = true
 		out.Revisions = append(out.Revisions, apisv1.ClusterPlaneRevision{Name: r.Name, Version: r.Spec.Version, Created: r.CreationTimestamp, Spec: f.showPlaneSpec(p.Name, r.Spec.Plane)})
 		if newest == nil || byVersion(r.Spec.Version, newest.Spec.Version) > 0 {
-			newest = &revisions[i]
+			newest = r
 		}
 	}
 	out.Unpublished = apisv1.UnpublishedClusterPlane{ClusterSpecPublication: planePublication(p, newest, own), Spec: f.showPlaneSpec(p.Name, p.Spec)}
@@ -442,7 +432,7 @@ func (f *fleet) showPlane(p *v1beta1.ClusterPlane, revisions []v1beta1.ClusterPl
 	}
 	for _, sc := range f.spokesIn(p.Namespace) {
 		for _, x := range sc.Status.Planes {
-			if at := (apisv1.PlaneCluster{Name: sc.Name, Kind: clusterrequires.KindOf(&sc), Revision: x.Revision}); own[x.Revision] && !slices.Contains(out.Clusters, at) {
+			if at := (apisv1.PlaneCluster{Name: sc.Name, Revision: x.Revision}); own[x.Revision] && !slices.Contains(out.Clusters, at) {
 				out.Clusters = append(out.Clusters, at)
 			}
 		}
@@ -452,8 +442,11 @@ func (f *fleet) showPlane(p *v1beta1.ClusterPlane, revisions []v1beta1.ClusterPl
 
 // showPlaneSpec is a plane without what its parts are given, which can be a password.
 func (f *fleet) showPlaneSpec(name string, plane v1beta1.ClusterPlaneSpec) apisv1.ClusterPlaneSpec {
-	spec := apisv1.ClusterPlaneSpec{Description: plane.Description, Namespace: plane.Namespace, Components: []apisv1.ClusterPlaneComponent{},
-		Workflow: writtenWorkflow(plane), Reads: f.planeReads(&v1beta1.SpokeCluster{}, name, plane, nil)}
+	spec := apisv1.ClusterPlaneSpec{Description: plane.Description, Stage: plane.StageOf(), InPlace: plane.InPlace, Namespace: plane.Namespace, Components: []apisv1.ClusterPlaneComponent{},
+		Workflow: writtenWorkflow(plane), Reads: f.planeReads(&v1beta1.SpokeCluster{}, name, plane)}
+	if r := plane.Requirements; r != nil && r.Kubernetes != nil {
+		spec.Kubernetes = r.Kubernetes.MinVersion
+	}
 	for _, c := range plane.Components {
 		shown := apisv1.ClusterPlaneComponent{PlaneComponent: apisv1.PlaneComponent{Name: c.Name, Type: unpinned(c.Type), DependsOn: c.DependsOn}}
 		for _, t := range c.Traits {

@@ -29,13 +29,13 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/yaml"
 
+	wfTypesv1alpha1 "github.com/kubevela/pkg/apis/oam/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/common"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/pkg/multicluster"
@@ -78,10 +78,7 @@ func histories(t *testing.T) []client.Object {
 		rolledOut(fleetNamespace, "slow", 90, v1beta1.ClusterRolloutCluster{Name: "llm-eu", UID: "llm-eu", To: "llm-v1.4.0"}, data("persistence-v2.0.0", "persistence-v2.1.0", minutesAgo(5))),
 		rolledOut(fleetNamespace, "waiting", 20, data("persistence-v2.1.0", "persistence-v9.0.0", nil)),
 		rolledOut(fleetNamespace, "before-it-rejoined", 10, before),
-		rolledOut("elsewhere", "theirs", 1, v1beta1.ClusterRolloutCluster{Name: "vpc-eu", Kind: v1beta1.SharedInfrastructureKind, UID: "other", To: "network-v1.0.0"}),
-		rolledOut(fleetNamespace, "of-the-vpc", 1, v1beta1.ClusterRolloutCluster{Name: "vpc-eu", Kind: v1beta1.SharedInfrastructureKind, UID: "vpc-eu", From: "network-v1.0.0", To: "network-v2.0.0"},
-			// A cluster of the same name, from before KubeVela refused one.
-			v1beta1.ClusterRolloutCluster{Name: "vpc-eu", UID: "a-cluster", To: "llm-v1.3.0"}))
+		rolledOut("elsewhere", "theirs", 1, v1beta1.ClusterRolloutCluster{Name: "data-eu", UID: "theirs", To: "persistence-v1.0.0"}))
 }
 
 func TestTheHistoryOfACluster(t *testing.T) {
@@ -113,26 +110,6 @@ func TestTheHistoryOfACluster(t *testing.T) {
 	raw, err = json.Marshal(none)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"entries":[],"revisions":{}}`, string(raw))
-}
-
-func TestTheHistoryOfSharedInfrastructureIsItsOwn(t *testing.T) {
-	cluster := spokeOn("vpc-eu", "llm", "llm-v1.3.0")
-	cluster.UID = "a-cluster"
-	objs := histories(t)
-	h := aFleetHub(t, objs...)
-	ctx := visiting("niamh")
-	got, err := h.svc.SharedInfrastructureHistory(ctx, fleetNamespace, "vpc-eu")
-	require.NoError(t, err)
-	require.Equal(t, []string{"of-the-vpc"}, historyNames(got))
-	assert.Equal(t, "network-v2.0.0", got.Entries[0].To)
-	theirs, err := h.svc.SharedInfrastructureHistory(ctx, "elsewhere", "vpc-eu")
-	require.NoError(t, err)
-	assert.Equal(t, []string{"theirs"}, historyNames(theirs))
-
-	got, err = aFleetHub(t, append(histories(t), cluster)...).svc.ClusterHistory(ctx, "vpc-eu")
-	require.NoError(t, err)
-	require.Len(t, got.Entries, 1)
-	assert.Equal(t, "llm-v1.3.0", got.Entries[0].To)
 }
 
 // yamlOf reads what a call gave back as an object.
@@ -171,6 +148,7 @@ func TestTheYAMLOfACluster(t *testing.T) {
 		if sc, ok := o.(*v1beta1.SpokeCluster); ok && sc.Name == "data-eu" {
 			sc.Annotations["team"] = "stores"
 			sc.Status.Planes = planeDeployed(sc.Status.Planes, "data-eu", "postgres", "p1", common.AppStatus{Workflow: &common.WorkflowStatus{Message: neverShown}})
+			sc.Status.Planes[1].Given = raw(`{"password":"` + neverShown + `"}`)
 		}
 	}
 	h := aFleetHub(t, objs...)
@@ -185,7 +163,9 @@ func TestTheYAMLOfACluster(t *testing.T) {
 	assert.Equal(t, hiddenValue, at(t, y, "status", "clusterInfo", "apiServerEndpoint"))
 	assert.Equal(t, hiddenValue, at(t, y, "status", "planes", 1, "outputs", "host"), "what a plane gave keeps its name")
 	assert.Equal(t, hiddenValue, at(t, y, "status", "planes", 1, "run"))
-	assert.Equal(t, hiddenValue, at(t, y, "status", "requirements", 0, "clusters", 0, "planes", 0, "outputs", "id"))
+	assert.Equal(t, hiddenValue, at(t, y, "status", "shared", 0, "outputs", "id"))
+	assert.Equal(t, hiddenValue, at(t, y, "status", "planes", 1, "given"))
+	assert.Equal(t, hiddenValue, at(t, y, "spec", "properties", "networking", "vpc"))
 
 	plain := &v1beta1.SpokeCluster{ObjectMeta: fleetMeta("plain")}
 	plain.Annotations = map[string]string{"kubectl.kubernetes.io/last-applied-configuration": "{}"}
@@ -195,10 +175,18 @@ func TestTheYAMLOfACluster(t *testing.T) {
 }
 
 func TestTheYAMLOfSharedInfrastructureAndPools(t *testing.T) {
+	secret := raw(`{"password":"` + neverShown + `"}`)
 	objs := sharing(t)
 	for _, o := range objs {
-		if p, ok := o.(*v1beta1.ClusterPool); ok && p.Name == "web" {
-			p.Spec.Template.Components[0].Traits = append(p.Spec.Template.Components[0].Traits, common.ApplicationTrait{Type: "labels", Properties: &runtime.RawExtension{Raw: []byte(`{"token":"` + neverShown + `"}`)}})
+		if si, ok := o.(*v1beta1.SharedInfrastructure); ok && si.Name == "vpc-eu" && si.Namespace == fleetNamespace {
+			step := wfTypesv1alpha1.WorkflowStepBase{Name: "s", Type: "notify", Properties: secret}
+			p := &si.Spec.Plane
+			p.Components[0].Traits = []common.ApplicationTrait{{Type: "labels", Properties: secret}}
+			p.Sources = []v1beta1.ClusterPlaneSource{{Name: "s", Type: "http-get", Properties: secret}}
+			p.Policies = []v1beta1.AppPolicy{{Name: "p", Type: "override", Properties: secret}}
+			p.Workflow = &v1beta1.Workflow{Steps: []wfTypesv1alpha1.WorkflowStep{{WorkflowStepBase: step, SubSteps: []wfTypesv1alpha1.WorkflowStepBase{step}}}}
+			p.Triggers = []v1beta1.ClusterPlaneTrigger{{Name: "t", Source: v1beta1.ClusterPlaneTriggerSource{Properties: secret}, Operation: v1beta1.ClusterPlaneTriggerOperation{Template: "x", Parameters: secret}}}
+			si.Status.Run.Status.Workflow = &common.WorkflowStatus{Message: neverShown}
 		}
 	}
 	h := aFleetHub(t, objs...)
@@ -207,18 +195,18 @@ func TestTheYAMLOfSharedInfrastructureAndPools(t *testing.T) {
 	y := yamlOf(t, got, err)
 	assert.True(t, got.Hidden)
 	assert.Equal(t, "SharedInfrastructure", y["kind"])
-	assert.Equal(t, map[string]interface{}{"cidr": hiddenValue, "password": hiddenValue}, at(t, y, "spec", "properties", "vpc"))
-	assert.Equal(t, hiddenValue, at(t, y, "status", "planes", 0, "outputs", "id"))
+	assert.Equal(t, "k8s-objects", at(t, y, "spec", "plane", "components", 0, "type"))
+	assert.Equal(t, hiddenValue, at(t, y, "spec", "plane", "components", 0, "properties"))
+	assert.Equal(t, "notify", at(t, y, "spec", "plane", "workflow", "steps", 0, "type"))
+	assert.Equal(t, hiddenValue, at(t, y, "status", "outputs", "id"))
+	assert.Equal(t, hiddenValue, at(t, y, "status", "run"))
 
 	got, err = h.svc.ClusterPoolYAML(ctx, fleetNamespace, "web")
 	y = yamlOf(t, got, err)
 	assert.True(t, got.Hidden)
 	assert.Equal(t, "ClusterPool", y["kind"])
-	assert.Equal(t, "vcluster", at(t, y, "spec", "template", "components", 0, "type"))
-	assert.Equal(t, hiddenValue, at(t, y, "spec", "template", "components", 0, "properties"))
-	assert.Equal(t, hiddenValue, at(t, y, "spec", "template", "components", 0, "traits", 0, "properties"))
+	assert.Equal(t, hiddenValue, at(t, y, "spec", "template", "spec", "properties", "vcluster", "token"))
 	assert.Equal(t, hiddenValue, at(t, y, "spec", "template", "spec", "credential", "credentialProvider", "config"))
-	assert.Equal(t, hiddenValue, at(t, y, "status", "requirements", 0, "clusters", 0, "planes", 0, "outputs", "id"))
 }
 
 func TestOnePool(t *testing.T) {
@@ -241,9 +229,9 @@ func TestOnePool(t *testing.T) {
 
 	graph, err := h.svc.ClusterPoolGraph(ctx, fleetNamespace, "stores")
 	require.NoError(t, err)
-	assert.Equal(t, []string{"data-eu", "vpc-eu"}, clusterNames(graph.Clusters), "its members and what they require, not what requires them")
-	assert.Contains(t, graph.Flows, apisv1.PlaneFlow{From: apisv1.PlaneFlowEnd{Of: "vpc-eu", Plane: "vpc"}, To: apisv1.PlaneFlowEnd{Of: "data-eu", Plane: "networking"},
-		Items: []apisv1.PlaneFlowItem{{Read: "net.planes.vpc.id", Property: "cni.vpc", Value: "vpc-1"}}})
+	assert.Equal(t, []string{"data-eu", "vpc-eu"}, clusterNames(graph.Clusters), "its members and what they use, not what requires them")
+	assert.Contains(t, graph.Flows, apisv1.PlaneFlow{From: apisv1.PlaneFlowEnd{Of: "vpc-eu", Plane: v1beta1.SharedInfrastructurePlane}, To: apisv1.PlaneFlowEnd{Of: "data-eu", Plane: "networking"},
+		Items: []apisv1.PlaneFlowItem{{Read: "context.shared.net.id", Property: "parameter.vpc", Value: "vpc-1"}}})
 	empty, err := h.svc.ClusterPoolGraph(ctx, fleetNamespace, "web")
 	require.NoError(t, err)
 	assert.Empty(t, empty.Clusters)
@@ -352,7 +340,7 @@ func TestWhatThePersonMayNotReadIsRefused(t *testing.T) {
 		kind string
 		read func(s *clusterInfraServiceImpl) error
 	}{
-		"a pool": {"ClusterPool", func(s *clusterInfraServiceImpl) error {
+		"a pool": {"ClusterPoolList", func(s *clusterInfraServiceImpl) error {
 			_, err := s.DetailClusterPool(ctx, fleetNamespace, "web")
 			return err
 		}},
@@ -369,11 +357,7 @@ func TestWhatThePersonMayNotReadIsRefused(t *testing.T) {
 			_, err := s.SharedInfrastructureYAML(ctx, fleetNamespace, "vpc-eu")
 			return err
 		}},
-		"rollouts": {"ClusterRolloutList", func(s *clusterInfraServiceImpl) error { _, err := s.ClusterHistory(ctx, "llm-eu"); return err }},
-		"rollouts of a VPC": {"ClusterRolloutList", func(s *clusterInfraServiceImpl) error {
-			_, err := s.SharedInfrastructureHistory(ctx, fleetNamespace, "vpc-eu")
-			return err
-		}},
+		"rollouts":               {"ClusterRolloutList", func(s *clusterInfraServiceImpl) error { _, err := s.ClusterHistory(ctx, "llm-eu"); return err }},
 		"what the planes made":   {"ResourceTrackerList", func(s *clusterInfraServiceImpl) error { _, err := s.ClusterResource(ctx, "llm-eu", deploy); return err }},
 		"an object a plane made": {"Deployment", func(s *clusterInfraServiceImpl) error { _, err := s.ClusterResource(ctx, "llm-eu", deploy); return err }},
 	} {
@@ -421,7 +405,6 @@ func TestDetailsOfWhatIsNotThere(t *testing.T) {
 		"the YAML of a cluster":    {bcode.ErrSpokeClusterNotExist, func() error { _, err := h.svc.ClusterYAML(ctx, "vpc-eu"); return err }},
 		"the history of a cluster": {bcode.ErrSpokeClusterNotExist, func() error { _, err := h.svc.ClusterHistory(ctx, "vpc-eu"); return err }},
 		"the YAML of shared":       {bcode.ErrNoSuchSharedInfrastructure, func() error { _, err := h.svc.SharedInfrastructureYAML(ctx, fleetNamespace, "data-eu"); return err }},
-		"the history of shared":    {bcode.ErrNoSuchSharedInfrastructure, func() error { _, err := h.svc.SharedInfrastructureHistory(ctx, fleetNamespace, "data-eu"); return err }},
 		"a resource of shared": {bcode.ErrNoSuchSharedInfrastructure, func() error {
 			_, err := h.svc.SharedInfrastructureResource(ctx, fleetNamespace, "data-eu", apisv1.PlaneResourceRef{APIVersion: "v1", Kind: "ConfigMap", Name: "x"})
 			return err

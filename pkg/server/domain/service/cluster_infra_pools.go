@@ -22,6 +22,7 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -38,24 +39,36 @@ import (
 const clusterPoolKind = "ClusterPool"
 
 func (s *clusterInfraServiceImpl) ListClusterPools(ctx context.Context) (*apisv1.ListClusterPoolsResponse, error) {
-	var pools v1beta1.ClusterPoolList
-	if err := s.KubeClient.List(ctx, &pools); err != nil {
-		return nil, clusterInfraError(err)
+	f, err := s.fleet(ctx)
+	if err != nil {
+		return nil, err
 	}
 	out := &apisv1.ListClusterPoolsResponse{Pools: []*apisv1.ClusterPool{}}
-	for i := range pools.Items {
-		out.Pools = append(out.Pools, showPool(&pools.Items[i]))
+	for i := range f.pools {
+		out.Pools = append(out.Pools, f.showPool(&f.pools[i]))
 	}
 	slices.SortFunc(out.Pools, func(a, b *apisv1.ClusterPool) int { return byNameThenNamespace(a.Metadata, b.Metadata) })
 	return out, nil
 }
 
 func (s *clusterInfraServiceImpl) DetailClusterPool(ctx context.Context, namespace, name string) (*apisv1.ClusterPool, error) {
-	pool, err := s.pool(ctx, namespace, name)
+	f, err := s.fleet(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return showPool(pool), nil
+	pool, err := f.findPool(namespace, name)
+	if err != nil {
+		return nil, err
+	}
+	return f.showPool(pool), nil
+}
+
+func (f *fleet) findPool(namespace, name string) (*v1beta1.ClusterPool, error) {
+	i := slices.IndexFunc(f.pools, func(p v1beta1.ClusterPool) bool { return p.Namespace == namespace && p.Name == name })
+	if i < 0 {
+		return nil, bcode.ErrNoSuchClusterPool
+	}
+	return &f.pools[i], nil
 }
 
 func (s *clusterInfraServiceImpl) pool(ctx context.Context, namespace, name string) (*v1beta1.ClusterPool, error) {
@@ -68,11 +81,10 @@ func (s *clusterInfraServiceImpl) pool(ctx context.Context, namespace, name stri
 
 func (s *clusterInfraServiceImpl) ClusterPoolGraph(ctx context.Context, namespace, name string) (*apisv1.FleetGraph, error) {
 	return s.graphOf(ctx, func(f *fleet) (choice, error) {
-		i := slices.IndexFunc(f.pools, func(p v1beta1.ClusterPool) bool { return p.Namespace == namespace && p.Name == name })
-		if i < 0 {
-			return nil, bcode.ErrNoSuchClusterPool
+		pool, err := f.findPool(namespace, name)
+		if err != nil {
+			return nil, err
 		}
-		pool := &f.pools[i]
 		member := func(sc *v1beta1.SpokeCluster) bool {
 			return sc.Namespace == namespace && metav1.IsControlledBy(sc, pool)
 		}
@@ -83,18 +95,22 @@ func (s *clusterInfraServiceImpl) ClusterPoolGraph(ctx context.Context, namespac
 			}
 		}
 		return func(o *v1beta1.SpokeCluster) bool {
-			return member(o) || o.Namespace == namespace && slices.ContainsFunc(members, func(m *v1beta1.SpokeCluster) bool { return requires(m, o.Name) })
+			return member(o) || o.Namespace == namespace && slices.ContainsFunc(members, func(m *v1beta1.SpokeCluster) bool { return uses(m, o) })
 		}, nil
 	})
 }
 
-// showPool leaves out how the pool's clusters are made and signed in to: its template's components and credential.
-func showPool(p *v1beta1.ClusterPool) *apisv1.ClusterPool {
+// showPool leaves out how the pool's clusters are signed in to, and what values its template sets.
+func (f *fleet) showPool(p *v1beta1.ClusterPool) *apisv1.ClusterPool {
 	st := p.Status
 	out := &apisv1.ClusterPool{Metadata: metaOf(p),
-		Spec: apisv1.ClusterPoolSpec{Replicas: p.Spec.Replicas, UpdateStrategy: p.Spec.UpdateStrategy, Template: apisv1.ClusterPoolTemplate{Spec: apisv1.FleetClusterSpec{BlueprintRef: p.Spec.Template.Spec.BlueprintRef}}},
+		Spec: apisv1.ClusterPoolSpec{Replicas: p.Spec.Replicas, UpdateStrategy: p.Spec.UpdateStrategy, Template: apisv1.ClusterPoolTemplate{Spec: showSpec(p.Spec.Template.Spec)}},
 		Status: apisv1.ClusterPoolStatus{Replicas: st.Replicas, ReadyReplicas: st.ReadyReplicas, DesiredReplicas: st.DesiredReplicas, OutdatedReplicas: st.OutdatedReplicas,
 			Metrics: st.Metrics, LastScaleTime: st.LastScaleTime, Message: st.Message, Members: st.Members, Requirements: st.Requirements},
+		Shared: f.requiring(p.Namespace).Uses(p.Spec.Template.Spec.Shared, nil),
+	}
+	if rev := f.revisionFor(p); rev != nil {
+		out.Blueprint, out.Revision = f.showPublished(rev), rev.Name
 	}
 	if a := p.Spec.Autoscaling; a != nil {
 		out.Spec.Autoscaling = &apisv1.ClusterPoolAutoscaling{MinReplicas: a.MinReplicas, MaxReplicas: a.MaxReplicas, ScaleDownAfter: a.ScaleDownAfter}
@@ -104,13 +120,15 @@ func showPool(p *v1beta1.ClusterPool) *apisv1.ClusterPool {
 
 // deletesClusters is whether changing pool to next can delete clusters it has, now or later: a lower bound of a pool that is sized
 // by use lets them go later. A new namePrefix alone is for new clusters only, as KubeVela has it.
-func deletesClusters(pool *v1beta1.ClusterPool, next *v1beta1.ClusterPoolSpec) bool {
-	return replacesClusters(pool, next) || shrinks(pool, next)
+func (f *fleet) deletesClusters(pool *v1beta1.ClusterPool, next *v1beta1.ClusterPoolSpec) bool {
+	return f.replacesClusters(pool, next) || shrinks(pool, next)
 }
 
-func replacesClusters(pool *v1beta1.ClusterPool, next *v1beta1.ClusterPoolSpec) bool {
+// replacesClusters is whether it takes new clusters to have next. Properties, and what is shared, can be changed on those there
+// are where no Provision plane has another value for it.
+func (f *fleet) replacesClusters(pool *v1beta1.ClusterPool, next *v1beta1.ClusterPoolSpec) bool {
 	template := func(of v1beta1.ClusterPoolTemplate) interface{} {
-		of.NamePrefix = ""
+		of.NamePrefix, of.Spec.Properties, of.Spec.Shared = "", nil, nil
 		raw, err := json.Marshal(of)
 		if err != nil {
 			return err
@@ -121,12 +139,53 @@ func replacesClusters(pool *v1beta1.ClusterPool, next *v1beta1.ClusterPoolSpec) 
 	waits := func(of *v1beta1.ClusterPoolSpec) bool {
 		return of.UpdateStrategy != nil && of.UpdateStrategy.Type == v1beta1.PoolOnDelete
 	}
-	if !reflect.DeepEqual(template(pool.Spec.Template), template(next.Template)) {
+	if !reflect.DeepEqual(template(pool.Spec.Template), template(next.Template)) || !reflect.DeepEqual(f.making(pool, pool.Spec.Template.Spec), f.making(pool, next.Template.Spec)) {
 		return true
 	}
 	// Clusters that were left on an older template go once the pool stops waiting. Its status says so only once KubeVela has seen it.
 	outdated := pool.Status.OutdatedReplicas > 0 || pool.Status.ObservedGeneration != pool.Generation
 	return waits(&pool.Spec) && !waits(next) && outdated
+}
+
+// making is what spec gives the Provision planes of pool's clusters, by the version of the blueprint: each value that can't be
+// changed in place, and which shared infrastructure stands for each name that is read.
+func (f *fleet) making(pool *v1beta1.ClusterPool, spec v1beta1.SpokeClusterSpec) map[string]interface{} {
+	revisions := []*v1beta1.ClusterBlueprintRevision{f.revisionFor(pool)}
+	for i := range f.spokes {
+		if sc := &f.spokes[i]; metav1.IsControlledBy(sc, pool) {
+			revisions = append(revisions, f.revisionOf(sc))
+		}
+	}
+	out := map[string]interface{}{}
+	names := func(path string) {
+		alias, _, _ := strings.Cut(path, ".")
+		out[sharedPath+alias] = spec.Shared[alias].Name
+	}
+	if raw, err := json.Marshal(spec.Credential); err == nil {
+		for _, r := range readsIn("", decoded(raw)) {
+			if path, ok := strings.CutPrefix(r.path, sharedPath); ok {
+				names(path)
+			}
+		}
+	}
+	for _, rev := range revisions {
+		if rev == nil {
+			continue
+		}
+		for _, p := range f.readingsOf(rev, spec.Properties, func(is v1beta1.ClusterPlaneSpec) bool { return is.StageOf() == v1beta1.ClusterPlaneProvision }) {
+			for _, r := range p.reads {
+				if path, ok := strings.CutPrefix(r.path, sharedPath); ok {
+					names(path)
+				}
+			}
+			for name, value := range p.given {
+				if !slices.Contains(p.inPlace, name) {
+					out[rev.Name+"/"+p.name+"/"+name] = value
+				}
+			}
+		}
+	}
+	return out
 }
 
 func shrinks(pool *v1beta1.ClusterPool, next *v1beta1.ClusterPoolSpec) bool {

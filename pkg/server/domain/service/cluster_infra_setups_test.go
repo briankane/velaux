@@ -28,11 +28,11 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/common"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	uischema "github.com/oam-dev/kubevela/pkg/utils/schema"
 
@@ -72,6 +72,26 @@ func editPool(t *testing.T, h *fleetHub, who, name string, change func(*v1beta1.
 	return err
 }
 
+// making is published with web making its clusters by the plane vcluster, whose size can be changed in place, and which reads the
+// zone of what is shared as net.
+func making() []client.Object {
+	objs := published()
+	for _, o := range objs {
+		switch o := o.(type) {
+		case *v1beta1.ClusterBlueprintRevision:
+			if o.Name == "llm-v1.10.0" {
+				o.Spec.Blueprint.Planes = append(o.Spec.Blueprint.Planes, setTo(planeAt("vcluster", "1.0.0"), `{"zone":"$(context.shared.net.zone)","tier":"a"}`))
+			}
+		case *v1beta1.ClusterPool:
+			o.Spec.Template.Spec.Shared = map[string]v1beta1.SharedInfrastructureReference{"net": {Name: "vpc-eu"}, "dns": {Name: "zone-eu"}}
+			o.Spec.Template.Spec.Properties = raw(`{"vcluster":{"cpu":{"a":1,"b":2},"size":2},"serve":{"replicas":1,"domain":"$(context.shared.dns.name)"}}`)
+		}
+	}
+	vcluster := planeRevision("vcluster", "1.0.0", fleetComponent("cluster", "vcluster", `{"cpu":"$(parameter.cpu)"}`))
+	vcluster.Spec.Plane.Stage, vcluster.Spec.Plane.InPlace = v1beta1.ClusterPlaneProvision, &v1beta1.ClusterPlaneInPlace{Parameters: []string{"size"}}
+	return append(objs, vcluster)
+}
+
 func TestWhichChangesToAPoolTakeDelete(t *testing.T) {
 	auto := func(least, most int32) func(*v1beta1.ClusterPoolSpec) {
 		return func(s *v1beta1.ClusterPoolSpec) {
@@ -81,6 +101,14 @@ func TestWhichChangesToAPoolTakeDelete(t *testing.T) {
 	}
 	fixed := func(n int32) func(*v1beta1.ClusterPoolSpec) {
 		return func(s *v1beta1.ClusterPoolSpec) { s.Autoscaling, s.Replicas = nil, ptr.To(n) }
+	}
+	properties := func(v string) func(*v1beta1.ClusterPoolSpec) {
+		return func(s *v1beta1.ClusterPoolSpec) { s.Template.Spec.Properties = raw(v) }
+	}
+	shared := func(net, dns string) func(*v1beta1.ClusterPoolSpec) {
+		return func(s *v1beta1.ClusterPoolSpec) {
+			s.Template.Spec.Shared = map[string]v1beta1.SharedInfrastructureReference{"net": {Name: net}, "dns": {Name: dns}}
+		}
 	}
 	for name, tc := range map[string]struct {
 		pool   string
@@ -100,16 +128,14 @@ func TestWhichChangesToAPoolTakeDelete(t *testing.T) {
 		"fixed at less":                    {pool: "stores", change: fixed(1), takes: true},
 		"a name prefix, for new ones only": {pool: "web", change: func(s *v1beta1.ClusterPoolSpec) { s.Template.NamePrefix = "eu" }},
 		"a label":                          {pool: "web", change: func(s *v1beta1.ClusterPoolSpec) { s.Template.Labels = map[string]string{"region": "eu"} }, takes: true},
-		"a component's setting": {pool: "web", change: func(s *v1beta1.ClusterPoolSpec) {
-			s.Template.Components[0].Properties = &runtime.RawExtension{Raw: []byte(`{"a":1}`)}
-		}, takes: true},
-		"the same settings the other way round": {pool: "web",
-			was: func(p *v1beta1.ClusterPool) {
-				p.Spec.Template.Components[0].Properties = &runtime.RawExtension{Raw: []byte(`{"a":1,"b":2}`)}
-			},
-			change: func(s *v1beta1.ClusterPoolSpec) {
-				s.Template.Components[0].Properties = &runtime.RawExtension{Raw: []byte(`{"b":2,"a":1}`)}
-			}},
+		"what a Provision plane is given":  {pool: "web", change: properties(`{"vcluster":{"cpu":{"a":1,"b":3},"size":2},"serve":{"replicas":1}}`), takes: true},
+		"what the blueprint gives a Provision plane": {pool: "web", change: properties(`{"vcluster":{"cpu":{"a":1,"b":2},"size":2,"tier":"b"},"serve":{"replicas":1}}`), takes: true},
+		"what it can change in place":                {pool: "web", change: properties(`{"vcluster":{"cpu":{"a":1,"b":2},"size":4},"serve":{"replicas":1}}`)},
+		"what a Deploy plane is given":               {pool: "web", change: properties(`{"vcluster":{"cpu":{"a":1,"b":2},"size":2},"serve":{"replicas":5}}`)},
+		"the same properties the other way round":    {pool: "web", change: properties(`{"serve":{"replicas":1},"vcluster":{"size":2,"cpu":{"b":2,"a":1}}}`)},
+		"what a Provision plane reads of others":     {pool: "web", change: shared("vpc-us", "zone-eu"), takes: true},
+		"what a Deploy plane reads of others":        {pool: "web", change: shared("vpc-eu", "zone-us")},
+		"another blueprint":                          {pool: "web", change: func(s *v1beta1.ClusterPoolSpec) { s.Template.Spec.BlueprintRef.Name = "persistence" }, takes: true},
 		"to no longer waiting, with old clusters": {pool: "stores", was: func(p *v1beta1.ClusterPool) { p.Spec.UpdateStrategy.Type = v1beta1.PoolOnDelete },
 			change: func(s *v1beta1.ClusterPoolSpec) { s.UpdateStrategy.Type = v1beta1.PoolRollingUpdate }, takes: true},
 		"to no longer waiting, with none": {pool: "web", was: func(p *v1beta1.ClusterPool) { p.Spec.UpdateStrategy.Type = v1beta1.PoolOnDelete },
@@ -119,7 +145,7 @@ func TestWhichChangesToAPoolTakeDelete(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, who := range []string{"niamh", "oisin"} {
-				h := settingUp(t, published()...)
+				h := settingUp(t, making()...)
 				if tc.was != nil {
 					p := poolNow(t, h, tc.pool)
 					tc.was(p)
@@ -218,7 +244,7 @@ func TestASetupIsReadByWhoTheHubLetsChangeIt(t *testing.T) {
 func TestCreateASetup(t *testing.T) {
 	h := settingUp(t, sharing(t)...)
 	made, err := h.svc.CreateClusterSetup(visiting("niamh"), ClusterSetupShared, apisv1.CreateClusterSetupRequest{Name: "vpc-us", Labels: map[string]string{"region": "us"},
-		Spec: json.RawMessage(`{"blueprintRef":{"name":"network"},"properties":{"vpc":{"cidr":"10.2.0.0/16"}}}`)})
+		Spec: json.RawMessage(`{"plane":{"components":[{"name":"vpc","type":"k8s-objects","properties":{"cidr":"10.2.0.0/16"}}]}}`)})
 	require.NoError(t, err)
 	assert.Equal(t, &apisv1.ClusterInfraRef{Name: "vpc-us", Namespace: "vela-system"}, made)
 	si := &v1beta1.SharedInfrastructure{}
@@ -240,24 +266,24 @@ func TestCreateASetup(t *testing.T) {
 }
 
 func TestEditSharedInfrastructure(t *testing.T) {
-	h := settingUp(t, sharing(t)...)
-	pool := poolNow(t, h, "web")
-	pool.Spec.Template.Components[0].Properties = &runtime.RawExtension{Raw: []byte(`{"network":"$(context.requires.net.planes.vpc.id)","other":"$(context.requires.gone.planes.vpc.arn)"}`)}
-	require.NoError(t, h.cli.Update(context.Background(), pool))
+	h := settingUp(t, append(making(), &v1beta1.SharedInfrastructure{ObjectMeta: fleetMeta("vpc-eu"), Spec: v1beta1.SharedInfrastructureSpec{
+		Plane: v1beta1.SharedPlaneSpec{Components: []common.ApplicationComponent{fleetComponent("vpc", "k8s-objects", `{"cidr":"10.0.0.0/16","password":"`+neverShown+`"}`)}}}})...)
 	read := func() *apisv1.ClusterSetupToEdit {
 		got, err := h.svc.ClusterSetup(visiting("oisin"), ClusterSetupShared, fleetNamespace, "vpc-eu")
 		require.NoError(t, err)
 		return got
 	}
 	got := read()
-	assert.Equal(t, []apisv1.SharedInfrastructureReader{{Pool: "web", Reads: []string{"vpc.id"}}}, got.ReadBy)
+	readers := []apisv1.SharedInfrastructureReader{{Pool: "stores", Reads: []string{"zone"}}, {Pool: "web", Reads: []string{"zone"}}}
+	assert.Equal(t, readers, got.ReadBy)
 	assert.Contains(t, string(got.Spec), neverShown, "whoever may change it has every value")
 
-	pool = poolNow(t, h, "web")
+	pool := poolNow(t, h, "web")
 	pool.Spec.UpdateStrategy.Type = v1beta1.PoolOnDelete
-	pool.Spec.Template.Components[0].Properties = &runtime.RawExtension{Raw: []byte(`{"network":"$(context.requires.net)"}`)}
+	pool.Spec.Template.Spec.Properties = raw(`{"vcluster":{"id":"$(context.shared.net.id)"}}`)
 	require.NoError(t, h.cli.Update(context.Background(), pool))
-	assert.Equal(t, []apisv1.SharedInfrastructureReader{{Pool: "web", Reads: []string{"vpc.id"}, Waits: true}}, read().ReadBy, "all of it, one that waits")
+	readers[1] = apisv1.SharedInfrastructureReader{Pool: "web", Reads: []string{"id", "zone"}, Waits: true}
+	assert.Equal(t, readers, read().ReadBy, "by the pool's properties too, one that waits")
 
 	_, err := h.svc.EditClusterSetup(visiting("oisin"), ClusterSetupShared, fleetNamespace, "vpc-eu", apisv1.EditClusterSetupRequest{Version: got.Version,
 		Labels: &map[string]string{"region": "eu"}, Spec: json.RawMessage(strings.Replace(string(got.Spec), "10.0.0.0", "10.9.0.0", 1))})
@@ -276,7 +302,7 @@ func TestDeleteASetup(t *testing.T) {
 	assert.Equal(t, bcode.ErrSharedInfrastructureInUse.BusinessCode, why.BusinessCode)
 	assert.Contains(t, why.Message, "data-eu")
 	assert.Contains(t, why.Message, "web")
-	require.NoError(t, h.svc.DeleteClusterSetup(visiting("niamh"), ClusterSetupShared, "elsewhere", "vpc-eu"), "nothing requires this one")
+	require.NoError(t, h.svc.DeleteClusterSetup(visiting("niamh"), ClusterSetupShared, "elsewhere", "vpc-eu"), "nothing uses this one")
 	isCode(t, bcode.ErrNoSuchSharedInfrastructure, h.svc.DeleteClusterSetup(visiting("niamh"), ClusterSetupShared, "elsewhere", "vpc-eu"), "again")
 	require.NoError(t, h.svc.DeleteClusterSetup(visiting("niamh"), ClusterSetupPool, fleetNamespace, "web"))
 	isCode(t, bcode.ErrNoSuchClusterPool, h.svc.DeleteClusterSetup(visiting("niamh"), ClusterSetupPool, fleetNamespace, "web"), "again")

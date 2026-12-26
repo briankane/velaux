@@ -105,7 +105,9 @@ func runOf(objs []client.Object, name, plane string) *v1beta1.SpokeClusterPlaneR
 		case *v1beta1.SpokeCluster:
 			planes = o.Status.Planes
 		case *v1beta1.SharedInfrastructure:
-			planes = o.Status.Planes
+			if o.GetNamespace() == fleetNamespace && o.GetName() == name {
+				return o.Status.Run
+			}
 		}
 		for i := range planes {
 			if o.GetNamespace() == fleetNamespace && o.GetName() == name && planes[i].Name == plane {
@@ -220,21 +222,21 @@ func TestAPlaneThatWasNotSentYet(t *testing.T) {
 func TestAPlaneOfSharedInfrastructure(t *testing.T) {
 	objs := sharing(t)
 	for _, o := range objs {
-		if r, ok := o.(*v1beta1.ClusterPlaneRevision); ok && r.Name == "vpc-v1.0.0" {
-			r.Spec.Plane.Workflow = &v1beta1.Workflow{Steps: []wfTypesv1alpha1.WorkflowStep{planeStep("vpc", "apply-component", `{"component":"vpc"}`)}}
+		if si, ok := o.(*v1beta1.SharedInfrastructure); ok && si.Name == "vpc-eu" {
+			si.Spec.Plane.Workflow = &v1beta1.Workflow{Steps: []wfTypesv1alpha1.WorkflowStep{planeStep("vpc", "apply-component", `{"component":"vpc"}`)}}
 		}
 	}
-	runOf(objs, "vpc-eu", "vpc").Status.Workflow = &common.WorkflowStatus{AppRevision: "p1", Finished: true, Phase: workflowv1alpha1.WorkflowStateSucceeded}
+	runOf(objs, "vpc-eu", "plane").Status.Workflow = &common.WorkflowStatus{AppRevision: "p1", Finished: true, Phase: workflowv1alpha1.WorkflowStateSucceeded}
 	h := aFleetHub(t, objs...)
 	ctx := visiting("cormac", model.RoleAdmin)
-	got, err := h.svc.SharedInfrastructurePlane(ctx, fleetNamespace, "vpc-eu", "vpc")
+	got, err := h.svc.SharedInfrastructurePlane(ctx, fleetNamespace, "vpc-eu", "plane")
 	require.NoError(t, err)
 	assert.Equal(t, workflowv1alpha1.WorkflowStateSucceeded, got.Workflow.Phase)
 	assert.Equal(t, "StepByStep", got.Workflow.Mode)
-	require.NoError(t, h.svc.ActOnSharedInfrastructurePlane(ctx, fleetNamespace, "vpc-eu", "vpc", apisv1.PlaneWorkflowRestart))
+	require.NoError(t, h.svc.ActOnSharedInfrastructurePlane(ctx, fleetNamespace, "vpc-eu", "plane", apisv1.PlaneWorkflowRestart))
 	si := &v1beta1.SharedInfrastructure{}
 	require.NoError(t, h.cli.Get(context.Background(), client.ObjectKey{Namespace: fleetNamespace, Name: "vpc-eu"}, si))
-	assert.Nil(t, si.Status.Planes[0].Run.Status.Workflow)
+	assert.Nil(t, si.Status.Run.Status.Workflow)
 	assert.Equal(t, v1beta1.SpokeHealthy, si.Status.Health.Status, "the rest of it is as it was")
 	_, err = h.svc.SharedInfrastructurePlane(ctx, "nowhere", "vpc-eu", "vpc")
 	assert.ErrorIs(t, err, bcode.ErrNoSuchSharedInfrastructure)

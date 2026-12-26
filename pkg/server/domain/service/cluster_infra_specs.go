@@ -598,7 +598,10 @@ func specSections(spec interface{}) map[string]*specItems {
 		case []interface{}:
 			named(key, v)
 		case map[string]interface{}:
-			// The one field that is an object is the workflow.
+			if key != sectionWorkflow {
+				in(sectionDetails).add(key, map[string]interface{}{key: v})
+				continue
+			}
 			named(sectionWorkflow, v["steps"])
 			for _, k := range slices.Sorted(maps.Keys(v)) {
 				if k != "steps" {
@@ -656,7 +659,8 @@ func byName(v interface{}) (map[string]interface{}, bool) {
 }
 
 // openFields are those whose value is never a password, so that it can be shown to anybody.
-var openFields = map[string]bool{"type": true, "ref.revision": true, "ref.name": true, "version": true, "autoUpdate": true, "use": true, "blueprint": true}
+var openFields = map[string]bool{"type": true, "ref.revision": true, "ref.name": true, "version": true, "autoUpdate": true, "use": true, "blueprint": true,
+	"stage": true, "inPlace.from": true, "requirements.kubernetes.minVersion": true}
 
 func fieldChanges(path []string, was, is interface{}, values, override bool) []apisv1.ClusterSpecFieldChange {
 	if reflect.DeepEqual(was, is) {

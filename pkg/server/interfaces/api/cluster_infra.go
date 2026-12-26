@@ -228,7 +228,7 @@ func (c *clusterInfra) GetWebServiceRoute() *restful.WebService {
 	return ws
 }
 
-// sharedRoutes take the right to list clusters, since shared infrastructure names those that require it.
+// sharedRoutes take the right to list clusters, since shared infrastructure names those that use it.
 func (c *clusterInfra) sharedRoutes(ws *restful.WebService, list, named func(*restful.RouteBuilder)) {
 	ws.Route(ws.GET("/shared").To(answering(func(ctx context.Context, _ string) (interface{}, error) {
 		return c.ClusterInfraService.ListSharedInfrastructure(ctx)
@@ -240,14 +240,14 @@ func (c *clusterInfra) sharedRoutes(ws *restful.WebService, list, named func(*re
 	ws.Route(ws.GET("/shared/{namespace}/{name}").To(answeringNamed(func(ctx context.Context, namespace, name string) (interface{}, error) {
 		return c.ClusterInfraService.DetailSharedInfrastructure(ctx, namespace, name)
 	})).
-		Doc("one shared infrastructure, with what its blueprint set up and who requires it").
+		Doc("one shared infrastructure, with what it is made of and what uses it").
 		Filter(c.RbacService.CheckPerm("cluster", "list")).
 		Returns(200, "OK", apis.FleetCluster{}).
 		Writes(apis.FleetCluster{}).Do(named))
 	ws.Route(ws.GET("/shared/{namespace}/{name}/graph").To(answeringNamed(func(ctx context.Context, namespace, name string) (interface{}, error) {
 		return c.ClusterInfraService.SharedInfrastructureGraph(ctx, namespace, name)
 	})).
-		Doc("one shared infrastructure with the clusters that require it, and what their planes read of it").
+		Doc("one shared infrastructure with the clusters that use it, and what their planes read of it").
 		Filter(c.RbacService.CheckPerm("cluster", "list")).
 		Returns(200, "OK", apis.FleetGraph{}).
 		Writes(apis.FleetGraph{}).Do(named))
@@ -265,13 +265,6 @@ func (c *clusterInfra) sharedRoutes(ws *restful.WebService, list, named func(*re
 		func(req *restful.Request, act apis.PlaneWorkflowAct) error {
 			return c.ClusterInfraService.ActOnSharedInfrastructurePlane(req.Request.Context(), req.PathParameter("namespace"), req.PathParameter("name"), req.PathParameter("plane"), act)
 		})
-	ws.Route(ws.GET("/shared/{namespace}/{name}/history").To(answeringNamed(func(ctx context.Context, namespace, name string) (interface{}, error) {
-		return c.ClusterInfraService.SharedInfrastructureHistory(ctx, namespace, name)
-	})).
-		Doc("what each rollout that is kept did to it, the newest first").
-		Filter(c.RbacService.CheckPerm("cluster", "list")).
-		Returns(200, "OK", apis.ClusterHistory{}).
-		Writes(apis.ClusterHistory{}).Do(named))
 	ws.Route(ws.GET("/shared/{namespace}/{name}/yaml").To(answeringNamed(func(ctx context.Context, namespace, name string) (interface{}, error) {
 		return c.ClusterInfraService.SharedInfrastructureYAML(ctx, namespace, name)
 	})).
@@ -504,6 +497,13 @@ func (c *clusterInfra) rolloutRoutes(ws *restful.WebService, list, named func(*r
 		Returns(200, "OK", apis.ClusterInfraRef{}).
 		Returns(400, "KubeVela refused it", bcode.Bcode{}).
 		Writes(apis.ClusterInfraRef{}).Do(list))
+	ws.Route(ws.POST("/rollouts/preview").To(c.previewRollout).
+		Doc("what a rollout would do with each cluster, if it started now").
+		Filter(c.RbacService.CheckPerm("cluster", "list")).
+		Reads(apis.PreviewClusterRolloutRequest{}).
+		Returns(200, "OK", apis.ClusterRolloutPreview{}).
+		Returns(404, "Not Found", bcode.Bcode{}).
+		Writes(apis.ClusterRolloutPreview{}).Do(list))
 	ws.Route(ws.GET("/rollouts/{namespace}/{name}").To(answeringNamed(func(ctx context.Context, namespace, name string) (interface{}, error) {
 		return c.ClusterInfraService.DetailClusterRollout(ctx, namespace, name)
 	})).
@@ -592,6 +592,16 @@ func (c *clusterInfra) startRollout(req *restful.Request, res *restful.Response)
 	}
 	made, err := c.ClusterInfraService.StartClusterRollout(req.Request.Context(), request)
 	answer(req, res, made, err)
+}
+
+func (c *clusterInfra) previewRollout(req *restful.Request, res *restful.Response) {
+	var request apis.PreviewClusterRolloutRequest
+	if err := req.ReadEntity(&request); err != nil {
+		bcode.ReturnError(req, res, bcode.ErrClusterRolloutRequest)
+		return
+	}
+	body, err := c.ClusterInfraService.PreviewClusterRollout(req.Request.Context(), request)
+	answer(req, res, body, err)
 }
 
 func (c *clusterInfra) actOnRollout(act apis.ClusterRolloutAct) restful.RouteFunction {

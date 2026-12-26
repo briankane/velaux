@@ -83,8 +83,8 @@ func published() []client.Object {
 	needs := func(blueprint, version string) []v1beta1.ClusterBlueprintRequirement {
 		return []v1beta1.ClusterBlueprintRequirement{{Name: "models", Blueprint: blueprint, Version: version, Use: v1beta1.RequireAll}}
 	}
-	template := v1beta1.ClusterPoolTemplate{Components: []common.ApplicationComponent{fleetComponent("cluster", "vcluster", `{"token":"`+neverShown+`"}`)},
-		Spec: spokeOn("any", "llm", "").Spec}
+	template := v1beta1.ClusterPoolTemplate{Spec: spokeOn("any", "llm", "").Spec}
+	template.Spec.Mode, template.Spec.Properties = v1beta1.SpokeClusterModeProvision, raw(`{"vcluster":{"token":"`+neverShown+`"},"serve":{}}`)
 	pool := func(name string, spec v1beta1.ClusterPoolSpec) *v1beta1.ClusterPool {
 		p := &v1beta1.ClusterPool{ObjectMeta: fleetMeta(name), Spec: spec}
 		p.Annotations = map[string]string{"kubectl.kubernetes.io/last-applied-configuration": neverShown}
@@ -269,7 +269,7 @@ func TestAPlaneWithWhereItIsUsed(t *testing.T) {
 	assert.Equal(t, []apisv1.PlaneCluster{{Name: "data-eu", Revision: "postgres-v16.0.0"}}, all.Planes[0].Clusters)
 	assert.Equal(t, &apisv1.ClusterPlane{Metadata: all.Planes[1].Metadata, Revisions: []apisv1.ClusterPlaneRevision{}, UsedBy: []apisv1.PlaneUse{}, Clusters: []apisv1.PlaneCluster{},
 		Unpublished: apisv1.UnpublishedClusterPlane{ClusterSpecPublication: apisv1.ClusterSpecPublication{Changed: true},
-			Spec: apisv1.ClusterPlaneSpec{Components: []apisv1.ClusterPlaneComponent{}, Workflow: &apisv1.ClusterPlaneWorkflow{Mode: "DAG", Steps: []apisv1.PlaneWorkflowStep{}}}}}, all.Planes[1])
+			Spec: apisv1.ClusterPlaneSpec{Stage: v1beta1.ClusterPlaneDeploy, Components: []apisv1.ClusterPlaneComponent{}, Workflow: &apisv1.ClusterPlaneWorkflow{Mode: "DAG", Steps: []apisv1.PlaneWorkflowStep{}}}}}, all.Planes[1])
 }
 
 func TestAPublishedPlaneWithAWorkflowOfItsOwn(t *testing.T) {
@@ -362,7 +362,12 @@ func TestNoValueOrCredentialLeavesWithABlueprintPlaneOrPool(t *testing.T) {
 			require.NoError(t, err)
 			raw, err := json.Marshal(got)
 			require.NoError(t, err)
-			for _, never := range []string{neverShown, "aHVudGVyMg", "credential", "properties", `"parameter":`, "fieldPath"} {
+			nevers := []string{neverShown, "aHVudGVyMg", "credential", `"parameter":`, "fieldPath"}
+			// A pool names the properties its clusters set, without their values.
+			if name != "the pools" {
+				nevers = append(nevers, "properties")
+			}
+			for _, never := range nevers {
 				assert.NotContains(t, string(raw), never)
 			}
 		})

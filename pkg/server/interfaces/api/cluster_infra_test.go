@@ -101,7 +101,7 @@ func TestClusterInfraRoutesAskForTheirAction(t *testing.T) {
 		{http.MethodGet, "/clusters/eu/history", "cluster:detail"},
 		{http.MethodGet, "/clusters/eu/yaml", "cluster:detail"},
 		{http.MethodGet, "/clusters/eu/resource", "cluster:detail"},
-		{http.MethodGet, "/shared/platform/vpc/history", "cluster:list"},
+		{http.MethodPost, "/rollouts/preview", "cluster:list"},
 		{http.MethodGet, "/shared/platform/vpc/yaml", "cluster:list"},
 		{http.MethodGet, "/shared/platform/vpc/resource", "cluster:list"},
 		{http.MethodGet, "/pools/platform/web", "cluster:list"},

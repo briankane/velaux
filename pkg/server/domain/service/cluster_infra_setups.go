@@ -63,7 +63,10 @@ type setup interface {
 	failed(err error) error
 }
 
-type setupPool struct{ *v1beta1.ClusterPool }
+type setupPool struct {
+	*v1beta1.ClusterPool
+	fleet *fleet
+}
 
 func (p setupPool) object() client.Object { return p.ClusterPool }
 func (p setupPool) spec() interface{}     { return p.Spec }
@@ -72,7 +75,7 @@ func (p setupPool) set(raw json.RawMessage) (bool, error) {
 	if err := strictly(raw, &spec); err != nil {
 		return false, err
 	}
-	deletes := deletesClusters(p.ClusterPool, &spec)
+	deletes := p.fleet != nil && p.fleet.deletesClusters(p.ClusterPool, &spec)
 	p.Spec = spec
 	return deletes, nil
 }
@@ -113,7 +116,7 @@ func blankSetup(of ClusterSetupKind, namespace, name string) (setup, error) {
 	at := metav1.ObjectMeta{Namespace: namespace, Name: name}
 	switch of {
 	case ClusterSetupPool:
-		return setupPool{&v1beta1.ClusterPool{ObjectMeta: at}}, nil
+		return setupPool{ClusterPool: &v1beta1.ClusterPool{ObjectMeta: at}}, nil
 	case ClusterSetupShared:
 		return setupShared{&v1beta1.SharedInfrastructure{ObjectMeta: at}}, nil
 	}
@@ -149,13 +152,13 @@ func (s *clusterInfraServiceImpl) ClusterSetup(ctx context.Context, of ClusterSe
 		return nil, err
 	}
 	if of == ClusterSetupShared {
-		var pools v1beta1.ClusterPoolList
-		if err := s.KubeClient.List(ctx, &pools, client.InNamespace(namespace)); err != nil {
-			return nil, clusterInfraError(err)
+		f, err := s.fleet(ctx)
+		if err != nil {
+			return nil, err
 		}
-		for i := range pools.Items {
-			pool := &pools.Items[i]
-			if reads := readsOfShared(pool, name); len(reads) > 0 {
+		for i := range f.pools {
+			pool := &f.pools[i]
+			if reads := f.readsOfShared(pool, name); pool.Namespace == namespace && len(reads) > 0 {
 				waits := pool.Spec.UpdateStrategy != nil && pool.Spec.UpdateStrategy.Type == v1beta1.PoolOnDelete
 				out.ReadBy = append(out.ReadBy, apisv1.SharedInfrastructureReader{Pool: pool.Name, Reads: reads, Waits: waits})
 			}
@@ -164,26 +167,19 @@ func (s *clusterInfraServiceImpl) ClusterSetup(ctx context.Context, of ClusterSe
 	return out, nil
 }
 
-// readsOfShared is the outputs of the shared infrastructure called name that pool's template reads, as plane.output.
-func readsOfShared(pool *v1beta1.ClusterPool, name string) []string {
-	raw, err := json.Marshal(pool.Spec.Template)
-	if err != nil {
+// readsOfShared is the outputs of the shared infrastructure called name that the Provision planes of pool's clusters read.
+func (f *fleet) readsOfShared(pool *v1beta1.ClusterPool, name string) []string {
+	rev, spec := f.revisionFor(pool), pool.Spec.Template.Spec
+	if rev == nil {
 		return nil
 	}
-	// Requirements are recorded in a pool's status as in a cluster's.
-	as := &v1beta1.SpokeCluster{Status: v1beta1.SpokeClusterStatus{Requirements: pool.Status.Requirements}}
 	found := map[string]bool{}
-	for _, r := range readsIn("", decoded(raw)) {
-		path, ok := strings.CutPrefix(r.path, requiresPath)
-		if !ok {
-			continue
-		}
-		for _, need := range pool.Status.Requirements {
-			requiredReads(as, need.Revision, path, "", func(from apisv1.PlaneFlowEnd, item apisv1.PlaneFlowItem) {
-				if parts := strings.Split(item.Read, "."); from.Of == name && len(parts) > 3 {
-					found[from.Plane+"."+parts[3]] = true
-				}
-			})
+	for _, p := range f.readingsOf(rev, spec.Properties, func(is v1beta1.ClusterPlaneSpec) bool { return is.StageOf() == v1beta1.ClusterPlaneProvision }) {
+		for _, r := range p.reads {
+			path, ok := strings.CutPrefix(r.path, sharedPath)
+			if alias, output, _ := strings.Cut(path, "."); ok && output != "" && spec.Shared[alias].Name == name {
+				found[output] = true
+			}
 		}
 	}
 	return slices.Sorted(maps.Keys(found))
@@ -209,16 +205,24 @@ func (s *clusterInfraServiceImpl) EditClusterSetup(ctx context.Context, of Clust
 		return nil, bcode.ErrClusterSpecRequest
 	}
 	mayDelete := s.may(ctx, "delete")
+	f, err := s.fleet(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var x setup
 	var refused error
 	// The API server refuses the write where anything has moved since the read, the status included.
-	err := retry.RetryOnConflict(retry.DefaultBackoff, func() error {
+	err = retry.RetryOnConflict(retry.DefaultBackoff, func() error {
 		if x, refused = s.setup(ctx, of, namespace, name); refused != nil {
 			return nil
 		}
 		if versionOfSetup(x) != request.Version {
 			refused = bcode.ErrClusterSpecChanged
 			return nil
+		}
+		if pool, ok := x.(setupPool); ok {
+			pool.fleet = f
+			x = pool
 		}
 		var deletes bool
 		if deletes, refused = x.set(request.Spec); refused != nil {
@@ -252,10 +256,10 @@ func (s *clusterInfraServiceImpl) DeleteClusterSetup(ctx context.Context, of Clu
 		if err != nil {
 			return err
 		}
-		if by := shown.Shared.RequiredBy; len(by) > 0 {
+		if by := shown.Shared.UsedBy; len(by) > 0 {
 			names := []string{}
 			for _, b := range by {
-				names = append(names, b.Cluster)
+				names = append(names, b.Name)
 			}
 			return bcode.ErrSharedInfrastructureInUse.SetMessage(bcode.ErrSharedInfrastructureInUse.Message + ": " + strings.Join(names, ", "))
 		}
