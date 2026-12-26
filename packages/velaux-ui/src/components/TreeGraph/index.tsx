@@ -385,7 +385,12 @@ function renderSpokeNode(node: GraphNode) {
           </div>
           <div className="definition-line">
             <span className="definition-version">
-              {spoke.shared && <span className="graph-node-kind">{i18n.t('Shared').toString()} · </span>}
+              {spoke.shared && (
+                <span className="graph-node-kind">
+                  {i18n.t('Shared').toString()}
+                  {spoke.line && ' · '}
+                </span>
+              )}
               {spoke.line}
             </span>
           </div>
@@ -398,7 +403,7 @@ function renderSpokeNode(node: GraphNode) {
         ? [{ key: 'Kind', value: 'Source' }]
         : [
             { key: 'Kind', value: spoke.blueprint ? 'Blueprint' : spoke.shared ? 'Shared Infrastructure' : 'Cluster' },
-            { key: spoke.blueprint ? 'Version' : 'Blueprint', value: spoke.line || '-' },
+            ...(spoke.shared ? [] : [{ key: spoke.blueprint ? 'Version' : 'Blueprint', value: spoke.line || '-' }]),
           ],
       message: spoke.message,
     }

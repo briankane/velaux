@@ -13,12 +13,21 @@ import { BlueprintTabs } from './blueprints';
 import { NewestTag, UnpublishedBadge, UnpublishedMark, UnpublishedNotice, useEditing } from './editing';
 import { MapOf } from './map';
 import { planeTree } from './maps';
-import { blueprintLink, isShared, namespaceOf, placeLink, planeChanges, planeLink, versionOf } from './model';
+import {
+  blueprintLink,
+  clusterLink,
+  namespaceOf,
+  planeChanges,
+  planeLink,
+  stageLabel,
+  stageOf,
+  versionOf,
+} from './model';
 import type { PlaneChange } from './model';
 import { NewPlane, PlaneParts, PlaneStepsStudio, PublishPlane } from './plane-editor';
 import { DetailsDialog } from './plane-parts';
 import { WrittenSteps } from './plane-workflow';
-import { Heads, Loaded, Section, t, Tag } from './shared';
+import { Fact, Heads, Loaded, Section, t, Tag } from './shared';
 import type { Blueprint, Plane, Rollout, WrittenPlane } from './types';
 
 // moveOf says what a change does to a plane.
@@ -33,7 +42,7 @@ const moveOf = (c: PlaneChange) => {
     case 'version':
       return `${from} → ${to}`;
     default:
-      return `${to}, ${t('settings changed')}`;
+      return `${to}, ${t('properties changed')}`;
   }
 };
 
@@ -126,7 +135,7 @@ export const PlaneVersions = (props: {
                   </Link>
                   {r.name === latest && <Tag>{t('Latest')}</Tag>}
                   <small>
-                    {ago(r.created)} · {on} {t(isShared(clusters) ? 'in use' : on === 1 ? 'cluster' : 'clusters')}
+                    {ago(r.created)} · {on} {t(on === 1 ? 'cluster' : 'clusters')}
                   </small>
                 </th>
               );
@@ -156,7 +165,7 @@ export const PlaneVersions = (props: {
                       {c?.to ? versionOf(c.to.ref.revision) : kind === 'removed' ? t('Removed') : '-'}
                     </span>
                     {(kind === 'added' || kind === 'settings') && (
-                      <small>{t(kind === 'added' ? 'Added' : 'Settings Changed')}</small>
+                      <small>{t(kind === 'added' ? 'Added' : 'Properties Changed')}</small>
                     )}
                   </td>
                 );
@@ -186,7 +195,7 @@ const PlaneList = ({ planes }: { planes: Plane[] }) => {
       {adding && <NewPlane planes={planes} onClose={() => setAdding(false)} />}
       {planes.length ? (
         <div className="row-list ci-plane-list">
-          <Heads of={['Plane', 'Latest', 'Components', 'Outputs', 'Version in Each Blueprint']} />
+          <Heads of={['Plane', 'Plane Stage', 'Latest', 'Components', 'Outputs', 'Version in Each Blueprint']} />
           {planes.map((p) => {
             const newest = p.revisions[0];
             // One that was never published is listed as it is written.
@@ -201,6 +210,7 @@ const PlaneList = ({ planes }: { planes: Plane[] }) => {
                     <UnpublishedMark now={p.unpublished} />
                     <span className="row-list-type">{spec.description}</span>
                   </span>
+                  <span className="row-list-type">{t(stageLabel[stageOf(spec)])}</span>
                   <span>{versionOf(newest?.name) || '-'}</span>
                   <span className="row-list-type">{spec.components.map((c) => c.name).join(', ')}</span>
                   <span className="row-list-type">{spec.outputs?.map((o) => o.name).join(', ') || '-'}</span>
@@ -255,7 +265,7 @@ const Versions = ({ p }: { p: Plane }) => (
                 </span>
                 <span className="op-chips">
                   {on.map((c) => (
-                    <Link key={c.name} className="ci-tag" to={placeLink(c, p.metadata.namespace)}>
+                    <Link key={c.name} className="ci-tag" to={clusterLink(c.name)}>
                       {c.name}
                     </Link>
                   ))}
@@ -396,6 +406,19 @@ const PlaneView = ({ p, view, reload }: { p: Plane; view: PlaneTab; reload: () =
       {view === 'inputs-outputs' && <PlaneParts of="values" p={p} spec={spec} editing={can} draft={draft} />}
       {view === 'overview' && (
         <>
+          <div className="environment-bar">
+            <dl className="op-facts ci-facts">
+              <Fact label="Plane Stage">{t(stageLabel[stageOf(spec)])}</Fact>
+              <Fact label="Kubernetes">{spec.kubernetes ? `${spec.kubernetes.replace(/^v/, '')}+` : '-'}</Fact>
+              {stageOf(spec) === 'provision' && (
+                <>
+                  <Fact label="Updated in Place">{spec.inPlace?.parameters?.join(', ') || t('None')}</Fact>
+                  <Fact label="From Version">{spec.inPlace?.from || t('None')}</Fact>
+                </>
+              )}
+              <Fact label="Install Namespace">{spec.namespace || 'vela-system'}</Fact>
+            </dl>
+          </div>
           <PlaneParts of="parts" p={p} spec={spec} editing={can} draft={draft} />
           {p.revisions.length > 0 && <Versions p={p} />}
         </>
@@ -404,6 +427,12 @@ const PlaneView = ({ p, view, reload }: { p: Plane; view: PlaneTab; reload: () =
         <DetailsDialog
           description={can.edit.spec.description}
           namespace={can.edit.spec.namespace || ''}
+          kubernetes={can.edit.spec.requirements?.kubernetes?.minVersion}
+          inPlace={
+            stageOf(can.edit.spec) === 'provision'
+              ? { ...can.edit.spec.inPlace, of: (can.edit.parameters || spec.parameters || []).map((x) => x.name) }
+              : undefined
+          }
           onSave={(to) => can.save((s) => ({ ...s, ...to }))}
           onClose={() => setOpen(undefined)}
         />

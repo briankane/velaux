@@ -32,7 +32,6 @@ import {
   FleetMap,
   ProvisioningOverview,
   PlaneOnCluster,
-  PlaneOnShared,
   ClusterPlaneDetail,
   ClusterPlanes,
   ClusterPoolDetail,
@@ -322,11 +321,6 @@ export default function Router() {
         path="/clusters/:clusterName/planes/:plane/:view(workflow|graph|resources|triggers)?"
         component={PlaneOnCluster}
       />
-      <Route
-        exact
-        path="/shared-infrastructure/:namespace/:name/planes/:plane/:view(workflow|graph|resources|triggers)?"
-        component={PlaneOnShared}
-      />
       <Route exact path="/provisioning" component={ProvisioningOverview} />
       <Route exact path="/cluster-graph" component={FleetMap} />
       <Route
@@ -337,7 +331,7 @@ export default function Router() {
       <Route exact path="/shared-infrastructure" component={SharedInfrastructureList} />
       <Route
         exact
-        path="/shared-infrastructure/:namespace/:name/:view(planes|graph|resources|triggers|operations|history|yaml)?/:operationName?"
+        path="/shared-infrastructure/:namespace/:name/:view(setup|workflow|components|graph|resources|triggers|operations|yaml)?/:operationName?"
         component={SharedInfrastructureDetail}
       />
       <Route exact path="/cluster-pools" component={ClusterPools} />
@@ -350,7 +344,7 @@ export default function Router() {
       <Route exact path="/cluster-blueprints" component={ClusterBlueprints} />
       <Route
         exact
-        path="/cluster-blueprints/:namespace/:name/:view(versions|clusters)?"
+        path="/cluster-blueprints/:namespace/:name/:view(graph|versions|clusters)?"
         component={ClusterBlueprintDetail}
       />
       <Route exact path="/cluster-planes" component={ClusterPlanes} />

@@ -262,6 +262,32 @@ func TestPlaneParameters(t *testing.T) {
 	}
 }
 
+func TestPlaneParametersThatAreNotPlain(t *testing.T) {
+	got, plain := planeParameters(`
+environment: *"dev" | "prod"
+size: "small" | "large"
+count: *2 | >1 & <9
+tags: [...string]
+limits: {cpu: *"1" | string}
+who: {name: string}
+sizes: size
+must!: string
+any?: "a" | "b"
+`)
+	assert.False(t, plain)
+	field := func(name, typ string, required bool, def interface{}) apisv1.ClusterPlaneParameterToEdit {
+		return apisv1.ClusterPlaneParameterToEdit{Default: def, ClusterPlaneParameter: apisv1.ClusterPlaneParameter{Name: name, Type: typ, Required: required}}
+	}
+	assert.Equal(t, []apisv1.ClusterPlaneParameterToEdit{
+		field("environment", "string", false, "dev"), field("size", "string", true, nil), field("count", "number", false, float64(2)),
+		field("tags", "", false, nil), field("limits", "", false, nil), field("who", "", true, nil), field("sizes", "string", true, nil),
+		field("must", "string", true, nil), field("any", "string", false, nil),
+	}, got)
+
+	got, _ = planeParameters("a: nothing\nb: *1 | int")
+	assert.Equal(t, []apisv1.ClusterPlaneParameterToEdit{field("a", "", true, nil), field("b", "int", false, float64(1))}, got, "CUE that does not compile is still listed")
+}
+
 func TestBlueprintAsWritten(t *testing.T) {
 	plane := func(name, revision string) v1beta1.ClusterBlueprintPlane {
 		return v1beta1.ClusterBlueprintPlane{Name: name, Ref: v1beta1.BlueprintReference{Name: name, Revision: revision}}

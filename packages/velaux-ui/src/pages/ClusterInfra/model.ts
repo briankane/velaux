@@ -18,12 +18,16 @@ import type {
   Pool,
   RequirementStatus,
   SourceStatus,
+  Stage,
   TriggerFiring,
   RolloutCluster,
   RolloutPhase,
 } from './types';
 
 type State = { tone: Tone; label: string };
+
+export const stageOf = (p?: { stage?: Stage }): Stage => p?.stage || 'deploy';
+export const stageLabel: Record<Stage, string> = { provision: 'Provision', deploy: 'Deploy' };
 
 export const planeTone: Record<PlanePhase, Tone> = {
   Waiting: 'neutral',
@@ -52,10 +56,17 @@ export function sourceState(s?: SourceStatus): State {
     : { tone: 'healthy', label: 'Up to Date' };
 }
 
+// isBeingMade is whether KubeVela makes the cluster and it is not there to be reached yet.
+export const isBeingMade = (c: FleetCluster) =>
+  c.spec.mode === 'provision' && !['Connected', 'Disconnected'].includes(c.status.connection || '');
+
 // clusterState is how a cluster stands: whether it can be reached first, then how its blueprint is doing there.
 export function clusterState(c: FleetCluster): State {
   if (c.unmanaged) {
     return { tone: 'neutral', label: 'Joined' };
+  }
+  if (isBeingMade(c)) {
+    return { tone: 'progressing', label: 'Provisioning' };
   }
   if (c.status.connection !== 'Connected') {
     return {
@@ -63,7 +74,7 @@ export function clusterState(c: FleetCluster): State {
       label: c.status.connection || 'Unknown',
     };
   }
-  if (unmet(c).length) {
+  if (unmet(c).length || unready(c).length) {
     return { tone: 'suspended', label: 'Waiting' };
   }
   const health = c.status.health?.status;
@@ -81,7 +92,18 @@ export const memberTone: Record<MemberPhase, Tone> = {
   Leaving: 'neutral',
 };
 
-export const memberLabel = (p: MemberPhase) => (p === 'NotReady' ? 'Not Ready' : p);
+const memberLabels: Partial<Record<MemberPhase, string>> = { Creating: 'Provisioning', NotReady: 'Not Ready' };
+export const memberLabel = (p: MemberPhase) => memberLabels[p] || p;
+
+// progress is how many of a pool's clusters there are to be, those that are made, and those with all of their blueprint set up.
+export function progress({ status }: Pool): { all: number; made: number; ready: number } {
+  const stay = (status.members || []).filter((m) => m.phase !== 'Leaving');
+  return {
+    all: Math.max(status.desiredReplicas, stay.length),
+    made: stay.filter((m) => m.phase !== 'Creating').length,
+    ready: stay.filter((m) => m.phase === 'Ready').length,
+  };
+}
 
 // replacement says how a pool replaces clusters made from another template, and how many it has.
 export function replacement(pool: Pool): {
@@ -232,9 +254,6 @@ export const settingsNamed = (spec: BlueprintSpec, before?: BlueprintSpec) => ({
   }),
 });
 
-// isShared is whether what follows a blueprint, or has a plane, is shared infrastructure and no cluster.
-export const isShared = (all: Array<{ kind?: Kind }>) => all.length > 0 && all.every((c) => c.kind);
-
 // spreadOf is the clusters on each revision, the newest first. One that is on none is under no revision, at the end.
 export function spreadOf(b: Blueprint): Array<{ revision?: BlueprintRevision; clusters: Blueprint['clusters'] }> {
   const known = new Set(b.revisions.map((r) => r.name));
@@ -264,6 +283,9 @@ const isCurrent = (c: FleetCluster, r: RequirementStatus) => r.revision === c.st
 
 // unmet is what a cluster still waits for in others before its blueprint, or a new version of it, is set up.
 export const unmet = (c: FleetCluster) => (c.status.requirements || []).filter((r) => !r.met && !isCurrent(c, r));
+
+// unready is the shared infrastructure that a cluster waits for before its planes are set up.
+export const unready = (c: FleetCluster) => (c.status.shared || []).filter((s) => !s.ready);
 
 // lost is what a cluster was set up with and others no longer meet. It keeps running on what they gave it.
 export const lost = (c: FleetCluster) => (c.status.requirements || []).filter((r) => !r.met && isCurrent(c, r));

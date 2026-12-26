@@ -1,7 +1,7 @@
 import { Link } from 'dva/router';
 import React from 'react';
 
-import { getFleetCluster, getPlane, getPlaneOn, getShared } from '../../api/clusterInfra';
+import { getFleetCluster, getPlane, getPlaneOn } from '../../api/clusterInfra';
 import { PageHeader } from '../../components/PageHeader';
 import { PageTab, PageTabs } from '../../components/PageTabs';
 import { PropertyList } from '../../components/RowList';
@@ -12,13 +12,15 @@ import { MapOf, ResourceMapOf } from './map';
 import { planeTree } from './maps';
 import {
   blueprintLink,
+  clusterLink,
   inOrder,
   namespaceOf,
   placed,
-  placeLink,
   planeLink,
   planeTone,
   planeWorkflowState,
+  stageLabel,
+  stageOf,
   versionOf,
 } from './model';
 import { PlaneWorkflowOf } from './plane-workflow';
@@ -31,7 +33,7 @@ type View = 'overview' | 'workflow' | 'graph' | 'resources' | 'triggers';
 const none = <span className="row-list-muted">-</span>;
 
 // ComponentsOf is what a plane is made of and how each is on the cluster, with the traits on it.
-const ComponentsOf = ({ components }: { components: PlaneComponent[] }) => (
+export const ComponentsOf = ({ components }: { components: PlaneComponent[] }) => (
   <div className="row-list ci-plane-components">
     <Heads of={['Component', 'Type', 'Status', 'After', 'Traits', 'Message']} />
     {inOrder(components, (c) => c.dependsOn || []).map((c) => (
@@ -74,16 +76,14 @@ const Shown = (props: Read & { name: string; view: View; reload: () => Promise<v
   // A plane that waits may have nothing on the hub yet: its components are then those of its version.
   const components: PlaneComponent[] = detail?.components || (spec?.components || []).map(({ traits, ...x }) => x);
   const workflow = detail?.workflow;
-  const cluster = placeLink({ name: c.metadata.name, kind: c.kind }, c.metadata.namespace);
+  const cluster = clusterLink(c.metadata.name);
   const link = `${cluster}/planes/${name}`;
   const ref = c.spec.blueprintRef;
   return (
     <>
       <PageHeader
         breadcrumb={[
-          c.shared
-            ? { to: '/shared-infrastructure', title: t('Shared Infrastructure') }
-            : { to: '/clusters', title: t('Clusters') },
+          { to: '/clusters', title: t('Clusters') },
           { to: cluster, title: c.metadata.name },
           { to: `${cluster}/planes`, title: t('Planes') },
           { title: name },
@@ -108,6 +108,7 @@ const Shown = (props: Read & { name: string; view: View; reload: () => Promise<v
         <>
           <div className="environment-bar">
             <dl className="op-facts ci-facts">
+              <Fact label="Plane Stage">{t(stageLabel[stageOf(p)])}</Fact>
               <Fact label="Version">
                 <Link to={planeLink(at?.ref.name || name, namespaceOf(c.metadata))}>{versionOf(p.revision)}</Link>
               </Fact>
@@ -167,10 +168,10 @@ const Shown = (props: Read & { name: string; view: View; reload: () => Promise<v
 };
 
 // notOnCluster is the server's code for a plane that has gone from the cluster since the cluster was read.
-const notOnCluster = 34026;
+export const notOnCluster = 34026;
 
-const load = async (cluster: Promise<FleetCluster>, name: string): Promise<Read> => {
-  const c = await cluster;
+const load = async (cluster: string, name: string): Promise<Read> => {
+  const c = await getFleetCluster(cluster);
   const of = c.blueprint?.planes.find((x) => x.name === name)?.ref.name || name;
   const [def, detail] = await Promise.all([
     getPlane(namespaceOf(c.metadata), of),
@@ -186,19 +187,7 @@ export const PlaneOnCluster = (props: { match: { params: { clusterName: string; 
   const { clusterName, plane, view } = props.match.params;
   const of = `${clusterName}/${plane}`;
   return (
-    <Loaded key={of} of={of} load={() => load(getFleetCluster(clusterName), plane)}>
-      {(read, reload) => <Shown {...read} name={plane} view={view || 'overview'} reload={reload} />}
-    </Loaded>
-  );
-};
-
-export const PlaneOnShared = (props: {
-  match: { params: { namespace: string; name: string; plane: string; view?: View } };
-}) => {
-  const { namespace, name, plane, view } = props.match.params;
-  const of = `${namespace}/${name}/${plane}`;
-  return (
-    <Loaded key={of} of={of} load={() => load(getShared(namespace, name), plane)}>
+    <Loaded key={of} of={of} load={() => load(clusterName, plane)}>
       {(read, reload) => <Shown {...read} name={plane} view={view || 'overview'} reload={reload} />}
     </Loaded>
   );

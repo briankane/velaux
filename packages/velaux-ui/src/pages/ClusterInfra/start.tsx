@@ -6,9 +6,10 @@ import React, { useEffect, useState } from 'react';
 import { getStrategySteps, listStrategies, startRollout } from '../../api/clusterInfra';
 import { Translation } from '../../components/Translation';
 import { locale } from '../../utils/locale';
-import { breaksOf, isShared, namespaceOf, rolloutLink, versionOf } from './model';
+import { breaksOf, namespaceOf, rolloutLink, versionOf } from './model';
 import { t, unread } from './shared';
 import { PlaneMoves } from './planes';
+import { countOf, Preview, usePreview } from './preview';
 import type { Blueprint, RolloutDraft, Strategy } from './types';
 
 // Breaks says which clusters would lose what they require, and asks to go on all the same.
@@ -52,7 +53,9 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
   const breaks = breaksOf([{ b, revision }]);
   const held = breaks.length > 0 && !anyway;
   const moved = b.clusters.filter((c) => !c.pinned && c.revision !== revision);
-  const pinned = b.clusters.filter((c) => c.pinned).length;
+  const preview = usePreview(namespaceOf(b.metadata), revision ? [{ name: b.metadata.name, revision }] : []);
+  // Until it is known what would happen, or where that can't be read, those on another version are there to be moved.
+  const none = preview?.changes ? !countOf(preview.changes, 'replaced', 'updated', 'waiting') : !moved.length;
   // A rollout goes by a strategy of its own namespace.
   const near = strategies.filter((s) => namespaceOf(s.metadata) === namespaceOf(b.metadata));
   const plan = near.find((s) => s.metadata.name === strategy);
@@ -89,7 +92,7 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
     <Dialog
       v2
       visible
-      width={560}
+      width={720}
       title={`${t('Roll Out')} ${b.metadata.name}`}
       locale={locale().Dialog}
       onClose={onClose}
@@ -98,7 +101,7 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
       okProps={{
         children: t('Start Rollout'),
         loading: starting,
-        disabled: !moved.length || held,
+        disabled: none || held,
       }}
     >
       <Form labelAlign="top" className="ci-dialog">
@@ -131,7 +134,7 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
             text
             type="primary"
             className="ci-edit-steps"
-            disabled={!moved.length || held}
+            disabled={none || held}
             onClick={() => editSteps().catch(unread)}
           >
             <Translation>Edit Steps</Translation>
@@ -146,17 +149,8 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
           ))}
         </ol>
       )}
-      <div className="op-notice tone-progressing">
-        <strong>{moved.length}</strong>{' '}
-        {t(isShared(moved) ? 'to update' : moved.length === 1 ? 'cluster to update' : 'clusters to update')}:{' '}
-        {moved.map((c) => c.name).join(', ')}
-        <PlaneMoves b={b} from={moved.map((c) => c.revision)} to={revision} />
-        {pinned > 0 && (
-          <div>
-            {pinned} {t(pinned === 1 ? 'pinned cluster skipped' : 'pinned clusters skipped')}.
-          </div>
-        )}
-      </div>
+      <Preview of={preview} namespace={b.metadata.namespace} />
+      <PlaneMoves b={b} from={moved.map((c) => c.revision)} to={revision} />
       <Breaks breaks={breaks} anyway={anyway} onChange={setAnyway} />
     </Dialog>
   );

@@ -35,8 +35,12 @@ export interface BlueprintRef {
 
 export type PlanePhase = 'Waiting' | 'Progressing' | 'Healthy' | 'Degraded' | 'Failed' | 'Held' | 'Removing';
 
+// Stage is when a plane is set up: provision before there is a cluster, on the hub, and deploy on the cluster.
+export type Stage = 'provision' | 'deploy';
+
 export interface ClusterPlaneStatus {
   name: string;
+  stage?: Stage;
   revision?: string;
   phase: PlanePhase;
   message?: string;
@@ -99,16 +103,39 @@ export type Kind = 'SharedInfrastructure';
 // Break is a cluster, or a pool, that would lose what it requires, and the blueprint it follows.
 export interface Break {
   cluster: string;
-  kind?: Kind | 'ClusterPool';
+  kind?: 'ClusterPool';
   blueprint?: string;
   version?: string;
 }
 
-// FleetCluster is a cluster, or infrastructure that several share, which has a blueprint and planes as a cluster does.
+// SharedUse is shared infrastructure that a cluster uses, by the name its planes read it by.
+export interface SharedUse {
+  name: string;
+  infrastructure: string;
+  ready: boolean;
+  outputs?: Record<string, string>;
+  message?: string;
+}
+
+export interface SharedUser {
+  name: string;
+  // kind is left out for a cluster.
+  kind?: 'ClusterPool' | Kind;
+}
+
+export interface FleetClusterSpec {
+  mode?: 'connect' | 'provision' | 'adopt';
+  blueprintRef?: BlueprintRef;
+  shared?: Record<string, { name: string }>;
+  // properties are the names of those set, by plane.
+  properties?: Record<string, string[]>;
+}
+
+// FleetCluster is a cluster, or infrastructure that several share, which is one plane and has no blueprint.
 export interface FleetCluster {
   kind?: Kind;
   metadata: Meta;
-  spec: { blueprintRef?: BlueprintRef };
+  spec: FleetClusterSpec;
   status: {
     connection?: 'Connected' | 'Disconnected' | 'Unknown';
     conditions?: Condition[];
@@ -131,6 +158,9 @@ export interface FleetCluster {
     planes?: ClusterPlaneStatus[];
     // requirements are those of the revision it is on, then those of the one it is to go to.
     requirements?: RequirementStatus[];
+    shared?: SharedUse[];
+    // needsReplacement is why it takes a new cluster to have what is asked of it.
+    needsReplacement?: string;
     triggers?: TriggerStatus[];
     // operations are the phases of the Operations the triggers started, of those that are still kept.
     operations?: Record<string, OperationPhase>;
@@ -148,12 +178,13 @@ export interface FleetCluster {
   newest?: string;
   // rolling is whether status.rollout is still going.
   rolling?: boolean;
-  // shared is what only shared infrastructure has: the names of the settings it sets on each plane, and what requires it.
-  shared?: { deletionPolicy: 'delete' | 'orphan'; settings?: Record<string, string[]>; requiredBy: Break[] };
+  // shared is what only shared infrastructure has: what it is made of, and what uses it.
+  shared?: { deletionPolicy: 'delete' | 'orphan'; plane: PlaneSpec; usedBy: SharedUser[] };
 }
 
 export interface BlueprintPlane {
   name: string;
+  stage?: Stage;
   ref: BlueprintRef;
   dependsOn?: string[];
   // settings are the values the blueprint sets, by name. A value can be a password, so in its place is a number, which two
@@ -182,7 +213,6 @@ export interface RequirementStatus {
   // clusters are those it was matched with, and the outputs last read of their planes.
   clusters?: Array<{
     name: string;
-    kind?: Kind;
     revision?: string;
     planes?: Array<{ name: string; outputs?: Record<string, string> }>;
   }>;
@@ -245,6 +275,8 @@ export interface BlueprintChoice {
 
 export interface BlueprintSpec {
   description?: string;
+  // kubernetes is the oldest version of Kubernetes it runs on.
+  kubernetes?: string;
   requires?: Requirement[];
   planes: BlueprintPlane[];
 }
@@ -269,7 +301,7 @@ export interface Blueprint {
   latest?: string;
   revisions: BlueprintRevision[];
   // clusters are those that follow the blueprint, with the revision each is on: none for one that is still to be sent it.
-  clusters: Array<{ name: string; kind?: Kind; revision?: string; pinned?: boolean; health?: string }>;
+  clusters: Array<{ name: string; revision?: string; pinned?: boolean; health?: string }>;
   // rollout is the one moving its clusters now.
   rollout?: string;
   // requiredBy is every blueprint whose newest version requires this one.
@@ -348,9 +380,24 @@ export interface WrittenOutput {
   valueFrom: { component: string; kind?: string; fieldPath: string };
 }
 
+// Requirements is what a plane or a blueprint asks of a cluster.
+export interface Requirements {
+  kubernetes?: { minVersion?: string };
+}
+
+// InPlace is what of a Provision plane can be changed on a cluster that is there, without a new one.
+export interface InPlace {
+  // from is the versions, as a range, that a cluster can be on to take this one as it is.
+  from?: string;
+  parameters?: string[];
+}
+
 // WrittenPlane is a ClusterPlane's spec.
 export interface WrittenPlane {
   description?: string;
+  stage?: Stage;
+  inPlace?: InPlace;
+  requirements?: Requirements;
   namespace?: string;
   parameter?: string;
   components: WrittenComponent[];
@@ -371,6 +418,7 @@ export interface WrittenBlueprintPlane {
 // WrittenBlueprint is a ClusterBlueprint's spec.
 export interface WrittenBlueprint {
   description?: string;
+  requirements?: Requirements;
   planes?: WrittenBlueprintPlane[];
   requires?: Requirement[];
 }
@@ -418,6 +466,9 @@ export interface PlaneDetail {
 
 export interface PlaneSpec {
   description?: string;
+  stage?: Stage;
+  inPlace?: InPlace;
+  kubernetes?: string;
   namespace?: string;
   components: Array<{ name: string; type: string; dependsOn?: string[]; traits?: string[] }>;
   policies?: Array<{ name: string; type: string }>;
@@ -438,7 +489,7 @@ export interface Plane {
   // usedBy is every published blueprint version that has the plane, the newest first, and the plane's revision in each.
   usedBy: Array<{ blueprint: string; revision: string; newest?: boolean; plane: string }>;
   // clusters are those the plane is on, and at which of its revisions.
-  clusters: Array<{ name: string; kind?: Kind; revision: string }>;
+  clusters: Array<{ name: string; revision: string }>;
   unpublished: Publication & { spec: PlaneSpec };
 }
 
@@ -491,8 +542,12 @@ export interface Pool {
     replicas?: number;
     autoscaling?: { minReplicas: number; maxReplicas: number; scaleDownAfter?: string };
     updateStrategy?: PoolUpdateStrategy;
-    template: { spec: { blueprintRef?: BlueprintRef } };
+    template: { spec: FleetClusterSpec };
   };
+  // blueprint is the version that a new cluster starts on, and revision its name.
+  blueprint?: BlueprintSpec;
+  revision?: string;
+  shared?: SharedUse[];
   status: {
     replicas: number;
     readyReplicas: number;
@@ -501,14 +556,14 @@ export interface Pool {
     metrics?: Array<{ resource: string; average: number; target: number }>;
     lastScaleTime?: string;
     message?: string;
-    // A member's requires is the shared infrastructure it was made with.
     members?: Array<{
       name: string;
       index?: number;
       phase: MemberPhase;
       outdated?: boolean;
-      requires?: string[];
       message?: string;
+      // revision is that of the blueprint it is on.
+      revision?: string;
     }>;
     // requirements are what its clusters' blueprint requires. No cluster is made until all are met.
     requirements?: RequirementStatus[];
@@ -520,9 +575,20 @@ export type RolloutClusterStatus = 'Waiting' | 'Moving' | 'Moved' | 'Failed' | '
 // resume lets a step that waits go on, and unpause a rollout that was paused.
 export type RolloutAction = 'pause' | 'unpause' | 'resume' | 'terminate';
 
+// PreviewChange is what a rollout does to a cluster, or to those of a pool that it does the same to.
+export interface PreviewChange {
+  name: string;
+  kind?: 'ClusterPool';
+  blueprint: string;
+  clusters: number;
+  // from is the version it is on, without a v.
+  from?: string;
+  what: 'replaced' | 'updated' | 'skipped' | 'waiting' | 'failed';
+  why?: string;
+}
+
 export interface RolloutCluster {
   name: string;
-  kind?: Kind;
   step?: string;
   from?: string;
   to: string;
@@ -609,9 +675,12 @@ export interface WrittenTemplate {
   namePrefix?: string;
   labels?: Record<string, string>;
   placementLabels?: Record<string, string>;
-  components: WrittenComponent[];
   spec: {
+    mode?: string;
     blueprintRef?: BlueprintRef;
+    shared?: Record<string, { name: string }>;
+    // properties are by the name of a plane.
+    properties?: Record<string, Record<string, any>>;
     credential?: WrittenConnection;
     deletionPolicy?: 'detach' | 'orphan';
     probeIntervalSeconds?: number;
@@ -628,10 +697,12 @@ export interface WrittenPool {
   template: WrittenTemplate;
 }
 
+// WrittenSharedPlane is what shared infrastructure is made of. It takes no parameters, since nothing else sets them.
+export type WrittenSharedPlane = Omit<WrittenPlane, 'parameter' | 'stage' | 'inPlace' | 'requirements' | 'description'>;
+
 export interface WrittenShared {
-  blueprintRef: BlueprintRef;
-  // properties are by the name of a plane.
-  properties?: Record<string, Record<string, any>>;
+  plane: WrittenSharedPlane;
+  shared?: Record<string, { name: string }>;
   deletionPolicy?: 'delete' | 'orphan';
 }
 
@@ -639,7 +710,7 @@ export interface WrittenShared {
 export interface SetupToEdit<T> {
   spec: T;
   labels?: Record<string, string>;
-  // readBy is the pools that make their clusters with outputs of shared infrastructure, each as plane.output.
+  // readBy is the pools that make their clusters with outputs of shared infrastructure.
   readBy?: Array<{ pool: string; reads: string[]; waits?: boolean }>;
   version: string;
 }

@@ -1,5 +1,5 @@
 import type { Tone } from '../../components/StatusBadge';
-import { clusterState, lost, placeLink, poolLink, rolloutLink, rolloutState, unmet } from './model';
+import { clusterState, lost, placeLink, poolLink, rolloutLink, rolloutState, unmet, unready } from './model';
 import type { FleetCluster, Pool, Rollout } from './types';
 
 export interface Issue {
@@ -42,6 +42,13 @@ const ofCluster = (c: FleetCluster): Issue[] => {
   unmet(c).forEach((r) =>
     out.push({ ...at, tone: 'suspended', label: 'Waiting', message: r.message || `${r.blueprint} ${r.version}` })
   );
+  unready(c).forEach((s) =>
+    out.push({ ...at, tone: 'suspended', label: 'Waiting', message: s.message || s.infrastructure })
+  );
+  // A pool replaces its own.
+  if (c.status.needsReplacement && !c.pool) {
+    out.push({ ...at, tone: 'suspended', label: 'Needs Replacement', message: c.status.needsReplacement });
+  }
   (c.status.planes || []).forEach((p) =>
     (p.sources || [])
       .filter((s) => s.message)

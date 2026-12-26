@@ -11,8 +11,9 @@ import {
   replacement,
   rolloutState,
   isOver,
-  isShared,
+  isBeingMade,
   placeLink,
+  progress,
   targeting,
   breaksOf,
   planeChanges,
@@ -21,6 +22,7 @@ import {
   settingsNamed,
   spreadOf,
   unmet,
+  unready,
   versionOf,
 } from '../model';
 import type { Blueprint, BlueprintPlane, BlueprintRef, FleetCluster, Pool, RequirementStatus } from '../types';
@@ -268,10 +270,15 @@ describe('shared infrastructure', () => {
     );
   });
 
-  it('is told from clusters, and from nothing at all', () => {
-    expect(isShared([{ kind: 'SharedInfrastructure' }])).to.equal(true);
-    expect(isShared([{ kind: 'SharedInfrastructure' }, {}])).to.equal(false);
-    expect(isShared([])).to.equal(false);
+  it('holds a cluster back until it is ready', () => {
+    const use = (infrastructure: string, ready: boolean) => ({ name: infrastructure, infrastructure, ready });
+    const c: FleetCluster = {
+      metadata: { name: 'eu' },
+      spec: { blueprintRef: { name: 'llm' } },
+      status: { connection: 'Connected', shared: [use('dns', true), use('vpc', false)] },
+    };
+    expect(unready(c).map((s) => s.infrastructure)).to.eql(['vpc']);
+    expect(clusterState(c).label).to.equal('Waiting');
   });
 
   it('is pending until it is first set up, not connected', () => {
@@ -282,6 +289,29 @@ describe('shared infrastructure', () => {
       status: { connection: 'Connected' },
     };
     expect(clusterState(c).label).to.equal('Pending');
+  });
+});
+
+describe('a cluster that is being made', () => {
+  const c = (connection?: 'Connected' | 'Disconnected' | 'Unknown', mode?: 'connect' | 'provision'): FleetCluster => ({
+    metadata: { name: 'eu' },
+    spec: { mode },
+    status: { connection },
+  });
+  it('is one that KubeVela provisions and has not reached yet', () => {
+    expect([c(undefined, 'provision'), c('Unknown', 'provision')].every(isBeingMade)).to.equal(true);
+    expect([c('Connected', 'provision'), c('Disconnected', 'provision'), c('Unknown')].some(isBeingMade)).to.equal(
+      false
+    );
+    expect(clusterState(c(undefined, 'provision')).label).to.equal('Provisioning');
+  });
+  it('is counted by how far it has come, without those that leave', () => {
+    const phases = ['Ready', 'Joining', 'Creating', 'Leaving'] as const;
+    const status = (desiredReplicas: number) => ({
+      status: { desiredReplicas, members: phases.map((phase) => ({ name: phase, phase })) },
+    });
+    expect(progress(status(3) as unknown as Pool)).to.eql({ all: 3, made: 2, ready: 1 });
+    expect(progress(status(5) as unknown as Pool).all).to.equal(5);
   });
 });
 

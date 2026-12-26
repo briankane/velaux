@@ -14,6 +14,7 @@ import type {
   PlaneDetail,
   PlaneResource,
   Pool,
+  PreviewChange,
   Rollout,
   RolloutAction,
   SetupToEdit,
@@ -49,7 +50,7 @@ export const listClusterApplications = (
 export const listClusterResources = (name: string): Promise<{ resources: PlaneResource[] }> =>
   get(`${base}/clusters/${name}/resources`, own);
 
-// Shared infrastructure is read as a cluster is, but by its namespace too.
+// Shared infrastructure is read as a cluster is, but by its namespace too. No rollout moves it, so it has no history.
 export const listShared = (): Promise<{ sharedInfrastructure: FleetCluster[] }> => get(`${base}/shared`, own);
 export const getShared = (ns: string, name: string): Promise<FleetCluster> => get(`${base}/shared/${ns}/${name}`, own);
 export const getSharedMap = (ns: string, name: string): Promise<ClusterMap> =>
@@ -68,7 +69,7 @@ export type PlaneWorkflowAction = 'resume' | 'restart' | 'terminate';
 export const actOnPlaneWorkflow = (x: Placed, plane: string, action: PlaneWorkflowAction) =>
   post(`${pathOf(x)}/planes/${plane}/workflow/${action}`, {}, true);
 
-export const getHistory = (x: Placed): Promise<History> => get(`${pathOf(x)}/history`, own);
+export const getHistory = (cluster: string): Promise<History> => get(`${base}/clusters/${cluster}/history`, own);
 // getYaml is the object as the person asking may read it. hidden is whether settings were taken out of it.
 export const getYaml = (x: Placed): Promise<{ yaml: string; hidden?: boolean }> => get(`${pathOf(x)}/yaml`, own);
 // getPlaneResource is an object a plane made, as it is where it was made.
@@ -163,6 +164,11 @@ export const startRollout = (request: {
   // steps are the rollout's own, in place of a strategy's.
   steps?: WorkflowStep[];
 }): Promise<{ name: string; namespace: string }> => post(`${base}/rollouts`, request, true);
+// previewRollout is what a rollout to those versions would do to each cluster, were it to start now.
+export const previewRollout = (request: {
+  namespace?: string;
+  targets: BlueprintRef[];
+}): Promise<{ changes: PreviewChange[] }> => post(`${base}/rollouts/preview`, request, true);
 // actOnRollout can resume one step alone, of several that wait.
 export const actOnRollout = (ns: string, name: string, action: RolloutAction, step?: string) =>
   post(`${base}/rollouts/${ns}/${name}/${action}`, { step }, true);

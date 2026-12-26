@@ -28,17 +28,18 @@ import {
   blueprintLink,
   healthTone,
   inOrder,
-  isShared,
-  placeLink,
+  clusterLink,
   planeLink,
   rolloutLink,
   settingsNamed,
   spreadOf,
+  stageLabel,
+  stageOf,
   versionOf,
 } from './model';
 import { DetailsDialog } from './plane-parts';
 import { PlaneVersions } from './planes';
-import { Loaded, PlaneGraph, Section, t, Tag } from './shared';
+import { Fact, Heads, Loaded, PlaneGraph, Section, t, Tag } from './shared';
 import { StartRollout } from './start';
 import type { Blueprint, BlueprintSpec, WrittenBlueprint } from './types';
 
@@ -147,7 +148,7 @@ const comparable = (spec: BlueprintSpec, before?: BlueprintSpec) =>
 // unpublished is what is picked for the blueprint as it is written now, which is no version.
 const unpublished = '';
 
-type BlueprintTab = 'planes' | 'versions' | 'clusters';
+type BlueprintTab = 'planes' | 'graph' | 'versions' | 'clusters';
 
 const BlueprintView = ({ b, view, reload }: { b: Blueprint; view: BlueprintTab; reload: () => Promise<void> }) => {
   const now = b.unpublished;
@@ -171,9 +172,7 @@ const BlueprintView = ({ b, view, reload }: { b: Blueprint; view: BlueprintTab; 
     await reload();
   };
   const other = b.revisions.find((r) => r.name === against);
-  const late = b.clusters.filter((c) => c.revision !== b.latest && !c.pinned);
-  const behind = late.length;
-  const shared = isShared(b.clusters);
+  const behind = b.clusters.filter((c) => c.revision !== b.latest && !c.pinned).length;
   const link = blueprintLink(b.metadata.name, b.metadata.namespace);
   const versions = b.revisions.map((r) => ({ value: r.name, label: versionOf(r.name) }));
   const options = [...(now.changed ? [{ value: unpublished, label: t('Unpublished') }] : []), ...versions];
@@ -185,6 +184,15 @@ const BlueprintView = ({ b, view, reload }: { b: Blueprint; view: BlueprintTab; 
         description={spec.description}
         actions={
           <>
+            {options.length > 1 && (
+              <Select
+                label={`${t('Version')}: `}
+                value={wanted}
+                dataSource={options}
+                onChange={(v: string) => setPicked(v)}
+                aria-label="Version"
+              />
+            )}
             {can && (
               <Button onClick={() => setDialog('details')}>
                 <Translation>Edit Details</Translation>
@@ -226,10 +234,8 @@ const BlueprintView = ({ b, view, reload }: { b: Blueprint; view: BlueprintTab; 
       )}
       {behind > 0 && !!b.latest && (
         <div className={`op-line tone-${b.rollout ? 'progressing' : 'suspended'}`}>
-          {isShared(late)
-            ? late.map((c) => c.name).join(', ')
-            : `${behind} ${t(behind === 1 ? 'cluster is' : 'clusters are')}`}{' '}
-          <Translation>not on</Translation> {versionOf(b.latest)}.
+          {behind} {t(behind === 1 ? 'cluster is' : 'clusters are')} <Translation>not on</Translation>{' '}
+          {versionOf(b.latest)}.
           {b.rollout && (
             <>
               {' '}
@@ -241,90 +247,80 @@ const BlueprintView = ({ b, view, reload }: { b: Blueprint; view: BlueprintTab; 
       )}
       <PageTabs>
         <PageTab label="Planes" to={link} active={view === 'planes'} />
+        <PageTab label="Plane Graph" to={`${link}/graph`} active={view === 'graph'} />
         <PageTab label="Versions" to={`${link}/versions`} active={view === 'versions'} />
-        <PageTab
-          label={shared ? 'Shared Infrastructure' : 'Clusters'}
-          to={`${link}/clusters`}
-          active={view === 'clusters'}
-        />
+        <PageTab label="Clusters" to={`${link}/clusters`} active={view === 'clusters'} />
       </PageTabs>
+      {view === 'graph' &&
+        (spec.planes?.length ? (
+          <div className="row-list">
+            <PlaneGraph key={JSON.stringify([wanted, spec.planes])} planes={spec.planes} />
+          </div>
+        ) : (
+          <div className="ci-none">
+            <Translation>No planes yet</Translation>
+          </div>
+        ))}
       {view === 'planes' && (
         <>
-          <Section
-            title={other ? 'Changes' : 'Planes'}
-            aside={
-              <span className="ci-section-aside">
-                {options.length > 0 && (
-                  <Select
-                    value={wanted}
-                    dataSource={options}
-                    onChange={(v: string) => setPicked(v)}
-                    aria-label="Version"
-                  />
-                )}
-                {versions.length > 0 && options.length > 1 && (
-                  <Select
-                    value={against}
-                    hasClear
-                    placeholder={t('Compare With')}
-                    dataSource={versions.filter((o) => o.value !== wanted)}
-                    onChange={(v: string) => setAgainst(v || undefined)}
-                    aria-label="Compare With"
-                  />
-                )}
-                {can && !other && (
-                  <Button disabled={!planes} onClick={() => setOpen({ of: 'plane' })}>
-                    <Translation>Add Plane</Translation>
-                  </Button>
-                )}
-              </span>
+          <div className="environment-bar">
+            <dl className="op-facts ci-facts">
+              <Fact label="Kubernetes">{spec.kubernetes ? `${spec.kubernetes.replace(/^v/, '')}+` : '-'}</Fact>
+              <Fact label="Clusters">{b.clusters.length}</Fact>
+              <Fact label="Published">{revision ? ago(revision.created) : ago(b.revisions[0]?.created)}</Fact>
+            </dl>
+          </div>
+          {(['provision', 'deploy'] as const).map((stage) => {
+            const of = inOrder(spec.planes || [], (p) => p.dependsOn || []).filter((p) => stageOf(p) === stage);
+            if (!of.length && !can && stage === 'provision') {
+              return null;
             }
-          >
-            {other ? (
-              <div className="row-list">
-                <div id="ci-diff" className="ci-diff" />
-                <DiffEditor id="ci-diff" base={comparable(other.spec)} target={comparable(spec, other.spec)} />
-              </div>
-            ) : !spec.planes?.length ? (
-              <div className="ci-none">
-                <Translation>No planes yet</Translation>
-              </div>
-            ) : can ? (
-              <div className="row-list ci-blueprint-planes editable">
-                <PlaneGraph key={JSON.stringify(spec.planes)} planes={spec.planes} />
-                <PlanesEditor b={b} editing={can} planes={planes} onOpen={setOpen} />
-              </div>
-            ) : (
-              <div className="row-list ci-blueprint-planes">
-                <PlaneGraph key={wanted} planes={spec.planes} />
-                <div className="row-list-head">
-                  {['Plane', 'Version', 'After', 'Settings'].map((h) => (
-                    <span key={h}>
-                      <Translation>{h}</Translation>
-                    </span>
-                  ))}
-                </div>
-                {inOrder(spec.planes, (p) => p.dependsOn || []).map((p) => (
-                  <div className="row-list-row" key={p.name}>
-                    <div className="row-list-main">
-                      <span className="ci-stack">
-                        <Link className="row-list-title" to={planeLink(p.ref.name, b.metadata.namespace)}>
-                          {p.name}
-                        </Link>
-                        {draft && <Mark of={now} section="planes" name={p.name} published={!!b.latest} />}
-                        {p.ref.name !== p.name && <span className="row-list-type">{p.ref.name}</span>}
-                      </span>
-                      <span>{versionOf(p.ref.revision) || t('Latest')}</span>
-                      <span>{p.dependsOn?.join(', ') || <span className="row-list-muted">-</span>}</span>
-                      <span className="row-list-code">
-                        {Object.keys(p.settings || {}).join(', ') || <span className="row-list-muted">-</span>}
-                      </span>
-                    </div>
+            return (
+              <Section
+                key={stage}
+                title={stageLabel[stage]}
+                aside={
+                  can && (
+                    <Button disabled={!planes} onClick={() => setOpen({ of: 'plane', stage })} data-add={stage}>
+                      <Translation>Add Plane</Translation>
+                    </Button>
+                  )
+                }
+              >
+                {!of.length ? (
+                  <div className="ci-none">
+                    <Translation>No planes yet</Translation>
                   </div>
-                ))}
-              </div>
-            )}
-          </Section>
+                ) : can && planes ? (
+                  <div className="row-list ci-blueprint-planes editable" data-parts={stage}>
+                    <PlanesEditor b={b} stage={stage} editing={can} planes={planes} onOpen={setOpen} />
+                  </div>
+                ) : (
+                  <div className="row-list ci-blueprint-planes" data-parts={stage}>
+                    <Heads of={['Plane', 'Version', 'After', 'Properties']} />
+                    {of.map((p) => (
+                      <div className="row-list-row" key={p.name}>
+                        <div className="row-list-main">
+                          <span className="ci-stack">
+                            <Link className="row-list-title" to={planeLink(p.ref.name, b.metadata.namespace)}>
+                              {p.name}
+                            </Link>
+                            {draft && <Mark of={now} section="planes" name={p.name} published={!!b.latest} />}
+                            {p.ref.name !== p.name && <span className="row-list-type">{p.ref.name}</span>}
+                          </span>
+                          <span>{versionOf(p.ref.revision) || t('Latest')}</span>
+                          <span>{p.dependsOn?.join(', ') || <span className="row-list-muted">-</span>}</span>
+                          <span className="row-list-code">
+                            {Object.keys(p.settings || {}).join(', ') || <span className="row-list-muted">-</span>}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Section>
+            );
+          })}
           {!!(can || requires.length || b.requiredBy?.length) && (
             <Section
               title="Works With"
@@ -404,8 +400,33 @@ const BlueprintView = ({ b, view, reload }: { b: Blueprint; view: BlueprintTab; 
         </>
       )}
       {view === 'versions' && (
-        <Section title="Plane Versions">
-          {b.revisions.length ? (
+        <Section
+          title={other ? 'Changes' : 'Plane Versions'}
+          aside={
+            versions.length > 0 &&
+            options.length > 1 && (
+              <Select
+                value={against}
+                hasClear
+                placeholder={t('Compare With')}
+                dataSource={versions.filter((o) => o.value !== wanted)}
+                onChange={(v: string) => setAgainst(v || undefined)}
+                aria-label="Compare With"
+              />
+            )
+          }
+        >
+          {other ? (
+            <div className="row-list">
+              <div id="ci-diff" className="ci-diff" />
+              <DiffEditor
+                key={`${wanted}/${other.name}`}
+                id="ci-diff"
+                base={comparable(other.spec)}
+                target={comparable(spec, other.spec)}
+              />
+            </div>
+          ) : b.revisions.length ? (
             <PlaneVersions b={b} at={revision?.name} to={link} onPick={setPicked} />
           ) : (
             <div className="ci-none">
@@ -415,7 +436,7 @@ const BlueprintView = ({ b, view, reload }: { b: Blueprint; view: BlueprintTab; 
         </Section>
       )}
       {view === 'clusters' && (
-        <Section title={shared ? 'Shared Infrastructure' : 'Clusters'}>
+        <Section title="Clusters">
           {b.clusters.length ? (
             <div className="ci-versions">
               {spreadOf(b).map(({ revision: r, clusters }) => (
@@ -429,7 +450,7 @@ const BlueprintView = ({ b, view, reload }: { b: Blueprint; view: BlueprintTab; 
                     {clusters.map((c) => (
                       <Link
                         key={c.name}
-                        to={placeLink(c, b.metadata.namespace)}
+                        to={clusterLink(c.name)}
                         className={`component-env tone-${healthTone[c.health || ''] || 'neutral'}`}
                         title={c.health && t(c.health)}
                       >
@@ -456,7 +477,8 @@ const BlueprintView = ({ b, view, reload }: { b: Blueprint; view: BlueprintTab; 
       {dialog === 'details' && can && (
         <DetailsDialog
           description={can.edit.spec.description}
-          onSave={({ description }) => can.save((s) => ({ ...s, description }))}
+          kubernetes={can.edit.spec.requirements?.kubernetes?.minVersion}
+          onSave={({ description, requirements }) => can.save((s) => ({ ...s, description, requirements }))}
           onClose={() => setDialog(undefined)}
         />
       )}

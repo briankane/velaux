@@ -1,6 +1,7 @@
 import type { ExpressionVariable } from '../../extends/ExpressionEditor/completion';
 import type {
   Blueprint,
+  FleetCluster,
   Parameter,
   Plane,
   PlaneSpec,
@@ -9,6 +10,7 @@ import type {
   WrittenBlueprint,
   WrittenBlueprintPlane,
   WrittenPlane,
+  WrittenShared,
 } from './types';
 import { versionOf } from './model';
 
@@ -26,6 +28,8 @@ export const sectionTitles: Record<string, string> = {
   details: 'Details',
   connection: 'Connection',
   blueprint: 'Blueprint',
+  shared: 'Shared',
+  properties: 'Properties',
   namePrefix: 'Name Prefix',
   labels: 'Labels',
   placementLabels: 'Placement Labels',
@@ -65,7 +69,7 @@ export function changeTexts(c: SpecChange, t: Say): string[] {
       return `${name}: ${t(`trait ${f.kind}`)} ${trait[1]}`;
     }
     const field = f.path === 'ref.revision' ? '' : f.path.replace(/^(properties|valueFrom)\./, '');
-    const at = c.section === 'details' ? t(titled(c.name)) : [name, field].filter(Boolean).join(': ');
+    const at = c.section === 'details' ? t(titled(c.name, f.path)) : [name, field].filter(Boolean).join(': ');
     const { from, to } = f;
     if (from !== undefined && to !== undefined) {
       return `${at} ${shown(f.path, from)} → ${shown(f.path, to)}`.trim();
@@ -84,7 +88,15 @@ export function changeTexts(c: SpecChange, t: Say): string[] {
   });
 }
 
-const titled = (s?: string) => (s ? s[0].toUpperCase() + s.slice(1) : '');
+const details: Record<string, string> = {
+  requirements: 'Minimum Kubernetes Version',
+  inPlace: 'Updated in Place',
+  'inPlace.from': 'From Version',
+};
+
+// titled is what the page calls a detail of a plane or a blueprint, or one field of it.
+const titled = (name = '', path = '') =>
+  details[`${name}.${path}`] || details[name] || (name ? name[0].toUpperCase() + name.slice(1) : '');
 
 // changesBySection is the words for each change under the section it is in, in the order of the sections.
 export function changesBySection(changes: SpecChange[], t: Say): Array<{ section: string; texts: string[] }> {
@@ -133,7 +145,7 @@ export const dropPlane = (spec: WrittenBlueprint, name: string): WrittenBlueprin
 });
 
 // usersOf is the use other parts of a plane make of a component, which removing it would leave with nothing.
-export const usersOf = (spec: WrittenPlane, name: string): string[] =>
+export const usersOf = (spec: Pick<WrittenPlane, 'outputs'>, name: string): string[] =>
   (spec.outputs || []).filter((o) => o.valueFrom.component === name).map((o) => o.name);
 
 // canFollow is the names that one can depend on: those that do not wait for it already.
@@ -163,7 +175,7 @@ export const moveTo = (spec: WrittenBlueprint, plane: string, revision: string):
   ),
 });
 
-const variable = (name: string, type: string, description?: string, children?: ExpressionVariable[]) => ({
+export const variable = (name: string, type: string, description?: string, children?: ExpressionVariable[]) => ({
   name,
   type,
   description,
@@ -200,7 +212,57 @@ export const planeVariables = (spec: WrittenPlane, parameters: Parameter[], sour
   variable('context', 'object', undefined, [
     variable('cluster', 'object', undefined, clusterVariables),
     variable('planes', 'object', 'Outputs of the planes this one depends on'),
+    variable('shared', 'object', 'Outputs of shared infrastructure'),
     variable('requires', 'object', 'Outputs of the clusters that the blueprint requires'),
+  ]),
+];
+
+// sharedOutputs is what can be read of shared infrastructure, by the name it is read by.
+export const sharedOutputs = (
+  uses: Record<string, { name: string }> | undefined,
+  all: FleetCluster[] = []
+): ExpressionVariable =>
+  variable(
+    'shared',
+    'object',
+    'Outputs of shared infrastructure',
+    Object.entries(uses || {}).map(([alias, { name }]) =>
+      variable(
+        alias,
+        'object',
+        name,
+        (all.find((c) => c.metadata.name === name)?.shared?.plane.outputs || []).map((o) => variable(o.name, 'string'))
+      )
+    )
+  );
+
+// sharedVariables is what the properties of shared infrastructure can read.
+export const sharedVariables = (
+  spec: WrittenShared,
+  labels: Record<string, string>,
+  all: FleetCluster[]
+): ExpressionVariable[] => [
+  ...(spec.plane.sources?.length
+    ? [
+        variable(
+          'source',
+          'object',
+          undefined,
+          spec.plane.sources.map((s) => variable(s.name, 'object', s.type))
+        ),
+      ]
+    : []),
+  variable('context', 'object', undefined, [
+    variable('infrastructure', 'object', undefined, [
+      variable('name', 'string', 'Name of the shared infrastructure'),
+      variable(
+        'labels',
+        'object',
+        'Labels of the shared infrastructure',
+        Object.keys(labels).map((k) => variable(k, 'string'))
+      ),
+    ]),
+    ...(Object.keys(spec.shared || {}).length ? [sharedOutputs(spec.shared, all)] : []),
   ]),
 ];
 

@@ -14,6 +14,7 @@ import {
   revisionOn,
   sourceState,
   unmet,
+  unready,
   versionOf,
 } from './model';
 import type {
@@ -41,7 +42,7 @@ const health: Record<PlanePhase, NonNullable<TreeNode['plane']>['health']> = {
 
 // spokeOf is a cluster on a map. here is whether it is the one the map is of, which leads nowhere.
 export function spokeOf(c: FleetCluster, here = false): TreeNode {
-  const waits = unmet(c);
+  const waits = [...unmet(c), ...unready(c)];
   return {
     nodeType: 'spoke',
     resource: { name: c.metadata.name, kind: c.kind || 'SpokeCluster' },
@@ -85,9 +86,19 @@ function passing(from: TreeNode, to: TreeNode, items: DataFlow['items']): TreeNo
 const inPlane = (flows: PlaneFlow[]) =>
   flows.flatMap((f) => f.items.map((i) => ({ ...i, property: [f.to.plane, i.property].filter(Boolean).join('.') })));
 
-// pairs are the lines between whole clusters: one from each a cluster requires, with all that its planes read there.
+// into is what a cluster reads, and in which of its planes. Shared infrastructure has only the one.
+const into = (c: FleetCluster | undefined, flows: PlaneFlow[]) =>
+  c?.kind ? flows.flatMap((f) => f.items) : inPlane(flows);
+
+// pairs are the lines between whole clusters: one from each a cluster requires, and from the shared infrastructure it
+// uses, with all that its planes read there.
 const pairs = (c: FleetCluster) =>
-  Array.from(new Set((c.status.requirements || []).flatMap((r) => (r.clusters || []).map((x) => x.name))));
+  Array.from(
+    new Set([
+      ...(c.status.requirements || []).flatMap((r) => (r.clusters || []).map((x) => x.name)),
+      ...(c.status.shared || []).map((s) => s.infrastructure),
+    ])
+  );
 
 // fleetTree is every cluster joined to the hub: those that require none under it, the rest after those they require.
 export function fleetTree({ clusters, flows }: ClusterMap): TreeNode {
@@ -103,7 +114,16 @@ export function fleetTree({ clusters, flows }: ClusterMap): TreeNode {
     const needs = pairs(c).filter((x) => nodes.has(x));
     (needs.length ? later : first).push(node);
     needs.forEach((x) =>
-      later.push(passing(nodes.get(x)!, node, inPlane(flows.filter((f) => f.from.of === x && f.to.of === name))))
+      later.push(
+        passing(
+          nodes.get(x)!,
+          node,
+          into(
+            c,
+            flows.filter((f) => f.from.of === x && f.to.of === name)
+          )
+        )
+      )
     );
   });
   // Those that others require come first, next to what they feed.
@@ -165,6 +185,8 @@ export function clusterTree({ clusters, flows }: ClusterMap, name: string): Tree
       return [p.name, planeNode(name, p.name, versionOf(s?.revision || p.ref.revision), s?.phase, s?.message)];
     })
   );
+  // Shared infrastructure is drawn whole.
+  const end = (plane: string) => (c.kind ? root : nodes.get(plane));
   const detached: TreeNode[] = [];
   planes.forEach((p) =>
     (p.dependsOn || []).forEach((d) => {
@@ -190,8 +212,8 @@ export function clusterTree({ clusters, flows }: ClusterMap, name: string): Tree
       return;
     }
     shown.add(from);
-    const reads = flows.filter((f) => f.from.of === x && f.to.of === name && nodes.has(f.to.plane));
-    reads.forEach((f) => detached.push(passing(from, nodes.get(f.to.plane)!, f.items)));
+    const reads = flows.filter((f) => f.from.of === x && f.to.of === name && end(f.to.plane));
+    reads.forEach((f) => detached.push(passing(from, end(f.to.plane)!, f.items)));
     !reads.length && detached.push(passing(from, root, []));
   });
   // The version it is on and the one it goes to may lack the same thing, which is shown once.
@@ -207,13 +229,23 @@ export function clusterTree({ clusters, flows }: ClusterMap, name: string): Tree
     detached.push(from, passing(from, root, []));
   });
   others.forEach((to, x) => {
-    if (!pairs(clusters.find((y) => y.metadata.name === x)!).includes(name)) {
+    const user = clusters.find((y) => y.metadata.name === x)!;
+    if (!pairs(user).includes(name)) {
       return;
     }
     shown.add(to);
-    const reads = flows.filter((f) => f.from.of === name && f.to.of === x && nodes.has(f.from.plane));
+    const reads = flows.filter((f) => f.from.of === name && f.to.of === x && end(f.from.plane));
     new Set(reads.map((f) => f.from.plane)).forEach((p) =>
-      detached.push(passing(nodes.get(p)!, to, inPlane(reads.filter((f) => f.from.plane === p))))
+      detached.push(
+        passing(
+          end(p)!,
+          to,
+          into(
+            user,
+            reads.filter((f) => f.from.plane === p)
+          )
+        )
+      )
     );
     !reads.length && detached.push(passing(root, to, []));
   });
@@ -274,6 +306,14 @@ export function resourceTree(c: FleetCluster, resources: PlaneResource[], only?:
     resource: r,
     leafNodes: (r.leafNodes || []).map(node),
   });
+  const made = (of: PlaneResource[]) =>
+    of.map((r) => ({
+      ...node(r.missing || r.unread ? { ...r.resourceTree, healthStatus: unseen(r) } : r.resourceTree),
+      origin: { component: r.component },
+    }));
+  if (c.kind) {
+    return { ...spokeOf(c, true), leafNodes: made(resources) };
+  }
   const planes = (c.status.planes || []).filter((p) => !only || p.name === only);
   const names = Array.from(new Set([...planes.map((p) => p.name), ...resources.map((r) => r.plane)]));
   return {
@@ -282,12 +322,7 @@ export function resourceTree(c: FleetCluster, resources: PlaneResource[], only?:
       const p = planes.find((x) => x.name === name);
       return {
         ...planeNode(c.metadata.name, name, versionOf(p?.revision), p?.phase, p?.message),
-        leafNodes: resources
-          .filter((r) => r.plane === name)
-          .map((r) => ({
-            ...node(r.missing || r.unread ? { ...r.resourceTree, healthStatus: unseen(r) } : r.resourceTree),
-            origin: { component: r.component },
-          })),
+        leafNodes: made(resources.filter((r) => r.plane === name)),
       };
     }),
   };
@@ -314,7 +349,9 @@ export function planeTree(
   );
   const outside: TreeNode[] = [];
   const source = (name: string): TreeNode => {
-    const at = on?.status.planes?.find((x) => x.name === p.name)?.sources?.find((x) => x.name === name);
+    // Shared infrastructure is one plane, whatever it is called here.
+    const is = on?.kind ? on.status.planes?.[0] : on?.status.planes?.find((x) => x.name === p.name);
+    const at = is?.sources?.find((x) => x.name === name);
     const state = sourceState(at);
     return {
       nodeType: 'spoke',

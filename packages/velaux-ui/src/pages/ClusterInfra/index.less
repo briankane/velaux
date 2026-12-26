@@ -6,13 +6,23 @@
   --row-columns: minmax(190px, 1.5fr) 140px minmax(190px, 1.4fr) 120px 100px 80px 64px;
 }
 .ci-shared {
-  --row-columns: minmax(150px, 1.2fr) 120px minmax(190px, 1.2fr) 120px minmax(180px, 1.5fr) 80px;
+  --row-columns: minmax(150px, 1fr) minmax(110px, 0.7fr) minmax(220px, 1.3fr) minmax(300px, 2fr) 90px;
 }
-.ci-required-by {
-  --row-columns: minmax(180px, 1.5fr) minmax(120px, 1fr) minmax(140px, 1fr) minmax(120px, 1fr);
+.ci-used-by,
+.ci-outputs {
+  --row-columns: minmax(180px, 1fr) minmax(200px, 2.5fr);
+}
+.ci-pool-shared {
+  --row-columns: minmax(150px, 1fr) minmax(120px, 0.8fr) minmax(280px, 2fr);
+}
+.ci-planes-summary-list {
+  --row-columns: minmax(150px, 1fr) minmax(110px, 0.7fr) minmax(120px, 0.7fr) minmax(110px, 0.6fr) minmax(220px, 1.6fr);
+}
+.ci-preview-list {
+  --row-columns: minmax(110px, 1fr) 64px 60px 150px minmax(0, 1.6fr);
 }
 .ci-planes {
-  --row-columns: 16px minmax(130px, 1fr) minmax(170px, 1fr) 130px minmax(220px, 2.4fr);
+  --row-columns: 16px minmax(130px, 1fr) minmax(90px, 0.6fr) minmax(170px, 1fr) 130px minmax(220px, 2.2fr);
 }
 .ci-plane-sources {
   --row-columns: minmax(160px, 1fr) minmax(160px, 1fr) minmax(220px, 2fr);
@@ -22,6 +32,9 @@
 }
 .ci-triggers {
   --row-columns: 16px minmax(130px, 1fr) minmax(100px, 0.7fr) minmax(190px, 1.3fr) minmax(130px, 1fr) 110px 130px;
+  &.of-one {
+    --row-columns: 16px minmax(130px, 1fr) minmax(190px, 1.3fr) minmax(130px, 1fr) 110px 130px;
+  }
 }
 .ci-firings {
   --row-columns: 150px 130px minmax(220px, 1.2fr) minmax(220px, 2fr);
@@ -136,7 +149,7 @@
   --row-columns: minmax(200px, 1.4fr) 80px minmax(180px, 1.3fr) minmax(220px, 1.4fr) 90px;
 }
 .ci-plane-list {
-  --row-columns: minmax(200px, 1.5fr) 80px minmax(170px, 1.2fr) minmax(110px, 0.8fr) minmax(200px, 1.3fr);
+  --row-columns: minmax(200px, 1.5fr) 90px 80px minmax(170px, 1.2fr) minmax(110px, 0.8fr) minmax(200px, 1.3fr);
 }
 .ci-blueprint-planes {
   --row-columns: minmax(140px, 1fr) 90px minmax(140px, 1fr) minmax(240px, 2fr);
@@ -697,14 +710,120 @@ a.ci-tag:hover {
   --row-columns: minmax(170px, 1fr) minmax(150px, 1fr) minmax(130px, 0.8fr) minmax(100px, 0.7fr) minmax(160px, 1fr) 80px;
 }
 
+.ci-part-setup {
+  --row-columns: minmax(150px, 0.8fr) minmax(150px, 0.9fr) minmax(280px, 2.4fr) 80px;
+}
+
+.ci-connection {
+  margin-top: 12px;
+}
+
+.ci-on-blueprint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  padding-right: 20px;
+  font-size: 14px;
+}
+
+.ci-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  li {
+    position: relative;
+    display: flex;
+    gap: 12px;
+    padding: 16px 18px;
+    background: #fff;
+    border: 1px solid @border;
+    border-radius: 10px;
+    counter-increment: step;
+    &::before {
+      flex: none;
+      width: 22px;
+      height: 22px;
+      color: #1b58f4;
+      font-size: 12px;
+      line-height: 22px;
+      text-align: center;
+      background: #eef2ff;
+      border-radius: 50%;
+      content: counter(step);
+    }
+  }
+  li + li::after {
+    position: absolute;
+    top: 50%;
+    left: -22px;
+    margin-top: -11px;
+    color: #94a3b8;
+    font-size: 16px;
+    content: '→';
+  }
+  strong {
+    display: block;
+    color: @ink;
+    font-size: 14px;
+  }
+  p {
+    margin: 10px 0 8px;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+}
+
+.ci-uses > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 34px;
+  gap: 0 16px;
+  align-items: center;
+}
+
+.ci-preview {
+  margin-top: 4px;
+  .row-list {
+    margin-bottom: 14px;
+  }
+}
+
+.ci-preview-counts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+  div {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    padding: 10px 14px;
+    border: 1px solid @border;
+    border-radius: 8px;
+  }
+  strong {
+    color: @ink;
+    font-size: 22px;
+  }
+  span {
+    color: #475569;
+    font-size: 13px;
+  }
+}
+
 .ci-pick {
   display: flex;
-  gap: 12px;
-  align-items: center;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
   white-space: nowrap;
   .next-select {
     flex-shrink: 0;
-    width: 170px;
+    width: 205px;
   }
 }
 

@@ -101,16 +101,24 @@ describe('the cluster graph', () => {
     expect(clusterState(waiting).label).to.equal('Waiting');
   });
 
-  it('draws shared infrastructure as itself, before the clusters that require it', () => {
-    const vpc: FleetCluster = { ...cluster('vpc', [['vpc', []]]), kind: 'SharedInfrastructure' };
+  it('draws shared infrastructure as itself, before the clusters that use it', () => {
+    const vpc: FleetCluster = { ...cluster('vpc', []), spec: {}, blueprint: undefined, kind: 'SharedInfrastructure' };
     vpc.metadata.namespace = 'platform';
-    const user = cluster('web', [['net', []]], [met('net', 'vpc')]);
-    const all = { clusters: [user, vpc], flows: [] };
+    const user = cluster('web', [['net', []]]);
+    user.status.shared = [{ name: 'network', infrastructure: 'vpc', ready: true }];
+    const read = { read: 'shared.network.vpcId', property: 'vpcId' };
+    const all = {
+      clusters: [user, vpc],
+      flows: [{ from: { of: 'vpc', plane: 'plane' }, to: { of: 'web', plane: 'net' }, items: [read] }],
+    };
     const root = fleetTree(all);
     expect(names(root.leafNodes)).to.eql(['vpc']);
-    expect(lines(root)).to.eql(['vpc>web:0']);
+    expect(lines(root)).to.eql(['vpc>web:1']);
     expect(root.leafNodes![0].spoke).to.include({ shared: true, to: '/shared-infrastructure/platform/vpc/graph' });
-    expect(clusterTree(all, 'vpc')!.resource.kind).to.equal('SharedInfrastructure');
+    const own = clusterTree(all, 'vpc')!;
+    expect(own.resource.kind).to.equal('SharedInfrastructure');
+    expect(lines(own)).to.eql(['vpc>web:1']);
+    expect(lines(clusterTree(all, 'web')!)).to.eql(['vpc>net:1']);
   });
 
   it('is nothing for a cluster that is not on it', () => {

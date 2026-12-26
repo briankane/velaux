@@ -60,7 +60,7 @@ const Trigger = ({ c, x, only }: { c: FleetCluster; x: TriggerStatus; only: bool
             <span className="row-list-title">{x.name}</span>
           </span>
         </span>
-        <span>{x.plane}</span>
+        {!c.kind && <span>{x.plane}</span>}
         {x.schedule ? (
           <span className="ci-stack" title={x.schedule}>
             <span>{describeCron(x.schedule) || x.schedule}</span>
@@ -106,11 +106,12 @@ const Trigger = ({ c, x, only }: { c: FleetCluster; x: TriggerStatus; only: bool
 export const TriggersOf = ({ c, plane }: { c: FleetCluster; plane?: string }) => {
   const all = (c.status.triggers || []).filter((x) => !plane || x.plane === plane);
   if (!all.length) {
-    return <div className="ci-none">{t(plane ? 'No triggers in this plane' : 'No triggers in this blueprint')}</div>;
+    const of = plane ? 'No triggers in this plane' : 'No triggers in this blueprint';
+    return <div className="ci-none">{t(c.kind ? 'No triggers' : of)}</div>;
   }
   return (
-    <div className="row-list ci-triggers">
-      <Heads of={['', 'Trigger', 'Plane', 'Runs', 'Operation Template', 'Next Run', 'Last Run']} />
+    <div className={`row-list ci-triggers ${c.kind ? 'of-one' : ''}`}>
+      <Heads of={['', 'Trigger', ...(c.kind ? [] : ['Plane']), 'Runs', 'Operation Template', 'Next Run', 'Last Run']} />
       {all.map((x) => (
         <Trigger key={`${x.plane}/${x.name}`} c={c} x={x} only={all.length === 1} />
       ))}

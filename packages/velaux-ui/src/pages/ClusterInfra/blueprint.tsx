@@ -151,7 +151,8 @@ const DetachDialog = (props: Props) => {
   );
 };
 
-// BlueprintActions change which blueprint a cluster follows, for whoever may: small in a row of the list.
+// BlueprintActions change which blueprint a cluster follows, for whoever may: small in a row of the list. A pool settles that
+// for its own clusters, and a cluster that its blueprint made can't be without one.
 export const BlueprintActions = (props: { c: FleetCluster; onSaved: () => void; small?: boolean }) => {
   const { c, small, onSaved } = props;
   const [open, setOpen] = useState<'edit' | 'detach'>();
@@ -163,7 +164,10 @@ export const BlueprintActions = (props: { c: FleetCluster; onSaved: () => void; 
       onSaved();
     },
   };
-  const attached = !!c.spec.blueprintRef;
+  const attached = !!c.spec.blueprintRef && c.spec.mode !== 'provision';
+  if (c.pool) {
+    return null;
+  }
   return (
     <Permission request={{ resource: `cluster:${c.metadata.name}`, action: 'update' }} project="">
       <>

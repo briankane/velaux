@@ -4,7 +4,7 @@ import React from 'react';
 import { getHistory } from '../../api/clusterInfra';
 import { Translation } from '../../components/Translation';
 import { person, when } from '../Operations/model';
-import { isOver, namespaceOf, placed, planeChanges, rolloutClusterState, rolloutLink, versionOf } from './model';
+import { isOver, namespaceOf, planeChanges, rolloutClusterState, rolloutLink, versionOf } from './model';
 import { Moves } from './planes';
 import { Badge, Loaded, t } from './shared';
 import type { FleetCluster, History, HistoryEntry } from './types';
@@ -36,9 +36,9 @@ const Entry = ({ e, h, namespace }: { e: HistoryEntry; h: History; namespace: st
   );
 };
 
-// HistoryOf is the rollouts that had a cluster, or shared infrastructure, and what each did to it.
+// HistoryOf is the rollouts that had a cluster, and what each did to it.
 export const HistoryOf = ({ c }: { c: FleetCluster }) => (
-  <Loaded of={`${c.metadata.name}/history`} load={() => getHistory(placed(c))}>
+  <Loaded of={`${c.metadata.name}/history`} load={() => getHistory(c.metadata.name)}>
     {(h) =>
       h.entries.length ? (
         <div className="row-list ci-history">

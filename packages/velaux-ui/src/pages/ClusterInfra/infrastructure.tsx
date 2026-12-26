@@ -7,51 +7,30 @@ import Empty from '../../components/Empty';
 import { ListTitle } from '../../components/ListTitle';
 import { Translation } from '../../components/Translation';
 import { ago } from '../Operations/model';
-import { ClusterTabs, OnBlueprint } from './clusters';
+import { ClusterTabs } from './clusters';
 import { clusterState, sharedLink } from './model';
 import { asPerson, Deleting, may } from './setup';
 import type { Person } from './setup';
-import { Badge, Loaded, t, Tag } from './shared';
-import { NewShared } from './shared-editor';
+import { Badge, Heads, Loaded } from './shared';
+import { NewShared, outputTexts, UsedBy } from './shared-editor';
 import type { FleetCluster } from './types';
 
-const Row = ({ c }: { c: FleetCluster }) => {
-  const { health } = c.status;
-  const by = c.shared?.requiredBy || [];
-  return (
-    <div className="row-list-row" data-shared={c.metadata.name}>
-      <div className="row-list-main">
-        <span className="ci-stack">
-          <Link className="row-list-title" to={sharedLink(c.metadata.name, c.metadata.namespace)}>
-            {c.metadata.name}
-          </Link>
-          <span className="row-list-type">{c.metadata.labels?.region}</span>
-        </span>
-        <span>
-          <Badge state={clusterState(c)} title={health?.message} />
-          <Deleting of={c.metadata} />
-        </span>
-        <OnBlueprint c={c} rollout />
-        <span>
-          {health?.planesTotal ? (
-            `${health.planesHealthy || 0} ${t('of')} ${health.planesTotal}`
-          ) : (
-            <span className="row-list-muted">-</span>
-          )}
-        </span>
-        <span className="op-chips">
-          {by.map((x) => (
-            <Tag key={`${x.kind || ''}/${x.cluster}/${x.version || ''}`}>
-              {x.kind === 'ClusterPool' ? `${t('Pool')} ${x.cluster}` : x.cluster}
-            </Tag>
-          ))}
-          {!by.length && <span className="row-list-muted">-</span>}
-        </span>
-        <span className="row-list-muted">{ago(c.metadata.creationTimestamp)}</span>
-      </div>
+const Row = ({ c }: { c: FleetCluster }) => (
+  <div className="row-list-row" data-shared={c.metadata.name}>
+    <div className="row-list-main">
+      <Link className="row-list-title" to={sharedLink(c.metadata.name, c.metadata.namespace)}>
+        {c.metadata.name}
+      </Link>
+      <span>
+        <Badge state={clusterState(c)} title={c.status.health?.message} />
+        <Deleting of={c.metadata} />
+      </span>
+      <span className="row-list-code">{outputTexts(c).join(', ') || '-'}</span>
+      <UsedBy by={c.shared?.usedBy || []} />
+      <span className="row-list-muted">{ago(c.metadata.creationTimestamp)}</span>
     </div>
-  );
-};
+  </div>
+);
 
 const SharedList = asPerson(({ all, userInfo }: { all: FleetCluster[] } & Person) => {
   const [adding, setAdding] = useState(false);
@@ -71,13 +50,7 @@ const SharedList = asPerson(({ all, userInfo }: { all: FleetCluster[] } & Person
       {adding && <NewShared all={all} onClose={() => setAdding(false)} />}
       {all.length ? (
         <div className="row-list ci-shared">
-          <div className="row-list-head">
-            {['Name', 'Status', 'Blueprint', 'Planes Healthy', 'Required By', 'Created'].map((h) => (
-              <span key={h}>
-                <Translation>{h}</Translation>
-              </span>
-            ))}
-          </div>
+          <Heads of={['Name', 'Status', 'Outputs', 'Used By', 'Created']} />
           {all.map((c) => (
             <Row key={`${c.metadata.namespace}/${c.metadata.name}`} c={c} />
           ))}
@@ -89,7 +62,7 @@ const SharedList = asPerson(({ all, userInfo }: { all: FleetCluster[] } & Person
   );
 });
 
-// SharedInfrastructureList is the infrastructure that clusters share, with what requires each.
+// SharedInfrastructureList is the infrastructure that clusters share, with what uses each.
 export const SharedInfrastructureList = () => (
   <Loaded of="shared" load={listShared}>
     {({ sharedInfrastructure: all }) => <SharedList all={all} />}

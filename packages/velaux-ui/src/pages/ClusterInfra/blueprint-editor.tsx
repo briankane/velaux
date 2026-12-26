@@ -6,6 +6,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createSpec, getClusterBlueprint, listClusterBlueprints, listPlanes } from '../../api/clusterInfra';
 import { Translation } from '../../components/Translation';
 import UISchema from '../../components/UISchema';
+import type { ExpressionVariable } from '../../extends/ExpressionEditor/completion';
 import { checkName } from '../../utils/common';
 import { locale } from '../../utils/locale';
 import {
@@ -33,11 +34,11 @@ import {
   settingsForm,
   settingTexts,
 } from './edits';
-import { blueprintLink, inOrder, planeLink, versionOf } from './model';
+import { blueprintLink, inOrder, planeLink, stageOf, versionOf } from './model';
 import { NameDialog, reading } from './plane-parts';
 import { Heads, t, unread } from './shared';
 import { StartRollout } from './start';
-import type { Blueprint, Meta, Plane, Requirement, WrittenBlueprint, WrittenBlueprintPlane } from './types';
+import type { Blueprint, Meta, Plane, Requirement, Stage, WrittenBlueprint, WrittenBlueprintPlane } from './types';
 
 type Edits = Editing<WrittenBlueprint>;
 
@@ -72,27 +73,34 @@ const versionsOf = (p: Plane | undefined, at?: string) => [
   ...(at && !p?.revisions.some((r) => r.name === at) ? [{ value: at, label: versionOf(at) }] : []),
 ];
 
-// Settings is what is set on a plane, over what is given to it already.
-export const Settings = (props: {
+// PropertiesOf is what is set on a plane, over what is given to it already.
+export const PropertiesOf = (props: {
   plane: Plane;
-  title?: string;
   given?: string[];
   revision?: string;
   submitted: boolean;
   form: React.RefObject<UISchema>;
   values?: Record<string, any>;
   text?: string;
+  // reads is what the values can read, where it is not what a blueprint's can.
+  reads?: ExpressionVariable[];
   onChange: (values: Record<string, any>) => void;
   onText: (text: string) => void;
 }) => {
   const { plane, revision, values } = props;
   const at = plane.revisions.find((r) => r.name === revision) || plane.revisions[0];
   // What the form can hold is settled as it opens, so that typing never swaps it for the code.
-  const [schema] = useState(() => settingsForm(at?.spec.parameters, values, props.given));
+  const [schema] = useState(() =>
+    settingsForm(at?.spec.parameters, values, props.given)?.map((f) =>
+      props.given?.includes(f.jsonKey)
+        ? { ...f, description: [t('Set by the blueprint'), f.description].filter(Boolean).join('. ') }
+        : f
+    )
+  );
   return (
     <div className="ci-wide ci-edit-group">
       <div className="ci-edit-group-head">
-        <h4>{props.title || t('Settings')}</h4>
+        <h4>{t('Properties')}</h4>
       </div>
       {schema?.length === 0 && <div className="op-help">{t('Nothing to set')}</div>}
       {!!schema?.length && (
@@ -104,7 +112,7 @@ export const Settings = (props: {
           definition={{ type: 'plane', name: plane.metadata.name, description: '' }}
           value={values}
           onChange={(v: any) => props.onChange(v || {})}
-          expressions={reading('plane', planeVariables({ components: [] }, [], false))}
+          expressions={reading('plane', props.reads || planeVariables({ components: [] }, [], false))}
         />
       )}
       {!schema && (
@@ -119,15 +127,26 @@ export const Settings = (props: {
   );
 };
 
+// stageIn is the stage of a plane of a blueprint, at the version that it names.
+const stageIn = (planes: Plane[], p: WrittenBlueprintPlane): Stage => {
+  const of = planes.find((x) => x.metadata.name === p.ref.name);
+  return stageOf((of?.revisions.find((r) => r.name === p.ref.revision) || of?.revisions[0])?.spec);
+};
+
 const PlaneDialog = (props: {
   spec: WrittenBlueprint;
   planes: Plane[];
+  stage: Stage;
   plane?: WrittenBlueprintPlane;
   onSave: (p: WrittenBlueprintPlane) => Promise<unknown>;
   onClose: () => void;
 }) => {
   const was = props.plane;
-  const all = props.spec.planes || [];
+  // What makes the cluster can't wait for what is set up on it.
+  const all = (props.spec.planes || []).filter(
+    (p) => props.stage === 'deploy' || stageIn(props.planes, p) === 'provision'
+  );
+  const others = (props.spec.planes || []).map((p) => p.name);
   const [of, setOf] = useState(was?.ref.name || '');
   const [name, setName] = useState(was?.name || '');
   const [revision, setRevision] = useState(was?.ref.revision);
@@ -141,7 +160,7 @@ const PlaneDialog = (props: {
     !was &&
     (!checkName.test(name)
       ? 'Lower case letters, digits and hyphens'
-      : all.some((x) => x.name === name) && 'This name is already in use');
+      : others.includes(name) && 'This name is already in use');
   return (
     <EditDialog
       title={was ? 'Edit Plane' : 'Add Plane'}
@@ -156,7 +175,9 @@ const PlaneDialog = (props: {
         const set = text === undefined ? values : fromYAML(text);
         if (wrong || !of || refused || (text !== undefined && !set)) {
           throw {
-            Message: t(text !== undefined && !set ? 'The settings are not valid YAML' : 'Check the highlighted fields'),
+            Message: t(
+              text !== undefined && !set ? 'The properties are not valid YAML' : 'Check the highlighted fields'
+            ),
           };
         }
         await props.onSave({
@@ -177,11 +198,13 @@ const PlaneDialog = (props: {
           locale={locale().Select}
           placeholder={t('Choose a Plane')}
           aria-label="Plane"
-          dataSource={props.planes.map((p) => ({
-            value: p.metadata.name,
-            label: p.latest ? p.metadata.name : `${p.metadata.name} (${t('No Version Yet')})`,
-            disabled: !p.latest,
-          }))}
+          dataSource={props.planes
+            .filter((p) => stageOf(p.revisions[0]?.spec || p.unpublished.spec) === props.stage)
+            .map((p) => ({
+              value: p.metadata.name,
+              label: p.latest ? p.metadata.name : `${p.metadata.name} (${t('No Version Yet')})`,
+              disabled: !p.latest,
+            }))}
           onChange={(v: string) => {
             // The name goes by the plane until it is given another.
             if (!name || name === of) {
@@ -217,7 +240,7 @@ const PlaneDialog = (props: {
         />
       </Field>
       {plane && (
-        <Settings
+        <PropertiesOf
           key={`${of}/${revision}`}
           plane={plane}
           revision={revision}
@@ -340,7 +363,7 @@ const RequirementDialog = (props: {
   );
 };
 
-export type OpenPart = { of: 'plane' | 'requirement'; name?: string };
+export type OpenPart = { of: 'plane'; stage: Stage; name?: string } | { of: 'requirement'; name?: string };
 
 // PartDialog adds or changes a plane of a blueprint, or another blueprint that it requires.
 export const PartDialog = (props: {
@@ -356,6 +379,7 @@ export const PartDialog = (props: {
     <PlaneDialog
       spec={spec}
       planes={planes}
+      stage={open.stage}
       plane={spec.planes?.find((x) => x.name === open.name)}
       onSave={(p) => editing.save((s) => ({ ...s, planes: putNamed(s.planes, p) }))}
       onClose={onClose}
@@ -382,9 +406,10 @@ export const RequirementEdit = (props: { name: string; editing: Edits; onOpen: (
   />
 );
 
-// PlanesEditor is the rows of a blueprint's planes as they are written, each with its version to change in place.
+// PlanesEditor is the rows of the planes of one stage as they are written, each with its version to change in place.
 export const PlanesEditor = (props: {
   b: Blueprint;
+  stage: Stage;
   editing: Edits;
   planes?: Plane[];
   onOpen: (o: OpenPart) => void;
@@ -401,8 +426,8 @@ export const PlanesEditor = (props: {
   };
   return (
     <>
-      <Heads of={['Plane', 'Version', 'After', 'Settings', '']} />
-      {inOrder(editing.edit.spec.planes || [], (p) => p.dependsOn || []).map((p) => {
+      <Heads of={['Plane', 'Version', 'After', 'Properties', '']} />
+      {inOrder(writtenIn(editing, props.stage, planes), (p) => p.dependsOn || []).map((p) => {
         const plane = planes?.find((x) => x.metadata.name === p.ref.name);
         const newer = plane?.latest && p.ref.revision && plane.latest !== p.ref.revision && plane.latest;
         return (
@@ -437,7 +462,7 @@ export const PlanesEditor = (props: {
               </span>
               <RowEdit
                 name={p.name}
-                onEdit={() => props.onOpen({ of: 'plane', name: p.name })}
+                onEdit={() => props.onOpen({ of: 'plane', stage: props.stage, name: p.name })}
                 onDelete={() => askDelete(p.name, () => editing.save((s) => dropPlane(s, p.name)))}
               />
             </div>
@@ -447,6 +472,10 @@ export const PlanesEditor = (props: {
     </>
   );
 };
+
+// writtenIn is the planes of one stage as they are written.
+export const writtenIn = (editing: Edits, stage: Stage, planes: Plane[] = []) =>
+  (editing.edit.spec.planes || []).filter((p) => stageIn(planes, p) === stage);
 
 // PlanesToPublish is the version of each plane that publishing takes, and those of the definitions in it.
 const PlanesToPublish = ({ editing, planes }: { editing: Edits; planes?: Plane[] }) => {

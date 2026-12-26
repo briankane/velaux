@@ -310,6 +310,7 @@ func TestClusterPools(t *testing.T) {
 	assert.Nil(t, stores.Spec.Replicas)
 	assert.Equal(t, int32(2), stores.Status.DesiredReplicas)
 	assert.Equal(t, "data-eu", stores.Status.Members[0].Name)
+	assert.NotEmpty(t, stores.Status.Members[0].Revision)
 	assert.Equal(t, int32(1), stores.Status.OutdatedReplicas)
 	assert.True(t, stores.Status.Members[0].Outdated)
 	assert.Equal(t, &v1beta1.ClusterPoolUpdateStrategy{Type: v1beta1.PoolRollingUpdate, MaxSurge: ptr.To(intstr.FromInt32(2)), MaxUnavailable: ptr.To(intstr.FromString("25%"))}, web.Spec.UpdateStrategy)

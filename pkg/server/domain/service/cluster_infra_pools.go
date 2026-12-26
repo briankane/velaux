@@ -106,8 +106,15 @@ func (f *fleet) showPool(p *v1beta1.ClusterPool) *apisv1.ClusterPool {
 	out := &apisv1.ClusterPool{Metadata: metaOf(p),
 		Spec: apisv1.ClusterPoolSpec{Replicas: p.Spec.Replicas, UpdateStrategy: p.Spec.UpdateStrategy, Template: apisv1.ClusterPoolTemplate{Spec: showSpec(p.Spec.Template.Spec)}},
 		Status: apisv1.ClusterPoolStatus{Replicas: st.Replicas, ReadyReplicas: st.ReadyReplicas, DesiredReplicas: st.DesiredReplicas, OutdatedReplicas: st.OutdatedReplicas,
-			Metrics: st.Metrics, LastScaleTime: st.LastScaleTime, Message: st.Message, Members: st.Members, Requirements: st.Requirements},
+			Metrics: st.Metrics, LastScaleTime: st.LastScaleTime, Message: st.Message, Requirements: st.Requirements},
 		Shared: f.requiring(p.Namespace).Uses(p.Spec.Template.Spec.Shared, nil),
+	}
+	for _, m := range st.Members {
+		member := apisv1.ClusterPoolMember{ClusterPoolMember: m}
+		if i := slices.IndexFunc(f.spokes, func(sc v1beta1.SpokeCluster) bool { return sc.Namespace == p.Namespace && sc.Name == m.Name }); i >= 0 {
+			member.Revision = on(&f.spokes[i])
+		}
+		out.Status.Members = append(out.Status.Members, member)
 	}
 	if rev := f.revisionFor(p); rev != nil {
 		out.Blueprint, out.Revision = f.showPublished(rev), rev.Name

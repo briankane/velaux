@@ -8,6 +8,7 @@ import type { WorkflowStep } from '@velaux/data';
 import { createSpec, editSpec, getPlane, getSpec, listClusterBlueprints } from '../../api/clusterInfra';
 import { getDefinitionsList } from '../../api/definitions';
 import { TypeLabel } from '../../components/TypeLabel';
+import type { ExpressionVariable } from '../../extends/ExpressionEditor/completion';
 import i18n from '../../i18n';
 import { splitType } from '../../utils/definitionVersion';
 import { askDelete, EditDialog, Mark, PublishDialog, RowEdit } from './editing';
@@ -29,7 +30,16 @@ import {
 } from './plane-parts';
 import { Heads, Section, t, unread } from './shared';
 import { StepsStudio } from './strategies';
-import type { Blueprint, Parameter, Plane, PlaneSpec, WrittenBlueprint, WrittenPlane, WrittenTrigger } from './types';
+import type {
+  Blueprint,
+  Parameter,
+  Plane,
+  PlaneSpec,
+  Stage,
+  WrittenBlueprint,
+  WrittenPlane,
+  WrittenTrigger,
+} from './types';
 
 type Open =
   | { of: 'component' | 'source' | 'policy' | 'trigger' | 'parameter' | 'output'; name?: string }
@@ -46,11 +56,16 @@ const runs = (x: WrittenTrigger) => {
   return i18n.t('When {{what}} changes', { what }).toString();
 };
 
-const PartDialog = (props: { open: Open; editing: Editing<WrittenPlane>; onClose: () => void }) => {
+const PartDialog = (props: {
+  open: Open;
+  editing: Editing<WrittenPlane>;
+  reads?: ExpressionVariable[];
+  onClose: () => void;
+}) => {
   const { open, onClose, editing } = props;
   const { spec, parameters } = editing.edit;
   const { save } = editing;
-  const reads = planeVariables(spec, parameters || [], true);
+  const reads = props.reads || planeVariables(spec, parameters || [], true);
   const close = { spec, onClose };
   switch (open.of) {
     case 'component':
@@ -134,27 +149,34 @@ const None = ({ children }: { children: string }) => <div className="ci-none">{t
 
 type PartsProps = {
   of: 'parts' | 'values';
-  p: Plane;
+  // p is the plane, which what is part of shared infrastructure has none of.
+  p?: Plane;
   spec: PlaneSpec;
   editing?: Editing<WrittenPlane>;
   draft?: boolean;
+  // reads is what its properties can read, where it is not what a plane's can.
+  reads?: ExpressionVariable[];
 };
 
-// PlaneParts is what a plane is made of, or the values it takes and gives. editing is there where what is written can be changed, and draft where it is what is
-// written now and no version.
-export const PlaneParts = ({ of: part, p, spec, editing, draft }: PartsProps) => {
+// PlaneParts is what a plane is made of, or the values it takes and gives. editing is there where what is written can be
+// changed, and draft where it is what is written now and no version.
+export const PlaneParts = ({ of: part, p, spec, editing, draft, reads }: PartsProps) => {
   const [open, setOpen] = useState<Open>();
   const written = editing?.edit.spec;
-  const now = p.unpublished;
+  const now = p?.unpublished;
+  // What is no plane is changed at once.
+  const gone = p ? undefined : t('Its resources will be deleted.');
   const parameters: Parameter[] = editing?.edit.parameters || spec.parameters || [];
   const nested = editing && editing.edit.parameters === null;
   const mark = (section: string, name: string) =>
-    draft && <Mark of={now} section={section} name={name} published={!!p.latest} />;
+    draft && now && <Mark of={now} section={section} name={name} published={!!p?.latest} />;
   const add = (of: Exclude<Open['of'], 'trait' | 'cue'>, label: string) =>
     editing && <Button onClick={() => setOpen({ of })}>{t(label)}</Button>;
   const drop = (key: 'sources' | 'policies' | 'triggers' | 'outputs', name: string) =>
-    askDelete(name, () =>
-      editing!.save((s) => ({ ...s, [key]: dropNamed(s[key] as Array<{ name: string }> | undefined, name) }))
+    askDelete(
+      name,
+      () => editing!.save((s) => ({ ...s, [key]: dropNamed(s[key] as Array<{ name: string }> | undefined, name) })),
+      p ? undefined : t('Applied at once.')
     );
   const row = (
     section: string,
@@ -182,7 +204,7 @@ export const PlaneParts = ({ of: part, p, spec, editing, draft }: PartsProps) =>
     askDelete(
       name,
       () => editing!.save((s) => dropComponent(s, name)),
-      outputs.length ? `${t('Used by outputs:')} ${outputs.join(', ')}.` : undefined
+      outputs.length ? `${t('Used by outputs:')} ${outputs.join(', ')}.` : gone
     );
   };
   return (
@@ -308,51 +330,53 @@ export const PlaneParts = ({ of: part, p, spec, editing, draft }: PartsProps) =>
       )}
       {part === 'values' && (
         <>
-          <Section
-            title="Parameters"
-            aside={
-              editing && (
-                <span className="ci-section-aside">
-                  <Button onClick={() => setOpen({ of: 'cue' })}>{t('Edit as CUE')}</Button>
-                  {!nested && add('parameter', 'New Parameter')}
-                </span>
-              )
-            }
-          >
-            {parameters.length ? (
-              <div className={`${list} ci-part-parameters ${nested ? 'nested' : ''}`}>
-                {heads(['Parameter', 'Type', 'Required', editing && !nested ? 'Default' : '', 'Description'])}
-                {parameters.map((x) => (
-                  <div className="row-list-row" key={x.name} data-part={`parameter/${x.name}`}>
-                    <div className="row-list-main">
-                      <span className="row-list-title">
-                        {x.name}
-                        {mark('parameters', x.name)}
-                      </span>
-                      <span className="row-list-type">{t(x.type ? parameterTypes[x.type] : 'Structured')}</span>
-                      <span className="row-list-type">{t(x.required ? 'Yes' : 'No')}</span>
-                      <span>{editing && !nested ? (x.default === undefined ? '-' : String(x.default)) : ''}</span>
-                      <span className="row-list-type">{x.description}</span>
-                      {editing && !nested && (
-                        <RowEdit
-                          name={x.name}
-                          onEdit={() => setOpen({ of: 'parameter', name: x.name })}
-                          onDelete={() =>
-                            askDelete(x.name, () =>
-                              editing.save((s) => s, { parameters: dropNamed(parameters, x.name) })
-                            )
-                          }
-                        />
-                      )}
-                      {editing && nested && <span />}
+          {p && (
+            <Section
+              title="Parameters"
+              aside={
+                editing && (
+                  <span className="ci-section-aside">
+                    <Button onClick={() => setOpen({ of: 'cue' })}>{t('Edit as CUE')}</Button>
+                    {!nested && add('parameter', 'New Parameter')}
+                  </span>
+                )
+              }
+            >
+              {parameters.length ? (
+                <div className={`${list} ci-part-parameters ${nested ? 'nested' : ''}`}>
+                  {heads(['Parameter', 'Type', 'Required', editing && !nested ? 'Default' : '', 'Description'])}
+                  {parameters.map((x) => (
+                    <div className="row-list-row" key={x.name} data-part={`parameter/${x.name}`}>
+                      <div className="row-list-main">
+                        <span className="row-list-title">
+                          {x.name}
+                          {mark('parameters', x.name)}
+                        </span>
+                        <span className="row-list-type">{t(x.type ? parameterTypes[x.type] : 'Structured')}</span>
+                        <span className="row-list-type">{t(x.required ? 'Yes' : 'No')}</span>
+                        <span>{editing && !nested ? (x.default === undefined ? '-' : String(x.default)) : ''}</span>
+                        <span className="row-list-type">{x.description}</span>
+                        {editing && !nested && (
+                          <RowEdit
+                            name={x.name}
+                            onEdit={() => setOpen({ of: 'parameter', name: x.name })}
+                            onDelete={() =>
+                              askDelete(x.name, () =>
+                                editing.save((s) => s, { parameters: dropNamed(parameters, x.name) })
+                              )
+                            }
+                          />
+                        )}
+                        {editing && nested && <span />}
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <None>No parameters</None>
-            )}
-          </Section>
+                  ))}
+                </div>
+              ) : (
+                <None>No parameters</None>
+              )}
+            </Section>
+          )}
           <Section title="Outputs" aside={add('output', 'New Output')}>
             {spec.outputs?.length ? (
               <div className={`${list} ci-part-three`}>
@@ -379,7 +403,7 @@ export const PlaneParts = ({ of: part, p, spec, editing, draft }: PartsProps) =>
           </Section>
         </>
       )}
-      {open && editing && <PartDialog open={open} editing={editing} onClose={() => setOpen(undefined)} />}
+      {open && editing && <PartDialog open={open} editing={editing} reads={reads} onClose={() => setOpen(undefined)} />}
     </>
   );
 };
@@ -553,8 +577,8 @@ export const PublishPlane = (props: {
 
 // NewPlane names a plane and then its first component, since KubeVela keeps none without one.
 export const NewPlane = connect()((props: { planes: Plane[]; onClose: () => void; dispatch?: any }) => {
-  const [made, setMade] = useState<{ name: string; namespace: string; description?: string }>();
-  const spec: WrittenPlane = { description: made?.description, components: [] };
+  const [made, setMade] = useState<{ name: string; namespace: string; description?: string; stage?: Stage }>();
+  const spec: WrittenPlane = { description: made?.description, stage: made?.stage, components: [] };
   return made ? (
     <ComponentDialog
       title={`${t('First Component of')} ${made.name}`}
@@ -575,6 +599,7 @@ export const NewPlane = connect()((props: { planes: Plane[]; onClose: () => void
     <NameDialog
       title="New Plane"
       ok="Next"
+      staged
       taken={props.planes.map((p) => p.metadata)}
       onSave={setMade}
       onClose={props.onClose}

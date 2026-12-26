@@ -2,32 +2,22 @@ import { Button, Dialog, Input, NumberPicker, Select } from '@alifd/next';
 import type { UIParam } from '@velaux/data';
 import { Link } from 'dva/router';
 import React, { useEffect, useRef, useState } from 'react';
-import { AiOutlinePlus } from 'react-icons/ai';
 
 import { listClusterApplications, listCredentialProviders } from '../../api/clusterInfra';
 import { Translation } from '../../components/Translation';
-import { TypeLabel } from '../../components/TypeLabel';
 import UISchema from '../../components/UISchema';
-import { splitType } from '../../utils/definitionVersion';
 import { locale } from '../../utils/locale';
-import {
-  asYAML,
-  Changes,
-  CodeField,
-  EditDialog,
-  Field,
-  fromYAML,
-  Mark,
-  RowEdit,
-  TextField,
-  YamlChanges,
-} from './editing';
-import { blank, changesBySection, dropComponent, putNamed } from './edits';
+import { asYAML, Changes, CodeField, EditDialog, Field, fromYAML, RowEdit, TextField, YamlChanges } from './editing';
+import { blank, changesBySection } from './edits';
 import { blueprintLink, clusterLink, memberLabel, versionOf } from './model';
-import { ComponentDialog, ComponentTrait, reading } from './plane-parts';
+import type { Choices } from './parts';
+import { PartsOf, SharedUses } from './parts';
+import { reading } from './plane-parts';
+import type { Effect, Part } from './pool-edits';
 import {
   atATime,
   connectionForm,
+  effectOf,
   evaluated,
   evaluatedSettings,
   example,
@@ -40,13 +30,15 @@ import {
   waits,
 } from './pool-edits';
 import { GroupHead } from './pool-size';
-import { BlueprintFields, fromPairs, isChangedMeanwhile, Pairs, pairsOf, say, typed, useBlueprints } from './setup';
+import { BlueprintFields, fromPairs, isChangedMeanwhile, Pairs, pairsOf, say, typed } from './setup';
 import { Heads, Section, t, Tag } from './shared';
 import type {
+  BlueprintRef,
   CredentialProvider,
   Pool,
   RequirementStatus,
   SpecChange,
+  Stage,
   WrittenConnection,
   WrittenPool,
   WrittenTemplate,
@@ -62,23 +54,27 @@ export interface Subject {
   requirements?: RequirementStatus[];
 }
 
-type Open =
-  | { of: 'component'; name?: string }
-  | { of: 'trait'; name: string; type?: string }
-  | { of: 'connection' | 'settings' };
-
-const ask = (name: string, onOk: () => void) =>
+const ask = (name: string, onOk: () => unknown) =>
   Dialog.confirm({
     title: `${t('Delete')} ${name}?`,
     content: t('Removed when you apply your changes.'),
     locale: locale().Dialog,
-    onOk,
+    onOk: () => void onOk(),
   });
 
 type Settings = { provider: string; config: Record<string, any>; form?: UIParam[]; text?: string };
 
-const ConnectionDialog = (props: { of: Subject; template: WrittenTemplate; onSave: Change; onClose: () => void }) => {
-  const { of, template } = props;
+const ConnectionDialog = (props: {
+  of: Subject;
+  template: WrittenTemplate;
+  choices: Choices;
+  onSave: Change;
+  onClose: () => void;
+}) => {
+  const { of, template, choices } = props;
+  const outputs = (choices.parts || [])
+    .filter((p) => p.stage === 'provision')
+    .map((p) => ({ name: p.name, outputs: (p.spec?.outputs || []).map((o) => o.name) }));
   const { spec } = template;
   const was = spec.credential?.credentialProvider;
   const [providers, setProviders] = useState<CredentialProvider[]>();
@@ -219,7 +215,7 @@ const ConnectionDialog = (props: { of: Subject; template: WrittenTemplate; onSav
               definition={{ type: 'credential-provider', name: provider, description: '' }}
               value={config}
               onChange={(v: any) => setSettings((now) => ({ ...now, config: v || {} }))}
-              expressions={reading('component', poolVariables(template, of.requirements, true))}
+              expressions={reading('component', poolVariables(template, choices.shared, of.requirements, outputs))}
             />
           )}
           {text !== undefined && (
@@ -252,8 +248,6 @@ const ConnectionDialog = (props: { of: Subject; template: WrittenTemplate; onSav
 
 const SettingsDialog = (props: { of: Subject; template: WrittenTemplate; onSave: Change; onClose: () => void }) => {
   const { of, template } = props;
-  const blueprints = useBlueprints(of.namespace);
-  const [ref, setRef] = useState(template.spec.blueprintRef);
   const [prefix, setPrefix] = useState(template.namePrefix || '');
   const [labels, setLabels] = useState(pairsOf(template.labels));
   const [placement, setPlacement] = useState(pairsOf(template.placementLabels));
@@ -277,13 +271,11 @@ const SettingsDialog = (props: { of: Subject; template: WrittenTemplate; onSave:
             namePrefix: prefix.trim() || undefined,
             labels: Object.keys(l).length ? l : undefined,
             placementLabels: Object.keys(p).length ? p : undefined,
-            spec: setOnly({ ...template.spec, blueprintRef: ref }),
           })
         );
       }}
       onClose={props.onClose}
     >
-      <BlueprintFields blueprints={blueprints} value={ref} onChange={setRef} />
       <TextField
         wide
         label="Name Prefix"
@@ -318,29 +310,27 @@ const Labels = ({ of }: { of?: Record<string, string> }) => (
   </span>
 );
 
-// Template is what each cluster of a pool is made from. A change goes to onChange and nowhere else.
+// Template is what each cluster of a pool is made with. A change goes to onChange and nowhere else.
 export const Template = (props: {
   of: Subject;
   template: WrittenTemplate;
+  choices: Choices;
   changes?: SpecChange[];
   onChange: Change;
 }) => {
-  const { of, template, changes, onChange } = props;
-  const [open, setOpen] = useState<Open>();
+  const { of, template, choices, changes, onChange } = props;
+  const [open, setOpen] = useState<'blueprint' | 'connection' | 'settings'>();
   const close = () => setOpen(undefined);
-  const save = async (next: WrittenTemplate) => onChange(next);
-  const reads = poolVariables(template, of.requirements);
   const { spec } = template;
+  const reads = poolVariables(template, choices.shared, of.requirements);
   const provider = spec.credential?.credentialProvider;
-  const config = Object.entries(provider?.config || {}).map(
-    ([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`
-  );
-  const mark = (section: string, name?: string) =>
-    name === undefined ? (
-      changes?.some((c) => c.section === section) && <span className="ci-tag ci-changed">{t('Changed')}</span>
-    ) : (
-      <Mark of={{ changes }} section={section} name={name} published={!!changes} />
-    );
+  const config = Object.entries(provider?.config || {})
+    .map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`)
+    .join(', ');
+  const put = (part: Partial<WrittenTemplate['spec']>) =>
+    onChange({ ...template, spec: setOnly({ ...spec, ...part }) as WrittenTemplate['spec'] });
+  const mark = (section: string) =>
+    changes?.some((c) => c.section === section) && <span className="ci-tag ci-changed">{t('Changed')}</span>;
   const setting = (label: string, section: string, value: React.ReactNode) => (
     <div className="row-list-row" data-part={`setting/${section}`}>
       <div className="row-list-main">
@@ -349,111 +339,75 @@ export const Template = (props: {
           {mark(section)}
         </span>
         {value}
-        <RowEdit name={section} onEdit={() => setOpen({ of: 'settings' })} />
+        <RowEdit name={section} onEdit={() => setOpen('settings')} />
       </div>
     </div>
   );
-  const opened =
-    open?.of === 'component' || open?.of === 'trait'
-      ? template.components.find((c) => c.name === open.name)
-      : undefined;
+  const planes = (stage: Stage) => (
+    <PartsOf
+      stage={stage}
+      parts={choices.parts}
+      namespace={of.namespace}
+      properties={spec.properties}
+      reads={reads}
+      changes={changes}
+      onChange={(properties) => put({ properties })}
+    />
+  );
   return (
     <>
-      <Section
-        title="Components"
-        aside={<Button onClick={() => setOpen({ of: 'component' })}>{t('New Component')}</Button>}
-      >
-        {template.components.length ? (
-          <div className="row-list ci-parts editable ci-part-components">
-            <Heads of={['Component', 'Type', 'After', 'Traits', '']} />
-            {template.components.map((c) => (
-              <div className="row-list-row" key={c.name} data-part={`component/${c.name}`}>
-                <div className="row-list-main">
-                  <span className="row-list-title">
-                    {c.name}
-                    {mark('components', c.name)}
-                  </span>
-                  <TypeLabel className="row-list-type" type={c.type} />
-                  <span className="row-list-type">{c.dependsOn?.join(', ') || '-'}</span>
-                  <span className="op-chips">
-                    {(c.traits || []).map((x) => (
-                      <button
-                        key={x.type}
-                        type="button"
-                        className="ci-tag ci-tag-button"
-                        title={t('Edit Trait')}
-                        onClick={() => setOpen({ of: 'trait', name: c.name, type: x.type })}
-                      >
-                        {splitType(x.type).name}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      className="ci-tag ci-tag-button"
-                      title={t('New Trait')}
-                      aria-label={t('New Trait')}
-                      onClick={() => setOpen({ of: 'trait', name: c.name })}
-                    >
-                      <AiOutlinePlus />
-                    </button>
-                  </span>
-                  <RowEdit
-                    name={c.name}
-                    onEdit={() => setOpen({ of: 'component', name: c.name })}
-                    // KubeVela keeps no pool with none.
-                    onDelete={
-                      template.components.length > 1 || !of.pool
-                        ? () => ask(c.name, () => onChange(dropComponent(template, c.name)))
-                        : undefined
-                    }
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="ci-none">
-            <Translation>No components yet</Translation>
-          </div>
-        )}
-      </Section>
-      <Section title="Connection">
-        <div className="row-list ci-parts ci-part-template">
-          <Heads of={['Credential Provider', 'Settings', 'When Removed', '']} />
+      <div className="ci-on-blueprint" data-part="setting/blueprint">
+        <span>
+          <Translation>Blueprint</Translation>{' '}
+          {spec.blueprintRef ? (
+            <>
+              <Link to={blueprintLink(spec.blueprintRef.name, of.namespace)}>{spec.blueprintRef.name}</Link>{' '}
+              <span className="row-list-muted">
+                {spec.blueprintRef.revision ? versionOf(spec.blueprintRef.revision) : t('Latest')}
+              </span>
+            </>
+          ) : (
+            '-'
+          )}
+          {mark('blueprint')}
+        </span>
+        <RowEdit name="blueprint" onEdit={() => setOpen('blueprint')} />
+      </div>
+      <SharedUses
+        title={`1. ${t('Shared')}`}
+        uses={spec.shared}
+        all={choices.shared}
+        namespace={of.namespace}
+        ok="Done"
+        changes={changes}
+        remove={ask}
+        onChange={async (shared) => put({ shared })}
+      />
+      <Section title={`2. ${t('Provision')}`}>
+        {planes('provision')}
+        <div className="row-list ci-parts ci-part-setup ci-connection">
+          <Heads of={['Connection', 'Provider', 'Settings', '']} />
           <div className="row-list-row" data-part="connection">
             <div className="row-list-main">
               <span className="row-list-title">
-                {provider?.name || (spec.credential ? spec.credential.type : t('Not Set'))}
+                {t('Credentials')}
                 {mark('connection')}
               </span>
-              <span className="row-list-code" title={config.join(', ')}>
-                {config.join(', ') || '-'}
+              <span className="row-list-type">
+                {provider?.name || (spec.credential ? spec.credential.type : t('Not Set'))}
               </span>
-              <span className="row-list-type">{t(removalLabel(spec.deletionPolicy))}</span>
-              <RowEdit name="connection" onEdit={() => setOpen({ of: 'connection' })} />
+              <span className="row-list-code" title={config}>
+                {config || '-'}
+              </span>
+              <RowEdit name="connection" onEdit={() => setOpen('connection')} />
             </div>
           </div>
         </div>
       </Section>
+      <Section title={`3. ${t('Deploy')}`}>{planes('deploy')}</Section>
       <Section title="Cluster Settings">
         <div className="row-list ci-parts ci-part-setting">
           <Heads of={['Setting', 'Value', '']} />
-          {setting(
-            'Blueprint',
-            'blueprint',
-            <span>
-              {spec.blueprintRef ? (
-                <>
-                  <Link to={blueprintLink(spec.blueprintRef.name, of.namespace)}>{spec.blueprintRef.name}</Link>{' '}
-                  <span className="row-list-muted">
-                    {spec.blueprintRef.revision ? versionOf(spec.blueprintRef.revision) : t('Latest')}
-                  </span>
-                </>
-              ) : (
-                '-'
-              )}
-            </span>
-          )}
           {setting(
             'Name Prefix',
             'namePrefix',
@@ -468,32 +422,58 @@ export const Template = (props: {
           {setting('Placement Labels', 'placementLabels', <Labels of={template.placementLabels} />)}
         </div>
       </Section>
-      {open?.of === 'component' && (
-        <ComponentDialog
-          spec={template}
-          component={opened}
-          ok="Done"
-          reads={reads}
-          onSave={(c) => save({ ...template, components: putNamed(template.components, c) })}
+      {open === 'blueprint' && (
+        <BlueprintDialog
+          choices={choices}
+          value={spec.blueprintRef}
+          onSave={(ref, planesIn) =>
+            put({
+              blueprintRef: ref,
+              // What was set on a plane that the other blueprint does not have goes.
+              properties: only(spec.properties, planesIn),
+            })
+          }
           onClose={close}
         />
       )}
-      {open?.of === 'trait' && opened && (
-        <ComponentTrait
-          component={opened}
-          type={open.type}
-          reads={reads}
-          onSave={(c) => save({ ...template, components: putNamed(template.components, c) })}
-          onDelete={(c) => {
-            close();
-            onChange({ ...template, components: putNamed(template.components, c) });
-          }}
-          onClose={close}
-        />
+      {open === 'connection' && (
+        <ConnectionDialog of={of} template={template} choices={choices} onSave={onChange} onClose={close} />
       )}
-      {open?.of === 'connection' && <ConnectionDialog of={of} template={template} onSave={onChange} onClose={close} />}
-      {open?.of === 'settings' && <SettingsDialog of={of} template={template} onSave={onChange} onClose={close} />}
+      {open === 'settings' && <SettingsDialog of={of} template={template} onSave={onChange} onClose={close} />}
     </>
+  );
+};
+
+const only = (properties: WrittenTemplate['spec']['properties'], planes: string[]) => {
+  const left = Object.entries(properties || {}).filter(([name]) => planes.includes(name));
+  return left.length ? Object.fromEntries(left) : undefined;
+};
+
+const BlueprintDialog = (props: {
+  choices: Choices;
+  value?: BlueprintRef;
+  onSave: (ref: BlueprintRef, planes: string[]) => void;
+  onClose: () => void;
+}) => {
+  const [ref, setRef] = useState(props.value);
+  const { blueprints } = props.choices;
+  const at = blueprints?.find((b) => b.metadata.name === ref?.name);
+  return (
+    <EditDialog
+      title="Blueprint"
+      ok="Done"
+      disabled={!ref || !at}
+      onSave={async () => {
+        const spec = at!.revisions.find((r) => r.name === (ref!.revision || at!.latest))?.spec;
+        props.onSave(
+          ref!,
+          (spec?.planes || []).map((p) => p.name)
+        );
+      }}
+      onClose={props.onClose}
+    >
+      <BlueprintFields required blueprints={blueprints} value={ref} onChange={setRef} />
+    </EditDialog>
   );
 };
 
@@ -504,31 +484,41 @@ export interface Draft {
   template: WrittenTemplate;
   changes: SpecChange[];
   count: number;
-  // replaces is how many clusters applying it replaces.
+  effect: Effect;
+  // replaces is how many clusters applying it replaces, or can.
   replaces: number;
 }
 
 const stays = (pool: Pool) => (pool.status.members || []).filter((m) => m.phase !== 'Leaving');
 
-export function draftOf(was: WrittenPool, template: WrittenTemplate, pool: Pool): Draft | undefined {
+export function draftOf(was: WrittenPool, template: WrittenTemplate, pool: Pool, parts?: Part[]): Draft | undefined {
   const changes = templateChanges(was.template, template, pool.metadata.name, t);
   if (!changes.length) {
     return undefined;
   }
-  // A changed name prefix is for new clusters only.
-  const all = changes.some((c) => c.section !== 'namePrefix') && !waits(was);
-  return { was, template, changes, count: countChanges(changes), replaces: all ? stays(pool).length : 0 };
+  const does = effectOf(
+    changes,
+    parts?.map((p) => ({ name: p.name, stage: p.stage, inPlace: p.spec?.inPlace }))
+  );
+  const all = (does === 'replaced' || does === 'either') && !waits(was);
+  return { was, template, changes, effect: does, count: countChanges(changes), replaces: all ? stays(pool).length : 0 };
 }
 
 const effect = (d: Draft) => {
-  if (!d.changes.some((c) => c.section !== 'namePrefix')) {
+  if (d.effect === 'none') {
     return t('Only affects new clusters.');
+  }
+  if (d.effect === 'updated') {
+    return t('Clusters will be updated in place.');
   }
   if (waits(d.was)) {
     return t('Existing clusters keep the old template.');
   }
   if (!d.replaces) {
     return t('There are no clusters to replace.');
+  }
+  if (d.effect === 'either') {
+    return t('Clusters may be replaced.');
   }
   if (d.replaces === 1) {
     return t('The cluster will be replaced.');
@@ -595,8 +585,8 @@ export const ApplyDialog = (props: {
 }) => {
   const { pool, of, mayDelete } = props;
   const [meanwhile, setMeanwhile] = useState(false);
-  // KubeVela takes a changed template for one that replaces clusters, whether the pool waits with it or not.
-  const refused = !mayDelete && of.changes.some((c) => c.section !== 'namePrefix');
+  // It takes the permission whether the pool waits with replacing them or not.
+  const refused = !mayDelete && of.effect === 'replaced';
   return (
     <EditDialog
       title={`${t('Apply Changes to')} ${pool.metadata.name}`}
@@ -624,19 +614,15 @@ export const ApplyDialog = (props: {
         </div>
       </Field>
       {of.replaces > 0 && (
-        <Field label="Clusters to Replace" wide>
+        <Field label={of.effect === 'either' ? 'Clusters That May Be Replaced' : 'Clusters to Replace'} wide>
           <div className="row-list ci-to-replace">
             <Heads of={['Cluster', 'Status', 'Applications Placed Here']} />
             {stays(pool).map((m) => (
               <div className="row-list-row" key={m.name} data-replace={m.name}>
                 <div className="row-list-main">
-                  {m.phase === 'Creating' ? (
-                    <span className="row-list-title">{m.name}</span>
-                  ) : (
-                    <Link className="row-list-title" to={clusterLink(m.name)} target="_blank">
-                      {m.name}
-                    </Link>
-                  )}
+                  <Link className="row-list-title" to={clusterLink(m.name)} target="_blank">
+                    {m.name}
+                  </Link>
                   <span className="row-list-type">{t(memberLabel(m.phase))}</span>
                   {m.phase === 'Creating' ? <span className="row-list-muted">-</span> : <Placed cluster={m.name} />}
                 </div>
@@ -646,7 +632,7 @@ export const ApplyDialog = (props: {
         </Field>
       )}
       <div className={`ci-wide op-line tone-${of.replaces ? 'suspended' : 'progressing'} ci-in-dialog`}>
-        {!of.replaces ? effect(of) : t('Old clusters and everything on them will be deleted.')}
+        {!of.replaces ? effect(of) : t('Replaced clusters and everything on them will be deleted.')}
       </div>
       {refused && (
         <div className="ci-wide op-notice tone-neutral">
@@ -667,5 +653,5 @@ export const askDiscard = (count: number, onOk: () => void) =>
 
 export const leaving = (count: number) =>
   count === 1
-    ? t('1 change to the cluster template is not applied yet, and will be lost.')
-    : say('{{count}} changes to the cluster template are not applied yet, and will be lost.', { count });
+    ? t('1 change to the setup is not applied yet, and will be lost.')
+    : say('{{count}} changes to the setup are not applied yet, and will be lost.', { count });

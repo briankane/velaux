@@ -5,35 +5,33 @@ import {
   connectionForm,
   copied,
   countOf,
+  effectOf,
   evaluated,
   evaluatedSettings,
   example,
   fieldChanges,
+  fromForm,
   isDuration,
   labelsError,
-  missing,
+  partsForm,
+  partsOf,
   same,
   shortDuration,
   shrinks,
   templateChanges,
+  toForm,
+  unset,
 } from '../pool-edits';
-import type { WrittenPool, WrittenTemplate } from '../types';
+import type { Plane, SpecChange, WrittenPool, WrittenTemplate } from '../types';
 
 const t = (s: string) => s;
 const template: WrittenTemplate = {
   labels: { region: 'eu' },
   placementLabels: { pool: 'web' },
-  components: [
-    { name: 'access', type: 'k8s-objects' },
-    {
-      name: 'cluster',
-      type: 'helmchart',
-      dependsOn: ['access'],
-      properties: { chart: { version: '0.37.0' }, values: { nodes: 2 } },
-    },
-  ],
   spec: {
     blueprintRef: { name: 'edge' },
+    shared: { network: { name: 'vpc-eu' }, dns: { name: 'dns' } },
+    properties: { cluster: { nodes: 2, version: '1.33' } },
     credential: {
       type: 'credentialProvider',
       credentialProvider: { name: 'vcluster', config: { name: '$(context.cluster.name)' } },
@@ -51,26 +49,36 @@ describe("what changed in a pool's template", () => {
     };
     expect(templateChanges(template, now, 'web', t)).to.eql([]);
   });
-  it('names each value of a component, and what is new and gone', () => {
+  it('names each property of a plane, and what is shared that is new, gone or another', () => {
     const now = {
       ...template,
-      components: [
-        { ...template.components[1], properties: { chart: { version: '0.38.1' }, values: { nodes: 2, ha: true } } },
-        { name: 'dns', type: 'k8s-objects' },
-      ],
+      spec: {
+        ...template.spec,
+        shared: { network: { name: 'vpc-us' }, gateway: { name: 'gateway' } },
+        properties: { cluster: { nodes: 2, version: '1.34' }, ingress: { ha: true } },
+      },
     };
     expect(templateChanges(template, now, 'web', t)).to.eql([
-      { section: 'components', name: 'access', kind: 'removed' },
       {
-        section: 'components',
+        section: 'shared',
+        name: 'network',
+        kind: 'changed',
+        fields: [{ path: '', kind: 'changed', from: 'vpc-eu', to: 'vpc-us' }],
+      },
+      { section: 'shared', name: 'dns', kind: 'removed' },
+      { section: 'shared', name: 'gateway', kind: 'added' },
+      {
+        section: 'properties',
         name: 'cluster',
         kind: 'changed',
-        fields: [
-          { path: 'properties.chart.version', kind: 'changed', from: '0.37.0', to: '0.38.1' },
-          { path: 'properties.values.ha', kind: 'added', from: undefined, to: true },
-        ],
+        fields: [{ path: 'version', kind: 'changed', from: '1.33', to: '1.34' }],
       },
-      { section: 'components', name: 'dns', kind: 'added' },
+      {
+        section: 'properties',
+        name: 'ingress',
+        kind: 'changed',
+        fields: [{ path: 'ha', kind: 'added', from: undefined, to: true }],
+      },
     ]);
   });
   it('keeps the settings apart by what they are for', () => {
@@ -97,6 +105,82 @@ describe("what changed in a pool's template", () => {
     expect(fieldChanges({ a: [{ b: 1 }] }, { a: [{ b: 2 }] })).to.eql([
       { path: 'a.0.b', kind: 'changed', from: 1, to: 2 },
     ]);
+  });
+});
+
+describe('what applying a template does to the clusters there are', () => {
+  const planes = [
+    { name: 'cluster', stage: 'provision' as const, inPlace: { parameters: ['nodes'] } },
+    { name: 'ingress', stage: 'deploy' as const },
+  ];
+  const set = (name: string, path: string): SpecChange => ({
+    section: 'properties',
+    name,
+    kind: 'changed',
+    fields: [{ path, kind: 'changed' }],
+  });
+  const of = (...changes: SpecChange[]) => effectOf(changes, planes);
+  it('replaces them where a Provision plane cannot take the change in place', () => {
+    expect(of(set('cluster', 'version'))).to.equal('replaced');
+    expect(of(set('cluster', 'nodes'), set('cluster', 'version'))).to.equal('replaced');
+    expect(of({ section: 'blueprint', kind: 'changed' })).to.equal('replaced');
+    expect(of({ section: 'labels', kind: 'changed' }, set('ingress', 'ha'))).to.equal('replaced');
+  });
+  it('updates them for a Deploy plane, or what is marked as in place', () => {
+    expect(of(set('ingress', 'ha'))).to.equal('updated');
+    expect(of(set('cluster', 'nodes'))).to.equal('updated');
+    expect(of(set('cluster', 'nodes.max'))).to.equal('updated');
+    expect(of({ section: 'shared', name: 'dns', kind: 'added' })).to.equal('updated');
+  });
+  it('does not say which where that is not known', () => {
+    expect(of({ section: 'shared', name: 'dns', kind: 'removed' })).to.equal('either');
+    expect(effectOf([set('ingress', 'ha')], undefined)).to.equal('either');
+  });
+  it('leaves them where only the names of new ones change', () => {
+    expect(of({ section: 'namePrefix', kind: 'changed' })).to.equal('none');
+    expect(of()).to.equal('none');
+  });
+});
+
+describe('what can be set on the planes of a blueprint', () => {
+  const plane = (name: string, ...parameters: Array<[string, boolean]>) =>
+    ({
+      metadata: { name },
+      revisions: ['2.0.0', '1.0.0'].map((v) => ({
+        name: `${name}-v${v}`,
+        spec: {
+          components: [],
+          parameters: parameters.map(([n, required]) => ({ name: n, type: 'string', required })),
+        },
+      })),
+    } as unknown as Plane);
+  const parts = partsOf(
+    {
+      planes: [
+        { name: 'cluster', stage: 'provision', ref: { name: 'k3s', revision: 'k3s-v1.0.0' }, settings: { region: 1 } },
+        { name: 'ingress', ref: { name: 'ingress' }, dependsOn: ['cluster'] },
+        { name: 'gone', ref: { name: 'gone' } },
+      ],
+    },
+    [plane('k3s', ['region', true], ['version', true]), plane('ingress', ['host', true], ['class', false])]
+  );
+  it('goes by the version the blueprint has, or the newest', () => {
+    expect(parts.map((p) => [p.name, p.stage, p.revision])).to.eql([
+      ['cluster', 'provision', 'k3s-v1.0.0'],
+      ['ingress', 'deploy', 'ingress-v2.0.0'],
+      ['gone', 'deploy', undefined],
+    ]);
+  });
+  it('says what is needed and not set, but for what the blueprint sets', () => {
+    expect(unset(parts)).to.eql(['cluster: version', 'ingress: host']);
+    expect(unset(parts, { cluster: { version: '1.33' }, ingress: { host: '' } })).to.eql(['ingress: host']);
+  });
+  it('is one form, which reads back as properties by plane', () => {
+    expect(partsForm(parts).map((f) => f.jsonKey)).to.eql(['cluster/version', 'ingress/host', 'ingress/class']);
+    const properties = { cluster: { version: '1.33' }, ingress: { host: 'a', class: 'b' } };
+    expect(fromForm(toForm(properties))).to.eql(properties);
+    expect(fromForm({ 'cluster/version': '', 'ingress/host': 'a' })).to.eql({ ingress: { host: 'a' } });
+    expect(fromForm({ 'cluster/version': undefined })).to.equal(undefined);
   });
 });
 
@@ -163,11 +247,6 @@ describe('a new pool', () => {
     expect(now.drainTimeout).to.equal('2m');
     expect(from.template.placementLabels).to.eql({ pool: 'web' });
   });
-  it('needs a component and a way in', () => {
-    expect(missing(template)).to.eql([]);
-    expect(missing({ components: [], spec: {} })).to.have.length(2);
-  });
-
   it('has a form for what a credential provider registered', () => {
     const field = (jsonKey: string, required: boolean) =>
       ({ jsonKey, label: jsonKey, sort: 100, uiType: 'Input', validate: { required } } as any);

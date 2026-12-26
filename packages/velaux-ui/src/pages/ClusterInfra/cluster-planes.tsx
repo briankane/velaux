@@ -7,8 +7,18 @@ import { PropertyList } from '../../components/RowList';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Translation } from '../../components/Translation';
 import { ago } from '../Operations/model';
-import { firingState, inOrder, namespaceOf, planeTone, placeLink, sourceState, versionOf } from './model';
-import { Badge, Loaded, PlaneGraph, t, Tag } from './shared';
+import {
+  clusterLink,
+  firingState,
+  inOrder,
+  namespaceOf,
+  planeTone,
+  sourceState,
+  stageLabel,
+  stageOf,
+  versionOf,
+} from './model';
+import { Badge, Heads, Loaded, PlaneGraph, t, Tag } from './shared';
 import type { ClusterPlaneStatus, FleetCluster, Plane } from './types';
 
 const Part = (props: { title: string; aside?: React.ReactNode; children: React.ReactNode }) => (
@@ -46,7 +56,7 @@ export const SourcesOf = ({ p }: { p: ClusterPlaneStatus }) => (
 const Detail = ({ c, p, of }: { c: FleetCluster; p: ClusterPlaneStatus; of?: Plane }) => {
   const components = of?.revisions.find((r) => r.name === p.revision)?.spec.components || [];
   const triggers = (c.status.triggers || []).filter((x) => x.plane === p.name);
-  const link = placeLink({ name: c.metadata.name, kind: c.kind }, c.metadata.namespace);
+  const link = clusterLink(c.metadata.name);
   return (
     <div className="row-list-detail ci-plane-detail">
       <Part title="Components">
@@ -96,12 +106,10 @@ const Row = (props: { c: FleetCluster; p: ClusterPlaneStatus; of?: Plane; open: 
         <span className="row-list-chevron" onClick={props.onToggle}>
           {open ? <AiOutlineDown /> : <AiOutlineRight />}
         </span>
-        <Link
-          className="row-list-title"
-          to={`${placeLink({ name: c.metadata.name, kind: c.kind }, c.metadata.namespace)}/planes/${p.name}`}
-        >
+        <Link className="row-list-title" to={`${clusterLink(c.metadata.name)}/planes/${p.name}`}>
           {p.name}
         </Link>
+        <span className="row-list-type">{t(stageLabel[stageOf(p)])}</span>
         <span>
           {versionOf(p.revision)}
           {newer && <Tag>{`${t('Latest')}: ${versionOf(of!.latest)}`}</Tag>}
@@ -138,7 +146,7 @@ export const PlanesOf = ({ c }: { c: FleetCluster }) => {
         <div className="row-list ci-planes">
           {!!planes.length && <PlaneGraph planes={planes} status={c.status.planes} selected={picked} onPick={toggle} />}
           <div className="row-list-head">
-            {['', 'Plane', 'Version', 'Status', 'Message'].map((h) => (
+            {['', 'Plane', 'Plane Stage', 'Version', 'Status', 'Message'].map((h) => (
               <span key={h}>{h && <Translation>{h}</Translation>}</span>
             ))}
           </div>
@@ -162,24 +170,38 @@ export const PlanesOf = ({ c }: { c: FleetCluster }) => {
   );
 };
 
-// PlanesSummary is how many of a cluster's planes are healthy, and which are not.
+// PlanesSummary is each of a cluster's planes, with what it gave.
 export const PlanesSummary = ({ c }: { c: FleetCluster }) => {
-  const all = c.status.planes || [];
-  if (!all.length) {
+  const after = new Map((c.blueprint?.planes || []).map((p) => [p.name, p.dependsOn || []]));
+  const planes = inOrder(c.status.planes || [], (p) => after.get(p.name) || []);
+  if (!planes.length) {
     return <Empty c={c} />;
   }
-  const others = all.filter((p) => p.phase !== 'Healthy');
   return (
-    <div className="op-panel ci-planes-summary">
-      <span>
-        <strong>{all.length - others.length}</strong> {t('of')} {all.length} {t('Healthy')}
-      </span>
-      {others.map((p) => (
-        <span key={p.name} className="ci-part-row">
-          <StatusBadge tone={planeTone[p.phase]} label={p.phase} />
-          <strong>{p.name}</strong>
-          <span className="row-list-type">{p.message}</span>
-        </span>
+    <div className="row-list ci-planes-summary-list">
+      <Heads of={['Plane', 'Plane Stage', 'Status', 'Version', 'Outputs']} />
+      {planes.map((p) => (
+        <div className="row-list-row" key={p.name} data-plane={p.name}>
+          <div className="row-list-main">
+            <Link className="row-list-title" to={`${clusterLink(c.metadata.name)}/planes/${p.name}`}>
+              {p.name}
+            </Link>
+            <span className="row-list-type">{t(stageLabel[stageOf(p)])}</span>
+            <span>
+              <StatusBadge tone={planeTone[p.phase]} label={p.phase} title={p.message} />
+            </span>
+            <span className="row-list-type">{versionOf(p.revision)}</span>
+            {p.outputs ? (
+              <span className="row-list-code">
+                {Object.entries(p.outputs)
+                  .map(([k, v]) => `${k}: ${v}`)
+                  .join(', ')}
+              </span>
+            ) : (
+              none
+            )}
+          </div>
+        </div>
       ))}
     </div>
   );

@@ -34,6 +34,17 @@ describe('the version to publish', () => {
 });
 
 describe('what changed', () => {
+  it('names a detail as the page does', () => {
+    const one = (name: string, path: string) =>
+      changeTexts(
+        { section: 'details', name, kind: 'changed', fields: [{ path, kind: 'changed', from: 'a', to: 'b' }] },
+        t
+      );
+    expect(one('requirements', 'kubernetes.minVersion')).to.eql(['Minimum Kubernetes Version a → b']);
+    expect(one('inPlace', 'from')).to.eql(['From Version a → b']);
+    expect(one('inPlace', 'parameters')).to.eql(['Updated in Place a → b']);
+    expect(one('namespace', '')).to.eql(['Namespace a → b']);
+  });
   it('says a version, a value, and only the name where the value is not shown', () => {
     const fields = [
       { path: 'ref.revision', kind: 'changed' as const, from: 'ingress-v3.2.0', to: 'ingress-v3.3.0' },

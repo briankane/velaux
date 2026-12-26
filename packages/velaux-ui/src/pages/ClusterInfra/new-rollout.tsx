@@ -10,6 +10,7 @@ import { Translation } from '../../components/Translation';
 import { locale } from '../../utils/locale';
 import { breaksOf, chainOf, namespaceOf, rolloutLink, targeting, versionOf } from './model';
 import { t, unread } from './shared';
+import { Preview, usePreview } from './preview';
 import { Breaks } from './start';
 import type { Blueprint, RolloutDraft, Strategy } from './types';
 
@@ -39,6 +40,7 @@ const Choose = (props: { onClose: () => void; dispatch?: Dispatch<any> }) => {
   const first = plan || picked[0]?.b;
   const elsewhere = (b: Blueprint) => !!first && namespaceOf(b.metadata) !== namespaceOf(first.metadata);
   const targets = picked.map(({ b, revision }) => ({ name: b.metadata.name, revision }));
+  const preview = usePreview(first && namespaceOf(first.metadata), targets);
   const chain = !plan && picked.length > 1 ? chainOf(picked) : undefined;
   const breaks = breaksOf(picked);
   const held = !picked.length || (breaks.length > 0 && !anyway);
@@ -157,6 +159,7 @@ const Choose = (props: { onClose: () => void; dispatch?: Dispatch<any> }) => {
           <Translation>Edit Steps</Translation>
         </Button>
       </Form>
+      {!!targets.length && <Preview of={preview} namespace={first && namespaceOf(first.metadata)} />}
       <Breaks breaks={breaks} anyway={anyway} onChange={setAnyway} />
     </Dialog>
   );

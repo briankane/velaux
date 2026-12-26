@@ -16,22 +16,26 @@ import { PoolMapOf } from './map';
 import {
   blueprintLink,
   clusterLink,
+  inOrder,
   memberLabel,
   memberTone,
   namespaceOf,
-  placeLink,
+  planeLink,
   poolLink,
+  progress,
   replacement,
   sharedLink,
+  stageOf,
   versionOf,
 } from './model';
-import { Badge, Fact, Loaded, Section, t, Tag } from './shared';
+import { Badge, Fact, Heads, Loaded, Section, t, Tag } from './shared';
 import { NewPool } from './new-pool';
+import { useChoices } from './parts';
 import { SizeDialog } from './pool-size';
 import { ApplyDialog, askDiscard, draftOf, leaving, Pending, Template } from './pool-template';
 import { asPerson, Deleting, DeleteSetup, LeaveWarning, may, say, useSetup } from './setup';
 import type { Person } from './setup';
-import type { Pool, RequirementStatus, WrittenPool, WrittenTemplate } from './types';
+import type { Pool, RequirementStatus, Stage, WrittenPool, WrittenTemplate } from './types';
 import { YamlOf } from './yaml';
 
 // poolState is how many of a pool's clusters are ready.
@@ -53,8 +57,12 @@ const sizeOf = ({ spec }: Pool) =>
 const OnTemplate = ({ pool }: { pool: Pool }) => {
   const ref = pool.spec.template.spec.blueprintRef;
   return ref ? (
-    <span>
-      <Link to={blueprintLink(ref.name, pool.metadata.namespace)}>{ref.name}</Link> {versionOf(ref.revision)}
+    <span className="ci-stack">
+      <Link to={blueprintLink(ref.name, pool.metadata.namespace)}>{ref.name}</Link>
+      <span className="row-list-type">
+        {versionOf(ref.revision || pool.revision)}
+        {ref.revision && <Tag>{t('Pinned')}</Tag>}
+      </span>
     </span>
   ) : (
     <span className="row-list-muted">-</span>
@@ -66,7 +74,7 @@ const Requires = ({ pool, r }: { pool: Pool; r: RequirementStatus }) => (
     {r.clusters?.length ? (
       r.clusters.map((c) => (
         <span key={c.name} className="ci-each">
-          <Link to={placeLink(c, pool.metadata.namespace)}>{c.name}</Link> {versionOf(c.revision)}
+          <Link to={clusterLink(c.name)}>{c.name}</Link> {versionOf(c.revision)}
         </span>
       ))
     ) : (
@@ -114,10 +122,12 @@ const Row = ({ pool }: { pool: Pool }) => {
           {pool.spec.autoscaling && <span className="row-list-type">{t('Autoscaled')}</span>}
         </span>
         <span>
-          {(status.requirements || []).map((r) => (
-            <Requires key={`${r.revision}/${r.name}`} pool={pool} r={r} />
+          {(pool.shared || []).map((s) => (
+            <Link key={s.name} className="ci-each" to={sharedLink(s.infrastructure, metadata.namespace)}>
+              {s.infrastructure}
+            </Link>
           ))}
-          {!status.requirements?.length && <span className="row-list-muted">-</span>}
+          {!pool.shared?.length && <span className="row-list-muted">-</span>}
         </span>
         <span className="row-list-type">{status.message}</span>
         <span className="row-list-muted">{ago(metadata.creationTimestamp)}</span>
@@ -126,40 +136,99 @@ const Row = ({ pool }: { pool: Pool }) => {
   );
 };
 
+const Names = ({ of }: { of: Array<{ name: string; to: string }> }) => (
+  <p>
+    {of.map(({ name, to }, i) => (
+      <React.Fragment key={name}>
+        {i > 0 && ', '}
+        <Link to={to}>{name}</Link>
+      </React.Fragment>
+    ))}
+    {!of.length && <span className="row-list-muted">{t('None')}</span>}
+  </p>
+);
+
+// Steps is what is shared, what makes each cluster and what is set up on it, and how far each of them is.
+const Steps = ({ pool }: { pool: Pool }) => {
+  const { namespace } = pool.metadata;
+  const shared = pool.shared || [];
+  const { all, made, ready } = progress(pool);
+  const planes = (stage: Stage) =>
+    inOrder(pool.blueprint?.planes || [], (p) => p.dependsOn || [])
+      .filter((p) => stageOf(p) === stage)
+      .map((p) => ({ name: p.name, to: planeLink(p.ref.name, namespace) }));
+  const card = (label: string, names: Array<{ name: string; to: string }>, n: number, of: number, what: string) => (
+    <li data-step={label}>
+      <div>
+        <strong>{t(label)}</strong>
+        <Names of={names} />
+        {of > 0 && !!names.length && (
+          <Badge state={{ tone: n < of ? 'progressing' : 'healthy', label: `${n} ${t('of')} ${of} ${t(what)}` }} />
+        )}
+      </div>
+    </li>
+  );
+  return (
+    <ol className="ci-steps">
+      {card(
+        'Shared',
+        shared.map((s) => ({ name: s.infrastructure, to: sharedLink(s.infrastructure, namespace) })),
+        shared.filter((s) => s.ready).length,
+        shared.length,
+        'Healthy'
+      )}
+      {card('Provision', planes('provision'), made, all, 'Clusters')}
+      {card('Deploy', planes('deploy'), ready, all, 'Clusters')}
+    </ol>
+  );
+};
+
+const SharedOf = ({ pool }: { pool: Pool }) =>
+  pool.shared?.length ? (
+    <Section title="Shared">
+      <div className="row-list ci-pool-shared">
+        <Heads of={['Name', 'Status', 'Outputs']} />
+        {pool.shared.map((s) => (
+          <div className="row-list-row" key={s.name} data-shared={s.infrastructure}>
+            <div className="row-list-main">
+              <Link className="row-list-title" to={sharedLink(s.infrastructure, pool.metadata.namespace)}>
+                {s.infrastructure}
+              </Link>
+              <span>
+                <Badge
+                  state={s.ready ? { tone: 'healthy', label: 'Healthy' } : { tone: 'suspended', label: 'Waiting' }}
+                  title={s.message}
+                />
+              </span>
+              <span className="row-list-code">
+                {Object.entries(s.outputs || {})
+                  .map(([k, v]) => `${k}: ${v}`)
+                  .join(', ') || '-'}
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </Section>
+  ) : null;
+
 const Members = ({ pool }: { pool: Pool }) => (
   <Section title="Clusters">
     {pool.status.members?.length ? (
       <div className="row-list ci-pool">
-        <div className="row-list-head">
-          {['Cluster', 'Number', 'Status', 'Uses', 'Message'].map((h) => (
-            <span key={h}>
-              <Translation>{h}</Translation>
-            </span>
-          ))}
-        </div>
+        <Heads of={['Cluster', 'Number', 'Status', 'Version', 'Message']} />
         {pool.status.members.map((m) => (
           <div className="row-list-row" key={m.name} data-member={m.name}>
             <div className="row-list-main">
-              {m.phase === 'Creating' ? (
-                <span className="row-list-title">{m.name}</span>
-              ) : (
-                <Link className="row-list-title" to={clusterLink(m.name)}>
-                  {m.name}
-                </Link>
-              )}
+              <Link className="row-list-title" to={clusterLink(m.name)}>
+                {m.name}
+              </Link>
               <span>{m.index ?? '-'}</span>
               <span>
                 <Badge state={{ tone: memberTone[m.phase], label: memberLabel(m.phase) }} />
                 {m.outdated && <span className="row-list-muted ci-old">{t('Outdated')}</span>}
               </span>
-              <span>
-                {(m.requires || []).map((x) => (
-                  <Link key={x} className="ci-each" to={sharedLink(x, pool.metadata.namespace)}>
-                    {x}
-                  </Link>
-                ))}
-                {!m.requires?.length && <span className="row-list-muted">-</span>}
-              </span>
+              <span className="row-list-type">{versionOf(m.revision) || '-'}</span>
               <span className="row-list-type">{m.message}</span>
             </div>
           </div>
@@ -193,7 +262,13 @@ const View = asPerson(
       mark.current = JSON.stringify(spec);
     }
     const { setup, failure } = useSetup<WrittenPool>('pools', metadata, edits, reload, mark.current);
-    const draft = setup && changed && draftOf(setup.edit.spec, changed, pool);
+    const template = changed || setup?.edit.spec.template;
+    const own = pool.spec.template.spec.blueprintRef;
+    const ref = template?.spec.blueprintRef;
+    // Clusters are made on the version of the pool's own blueprint that it is on, which need not be the newest yet.
+    const at = ref && !ref.revision && ref.name === own?.name ? pool.revision : ref?.revision;
+    const choices = useChoices(namespace, ref && { name: ref.name, revision: at }, edits);
+    const draft = setup && changed && draftOf(setup.edit.spec, changed, pool, choices.parts);
     const members = (status.members || []).length;
     return (
       <>
@@ -229,7 +304,7 @@ const View = asPerson(
         <PageTabs>
           <PageTab label="Overview" to={link} active={view === 'overview'} />
           {(edits || view === 'template') && (
-            <PageTab label="Cluster Template" to={`${link}/template`} active={view === 'template'} />
+            <PageTab label="Setup" to={`${link}/template`} active={view === 'template'} />
           )}
           <PageTab label="Cluster Graph" to={`${link}/graph`} active={view === 'graph'} />
           <PageTab label="Operations" to={`${link}/operations`} active={view === 'operations'} />
@@ -244,10 +319,11 @@ const View = asPerson(
         {view === 'template' && (
           <>
             {draft && <Pending of={draft} onDiscard={() => askDiscard(draft.count, () => setChanged(undefined))} />}
-            {setup ? (
+            {setup && template ? (
               <Template
                 of={{ name: metadata.name, namespace, pool, requirements: status.requirements }}
-                template={changed || setup.edit.spec.template}
+                template={template}
+                choices={choices}
                 changes={draft?.changes || []}
                 onChange={setChanged}
               />
@@ -294,6 +370,8 @@ const View = asPerson(
                 <Metrics pool={pool} />
               </dl>
             </div>
+            <Steps pool={pool} />
+            <SharedOf pool={pool} />
             <Members pool={pool} />
           </>
         )}
@@ -331,7 +409,7 @@ const View = asPerson(
   }
 );
 
-// ClusterPoolDetail is one pool: its size, its clusters and what they require.
+// ClusterPoolDetail is one pool: its size, its clusters and what they are made with.
 export const ClusterPoolDetail = (props: {
   match: { params: { namespace: string; name: string; view?: PoolView; operationName?: string } };
 }) => {
@@ -362,7 +440,7 @@ const PoolList = asPerson(({ pools, userInfo }: { pools: Pool[] } & Person) => {
       {pools.length ? (
         <div className="row-list ci-pools">
           <div className="row-list-head">
-            {['Pool', 'Status', 'Blueprint', 'Size', 'Requires', 'Message', 'Created'].map((h) => (
+            {['Pool', 'Status', 'Blueprint', 'Size', 'Shared', 'Message', 'Created'].map((h) => (
               <span key={h}>
                 <Translation>{h}</Translation>
               </span>

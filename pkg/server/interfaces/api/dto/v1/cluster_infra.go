@@ -640,9 +640,16 @@ type ClusterPoolStatus struct {
 	Metrics          []v1beta1.ClusterPoolMetricStatus `json:"metrics,omitempty"`
 	LastScaleTime    *metav1.Time                      `json:"lastScaleTime,omitempty"`
 	Message          string                            `json:"message,omitempty"`
-	Members          []v1beta1.ClusterPoolMember       `json:"members,omitempty"`
+	Members          []ClusterPoolMember               `json:"members,omitempty"`
 	// Requirements are what its clusters' blueprint requires. No cluster is made until all are met.
 	Requirements []v1beta1.SpokeClusterRequirement `json:"requirements,omitempty"`
+}
+
+// ClusterPoolMember is a cluster of a pool, and the blueprint revision that it is on.
+type ClusterPoolMember struct {
+	v1beta1.ClusterPoolMember
+
+	Revision string `json:"revision,omitempty"`
 }
 
 // ListClusterPoolsResponse is every ClusterPool.

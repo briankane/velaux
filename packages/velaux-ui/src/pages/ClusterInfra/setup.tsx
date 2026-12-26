@@ -5,7 +5,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AiOutlineDelete } from 'react-icons/ai';
 
 import type { LoginUserInfo } from '@velaux/data';
-import { deleteSetup, editSetup, getSetup, listClusterBlueprints } from '../../api/clusterInfra';
+import {
+  deleteSetup,
+  editSetup,
+  getSetup,
+  listClusterBlueprints,
+  listPlanes,
+  listShared,
+} from '../../api/clusterInfra';
 import type { SetupKind } from '../../api/clusterInfra';
 import { RowAction } from '../../components/RowAction';
 import { Translation } from '../../components/Translation';
@@ -15,7 +22,7 @@ import { checkPermission } from '../../utils/permission';
 import { EditDialog, Field, TextField } from './editing';
 import { namespaceOf, versionOf } from './model';
 import { t, unread } from './shared';
-import type { Blueprint, BlueprintRef, Meta, SetupToEdit } from './types';
+import type { Blueprint, BlueprintRef, FleetCluster, Meta, Plane, SetupToEdit } from './types';
 
 export const say = (key: string, values: Record<string, unknown>) => i18n.t(key, values).toString();
 
@@ -138,20 +145,38 @@ export const Pairs = (props: {
   );
 };
 
-// useBlueprints is the blueprints of a namespace.
-export function useBlueprints(namespace: string): Blueprint[] | undefined {
-  const [all, setAll] = useState<Blueprint[]>();
+// useListed is those of a namespace that load reads, where wanted.
+function useListed<T extends { metadata: Meta }>(
+  load: () => Promise<T[] | undefined>,
+  namespace: string,
+  wanted: boolean
+): T[] | undefined {
+  const [all, setAll] = useState<T[]>();
   useEffect(() => {
+    if (!wanted) {
+      return undefined;
+    }
     let gone = false;
-    listClusterBlueprints()
-      .then((r) => !gone && setAll(r?.blueprints || []))
+    load()
+      .then((r) => !gone && setAll(r || []))
       .catch(unread);
     return () => {
       gone = true;
     };
-  }, []);
-  return all?.filter((b) => namespaceOf(b.metadata) === namespace);
+  }, [load, wanted]);
+  return all?.filter((x) => namespaceOf(x.metadata) === namespace);
 }
+
+const readBlueprints = () => listClusterBlueprints().then((r) => r?.blueprints);
+const readPlanes = () => listPlanes().then((r) => r?.planes);
+const readShared = () => listShared().then((r) => r?.sharedInfrastructure);
+
+export const useBlueprints = (namespace: string, wanted = true): Blueprint[] | undefined =>
+  useListed(readBlueprints, namespace, wanted);
+export const usePlanesIn = (namespace: string, wanted = true): Plane[] | undefined =>
+  useListed(readPlanes, namespace, wanted);
+export const useShared = (namespace: string, wanted = true): FleetCluster[] | undefined =>
+  useListed(readShared, namespace, wanted);
 
 // BlueprintFields is which blueprint clusters follow, and whether they stay on one version of it.
 export const BlueprintFields = (props: {

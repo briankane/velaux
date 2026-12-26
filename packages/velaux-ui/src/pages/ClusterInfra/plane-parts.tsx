@@ -30,10 +30,13 @@ import { isUsable } from '../../utils/restrictions';
 import { sourceBindingName, sourceNamePattern } from '../../utils/source';
 import { asYAML, CodeField, EditDialog, Field, fromYAML, RowEdit, TextField } from './editing';
 import { blank, canFollow, parameterDefault } from './edits';
+import { stageLabel } from './model';
 import { t } from './shared';
 import type {
+  InPlace,
   Parameter,
   ParameterType,
+  Stage,
   WrittenComponent,
   WrittenOutput,
   WrittenPlane,
@@ -834,28 +837,55 @@ export const OutputDialog = (props: {
   );
 };
 
+type Details = Pick<WrittenPlane, 'description' | 'namespace' | 'requirements' | 'inPlace'>;
+
 export const DetailsDialog = (props: {
   description?: string;
   // namespace is where a plane puts what names none. A blueprint has no such thing.
   namespace?: string;
-  onSave: (to: { description?: string; namespace?: string }) => Promise<unknown>;
+  // kubernetes is the oldest version of Kubernetes that it is for.
+  kubernetes?: string;
+  // inPlace is there for a plane that makes clusters. of is the names of its parameters.
+  inPlace?: InPlace & { of: string[] };
+  onSave: (to: Details) => Promise<unknown>;
   onClose: () => void;
 }) => {
+  const { inPlace } = props;
   const [description, setDescription] = useState(props.description || '');
   const [namespace, setNamespace] = useState(props.namespace);
+  const [kubernetes, setKubernetes] = useState(props.kubernetes || '');
+  const [from, setFrom] = useState(inPlace?.from || '');
+  const [parameters, setParameters] = useState(inPlace?.parameters || []);
+  const wrong = !!kubernetes.trim() && !/^v?\d+\.\d+(\.\d+)?$/.test(kubernetes.trim()) && 'A version, such as 1.33';
   return (
     <EditDialog
       title="Edit Details"
       width={520}
+      disabled={!!wrong}
       onSave={() =>
         props.onSave({
           description: description.trim() || undefined,
+          requirements: kubernetes.trim() ? { kubernetes: { minVersion: kubernetes.trim() } } : undefined,
           ...(props.namespace !== undefined && { namespace: namespace?.trim() || undefined }),
+          ...(inPlace && {
+            inPlace:
+              from.trim() || parameters.length
+                ? { ...(from.trim() && { from: from.trim() }), ...(parameters.length && { parameters }) }
+                : undefined,
+          }),
         })
       }
       onClose={props.onClose}
     >
       <TextField label="Description" wide value={description} onChange={setDescription} />
+      <TextField
+        label="Minimum Kubernetes Version"
+        wide
+        value={kubernetes}
+        onChange={setKubernetes}
+        placeholder="1.33"
+        error={wrong}
+      />
       {props.namespace !== undefined && (
         <TextField
           label="Install Namespace"
@@ -866,6 +896,32 @@ export const DetailsDialog = (props: {
           help={t('Created if missing')}
         />
       )}
+      {inPlace && (
+        <>
+          <Group title="Updated in Place">
+            <div className="op-help">{t('Any other change replaces the cluster.')}</div>
+          </Group>
+          <Field label="Parameters" wide>
+            <Select
+              mode="multiple"
+              value={parameters}
+              style={{ width: '100%' }}
+              locale={locale().Select}
+              aria-label="Parameters"
+              dataSource={[...new Set([...inPlace.of, ...parameters])]}
+              onChange={(v: string[]) => setParameters(v)}
+            />
+          </Field>
+          <TextField
+            label="From Version"
+            wide
+            value={from}
+            onChange={setFrom}
+            placeholder="^1.2"
+            help={t('A range, such as ^1.4.0 or >=1.4.0 <3.0.0')}
+          />
+        </>
+      )}
     </EditDialog>
   );
 };
@@ -875,14 +931,17 @@ export const NameDialog = (props: {
   title: string;
   ok: string;
   taken: Array<{ name: string; namespace?: string }>;
+  // staged is whether it has a stage, which a blueprint does not.
+  staged?: boolean;
   // onSave gives nothing where another dialog takes this one's place.
-  onSave: (made: { name: string; namespace: string; description?: string }) => Promise<unknown> | void;
+  onSave: (made: { name: string; namespace: string; description?: string; stage?: Stage }) => Promise<unknown> | void;
   onClose: () => void;
 }) => {
   const namespaces = [...new Set(['vela-system', ...props.taken.map((x) => x.namespace || 'vela-system')])].sort();
   const [name, setName] = useState('');
   const [namespace, setNamespace] = useState('vela-system');
   const [description, setDescription] = useState('');
+  const [stage, setStage] = useState<Stage>('deploy');
   const [tried, setTried] = useState(false);
   const others = props.taken.filter((x) => (x.namespace || 'vela-system') === namespace).map((x) => x.name);
   const wrong = nameError(name, others, checkName, nameHelp);
@@ -893,11 +952,29 @@ export const NameDialog = (props: {
       width={520}
       onSave={() => {
         setTried(true);
-        return wrong ? undefined : props.onSave({ name, namespace, description: description.trim() || undefined });
+        return wrong
+          ? undefined
+          : props.onSave({
+              name,
+              namespace,
+              description: description.trim() || undefined,
+              ...(props.staged && { stage }),
+            });
       }}
       onClose={props.onClose}
     >
       <TextField label="Name" required wide value={name} onChange={setName} error={tried && wrong} />
+      {props.staged && (
+        <Field label="Plane Stage" wide>
+          <Select
+            value={stage}
+            style={{ width: '100%' }}
+            aria-label="Stage"
+            dataSource={(['provision', 'deploy'] as const).map((s) => ({ value: s, label: t(stageLabel[s]) }))}
+            onChange={(v: Stage) => setStage(v)}
+          />
+        </Field>
+      )}
       <TextField label="Description" wide value={description} onChange={setDescription} />
       {namespaces.length > 1 && (
         <Form.Item label={t('Namespace')} className="ci-wide">

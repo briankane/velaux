@@ -31,7 +31,9 @@ import (
 	"strconv"
 	"strings"
 
+	cuelang "cuelang.org/go/cue"
 	"cuelang.org/go/cue/ast"
+	"cuelang.org/go/cue/cuecontext"
 	"cuelang.org/go/cue/literal"
 	"cuelang.org/go/cue/parser"
 	"cuelang.org/go/cue/token"
@@ -737,6 +739,7 @@ func planeParameters(cue string) ([]apisv1.ClusterPlaneParameterToEdit, bool) {
 	if err != nil {
 		return nil, false
 	}
+	all := cuecontext.New().CompileString(cue)
 	// A comment that is on no parameter has no place in a table.
 	plain := len(ast.Comments(file)) == 0
 	for _, d := range file.Decls {
@@ -752,8 +755,11 @@ func planeParameters(cue string) ([]apisv1.ClusterPlaneParameterToEdit, bool) {
 		}
 		p := apisv1.ClusterPlaneParameterToEdit{ClusterPlaneParameter: apisv1.ClusterPlaneParameter{Name: name}}
 		typ, def, ok := plainType(f.Value)
+		if !ok {
+			typ, def = evaluatedType(all, name)
+		}
 		p.Type, p.Default = typ, def
-		p.Required = f.Constraint != token.OPTION && def == nil
+		p.Required = f.Constraint != token.OPTION && def == nil && all.LookupPath(cuelang.MakePath(cuelang.Str(name))).Validate(cuelang.Concrete(true)) != nil
 		var usage bool
 		p.Description, usage = usageOf(f)
 		plain = plain && ok && usage && len(f.Attrs) == 0 && !(f.Constraint == token.OPTION && def != nil)
@@ -866,6 +872,31 @@ func plainType(v ast.Expr) (string, interface{}, bool) {
 		return typ, nil, false
 	}
 	return typ, def, true
+}
+
+// evaluatedType is what plainType says, of a parameter that takes evaluating to tell, such as *"dev" | "prod".
+func evaluatedType(all cuelang.Value, name string) (string, interface{}) {
+	v := all.LookupPath(cuelang.MakePath(cuelang.Str(name).Optional()))
+	typ := map[cuelang.Kind]string{cuelang.StringKind: "string", cuelang.IntKind: "int", cuelang.FloatKind: "number", cuelang.NumberKind: "number", cuelang.BoolKind: "bool"}[v.IncompleteKind()]
+	if typ == "" {
+		return "", nil
+	}
+	def, ok := v.Default()
+	if !ok || !def.IsConcrete() {
+		return typ, nil
+	}
+	if typ == "int" || typ == "number" {
+		n, err := def.Float64()
+		if err != nil {
+			return typ, nil
+		}
+		return typ, n
+	}
+	var out interface{}
+	if err := def.Decode(&out); err != nil {
+		return typ, nil
+	}
+	return typ, out
 }
 
 func literalOf(v ast.Expr) interface{} {

@@ -1,14 +1,20 @@
 import type { UIParam } from '@velaux/data';
 
 import type { ExpressionVariable } from '../../extends/ExpressionEditor/completion';
-import { versionOf } from './model';
+import { blank, settingsForm, sharedOutputs, variable } from './edits';
+import { stageOf, versionOf } from './model';
 import type {
   BlueprintRef,
+  BlueprintSpec,
   CredentialProvider,
+  FleetCluster,
+  InPlace,
+  Plane,
+  PlaneSpec,
   Pool,
   RequirementStatus,
   SpecChange,
-  WrittenComponent,
+  Stage,
   WrittenPool,
   WrittenTemplate,
 } from './types';
@@ -52,19 +58,6 @@ export function fieldChanges(was: unknown, now: unknown, path = ''): Fields {
   return [{ path, kind, from: short(was), to: short(now) }];
 }
 
-const componentFields = (was: WrittenComponent, now: WrittenComponent): Fields => {
-  const { traits: before = [], ...a } = was;
-  const { traits: after = [], ...b } = now;
-  const types = [...new Set([...before, ...after].map((x) => x.type))];
-  return [
-    ...fieldChanges(a, b),
-    ...types.flatMap((type): Fields => {
-      const [x, y] = [before, after].map((all) => all.find((z) => z.type === type));
-      return same(x, y) ? [] : [{ path: `traits.${type}`, kind: !x ? 'added' : !y ? 'removed' : 'changed' }];
-    }),
-  ];
-};
-
 const removals = { detach: 'Remove Its Credentials', orphan: 'Keep Its Credentials' };
 export const removalLabel = (policy?: 'detach' | 'orphan') => removals[policy || 'detach'];
 
@@ -74,16 +67,21 @@ const refText = (ref: BlueprintRef | undefined, t: Say) =>
 // templateChanges is how a pool's template differs from the one that is applied, in the words of the page.
 export function templateChanges(was: WrittenTemplate, now: WrittenTemplate, pool: string, t: Say): SpecChange[] {
   const out: SpecChange[] = [];
-  const names = [...new Set([...was.components, ...now.components].map((c) => c.name))];
-  for (const name of names) {
-    const [a, b] = [was, now].map((x) => x.components.find((c) => c.name === name));
-    if (!a || !b) {
-      out.push({ section: 'components', name, kind: a ? 'removed' : 'added' });
-      continue;
+  const keys = (key: 'shared' | 'properties') => [
+    ...new Set([was, now].flatMap((x) => Object.keys(x.spec[key] || {}))),
+  ];
+  for (const name of keys('shared')) {
+    const [from, to] = [was, now].map((x) => x.spec.shared?.[name]?.name);
+    if (!from || !to) {
+      out.push({ section: 'shared', name, kind: from ? 'removed' : 'added' });
+    } else if (from !== to) {
+      out.push({ section: 'shared', name, kind: 'changed', fields: [{ path: '', kind: 'changed', from, to }] });
     }
-    const fields = componentFields(a, b);
+  }
+  for (const name of keys('properties')) {
+    const fields = fieldChanges(was.spec.properties?.[name] || {}, now.spec.properties?.[name] || {});
     if (fields.length) {
-      out.push({ section: 'components', name, kind: 'changed', fields });
+      out.push({ section: 'properties', name, kind: 'changed', fields });
     }
   }
   const add = (section: string, fields: Fields) => fields.length && out.push({ section, kind: 'changed', fields });
@@ -112,6 +110,103 @@ export function templateChanges(was: WrittenTemplate, now: WrittenTemplate, pool
     );
   }
   return out;
+}
+
+// Effect is what applying a changed template does to the clusters a pool has: a new cluster for each, changes to those there
+// are, one or the other as what they read says, or nothing.
+export type Effect = 'replaced' | 'updated' | 'either' | 'none';
+
+// effectOf is the effect of changes, going by what each plane of the blueprint can have changed in place.
+export function effectOf(
+  changes: SpecChange[],
+  planes: Array<{ name: string; stage?: Stage; inPlace?: InPlace }> | undefined
+): Effect {
+  const of = (c: SpecChange): Effect => {
+    if (c.section === 'namePrefix') {
+      return 'none';
+    }
+    // Only the planes that read it know, and one that is new is read by none.
+    if (c.section === 'shared') {
+      return c.kind === 'added' ? 'updated' : 'either';
+    }
+    if (c.section !== 'properties') {
+      return 'replaced';
+    }
+    const plane = planes?.find((p) => p.name === c.name);
+    if (!plane) {
+      return planes ? 'updated' : 'either';
+    }
+    const fixed = (path: string) => !plane.inPlace?.parameters?.includes(path.split('.')[0]);
+    return plane.stage === 'provision' && c.fields?.some((f) => fixed(f.path)) ? 'replaced' : 'updated';
+  };
+  const all = changes.map(of);
+  return (['replaced', 'either', 'updated'] as const).find((x) => all.includes(x)) || 'none';
+}
+
+// Part is a plane of a blueprint, with what can be set on it. given is what the blueprint sets itself.
+export interface Part {
+  name: string;
+  ref: string;
+  stage: Stage;
+  dependsOn?: string[];
+  given: string[];
+  revision?: string;
+  plane?: Plane;
+  spec?: PlaneSpec;
+}
+
+// partsOf is the planes of a version of a blueprint. planes is those of its namespace.
+export const partsOf = (of: BlueprintSpec, planes: Plane[]): Part[] =>
+  of.planes.map((p) => {
+    const plane = planes.find((x) => x.metadata.name === p.ref.name);
+    const at = plane?.revisions.find((r) => r.name === p.ref.revision) || plane?.revisions[0];
+    return {
+      name: p.name,
+      ref: p.ref.name,
+      stage: stageOf(p),
+      dependsOn: p.dependsOn,
+      given: Object.keys(p.settings || {}),
+      revision: at?.name,
+      plane,
+      spec: at?.spec,
+    };
+  });
+
+type Properties = Record<string, Record<string, any>>;
+
+// unset is each value that a plane needs and that nothing gives it.
+export const unset = (parts: Part[], properties: Properties = {}): string[] =>
+  parts.flatMap((p) =>
+    (p.spec?.parameters || [])
+      .filter((x) => x.required && !p.given.includes(x.name) && blank(properties[p.name]?.[x.name]))
+      .map((x) => `${p.name}: ${x.name}`)
+  );
+
+// partsForm is one form for what can be set on several planes, but for what their blueprint sets and what is more than a
+// plain value. A field is called plane/parameter.
+export const partsForm = (parts: Part[]) =>
+  parts.flatMap((p) =>
+    (settingsForm((p.spec?.parameters || []).filter((x) => x.type && !p.given.includes(x.name))) || []).map((f) => ({
+      ...f,
+      jsonKey: `${p.name}/${f.jsonKey}`,
+      label: `${p.name}: ${f.label}`,
+    }))
+  );
+
+export const toForm = (properties: Properties = {}): Record<string, any> =>
+  Object.fromEntries(
+    Object.entries(properties).flatMap(([plane, set]) => Object.entries(set).map(([k, v]) => [`${plane}/${k}`, v]))
+  );
+
+export function fromForm(values: Record<string, any>): Properties | undefined {
+  const out: Properties = {};
+  for (const [key, v] of Object.entries(values)) {
+    const [plane, name] = key.split('/');
+    if (!blank(v)) {
+      out[plane] = { ...out[plane], [name]: v };
+    }
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 // atATime is how many clusters are replaced together, where it can be said without the size of the pool.
@@ -205,18 +300,13 @@ export function evaluatedSettings(of: unknown, known: Record<string, string>, pa
     : [];
 }
 
-const variable = (name: string, type: string, description?: string, children?: ExpressionVariable[]) => ({
-  name,
-  type,
-  description,
-  children,
-});
-
-// poolVariables is what a pool's template can read. A connection can read what the components give out as well.
+// poolVariables is what a pool's template can read. planes is the outputs of the Provision planes, which only a connection
+// can read.
 export const poolVariables = (
   template: WrittenTemplate,
+  shared: FleetCluster[] = [],
   requirements: RequirementStatus[] = [],
-  connection = false
+  planes: Array<{ name: string; outputs: string[] }> = []
 ): ExpressionVariable[] => [
   variable('context', 'object', undefined, [
     variable('cluster', 'object', undefined, [
@@ -230,6 +320,24 @@ export const poolVariables = (
       ),
     ]),
     variable('pool', 'object', undefined, [variable('name', 'string', 'Name of the pool')]),
+    ...(Object.keys(template.spec.shared || {}).length ? [sharedOutputs(template.spec.shared, shared)] : []),
+    ...(planes.length
+      ? [
+          variable(
+            'planes',
+            'object',
+            'Outputs of the Provision planes',
+            planes.map((p) =>
+              variable(
+                p.name,
+                'object',
+                undefined,
+                p.outputs.map((o) => variable(o, 'string'))
+              )
+            )
+          ),
+        ]
+      : []),
     ...(requirements.length
       ? [
           variable(
@@ -257,16 +365,6 @@ export const poolVariables = (
         ]
       : []),
   ]),
-  ...(connection && template.components.length
-    ? [
-        variable(
-          'component',
-          'object',
-          undefined,
-          template.components.map((c) => variable(c.name, 'object', c.type))
-        ),
-      ]
-    : []),
 ];
 
 // copied is the template of a pool for another. A label that was the first's name is the other's, and so is its name prefix.
@@ -283,12 +381,6 @@ export function copied(from: WrittenPool, was: string, name: string): WrittenPoo
     },
   };
 }
-
-// missing is what is still to be done before a pool can be created.
-export const missing = (t: WrittenTemplate): string[] => [
-  ...(t.components.length ? [] : ['Add a component that creates the cluster.']),
-  ...(t.spec.credential ? [] : ['Set a credential provider under Connection.']),
-];
 
 // memberOf is a cluster of a pool to show as an example, or a name that one could have.
 export const memberOf = (name: string, pool?: Pool) => pool?.status.members?.[0]?.name || `${name}-7f3ka`;
