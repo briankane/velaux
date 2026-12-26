@@ -36,14 +36,14 @@ describe('toForm and fromForm', () => {
     const t = fromForm({ ...toForm(), name: 'x', step: 'approve', version: 'v2' });
     expect(t.action).to.deep.equal({ type: 'restart-workflow' });
     const r = fromForm({ ...toForm(), name: 'x', actionType: 'resume', step: 'approve' });
-    expect(r.action).to.deep.equal({ type: 'resume', step: 'approve' });
+    expect(r.action).to.deep.equal({ type: 'resume', properties: { step: 'approve' } });
     const u = fromForm({
       ...toForm(),
       name: 'x',
       actionType: 'update-revision',
       version: '$(context.data.data.release)',
     });
-    expect(u.action.version).to.equal('$(context.data.data.release)');
+    expect(u.action.properties?.version).to.equal('$(context.data.data.release)');
   });
   it('leave out empty fields and an unset suspend', () => {
     const t = fromForm({ ...toForm(), name: 'x', filter: '', 'resource-watcher.events': [], suspend: false });
@@ -57,7 +57,9 @@ describe('summaries', () => {
     expect(sourceSummary({ ...rotate, source: { type: 'cronjob', properties: { schedule: '0 2 * * *' } } })).to.equal(
       '0 2 * * *'
     );
-    expect(sourceSummary({ ...rotate, source: { type: 'application' } })).to.equal('any phase');
+    expect(sourceSummary({ ...rotate, source: { type: 'app-event', properties: { events: ['deployed'] } } })).to.equal(
+      'deployed'
+    );
     expect(
       sourceSummary({
         ...rotate,
@@ -67,8 +69,10 @@ describe('summaries', () => {
   });
   it('say what a trigger does', () => {
     expect(actionSummary(rotate)).to.equal('restart-workflow');
-    expect(actionSummary({ ...rotate, action: { type: 'resume', step: 'approve' } })).to.equal('resume approve');
-    expect(actionSummary({ ...rotate, action: { type: 'update-revision', version: 'v2' } })).to.equal(
+    expect(actionSummary({ ...rotate, action: { type: 'resume', properties: { step: 'approve' } } })).to.equal(
+      'resume approve'
+    );
+    expect(actionSummary({ ...rotate, action: { type: 'update-revision', properties: { version: 'v2' } } })).to.equal(
       'update-revision to v2'
     );
   });

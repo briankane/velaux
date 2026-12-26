@@ -237,6 +237,7 @@ require (
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
 	github.com/mxk/go-flowrate v0.0.0-20140419014527-cca7078d478f // indirect
 	github.com/nacos-group/nacos-sdk-go/v2 v2.2.2 // indirect
+	github.com/oam-dev/cluster-gateway/credential-providers v0.0.0-00010101000000-000000000000 // indirect
 	github.com/oam-dev/cluster-register v1.1.0-alpha.1 // indirect
 	github.com/oam-dev/terraform-config-inspect v0.0.0-20261007155724-d8a4743f5ad5 // indirect
 	github.com/olekukonko/tablewriter v0.0.5 // indirect
@@ -369,10 +370,14 @@ replace (
 
 replace github.com/kubevela/workflow => github.com/kubevela/workflow v0.8.0
 
-replace github.com/oam-dev/kubevela => github.com/briankane/kubevela v0.0.0-20261224124326-f34d6b86e1cc
+replace github.com/oam-dev/kubevela => github.com/briankane/kubevela v0.0.0-20261226185218-1f16d7814881
 
-replace github.com/kubevela/pkg => github.com/briankane/pkg v0.0.0-20261222213508-36426b680b53
+replace github.com/kubevela/pkg => github.com/briankane/pkg v0.0.0-20261224010747-b047caceffb0
 
 // Fork pins for KubeVela's spec.triggers (KEP-2.39), until they merge upstream.
 
-replace github.com/kubevela/kube-trigger => github.com/briankane/kube-trigger v0.0.0-20261220121806-e4d3920104b7
+replace github.com/kubevela/kube-trigger => github.com/briankane/kube-trigger v0.0.0-20261224082619-a38f2310bf2f
+
+replace github.com/oam-dev/cluster-gateway => github.com/briankane/cluster-gateway v1.9.2-0.20261224115607-a2ecd28f48f8
+
+replace github.com/oam-dev/cluster-gateway/credential-providers => github.com/briankane/cluster-gateway/credential-providers v0.0.0-20261224115607-a2ecd28f48f8

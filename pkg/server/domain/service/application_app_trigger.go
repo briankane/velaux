@@ -148,7 +148,8 @@ func (c *applicationServiceImpl) checkAppTrigger(ctx context.Context, app *model
 			cr.Namespace = r.Namespace
 		}
 	}
-	b := apptrigger.Build(cr, s, func(v1beta1.ApplicationTriggerAction) (engine.Action, error) {
+	s.Sources = apptrigger.DefinitionSources{Client: c.KubeClient}
+	b := apptrigger.Build(ctx, cr, s, func(v1beta1.ApplicationTriggerAction) (engine.Action, error) {
 		return engine.ActionFunc(nil), nil
 	}, nil)
 	if errs := b.Errors(); len(errs) > 0 {

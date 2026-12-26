@@ -225,7 +225,7 @@ export interface ApplicationTrigger {
   name: string;
   source: { type: string; properties?: Record<string, any> };
   filter?: string;
-  action: { type: string; step?: string; version?: string };
+  action: { type: string; properties?: Record<string, any> };
   // debounce and cooldown are durations, such as 30s or 10m.
   debounce?: string;
   cooldown?: string;

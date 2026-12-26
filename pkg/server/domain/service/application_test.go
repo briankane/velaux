@@ -328,11 +328,11 @@ var _ = Describe("Test application service function", Ordered, func() {
 		Expect(appService.Store.Add(ctx, wf)).Should(Succeed())
 		restart := rotate
 		restart.Name = "restart-dev"
-		restart.Action = v1beta1.ApplicationTriggerAction{Type: "restart-step", Step: "deploy-prod"}
+		restart.Action = v1beta1.ApplicationTriggerAction{Type: "restart-step", Properties: &runtime.RawExtension{Raw: []byte(`{"step":"deploy-prod"}`)}}
 		_, err = appService.CreateAppTrigger(ctx, appModel, restart)
 		Expect(err).ShouldNot(BeNil())
 		Expect(err.Error()).Should(ContainSubstring("deploy-prod"))
-		restart.Action.Step = "deploy-dev"
+		restart.Action.Properties = &runtime.RawExtension{Raw: []byte(`{"step":"deploy-dev"}`)}
 		_, err = appService.CreateAppTrigger(ctx, appModel, restart)
 		Expect(err).Should(BeNil())
 		Expect(appService.DeleteAppTrigger(ctx, appModel, "restart-dev")).Should(BeNil())
