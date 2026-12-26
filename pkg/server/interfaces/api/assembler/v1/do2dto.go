@@ -56,6 +56,7 @@ func ConvertEnvBindingModelToBase(envBinding *model.EnvBinding, env *model.Env, 
 		UpdateTime:         envBinding.UpdateTime,
 		AppDeployName:      envBinding.AppDeployName,
 		AppDeployNamespace: env.Namespace,
+		AppPrimaryKey:      envBinding.AppPrimaryKey,
 	}
 	if workflow != nil {
 		ebb.Workflow = apisv1.NameAlias{

@@ -1,5 +1,8 @@
+import './browser';
+
 import { expect } from 'chai';
 
+import { appTabs } from '../../layout/Application/components/AppTabs';
 import {
   addLink,
   environmentViews,
@@ -67,5 +70,14 @@ describe('environmentViews', () => {
     expect(statusMode('application-graph')).to.equal('application-graph');
     expect(statusMode('resource-graph')).to.equal('resource-graph');
     expect(statusMode('nonsense')).to.equal('resource-graph');
+  });
+});
+
+describe('appTabs', () => {
+  it('has Operations only where the hub runs them, in a group of its own', () => {
+    const operations = appTabs('shop', true).find((t) => t.key === 'operations');
+    expect(operations).to.include({ group: 'Operate', to: '/applications/shop/operations' });
+    expect(operations?.active('/applications/shop/operations/prod/rotate-1')).to.equal(true);
+    expect(appTabs('shop', false).map((t) => t.key)).to.not.include('operations');
   });
 });

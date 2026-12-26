@@ -1,3 +1,4 @@
+import type { TenantCluster } from './tenantSettings';
 import type {
   ProjectBaseCreate,
   ProjectName,
@@ -45,6 +46,11 @@ export function getProjectDetail(params: { projectName: string }) {
 export function getProjectTargetList(params: { projectName: string }) {
   const urlPath = project + `/${params.projectName}/targets`;
   return get(urlPath, {}).then((res) => res);
+}
+
+// getProjectClusters are the clusters a project's envs may use, with Tenants on.
+export function getProjectClusters(params: { projectName: string }): Promise<{ clusters: TenantCluster[] }> {
+  return get(project + `/${params.projectName}/clusters`, {});
 }
 
 export function getProjectPermissions(params: { projectName: string }) {

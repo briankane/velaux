@@ -1,6 +1,6 @@
 import { Dialog } from '@alifd/next';
 import { TypeLabel } from '../../../../components/TypeLabel';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AiOutlineDelete, AiOutlineDown, AiOutlineEdit, AiOutlineLink, AiOutlineRight } from 'react-icons/ai';
 import { IoMdAdd } from 'react-icons/io';
 
@@ -29,6 +29,13 @@ import { typeKey } from '../../../../utils/definitionType';
 import { dependencyItems } from '../../../../utils/dependencies';
 import { locale } from '../../../../utils/locale';
 import { redirectsFor } from '../../../../utils/redirects';
+import { RunOperation } from '../../../Operations/drawer';
+import type { Choice } from '../../../Operations/offers';
+import { OperationsMenu, useOffers } from '../../../Operations/run';
+import { MigrationBadge, MigrationDetail } from '../../../Operations/migration';
+import type { MigratingIn } from '../../../Operations/migrations';
+import { migrating, migrationsOf } from '../../../Operations/migrations';
+import { useCapabilities } from '../../../../utils/useCapabilities';
 import type { ComponentStatusIn } from './model';
 import { componentDependsOn, componentHealth } from './model';
 import './index.less';
@@ -39,7 +46,7 @@ type Props = {
   // statuses are the application's status in each env, for health,
   // dependencies and redirected types.
   statuses: Array<
-    ComponentStatusIn & { status?: { dependencies?: ComponentDependency[]; redirects?: TypeRedirect[] } }
+    ComponentStatusIn & MigratingIn & { status?: { dependencies?: ComponentDependency[]; redirects?: TypeRedirect[] } }
   >;
   editComponent: (item: ApplicationComponentBase) => void;
   onDeleteComponent: (name: string) => void;
@@ -50,7 +57,12 @@ type Props = {
   // definition replacing it.
   onUseComponentType?: (componentName: string, to: string) => void;
   onUseTraitType?: (componentName: string, trait: Trait, to: string) => void;
+  // onRefresh reads the statuses again.
+  onRefresh?: () => void;
 };
+
+// refreshEvery is how long to rest between reads of the statuses while a component migrates, in milliseconds.
+const refreshEvery = 10000;
 
 function typeIcon(com: ApplicationComponentBase) {
   if (com.workloadType?.type == 'configurations.terraform.core.oam.dev') {
@@ -70,6 +82,19 @@ const ComponentList = (props: Props) => {
   const [open, setOpen] = useState<Record<string, ApplicationComponent | 'loading' | undefined>>({});
   const projectName = application?.project?.name || '';
   const appName = application?.name || '';
+  const listed = useOffers(application?.name);
+  const [picked, setPicked] = useState<Choice>();
+  const { operations } = useCapabilities();
+  const refresh = useRef(props.onRefresh);
+  refresh.current = props.onRefresh;
+  const moving = migrating(statuses);
+  useEffect(() => {
+    if (!moving) {
+      return undefined;
+    }
+    const timer = setInterval(() => !document.hidden && refresh.current?.(), refreshEvery);
+    return () => clearInterval(timer);
+  }, [moving]);
   const allDependencies = statuses.flatMap((s) => s.status?.dependencies || []);
 
   const toggle = (name: string) => {
@@ -115,6 +140,7 @@ const ComponentList = (props: Props) => {
       {components.map((com) => {
         const health = componentHealth(com.name, statuses);
         const dependsOn = componentDependsOn(com.dependsOn, dependencyItems(com.name, allDependencies));
+        const migrations = migrationsOf(com.name, statuses);
         const detail = open[com.name];
         const expanded = !!detail;
         return (
@@ -158,6 +184,7 @@ const ComponentList = (props: Props) => {
                     </span>
                   ))
                 )}
+                <MigrationBadge migrations={migrations} />
               </span>
               <span className="component-row-traits">
                 {(com.traits || []).map((trait) => (
@@ -242,6 +269,7 @@ const ComponentList = (props: Props) => {
                 )}
               </span>
               <span className="row-list-actions">
+                <OperationsMenu offers={listed.offers} component={com.name} onPick={setPicked} />
                 {!application?.readOnly && (
                   <RowAction icon={<AiOutlineEdit />} label="Edit" onClick={() => props.editComponent(com)} />
                 )}
@@ -290,6 +318,7 @@ const ComponentList = (props: Props) => {
                           </div>
                         ))
                       )}
+                      <MigrationDetail appName={appName} migrations={migrations} linked={!!operations} />
                     </div>
                   </div>
                 )}
@@ -298,6 +327,9 @@ const ComponentList = (props: Props) => {
           </div>
         );
       })}
+      {picked && (
+        <RunOperation appName={appName} listed={listed} picked={picked} onClose={() => setPicked(undefined)} />
+      )}
     </div>
   );
 };

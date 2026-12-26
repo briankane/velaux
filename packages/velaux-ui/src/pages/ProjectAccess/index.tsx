@@ -4,6 +4,9 @@ import i18n from 'i18next';
 import React, { useCallback, useEffect, useState } from 'react';
 
 import { listStaleProjectAccess, removeStaleProjectAccess } from '../../api/project';
+import type { Tenancy } from '../../api/system_config';
+import { loadTenancy } from '../../api/system_config';
+import { If } from '../../components/If';
 import { ListTitle as Title } from '../../components/ListTitle';
 import { Translation } from '../../components/Translation';
 import { locale } from '../../utils/locale';
@@ -21,6 +24,14 @@ const ProjectAccess = () => {
       .finally(() => setLoading(false));
   }, []);
   useEffect(load, [load]);
+  const [tenancy, setTenancy] = useState<Tenancy>();
+  useEffect(() => {
+    loadTenancy()
+      .then(setTenancy)
+      .catch(() => {});
+  }, []);
+  const loose = Object.entries(tenancy?.inNoProject || {}).map(([namespace, apps]) => ({ namespace, apps }));
+  const wildcards = tenancy?.wildcards || [];
 
   const remove = (access: StaleProjectAccess) => {
     Dialog.confirm({
@@ -64,6 +75,44 @@ const ProjectAccess = () => {
           )}
         />
       </Table>
+      <If condition={loose.length > 0}>
+        <div className="margin-top-20">
+          <Title
+            title="Applications in No Project"
+            subTitle="Only this page shows them. Run vela access migrate to put their namespaces in projects."
+          />
+          <Table locale={locale().Table} dataSource={loose} primaryKey="namespace">
+            <Column title={<Translation>Namespace</Translation>} dataIndex="namespace" />
+            <Column
+              title={<Translation>Applications</Translation>}
+              dataIndex="apps"
+              cell={(apps: string[]) => apps.join(', ')}
+            />
+          </Table>
+        </div>
+      </If>
+      <If condition={!!tenancy?.enabled}>
+        <div className="margin-top-20">
+          <Title
+            title="Roles That Reach Everything"
+            subTitle="Who holds every definition, package and cluster, and may assume any project role, whatever the Tenants grant."
+          />
+          <Table locale={locale().Table} dataSource={wildcards} primaryKey="role">
+            <Column title={<Translation>Role</Translation>} dataIndex="role" />
+            <Column
+              title={<Translation>Held By</Translation>}
+              dataIndex="holders"
+              cell={(holders: string[]) => (
+                <div>
+                  {holders.map((h) => (
+                    <div key={h}>{h}</div>
+                  ))}
+                </div>
+              )}
+            />
+          </Table>
+        </div>
+      </If>
     </div>
   );
 };

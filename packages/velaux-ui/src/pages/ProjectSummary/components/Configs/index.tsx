@@ -9,6 +9,7 @@ import { Translation } from '../../../../components/Translation';
 import type { Config, TargetClusterStatus } from '@velaux/data';
 import { momentDate } from '../../../../utils/common';
 import { locale } from '../../../../utils/locale';
+import { editable } from '../../../../utils/propertiesSource';
 import './index.less';
 import { deleteConfig, getProjectConfigs } from '../../../../api/config';
 import CreateConfig from '../../../Configs/components/CreateConfigDialog';
@@ -103,7 +104,7 @@ class Configs extends Component<Props, State> {
         dataIndex: 'name',
         cell: (v: string, i: number, config: Config) => {
           const title = v;
-          if (config.sensitive || config.shared) {
+          if (!editable(config) || config.shared) {
             return <span>{title}</span>;
           }
           return <a onClick={() => this.onClick(config)}>{title}</a>;

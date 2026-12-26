@@ -366,6 +366,7 @@ class ApplicationStatusPage extends React.Component<Props, State> {
         </div>
       </div>
     );
+    const withdrawn = applicationStatus?.conditions?.find((c) => c.type === 'AccessWithdrawn' && c.status === 'True');
     return (
       <div className="application-status-wrapper">
         <Loading visible={loading && endpointLoading} style={{ width: '100%' }}>
@@ -388,6 +389,11 @@ class ApplicationStatusPage extends React.Component<Props, State> {
             dispatch={this.props.dispatch}
           />
         </Loading>
+        {withdrawn && (
+          <Message type="warning" title={i18n.t('Access Withdrawn').toString()} style={{ marginBottom: '16px' }}>
+            {withdrawn.message}
+          </Message>
+        )}
         {mode === 'overview' && (
           <>
             <Loading visible={loading && resourceLoading} style={{ width: '100%' }}>

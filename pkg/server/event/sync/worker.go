@@ -47,6 +47,9 @@ const maxSyncRetries = 5
 // waitForAdminInterval is how often an application is retried while the platform has no admin user.
 var waitForAdminInterval = 10 * time.Second
 
+// waitForProjectInterval is how often an application in no project is looked at again, on a hub with Tenants.
+var waitForProjectInterval = 30 * time.Second
+
 // ApplicationSync sync application from cluster to database
 type ApplicationSync struct {
 	KubeClient         client.Client              `inject:"kubeClient"`
@@ -156,6 +159,11 @@ func requeueFailed(queue workqueue.TypedRateLimitingInterface[*v1beta1.Applicati
 		klog.V(2).Infof("application %s/%s waits for the admin user before syncing", app.Namespace, app.Name)
 		queue.Forget(app)
 		queue.AddAfter(app, waitForAdminInterval)
+		return
+	}
+	if errors.Is(err, errInNoProject) {
+		queue.Forget(app)
+		queue.AddAfter(app, waitForProjectInterval)
 		return
 	}
 	failTimes := queue.NumRequeues(app)

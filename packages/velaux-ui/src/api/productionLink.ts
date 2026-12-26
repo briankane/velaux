@@ -33,3 +33,5 @@ export const groupMappings = `/api/v1/group_mappings`;
 export const serviceKeys = `/api/v1/service_keys`;
 export const scimSecrets = `/api/v1/scim_secrets`;
 export const scimSettings = `/api/v1/scim_settings`;
+export const operations = `/api/v1/operations`;
+export const removals = `/api/v1/removals`;

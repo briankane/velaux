@@ -3,8 +3,9 @@ import Draggable from 'react-draggable';
 
 import type { WorkflowStepStatus } from '@velaux/data';
 
+import type { Tone } from '../StatusBadge';
 import './index.less';
-import { LoopStep } from './components/loop-step';
+import { LoopStep, mostLanes } from './components/loop-step';
 import { Step } from './components/step';
 import type { SpecStep } from './dependencies';
 import { groupMode, groupOpensItself, stepEdges } from './dependencies';
@@ -33,6 +34,13 @@ type StepGraphProps = {
   // actions are drawn under a step waiting for approval.
   actions?: (step: WorkflowStepStatus) => React.ReactNode;
   onNodeClick: (step: WorkflowStepStatus) => void;
+  // badge replaces a step's status, and marks are drawn under it, where given.
+  badge?: (step: WorkflowStepStatus) => { tone: Tone; label: string };
+  marks?: (step: WorkflowStepStatus) => React.ReactNode;
+  // selectGroups makes a click on a group or a loop select it, as on a step.
+  selectGroups?: boolean;
+  // startClosed draws every group and loop as a summary until someone opens it.
+  startClosed?: boolean;
   // onResize tells the graph drawing this one, inside an open group, that it
   // changed size.
   onResize?: () => void;
@@ -46,6 +54,7 @@ type PipelineGraphProps = StepGraphProps & { zoom: number };
 // open loop draws each item's passes the same way, a lane per item.
 const StepGraph = (props: StepGraphProps) => {
   const { steps = [], spec, mode, subMode = 'DAG', name, selected, actions, onNodeClick, onResize } = props;
+  const { badge, marks, selectGroups, startClosed } = props;
   // opened holds the groups someone opened or closed; the rest follow
   // groupOpensItself.
   const [opened, setOpened] = React.useState<Record<string, boolean>>({});
@@ -73,7 +82,16 @@ const StepGraph = (props: StepGraphProps) => {
       {steps.map((step) => {
         const group = step.type == 'step-group';
         const looped = !!step.loop;
-        const open = (group || looped) && (opened[step.name] ?? groupOpensItself(step));
+        const lanes = looped
+          ? loopLanes(
+              step,
+              specOf.get(step.name) && { ...specOf.get(step.name)!, type: specOf.get(step.name)!.type || step.type }
+            )
+          : [];
+        const open =
+          (group || looped) &&
+          lanes.length <= mostLanes &&
+          (opened[step.name] ?? (!startClosed && groupOpensItself(step)));
         const groupSpec = specOf.get(step.name);
         const bodyMode = groupMode(groupSpec?.mode, undefined, subMode);
         return (
@@ -86,8 +104,12 @@ const StepGraph = (props: StepGraphProps) => {
             {looped ? (
               <LoopStep
                 step={step}
-                lanes={loopLanes(step, groupSpec && { ...groupSpec, type: groupSpec.type || step.type })}
+                lanes={lanes}
                 width={stepWidth}
+                badge={badge}
+                marks={marks}
+                selected={selected}
+                onSelect={selectGroups ? () => onNodeClick(step) : undefined}
                 open={open}
                 onToggle={() => setOpened({ ...opened, [step.name]: !open })}
                 lane={(lane) => (
@@ -98,6 +120,10 @@ const StepGraph = (props: StepGraphProps) => {
                     mode={group ? bodyMode : 'StepByStep'}
                     selected={selected}
                     actions={actions}
+                    badge={badge}
+                    marks={marks}
+                    selectGroups={selectGroups}
+                    startClosed={startClosed}
                     onNodeClick={onNodeClick}
                     onResize={nestedResized}
                   />
@@ -112,6 +138,9 @@ const StepGraph = (props: StepGraphProps) => {
                 onToggle={() => setOpened({ ...opened, [step.name]: !open })}
                 selected={selected}
                 actions={actions}
+                badge={badge}
+                marks={marks}
+                selectGroups={selectGroups}
                 onNodeClick={onNodeClick}
               >
                 {open && (
@@ -122,6 +151,10 @@ const StepGraph = (props: StepGraphProps) => {
                     mode={bodyMode}
                     selected={selected}
                     actions={actions}
+                    badge={badge}
+                    marks={marks}
+                    selectGroups={selectGroups}
+                    startClosed={startClosed}
                     onNodeClick={onNodeClick}
                     onResize={nestedResized}
                   />
@@ -135,11 +168,14 @@ const StepGraph = (props: StepGraphProps) => {
   );
 };
 
-// PipelineGraph is a run's steps on a canvas that drags and zooms.
+// PipelineGraph is a run's steps on a canvas that drags and zooms. The zoom has an element of its own, as Draggable sets
+// the canvas's transform.
 const PipelineGraph = (props: PipelineGraphProps) => (
   <Draggable>
-    <div className="run-canvas" style={{ transform: `scale(${props.zoom})` }}>
-      <StepGraph {...props} />
+    <div className="run-canvas">
+      <div className="run-scale" style={{ transform: `scale(${props.zoom})` }}>
+        <StepGraph {...props} />
+      </div>
     </div>
   </Draggable>
 );

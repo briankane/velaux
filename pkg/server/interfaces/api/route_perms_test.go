@@ -290,3 +290,24 @@ func TestRolloutsRefusedWithoutTheirFeatureGate(t *testing.T) {
 		assert.Contains(t, body, "EnableRollouts", "%s %s names the gate", c.method, c.path)
 	}
 }
+
+// An application's Operations are under it as well, so that a role over one application reaches them.
+func TestOperationRoutesAskForTheirAction(t *testing.T) {
+	ops := (&operation{RbacService: permAsker{}}).GetWebServiceRoute()
+	apps := (&application{RbacService: permAsker{}}).GetWebServiceRoute()
+	assert.Equal(t, "operation:detail", permOf(t, ops, http.MethodGet, "/api/v1/operations/prod/rotate-1"))
+	assert.Equal(t, "operation:list", permOf(t, apps, http.MethodGet, "/api/v1/applications/shop/operations"))
+	assert.Equal(t, "operation:detail", permOf(t, apps, http.MethodGet, "/api/v1/applications/shop/operations/prod/rotate-1"))
+	for _, action := range []string{"approve", "resume", "suspend", "terminate", "restart", "skip"} {
+		assert.Equal(t, "operation:"+action, permOf(t, ops, http.MethodPost, "/api/v1/operations/prod/rotate-1/"+action))
+		assert.Equal(t, "operation:"+action, permOf(t, apps, http.MethodPost, "/api/v1/applications/shop/operations/prod/rotate-1/"+action))
+	}
+	assert.Equal(t, "operation:restart", permOf(t, ops, http.MethodPost, "/api/v1/operations/prod/rotate-1/check_restart"))
+	assert.Equal(t, "operation:create", permOf(t, apps, http.MethodGet, "/api/v1/applications/shop/operation_templates"))
+	assert.Equal(t, "operation:create", permOf(t, apps, http.MethodGet, "/api/v1/applications/shop/operation_templates/prod/vela-system.rotate"))
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		assert.Equal(t, "operation:create", permOf(t, apps, method, "/api/v1/applications/shop/operation_templates/prod/vela-system.rotate/access"))
+	}
+	assert.Equal(t, "operation:create", permOf(t, apps, http.MethodPost, "/api/v1/applications/shop/operations"))
+	assert.Equal(t, "operation:create", permOf(t, apps, http.MethodPost, "/api/v1/applications/shop/operations/check"))
+}

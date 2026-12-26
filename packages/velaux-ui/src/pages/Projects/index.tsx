@@ -10,7 +10,8 @@ import { If } from '../../components/If';
 import { ListTitle as Title } from '../../components/ListTitle';
 import Permission from '../../components/Permission';
 import { Translation } from '../../components/Translation';
-import type { NameAlias, Project, User } from '@velaux/data';
+import type { NameAlias, Project, SystemInfo, User } from '@velaux/data';
+import type { Tenant } from '../../api/tenants';
 import { momentDate } from '../../utils/common';
 import { locale } from '../../utils/locale';
 
@@ -21,6 +22,8 @@ import { connect } from 'dva';
 
 type Props = {
   dispatch: ({}) => void;
+  systemInfo?: SystemInfo;
+  tenants?: Tenant[];
 };
 
 type State = {
@@ -35,7 +38,7 @@ type State = {
   userList: User[];
 };
 
-@connect()
+@connect((store: any) => ({ systemInfo: store.user.systemInfo, tenants: store.tenants.tenants }))
 class Projects extends Component<Props, State> {
   constructor(props: Props) {
     super(props);
@@ -172,6 +175,16 @@ class Projects extends Component<Props, State> {
           return <span>{v}</span>;
         },
       },
+      ...(this.props.systemInfo?.tenancy
+        ? [
+            {
+              key: 'tenant',
+              title: <Translation>Tenant</Translation>,
+              dataIndex: 'tenant',
+              cell: (v?: NameAlias) => <span>{v?.alias || v?.name}</span>,
+            },
+          ]
+        : []),
       {
         key: 'description',
         title: <Translation>Description</Translation>,
@@ -264,6 +277,7 @@ class Projects extends Component<Props, State> {
             <CreateProjectDialog
               visible={visible}
               userList={userList}
+              tenants={this.props.systemInfo?.tenancy ? this.props.tenants : undefined}
               isEditProject={isEditProject}
               editProjectItem={editProjectItem}
               onCreate={this.onCreate}

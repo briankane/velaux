@@ -3,8 +3,10 @@ export interface CreateEnvRequest {
   alias?: string;
   project: string;
   description?: string;
-  targets: string[];
+  targets?: string[];
   namespace?: string;
+  // clusters are where the env deploys, with Tenants on.
+  clusters?: string[];
 }
 
 export interface Env {
@@ -13,6 +15,9 @@ export interface Env {
   description?: string;
   namespace: string;
   targets?: NameAlias[];
+  // clusters are where the env deploys, with Tenants on; fixed is set where a hub admin chose that.
+  clusters?: string[];
+  fixed?: boolean;
   project: NameAlias;
   createTime?: string;
   updateTime?: string;

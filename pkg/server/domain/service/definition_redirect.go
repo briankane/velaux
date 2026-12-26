@@ -18,6 +18,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -73,7 +74,17 @@ func (d *definitionServiceImpl) definitionReplacing(ctx context.Context, kind, o
 		default:
 			names := make([]string, 0, len(claimers))
 			for _, c := range claimers {
+				if p.namespace == types.DefaultKubeVelaNS {
+					if err := d.toldOf(ctx, p.scope.Project, kind, c.GetName()); errors.Is(err, bcode.ErrDefinitionNotFound) {
+						continue
+					} else if err != nil {
+						return "", DefinitionScope{}, false, err
+					}
+				}
 				names = append(names, appfile.DefinitionReference(c))
+			}
+			if len(names) == 0 {
+				return "", DefinitionScope{}, false, nil
 			}
 			sort.Strings(names)
 			return "", DefinitionScope{}, false, bcode.ErrDefinitionRedirectRefused.SetMessage(fmt.Sprintf(

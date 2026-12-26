@@ -1,8 +1,4 @@
-import { Project, ApplicationBase, EnvBinding, Menu, MenuTypes, Workspace, LoginUserInfo } from '@velaux/data';
-import * as React from 'react';
-import _ from 'lodash';
-import { FaLayerGroup } from 'react-icons/fa';
-import {
+import { AiOutlineApartment ,
   AiFillCodeSandboxCircle,
   AiFillEnvironment,
   AiFillProject,
@@ -14,8 +10,13 @@ import {
   AiOutlineGlobal,
   AiOutlineLink,
   AiOutlineSetting,
+  AiOutlineLayout,
   AiOutlineSafety,
 } from 'react-icons/ai';
+import { Project, ApplicationBase, EnvBinding, Menu, MenuTypes, Workspace, LoginUserInfo } from '@velaux/data';
+import * as React from 'react';
+import _ from 'lodash';
+import { FaLayerGroup } from 'react-icons/fa';
 import {
   BsCollection,
   BsGrid,
@@ -227,18 +228,18 @@ const defaultWorkspaceMenus: Menu[] = [
     label: 'Reports',
     permission: { resource: 'project:?/report:*', action: 'list' },
   },
-  // Items not built yet show what is coming.
   {
     catalog: 'Operations',
     workspace: 'continuous-delivery',
     type: MenuTypes.Workspace,
-    name: 'operations-coming',
-    to: '',
-    relatedRoute: [],
+    name: 'operations',
+    to: '/operations',
+    relatedRoute: ['^/operations'],
     icon: <BsGear />,
     label: 'Operations',
-    comingSoon: true,
+    permission: { resource: 'project:?/application:*', action: 'list' },
   },
+  // Items not built yet show what is coming.
   {
     catalog: 'Operations',
     workspace: 'continuous-delivery',
@@ -344,6 +345,39 @@ const defaultWorkspaceMenus: Menu[] = [
     name: 'project-list',
     permission: { resource: 'project:*', action: 'list' },
     relatedRoute: ['/platform/projects$'],
+  },
+  {
+    catalog: 'Admin',
+    workspace: 'admin',
+    type: MenuTypes.Workspace,
+    to: '/platform/tenants',
+    icon: <AiOutlineApartment></AiOutlineApartment>,
+    label: 'Tenants',
+    name: 'tenant-list',
+    permission: { resource: 'project:*', action: 'create' },
+    relatedRoute: ['^/platform/tenants$'],
+  },
+  {
+    catalog: 'Admin',
+    workspace: 'admin',
+    type: MenuTypes.Workspace,
+    to: '/platform/access',
+    icon: <AiOutlineSafety></AiOutlineSafety>,
+    label: 'Platform Access',
+    name: 'platform-access',
+    permission: { resource: 'project:*', action: 'create' },
+    relatedRoute: ['^/platform/access$'],
+  },
+  {
+    catalog: 'Admin',
+    workspace: 'admin',
+    type: MenuTypes.Workspace,
+    to: '/platform/blueprints',
+    icon: <AiOutlineLayout></AiOutlineLayout>,
+    label: 'Tenant Blueprints',
+    name: 'tenant-blueprints',
+    permission: { resource: 'project:*', action: 'create' },
+    relatedRoute: ['^/platform/blueprints$'],
   },
   {
     catalog: 'Admin',

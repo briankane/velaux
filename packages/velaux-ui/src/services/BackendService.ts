@@ -7,6 +7,7 @@ import ResetLogin from '../utils/resetLogin';
 import { getToken } from '../utils/storage';
 import { handleError } from '../utils/errors';
 import { hubBase } from '../utils/hubBase';
+import { tenantName } from '../utils/tenantBase';
 import { wantsCustomError } from '../api/customError';
 import { hubRefused, noteRefusedRead } from '../utils/pageRefusal';
 
@@ -65,6 +66,7 @@ export class BackendWrapper implements BackendSrv {
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
+        ...(tenantName() ? { 'X-Vela-Tenant': tenantName() } : {}),
       },
       transformRequest: [
         function (data) {

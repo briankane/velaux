@@ -12,6 +12,8 @@ type Props = {
   check: AddonUpgradeCheck;
   onAccept: (boundaries: string[]) => void;
   onClose: () => void;
+  // children go under what there is to accept.
+  children?: React.ReactNode;
 };
 
 // UpgradeAcknowledgeDialog asks the user to accept each breaking boundary an
@@ -72,6 +74,7 @@ export const UpgradeAcknowledgeDialog = (props: Props) => {
           ))}
         </div>
       )}
+      {props.children}
     </Dialog>
   );
 };

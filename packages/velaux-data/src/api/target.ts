@@ -11,6 +11,10 @@ export type Target = {
   };
   variable?: any;
   project?: NameAlias;
+  // environment is the env the target is of, with Tenants on; fixed is set for one that comes from it or the Tenant.
+  environment?: string;
+  clusters?: string[];
+  fixed?: boolean;
 };
 export interface ProvideList {
   name: string;

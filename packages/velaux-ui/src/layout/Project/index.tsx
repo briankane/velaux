@@ -18,10 +18,11 @@ type Props = {
   projectDetails?: ProjectDetail;
   location: any;
   userInfo?: LoginUserInfo;
+  sessionsChanged: number;
 };
 
 @connect((store: any) => {
-  return { ...store.project, ...store.user };
+  return { ...store.project, ...store.user, sessionsChanged: store.sessions.changed };
 })
 class ProjectLayout extends Component<Props> {
   componentDidMount() {
@@ -30,7 +31,9 @@ class ProjectLayout extends Component<Props> {
   }
 
   shouldComponentUpdate(nextProps: Props) {
-    const change = nextProps.match.params.projectName !== this.props.match.params.projectName;
+    const change =
+      nextProps.match.params.projectName !== this.props.match.params.projectName ||
+      nextProps.sessionsChanged !== this.props.sessionsChanged;
     if (change) {
       const { params = { projectName: '' } } = nextProps.match;
       this.loadProjectDetail(params.projectName);

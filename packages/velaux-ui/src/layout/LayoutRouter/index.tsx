@@ -1,3 +1,7 @@
+import PlatformAccess from '../../pages/PlatformAccess';
+import TenantBlueprints from '../../pages/TenantBlueprints';
+import PlatformTenants from '../../pages/PlatformTenants';
+import TenantSettings from '../../pages/TenantSettings';
 import { Redirect, Route, Switch } from 'dva/router';
 import React from 'react';
 
@@ -24,6 +28,7 @@ import Clusters from '../../pages/Cluster/index';
 import SharedWorkflows from '../../pages/SharedWorkflows';
 import SharedWorkflowStudio from '../../pages/SharedWorkflowStudio';
 import Reports from '../../pages/Reports';
+import { AllOperations, ApplicationOperations, OperationDetail } from '../../pages/Operations';
 import Configs from '../../pages/Configs';
 import Definitions from '../../pages/Definitions';
 import EnvPage from '../../pages/EnvPage';
@@ -81,11 +86,7 @@ import { AppConfigPage, AppRootPage } from '../AppRootPage';
 export default function Router() {
   return (
     <Switch>
-      <Route
-        exact
-        path="/"
-        render={() => <RootPage />}
-      />
+      <Route exact path="/" render={() => <RootPage />} />
       <Route
         exact
         path="/projects"
@@ -324,6 +325,11 @@ export default function Router() {
           return <Users {...props} />;
         }}
       />
+      <Route exact path="/platform/tenants" component={PlatformTenants} />
+      <Route exact path="/platform/access" component={PlatformAccess} />
+      <Route exact path="/platform/blueprints" component={TenantBlueprints} />
+      <Route exact path="/tenant-settings" render={() => <Redirect to="/tenant-settings/overview" />} />
+      <Route exact path="/tenant-settings/:tab" component={TenantSettings} />
       <Route
         exact
         path="/platform/projects"
@@ -429,6 +435,42 @@ export default function Router() {
         path={['/shared-workflows/new', '/shared-workflows/:scope/:name']}
         render={(props: any) => {
           return <SharedWorkflowStudio {...props} />;
+        }}
+      />
+      <Route
+        exact
+        path="/applications/:appName/operations"
+        render={(props: any) => {
+          return (
+            <ApplicationLayout {...props}>
+              <ApplicationOperations {...props} />
+            </ApplicationLayout>
+          );
+        }}
+      />
+      <Route
+        exact
+        path="/applications/:appName/operations/:operationEnv/:operationName"
+        render={(props: any) => {
+          return (
+            <ApplicationLayout {...props}>
+              <OperationDetail {...props} />
+            </ApplicationLayout>
+          );
+        }}
+      />
+      <Route
+        exact
+        path="/operations"
+        render={(props: any) => {
+          return <AllOperations {...props} />;
+        }}
+      />
+      <Route
+        exact
+        path="/operations/:operationEnv/:operationName"
+        render={(props: any) => {
+          return <OperationDetail {...props} />;
         }}
       />
       <Route

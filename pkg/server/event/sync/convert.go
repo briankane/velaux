@@ -35,6 +35,7 @@ import (
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/event/sync/convert"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
 	v1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 )
 
@@ -51,6 +52,16 @@ func (c *CR2UX) ConvertApp2DatastoreApp(ctx context.Context, targetApp *v1beta1.
 		project = c.generateSystemProject(ctx, targetApp.Namespace)
 		sourceOfTruth = apitypes.FromInner
 		addon = name
+	}
+
+	if ts, ok := c.ds.(*tenancy.Store); ok {
+		held, err := ts.ProjectIn(ctx, targetApp.Namespace)
+		if err != nil {
+			return nil, err
+		}
+		if held != nil {
+			project = v1.CreateProjectRequest{Name: held.Name, Alias: held.Alias, Namespace: held.Namespace}
+		}
 	}
 
 	appMeta := &model.Application{
@@ -199,6 +210,13 @@ func (c *CR2UX) generateEnv(ctx context.Context, defaultProject string, envNames
 	// The sync never changes an env that already exists: its targets decide where the env's own apps deploy.
 	if len(existEnvs) > 0 {
 		env := existEnvs[0].(*model.Env)
+		// A project's envs may share its namespace: what is written there is its default one's.
+		for _, e := range existEnvs {
+			if !e.(*model.Env).InProject {
+				env = e.(*model.Env)
+				break
+			}
+		}
 		return env, env.Project, nil
 	}
 

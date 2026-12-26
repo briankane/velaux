@@ -35,6 +35,16 @@ type Env struct {
 	// Targets defines the name of delivery target that belongs to this env
 	// In one project, a delivery target can only belong to one env.
 	Targets []string `json:"targets,omitempty" gorm:"serializer:json"`
+
+	// InProject is set, with tenancy on, for an env with no hub namespace of its own: its Applications live in the
+	// project's, beside those of its other envs, each under a name of its own.
+	InProject bool `json:"inProject,omitempty" gorm:"-"`
+
+	// Clusters are, with tenancy on, the clusters the env deploys to. Setting them needs no target.
+	Clusters []string `json:"clusters,omitempty" gorm:"-"`
+
+	// Fixed is set where a hub admin chose what the env deploys to.
+	Fixed bool `json:"fixed,omitempty" gorm:"-"`
 }
 
 // TableName return custom table name

@@ -4,7 +4,19 @@ import type { DependencyItem } from '../../utils/dependencies';
 
 export interface TreeNode {
   resource: ResourceTreeNode;
-  nodeType: 'app' | 'cluster' | 'component' | 'trait' | 'policy' | 'resource' | 'pod' | 'target' | 'source' | 'flow';
+  nodeType: 
+    | 'app'
+    | 'cluster'
+    | 'component'
+    | 'trait'
+    | 'policy'
+    | 'resource'
+    | 'pod'
+    | 'target'
+    | 'source'
+    | 'flow'
+    | 'tenant'
+    | 'plane';
   leafNodes?: TreeNode[];
   // For a component node: what it depends on and what depends on it.
   dependencies?: DependencyItem[];
@@ -22,6 +34,11 @@ export interface TreeNode {
   readersElsewhere?: SourceConsumer[];
   // For a resource a component applied: that component, and the trait if one did.
   origin?: ResourceOrigin;
+  // caption is what a target node is, in place of Target, and to where a tenant node leads.
+  caption?: string;
+  to?: string;
+  // For a plane node: its version and how it is there.
+  plane?: { version: string; health: 'healthy' | 'notReady' | 'unknown'; message?: string };
 }
 
 // ResourceOrigin is the component that applied a resource, its type, and the
