@@ -4357,3 +4357,46 @@ type ListScimSecretsResponse struct {
 	// Portal, so its identity provider provisions the portal instead.
 	BehindPortal bool `json:"behindPortal,omitempty"`
 }
+
+// CompositionPart is one part of a composition as its Application's tracker
+// records it: the component itself, or an inner part under it.
+type CompositionPart struct {
+	// Path is the part's place: the component's name, then each inner name.
+	Path      string `json:"path"`
+	Component string `json:"component"`
+	Cluster   string `json:"cluster,omitempty"`
+	Namespace string `json:"namespace,omitempty"`
+	Type      string `json:"type"`
+	Settled   bool   `json:"settled"`
+	Healthy   bool   `json:"healthy"`
+	Failed    bool   `json:"failed,omitempty"`
+	Message   string `json:"message,omitempty"`
+	// Records are the objects outside the cluster the part made or adopted.
+	Records  []CompositionRecord     `json:"records,omitempty"`
+	Observed *CompositionObservation `json:"observed,omitempty"`
+	Children []string                `json:"children,omitempty"`
+	// Orphan is set when deleting the part leaves what it made.
+	Orphan bool `json:"orphan,omitempty"`
+	// DriftHeld is set when drift is reported and no longer corrected.
+	DriftHeld bool `json:"driftHeld,omitempty"`
+}
+
+// CompositionRecord is an object outside the cluster: its kind, its identity
+// and the URL it is read at.
+type CompositionRecord struct {
+	Kind string                 `json:"kind"`
+	ID   map[string]interface{} `json:"id,omitempty"`
+	At   string                 `json:"at,omitempty"`
+}
+
+// CompositionObservation is what the part's last read found.
+type CompositionObservation struct {
+	ObservedAt string   `json:"observedAt,omitempty"`
+	Exists     bool     `json:"exists"`
+	Drift      []string `json:"drift,omitempty"`
+}
+
+// ListCompositionPartsResponse is every composition part an env's Application has.
+type ListCompositionPartsResponse struct {
+	Parts []CompositionPart `json:"parts"`
+}

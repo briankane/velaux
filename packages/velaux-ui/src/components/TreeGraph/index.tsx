@@ -40,11 +40,13 @@ import { FaEllipsisV } from 'react-icons/fa';
 import {
   BsArrowReturnRight,
   BsBox,
+  BsCloud,
   BsDatabase,
   BsGearWideConnected,
   BsLayers,
   BsBoundingBoxCircles,
 } from 'react-icons/bs';
+import { partTone, recordTooltip } from '../../utils/compositions';
 
 import { StatusBadge } from '../StatusBadge';
 import type { Tone } from '../StatusBadge';
@@ -446,6 +448,73 @@ function renderSourceNode(props: TreeGraphProps, id: string, node: GraphNode) {
   );
 }
 
+// renderRecordNode draws an object a composition part made or adopted
+// outside the cluster as a resource is drawn: its identity, definition and the
+// part that keeps it, with its health, read age and drift on hover.
+function renderRecordNode(id: string, node: GraphNode) {
+  if (!node.record) {
+    return null;
+  }
+  const { part, record } = node.record;
+  const drift = part.observed?.drift || [];
+  // Drift is a warning on an otherwise healthy object; a failure still shows as one.
+  const tone: Tone = drift.length > 0 && !part.failed ? 'suspended' : partTone(part);
+  const ownCard = (trigger: React.ReactElement) => hoverCard(trigger, recordTooltip(part, record));
+  return (
+    <div
+      key={id}
+      className={classNames(
+        'graph-node',
+        'graph-node-resource',
+        'graph-node-edge',
+        'graph-node-record',
+        `tone-${tone}`
+      )}
+      style={{
+        ...placeAt(node),
+      }}
+    >
+      {ownCard(
+        <div className={classNames('icon')}>
+          <span className="record-icon">
+            <BsCloud />
+          </span>
+        </div>
+      )}
+      <div className={classNames('name')}>
+        {ownCard(
+          <div>
+            <div className="resource-node-name">
+              <span>{node.resource.name}</span>
+              <span className={classNames('circle', recordCircle[tone])} />
+            </div>
+            <div className="kind">{node.resource.kind}</div>
+          </div>
+        )}
+        {node.origin && <ResourceOriginLine origin={node.origin} />}
+      </div>
+      {record.at && (
+        <div className={classNames('actions')}>
+          <Dropdown trigger={<FaEllipsisV />}>
+            <Menu>
+              <Menu.Item onClick={() => window.open(record.at, '_blank', 'noopener,noreferrer')}>
+                {i18n.t('Open')}
+              </Menu.Item>
+            </Menu>
+          </Dropdown>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// recordCircle is the status dot for a record's tone; drift is a warning.
+const recordCircle: Partial<Record<Tone, string>> = {
+  ...toneCircle,
+  suspended: 'circle-warning',
+  failed: 'circle-failure',
+};
+
 // renderFlowNode labels a dependency with what moves along it: how many fields
 // pass, or none for an order alone; all of them on hover. It sits on its edge,
 // centred where the edge is drawn through.
@@ -689,6 +758,8 @@ export const TreeGraph = (props: TreeGraphProps) => {
         return <React.Fragment key={key}>{renderSourceNode(props, key, node)}</React.Fragment>;
       case 'flow':
         return <React.Fragment key={key}>{renderFlowNode(key, node)}</React.Fragment>;
+      case 'record':
+        return <React.Fragment key={key}>{renderRecordNode(key, node)}</React.Fragment>;
       default:
         return <React.Fragment key={key}>{renderResourceNode(props, key, node)}</React.Fragment>;
     }

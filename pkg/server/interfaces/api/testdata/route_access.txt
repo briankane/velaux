@@ -57,6 +57,7 @@ hub GET /api/v1/applications/{appName}/components/{compName} component:detail
 hub GET /api/v1/applications/{appName}/components/{compName}/traits trait:list
 hub GET /api/v1/applications/{appName}/components/{compName}/traits/{traitType} trait:detail
 hub GET /api/v1/applications/{appName}/envs envBinding:list
+hub GET /api/v1/applications/{appName}/envs/{envName}/compositions envBinding:resources
 hub GET /api/v1/applications/{appName}/envs/{envName}/dataflows envBinding:detail
 hub GET /api/v1/applications/{appName}/envs/{envName}/records envBinding/record:list
 hub GET /api/v1/applications/{appName}/envs/{envName}/resource-tree envBinding:resources

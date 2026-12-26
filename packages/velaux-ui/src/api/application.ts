@@ -362,3 +362,9 @@ export function checkExpression(
 export function setExpressionOptIn(appName: string, enabled: boolean) {
   return put(`${url}/${appName}/expressions`, { enabled }).then((res) => res);
 }
+
+// listCompositionParts is every composition part an env deploys: inner
+// components and the objects outside the cluster they record.
+export function listCompositionParts(params: { appName: string; envName: string }) {
+  return get(`${url}/${params.appName}/envs/${params.envName}/compositions`, {});
+}

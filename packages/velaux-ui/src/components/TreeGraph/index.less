@@ -18,7 +18,9 @@
     cursor: pointer;
     // Only the hover eases: a node moves in step with its edges, which are
     // drawn where it lands.
-    transition: border-color 0.2s linear, box-shadow 0.2s linear;
+    transition:
+      border-color 0.2s linear,
+      box-shadow 0.2s linear;
     &:hover {
       border-color: #cbd5e1;
       box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
@@ -387,4 +389,17 @@
       flex: none;
     }
   }
+}
+
+// A record's icon is drawn like a resource kind without an icon of its own.
+.graph-node-record .record-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  color: #fff;
+  font-size: 18px;
+  background-color: #1b58f4;
+  border-radius: 50%;
 }

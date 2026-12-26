@@ -3,7 +3,7 @@ import { connect } from 'dva';
 import { Link, routerRedux } from 'dva/router';
 import React from 'react';
 
-import { deployApplication } from '../../api/application';
+import { deployApplication, listCompositionParts } from '../../api/application';
 import { compactType } from '../../utils/definitionType';
 import { notifyDeployed } from '../../utils/deploy';
 import { listEnvResourceTree, listApplicationServiceAppliedResources } from '../../api/observation';
@@ -21,6 +21,7 @@ import type {
   ComponentStatus,
   ApplicationDeployResponse,
   AppliedResource,
+  CompositionPart,
   Target,
   LoginUserInfo,
 } from '@velaux/data';
@@ -87,6 +88,8 @@ type State = {
   target?: Target;
   componentName?: string;
   resources: AppliedResource[];
+  // compositionParts are the env's composition parts, read for the graphs.
+  compositionParts: CompositionPart[];
   deployLoading: boolean;
   resourceLoading: boolean;
   endpointLoading: boolean;
@@ -108,6 +111,7 @@ class ApplicationStatusPage extends React.Component<Props, State> {
       envName: '',
       mode: statusMode(props.match.params.view),
       resources: [],
+      compositionParts: [],
     };
   }
 
@@ -185,8 +189,23 @@ class ApplicationStatusPage extends React.Component<Props, State> {
     return envbinding.find((env) => env.name === envName);
   };
 
+  // loadCompositionParts reads the env's composition parts: inner components
+  // and the objects outside the cluster they record. None on a KubeVela
+  // without compositions.
+  loadCompositionParts = () => {
+    const {
+      params: { appName, envName },
+    } = this.props.match;
+    listCompositionParts({ appName, envName })
+      .then((res: { parts?: CompositionPart[] }) => this.setState({ compositionParts: res?.parts || [] }))
+      .catch(() => this.setState({ compositionParts: [] }));
+  };
+
   loadApplicationAppliedResources = async (silent = false) => {
     const { mode } = this.state;
+    if (mode === 'resource-graph' || mode === 'application-graph') {
+      this.loadCompositionParts();
+    }
     if (mode === 'resource-graph') {
       await this.loadResourceTree(silent);
       return;
@@ -636,6 +655,7 @@ class ApplicationStatusPage extends React.Component<Props, State> {
                   env={env}
                   resources={resources}
                   components={components}
+                  compositionParts={this.state.compositionParts}
                   graphType="resource-graph"
                 />
               </If>
@@ -653,6 +673,7 @@ class ApplicationStatusPage extends React.Component<Props, State> {
                   env={env}
                   resources={resources}
                   components={components}
+                  compositionParts={this.state.compositionParts}
                   graphType="application-graph"
                 />
               </If>

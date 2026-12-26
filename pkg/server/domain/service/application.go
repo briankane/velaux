@@ -49,6 +49,7 @@ import (
 	velatypes "github.com/oam-dev/kubevela/apis/types"
 	"github.com/oam-dev/kubevela/pkg/appfile"
 	"github.com/oam-dev/kubevela/pkg/appfile/dryrun"
+	appcontroller "github.com/oam-dev/kubevela/pkg/controller/core.oam.dev/v1beta1/application"
 	"github.com/oam-dev/kubevela/pkg/multicluster"
 	"github.com/oam-dev/kubevela/pkg/oam"
 	pkgUtils "github.com/oam-dev/kubevela/pkg/utils"
@@ -79,6 +80,8 @@ type ApplicationService interface {
 	// GetApplicationResourceTree is the resource tree an env deploys, with kstatus
 	// health for the kinds KubeVela does not check itself.
 	GetApplicationResourceTree(ctx context.Context, app *model.Application, envName string, opts ResourceTreeOptions) (*apisv1.VelaQLViewResponse, error)
+	// ListCompositionParts is every composition part of the Application an env deploys.
+	ListCompositionParts(ctx context.Context, app *model.Application, envName string) ([]apisv1.CompositionPart, error)
 	// GetApplicationDataFlows is what moves between the sources and components an env deploys.
 	GetApplicationDataFlows(ctx context.Context, app *model.Application, envName string) (*apisv1.ApplicationDataFlowsResponse, error)
 	ListApplications(ctx context.Context, listOptions apisv1.ListApplicationOptions) ([]*apisv1.ApplicationBase, error)
@@ -2337,6 +2340,22 @@ func dryRunApplication(ctx context.Context, c commonutil.Args, app *v1beta1.Appl
 	}
 	if err = dryRunOpt.PrintDryRun(&buff, app.Name, comps, policies); err != nil {
 		return buff, err
+	}
+	// A composition renders no manifest: what it would do is planned after them.
+	af, err := dryRunOpt.GenerateAppFile(ctx, app)
+	if err != nil {
+		return buff, err
+	}
+	var compositions []string
+	for _, comp := range af.ParsedComponents {
+		if comp.CapabilityCategory == velatypes.CompositionCategory {
+			compositions = append(compositions, comp.Name)
+		}
+	}
+	if len(compositions) > 0 {
+		if err := appcontroller.DryRunCompositions(ctx, newClient, false)(&buff, app, compositions); err != nil {
+			return buff, err
+		}
 	}
 	return buff, nil
 }

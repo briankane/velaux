@@ -604,6 +604,18 @@ func (c *application) GetWebServiceRoute() *restful.WebService {
 		Returns(400, "Bad Request", bcode.Bcode{}).
 		Writes(apis.EmptyResponse{}))
 
+	ws.Route(ws.GET("/{appName}/envs/{envName}/compositions").To(c.listCompositionParts).
+		Doc("the composition parts an env deploys: inner components and the objects outside the cluster they record").
+		Metadata(restfulspec.KeyOpenAPITags, tags).
+		Filter(c.RbacService.CheckPerm("envBinding", "resources")).
+		Filter(c.appCheckFilter).
+		Filter(c.envCheckFilter).
+		Param(ws.PathParameter("appName", "identifier of the application ").DataType("string")).
+		Param(ws.PathParameter("envName", "identifier of the application envbinding").DataType("string")).
+		Returns(200, "OK", apis.ListCompositionPartsResponse{}).
+		Returns(400, "Bad Request", bcode.Bcode{}).
+		Writes(apis.ListCompositionPartsResponse{}))
+
 	ws.Route(ws.PUT("/{appName}/envs/{envName}/reconcile-interval").To(c.setReconcileInterval).
 		Doc("set how often the controller resyncs the application in an env").
 		Metadata(restfulspec.KeyOpenAPITags, tags).
@@ -1596,6 +1608,18 @@ func (c *application) getApplicationResourceTree(req *restful.Request, res *rest
 		return
 	}
 	if err := res.WriteEntity(tree); err != nil {
+		bcode.ReturnError(req, res, err)
+	}
+}
+
+func (c *application) listCompositionParts(req *restful.Request, res *restful.Response) {
+	app := req.Request.Context().Value(&apis.CtxKeyApplication).(*model.Application)
+	parts, err := c.ApplicationService.ListCompositionParts(req.Request.Context(), app, req.PathParameter("envName"))
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	if err := res.WriteEntity(apis.ListCompositionPartsResponse{Parts: parts}); err != nil {
 		bcode.ReturnError(req, res, err)
 	}
 }
