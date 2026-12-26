@@ -282,6 +282,9 @@ var _ = Describe("Test CR convert to ux", func() {
 		app1.Namespace = appNS1
 		envName := model.AutoGenEnvNamePrefix + app1.Namespace
 		app1.Spec.Sources = []v1beta1.ApplicationSource{{Name: "db", Type: "db-lookup", Properties: &runtime.RawExtension{Raw: []byte(`{"secret":"db-creds"}`)}}}
+		app1.Spec.Triggers = []v1beta1.ApplicationTrigger{{Name: "on-rotate",
+			Source: v1beta1.ApplicationTriggerSource{Type: "resource-watcher", Properties: &runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1","kind":"Secret"}`)}},
+			Filter: "context.changed.data != _|_", Action: v1beta1.ApplicationTriggerAction{Type: "restart-workflow"}}}
 		app1.Annotations = map[string]string{oam.AnnotationCelExpressions: "true", "kubectl.kubernetes.io/last-applied-configuration": "{}"}
 
 		Expect(cr2ux.AddOrUpdate(context.Background(), app1)).Should(BeNil())
@@ -290,6 +293,9 @@ var _ = Describe("Test CR convert to ux", func() {
 		Expect(synced.Annotations).Should(Equal(map[string]string{oam.AnnotationCelExpressions: "true"}), "the expressions opt-in is synced, other annotations are not")
 		Expect(synced.Sources).Should(HaveLen(1))
 		Expect(string(synced.Sources[0].Properties.Raw)).Should(MatchJSON(`{"secret":"db-creds"}`))
+		Expect(synced.Triggers).Should(HaveLen(1))
+		Expect(synced.Triggers[0].Filter).Should(Equal("context.changed.data != _|_"))
+		Expect(string(synced.Triggers[0].Source.Properties.Raw)).Should(MatchJSON(`{"apiVersion":"v1","kind":"Secret"}`))
 		comp1 := model.ApplicationComponent{AppPrimaryKey: apName1, Name: "nginx"}
 		Expect(ds.Get(context.Background(), &comp1)).Should(BeNil())
 		Expect(comp1.Properties).Should(BeEquivalentTo(&model.JSONStruct{"image": "nginx"}))
@@ -325,6 +331,7 @@ var _ = Describe("Test CR convert to ux", func() {
 		resynced := model.Application{Name: apName1}
 		Expect(ds.Get(ctx, &resynced)).Should(BeNil())
 		Expect(resynced.Sources).Should(BeEmpty(), "a source removed from the CR is removed from VelaUX")
+		Expect(resynced.Triggers).Should(BeEmpty(), "a trigger removed from the CR is removed from VelaUX")
 		Expect(resynced.Annotations).ShouldNot(HaveKey(oam.AnnotationCelExpressions), "an opt-in removed from the CR is removed from VelaUX")
 		appwf2 := &model.Workflow{AppPrimaryKey: apName1, Name: appwf1.Name}
 		Expect(ds.Get(ctx, appwf2)).Should(BeNil())

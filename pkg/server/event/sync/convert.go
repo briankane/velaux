@@ -75,7 +75,8 @@ func (c *CR2UX) ConvertApp2DatastoreApp(ctx context.Context, targetApp *v1beta1.
 			model.LabelSyncRevision:     getRevision(*targetApp),
 			apitypes.LabelSourceOfTruth: sourceOfTruth,
 		},
-		Sources: targetApp.Spec.Sources,
+		Sources:  targetApp.Spec.Sources,
+		Triggers: targetApp.Spec.Triggers,
 	}
 	if addon != "" {
 		appMeta.Labels[model.LabelSyncAddon] = addon

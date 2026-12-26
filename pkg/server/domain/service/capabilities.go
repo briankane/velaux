@@ -55,7 +55,7 @@ const clusterInfrastructureGate = "EnableClusterInfrastructure"
 // 0.1.0, is assumed to have every capability but Operations and cluster
 // infrastructure, which it has to report.
 func controllerCapabilities(ctx context.Context, cli client.Client) apisv1.ControllerCapabilities {
-	caps := apisv1.ControllerCapabilities{ReconcileInterval: true, WorkflowRestart: true, WorkflowLoops: true, GlobalSharedWorkflows: true}
+	caps := apisv1.ControllerCapabilities{ReconcileInterval: true, WorkflowRestart: true, WorkflowLoops: true, GlobalSharedWorkflows: true, ApplicationTriggers: true}
 	if cli == nil {
 		return caps
 	}
@@ -71,6 +71,7 @@ func controllerCapabilities(ctx context.Context, cli client.Client) apisv1.Contr
 	caps.WorkflowRestart = caps.ReconcileInterval
 	caps.WorkflowLoops = !v.LessThan(workflowsSince)
 	caps.GlobalSharedWorkflows = caps.WorkflowLoops
+	caps.ApplicationTriggers = !v.LessThan(triggersSince)
 	return caps
 }
 

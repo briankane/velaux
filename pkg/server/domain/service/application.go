@@ -114,6 +114,11 @@ type ApplicationService interface {
 	CreateSource(ctx context.Context, app *model.Application, req apisv1.CreateSourceRequest) (*apisv1.SourceBase, error)
 	UpdateSource(ctx context.Context, app *model.Application, name string, req apisv1.UpdateSourceRequest) (*apisv1.SourceBase, error)
 	DeleteSource(ctx context.Context, app *model.Application, name string) error
+	ListAppTriggers(ctx context.Context, app *model.Application) []v1beta1.ApplicationTrigger
+	DetailAppTrigger(ctx context.Context, app *model.Application, name string) (*v1beta1.ApplicationTrigger, error)
+	CreateAppTrigger(ctx context.Context, app *model.Application, t v1beta1.ApplicationTrigger) (*v1beta1.ApplicationTrigger, error)
+	UpdateAppTrigger(ctx context.Context, app *model.Application, name string, t v1beta1.ApplicationTrigger) (*v1beta1.ApplicationTrigger, error)
+	DeleteAppTrigger(ctx context.Context, app *model.Application, name string) error
 	DetailPolicy(ctx context.Context, app *model.Application, policyName string) (*apisv1.DetailPolicyResponse, error)
 	DeletePolicy(ctx context.Context, app *model.Application, policyName string, force bool) error
 	UpdatePolicy(ctx context.Context, app *model.Application, policyName string, policy apisv1.UpdatePolicyRequest) (*apisv1.DetailPolicyResponse, error)
@@ -1262,6 +1267,7 @@ func (c *applicationServiceImpl) renderOAMApplication(ctx context.Context, appMo
 		application.Spec.Policies = append(application.Spec.Policies, appPolicy)
 	}
 	application.Spec.Sources = appModel.Sources
+	application.Spec.Triggers = appModel.Triggers
 	if workflow != nil {
 		application.Annotations[oam.AnnotationWorkflowName] = workflow.Name
 		application.Spec.Workflow = applicationWorkflowSpec(workflow)

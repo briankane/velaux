@@ -1,0 +1,55 @@
+.trigger-overview {
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  background: #fff;
+  margin-bottom: 24px;
+}
+
+.trigger-overview-row {
+  display: grid;
+  grid-template-columns: 20px minmax(140px, 1fr) minmax(240px, 3fr) minmax(200px, 1.4fr);
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  color: inherit;
+  border-top: 1px solid var(--border-color, #e5e7eb);
+
+  &:first-child {
+    border-top: none;
+  }
+
+  &:hover {
+    background: #f9fafb;
+  }
+}
+
+.trigger-overview-icon {
+  color: #2563eb;
+}
+
+.trigger-overview-name {
+  font-weight: 600;
+}
+
+.trigger-overview-what {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #374151;
+
+  code {
+    font-size: 12px;
+  }
+}
+
+.trigger-overview-arrow,
+.trigger-overview-muted,
+.trigger-overview-env {
+  color: #6b7280;
+}
+
+.trigger-overview-last {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

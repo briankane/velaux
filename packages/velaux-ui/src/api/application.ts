@@ -1,4 +1,5 @@
 import type {
+  ApplicationTrigger,
   ApplicationDeployRequest,
   Trait,
   ApplicationComponentConfig,
@@ -126,6 +127,23 @@ export function updateSource(
 
 export function deleteSource(appName: string, sourceName: string) {
   return rdelete(`${url}/${appName}/sources/${sourceName}`, {}, true).then((res) => res);
+}
+
+// The app-triggers are the Application's spec.triggers; /triggers are VelaUX's webhooks.
+export function getAppTriggers(appName: string) {
+  return get(`${url}/${appName}/app-triggers`, {}).then((res) => res);
+}
+
+export function createAppTrigger(appName: string, trigger: ApplicationTrigger) {
+  return post(`${url}/${appName}/app-triggers`, trigger).then((res) => res);
+}
+
+export function updateAppTrigger(appName: string, name: string, trigger: ApplicationTrigger) {
+  return put(`${url}/${appName}/app-triggers/${name}`, trigger).then((res) => res);
+}
+
+export function deleteAppTrigger(appName: string, name: string) {
+  return rdelete(`${url}/${appName}/app-triggers/${name}`, {}, true).then((res) => res);
 }
 
 export function createApplicationTemplate(params: any) {

@@ -189,6 +189,8 @@ export interface ApplicationStatus {
   dependencies?: ComponentDependency[];
   appliedApplicationPolicies?: AppliedApplicationPolicy[];
   sources?: ApplicationSourceStatus[];
+  // triggers is what KubeVela knows about each of spec.triggers.
+  triggers?: ApplicationTriggerStatus[];
   // paused is whether the controller is skipping the Application.
   paused?: boolean;
   // reconcileInterval is the Application's own resync period, where it sets one.
@@ -215,6 +217,44 @@ export interface TypeRedirect {
   redirectedTo: string;
   // denied is set when the Application's user may not get the replacing definition, so the type does not render.
   denied?: boolean;
+}
+
+// ApplicationTrigger is one of an Application's spec.triggers, which KubeVela
+// runs; not VelaUX's webhooks (Trigger).
+export interface ApplicationTrigger {
+  name: string;
+  source: { type: string; properties?: Record<string, any> };
+  filter?: string;
+  action: { type: string; step?: string; version?: string };
+  // debounce and cooldown are durations, such as 30s or 10m.
+  debounce?: string;
+  cooldown?: string;
+  concurrency?: string;
+  suspend?: boolean;
+}
+
+// ApplicationTriggerStatus is one of spec.triggers as the controller runs it.
+export interface ApplicationTriggerStatus {
+  name: string;
+  // lastFired, nextFire and the history's times are RFC3339 timestamps.
+  lastFired?: string;
+  // lastResult is Succeeded, Failed or Dropped.
+  lastResult?: string;
+  // message is the last error, why the trigger is waiting, or why it was refused.
+  message?: string;
+  nextFire?: string;
+  suspended?: boolean;
+  // observed is what a helm-repository, oci or git source last found, which triggers.<name> reads.
+  observed?: Record<string, string>;
+  // history is the last five firings, newest first.
+  history?: TriggerFiring[];
+}
+
+// TriggerFiring is one event that passed a trigger's filter.
+export interface TriggerFiring {
+  time: string;
+  result: string;
+  message?: string;
 }
 
 // ApplicationSourceStatus is how one spec.sources binding resolved.

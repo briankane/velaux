@@ -11,6 +11,7 @@ describe('controller capabilities', () => {
       workflowLoops: false,
       globalSharedWorkflows: false,
       operations: true,
+      applicationTriggers: false,
     };
     expect(capabilitiesOf({ capabilities: caps })).to.deep.equal(caps);
   });
@@ -22,6 +23,7 @@ describe('controller capabilities', () => {
       workflowLoops: true,
       globalSharedWorkflows: true,
       operations: false,
+      applicationTriggers: true,
     });
   });
 
