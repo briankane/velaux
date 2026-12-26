@@ -64,7 +64,7 @@ export function changeTexts(c: SpecChange, t: Say): string[] {
     if (trait) {
       return `${name}: ${t(`trait ${f.kind}`)} ${trait[1]}`;
     }
-    const field = f.path === 'ref.revision' ? '' : f.path.replace(/^(properties|values|valueFrom)\./, '');
+    const field = f.path === 'ref.revision' ? '' : f.path.replace(/^(properties|valueFrom)\./, '');
     const at = c.section === 'details' ? t(titled(c.name)) : [name, field].filter(Boolean).join(': ');
     const { from, to } = f;
     if (from !== undefined && to !== undefined) {
@@ -229,7 +229,7 @@ export function settingsForm(
 
 // settingTexts is what a blueprint sets on a plane, in one line each.
 export const settingTexts = (p: WrittenBlueprintPlane) =>
-  Object.entries(p.values || {}).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`);
+  Object.entries(p.properties || {}).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`);
 
 // blank is whether there is nothing in v, so that it can be left out.
 export const blank = (v: unknown) =>

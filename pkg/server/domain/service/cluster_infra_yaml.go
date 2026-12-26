@@ -41,7 +41,7 @@ var appliedCopies = []string{"kubectl.kubernetes.io/last-applied-configuration",
 // settingsIn is where the objects shown as YAML hold values that a blueprint, a pool or a plane was given or gave, and what
 // signs in to a cluster. Every path is looked for in each of them.
 var settingsIn = [][]string{
-	{"spec", "values", "*", "*"},
+	{"spec", "properties", "*", "*"},
 	{"spec", "credential", "credentialProvider", "config"},
 	{"spec", "template", "components", "*", "properties"},
 	{"spec", "template", "components", "*", "traits", "*", "properties"},

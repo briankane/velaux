@@ -42,7 +42,7 @@ import (
 )
 
 func setTo(p v1beta1.ClusterBlueprintPlane, values string) v1beta1.ClusterBlueprintPlane {
-	p.Values = &runtime.RawExtension{Raw: []byte(values)}
+	p.Properties = &runtime.RawExtension{Raw: []byte(values)}
 	return p
 }
 

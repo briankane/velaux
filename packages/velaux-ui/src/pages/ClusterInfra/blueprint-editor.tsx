@@ -132,7 +132,7 @@ const PlaneDialog = (props: {
   const [name, setName] = useState(was?.name || '');
   const [revision, setRevision] = useState(was?.ref.revision);
   const [dependsOn, setDependsOn] = useState(was?.dependsOn || []);
-  const [values, setValues] = useState(was?.values);
+  const [values, setValues] = useState(was?.properties);
   const [text, setText] = useState<string>();
   const [tried, setTried] = useState(false);
   const form = useRef<UISchema>(null);
@@ -163,7 +163,7 @@ const PlaneDialog = (props: {
           name,
           ref: { name: of, ...(revision && { revision }) },
           ...(dependsOn.length && { dependsOn }),
-          ...(!blank(set) && { values: set }),
+          ...(!blank(set) && { properties: set }),
         });
       }}
       onClose={props.onClose}

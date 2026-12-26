@@ -273,7 +273,7 @@ func (n settingNumbers) show(b v1beta1.ClusterBlueprintSpec) apisv1.ClusterBluep
 	out := apisv1.ClusterBlueprintSpec{Description: b.Description, Requires: b.Requires, Planes: []apisv1.ClusterBlueprintPlane{}}
 	for _, p := range b.Planes {
 		out.Planes = append(out.Planes, apisv1.ClusterBlueprintPlane{
-			FleetBlueprintPlane: apisv1.FleetBlueprintPlane{Name: p.Name, Ref: p.Ref, DependsOn: p.DependsOn}, Settings: n.of(p.Name, p.Values)})
+			FleetBlueprintPlane: apisv1.FleetBlueprintPlane{Name: p.Name, Ref: p.Ref, DependsOn: p.DependsOn}, Settings: n.of(p.Name, p.Properties)})
 	}
 	return out
 }

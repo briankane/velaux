@@ -31,7 +31,7 @@ import { t, unread } from './shared';
 import type { Break, FleetCluster, Plane, SetupToEdit, WrittenShared } from './types';
 
 const list = '/shared-infrastructure';
-type Values = NonNullable<WrittenShared['values']>;
+type Values = NonNullable<WrittenShared['properties']>;
 
 // Effect is what saving does to the pools that make their clusters with what this gives out.
 const Effect = ({ name, readBy = [] }: { name: string; readBy?: SetupToEdit<WrittenShared>['readBy'] }) => (
@@ -71,7 +71,7 @@ const Form = (props: {
   const [ref, setRef] = useState(was?.blueprintRef);
   const [policy, setPolicy] = useState(was?.deletionPolicy || 'delete');
   const [labels, setLabels] = useState(pairsOf(of?.edit.labels));
-  const [values, setValues] = useState<Values>(was?.values || {});
+  const [values, setValues] = useState<Values>(was?.properties || {});
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [tried, setTried] = useState(false);
   const forms = useRef<Record<string, React.RefObject<UISchema>>>({});
@@ -114,7 +114,7 @@ const Form = (props: {
       throw { Message: t('Check the highlighted fields') };
     }
     const all = Object.entries({ ...values, ...Object.fromEntries(read) }).filter(([, v]) => !blank(v));
-    const { values: _values, ...rest } = was || {};
+    const { properties: _properties, ...rest } = was || {};
     await props.onSave({
       name,
       labels: fromPairs(labels),
@@ -122,7 +122,7 @@ const Form = (props: {
         ...rest,
         blueprintRef: ref,
         deletionPolicy: policy,
-        ...(all.length && { values: Object.fromEntries(all) as Values }),
+        ...(all.length && { properties: Object.fromEntries(all) as Values }),
       },
     });
   };

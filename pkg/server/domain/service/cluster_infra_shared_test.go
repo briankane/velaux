@@ -39,7 +39,7 @@ import (
 func sharing(t *testing.T) []client.Object {
 	vpc := &v1beta1.SharedInfrastructure{ObjectMeta: fleetMeta("vpc-eu"), Spec: v1beta1.SharedInfrastructureSpec{
 		BlueprintRef: v1beta1.BlueprintReference{Name: "network"},
-		Values:       &runtime.RawExtension{Raw: []byte(`{"vpc":{"cidr":"10.0.0.0/16","password":"` + neverShown + `"},"dns":{}}`)}}}
+		Properties:   &runtime.RawExtension{Raw: []byte(`{"vpc":{"cidr":"10.0.0.0/16","password":"` + neverShown + `"},"dns":{}}`)}}}
 	vpc.Status = v1beta1.SharedInfrastructureStatus{AssignedBlueprint: &v1beta1.BlueprintReference{Name: "network", Revision: "network-v1.0.0"}, DispatchedRevision: "network-v1.0.0",
 		Health: &v1beta1.SpokeClusterHealth{Status: v1beta1.SpokeHealthy},
 		Planes: []v1beta1.SpokeClusterPlane{{Name: "vpc", Revision: "vpc-v1.0.0", Phase: v1beta1.SpokePlaneHealthy, Outputs: map[string]string{"id": "vpc-1"}}}}

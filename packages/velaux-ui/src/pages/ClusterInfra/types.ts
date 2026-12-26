@@ -365,7 +365,7 @@ export interface WrittenBlueprintPlane {
   name: string;
   ref: BlueprintRef;
   dependsOn?: string[];
-  values?: Record<string, any>;
+  properties?: Record<string, any>;
 }
 
 // WrittenBlueprint is a ClusterBlueprint's spec.
@@ -630,8 +630,8 @@ export interface WrittenPool {
 
 export interface WrittenShared {
   blueprintRef: BlueprintRef;
-  // values are by the name of a plane.
-  values?: Record<string, Record<string, any>>;
+  // properties are by the name of a plane.
+  properties?: Record<string, Record<string, any>>;
   deletionPolicy?: 'delete' | 'orphan';
 }
 

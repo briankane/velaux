@@ -166,7 +166,7 @@ func TestWhyAPlaneIsNotPublished(t *testing.T) {
 }
 
 func TestABlueprintsChanges(t *testing.T) {
-	b := &v1beta1.ClusterBlueprint{ObjectMeta: fleetMeta("std"), Spec: v1beta1.ClusterBlueprintSpec{Planes: []v1beta1.ClusterBlueprintPlane{{Name: "net", Ref: v1beta1.BlueprintReference{Name: "net"}, Values: raw(`{"token":"` + neverShown + `"}`)}}}}
+	b := &v1beta1.ClusterBlueprint{ObjectMeta: fleetMeta("std"), Spec: v1beta1.ClusterBlueprintSpec{Planes: []v1beta1.ClusterBlueprintPlane{{Name: "net", Ref: v1beta1.BlueprintReference{Name: "net"}, Properties: raw(`{"token":"` + neverShown + `"}`)}}}}
 	r := blueprintRevision("std", "1.0.0", nil, *b.Spec.Planes[0].DeepCopy())
 	r.Spec.Hash = kvtenancy.SpecHash(b.Spec)
 	r.Spec.Blueprint.Planes[0].Ref.Revision = "net-v1.0.0"
@@ -183,7 +183,7 @@ func TestABlueprintsChanges(t *testing.T) {
 	got, err = h.svc.DetailClusterBlueprint(visiting("oisin"), fleetNamespace, "std")
 	require.NoError(t, err)
 	assert.Equal(t, []apisv1.ClusterSpecChange{{Section: "planes", Name: "net", Kind: "changed", Fields: []apisv1.ClusterSpecFieldChange{
-		{Path: "ref.revision", Kind: "added", To: "net-v1.1.0"}, {Path: "values.token", Kind: "changed"}}}}, got.Unpublished.Changes)
+		{Path: "properties.token", Kind: "changed"}, {Path: "ref.revision", Kind: "added", To: "net-v1.1.0"}}}}, got.Unpublished.Changes)
 	assert.NotContains(t, shownAs(t, got), neverShown)
 }
 

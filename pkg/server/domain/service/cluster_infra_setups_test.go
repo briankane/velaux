@@ -218,7 +218,7 @@ func TestASetupIsReadByWhoTheHubLetsChangeIt(t *testing.T) {
 func TestCreateASetup(t *testing.T) {
 	h := settingUp(t, sharing(t)...)
 	made, err := h.svc.CreateClusterSetup(visiting("niamh"), ClusterSetupShared, apisv1.CreateClusterSetupRequest{Name: "vpc-us", Labels: map[string]string{"region": "us"},
-		Spec: json.RawMessage(`{"blueprintRef":{"name":"network"},"values":{"vpc":{"cidr":"10.2.0.0/16"}}}`)})
+		Spec: json.RawMessage(`{"blueprintRef":{"name":"network"},"properties":{"vpc":{"cidr":"10.2.0.0/16"}}}`)})
 	require.NoError(t, err)
 	assert.Equal(t, &apisv1.ClusterInfraRef{Name: "vpc-us", Namespace: "vela-system"}, made)
 	si := &v1beta1.SharedInfrastructure{}

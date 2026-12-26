@@ -194,7 +194,7 @@ export interface PlaneChange {
 const settings = (p: BlueprintPlane) => ({
   plane: p.ref.name,
   after: [...(p.dependsOn || [])].sort(),
-  values: p.settings || {},
+  properties: p.settings || {},
 });
 
 // planeChanges is what moving from one version of a blueprint to another does to each plane, in the order of the new one.

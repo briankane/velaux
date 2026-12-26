@@ -102,7 +102,7 @@ func (f *fleet) showShared(sc *v1beta1.SpokeCluster) *apisv1.FleetCluster {
 	out := f.show(sc, "")
 	si := f.shared[client.ObjectKeyFromObject(sc)]
 	out.Shared = &apisv1.SharedInfrastructure{DeletionPolicy: cmp.Or(si.Spec.DeletionPolicy, v1beta1.SharedDeletionPolicyDelete), RequiredBy: []apisv1.BlueprintBreak{}}
-	if v := si.Spec.Values; v != nil {
+	if v := si.Spec.Properties; v != nil {
 		planes, _ := decoded(v.Raw).(map[string]interface{})
 		for plane, set := range planes {
 			if names, _ := set.(map[string]interface{}); len(names) > 0 {

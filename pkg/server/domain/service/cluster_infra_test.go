@@ -77,7 +77,7 @@ func blueprintRevision(blueprint, version string, requires []v1beta1.ClusterBlue
 
 func planeAt(name, version string, dependsOn ...string) v1beta1.ClusterBlueprintPlane {
 	return v1beta1.ClusterBlueprintPlane{Name: name, Ref: v1beta1.BlueprintReference{Name: name, Revision: name + "-v" + version}, DependsOn: dependsOn,
-		Values: &runtime.RawExtension{Raw: []byte(`{"password":"` + neverShown + `"}`)}}
+		Properties: &runtime.RawExtension{Raw: []byte(`{"password":"` + neverShown + `"}`)}}
 }
 
 func planeRevision(name, version string, components ...common.ApplicationComponent) *v1beta1.ClusterPlaneRevision {

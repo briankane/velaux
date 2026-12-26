@@ -37,8 +37,8 @@ describe('what changed', () => {
   it('says a version, a value, and only the name where the value is not shown', () => {
     const fields = [
       { path: 'ref.revision', kind: 'changed' as const, from: 'ingress-v3.2.0', to: 'ingress-v3.3.0' },
-      { path: 'values.replicas', kind: 'changed' as const, from: 2, to: 3 },
-      { path: 'values.password', kind: 'changed' as const },
+      { path: 'properties.replicas', kind: 'changed' as const, from: 2, to: 3 },
+      { path: 'properties.password', kind: 'changed' as const },
     ];
     expect(changeTexts({ section: 'planes', name: 'ingress', kind: 'changed', fields }, t)).to.deep.equal([
       'ingress v3.2.0 → v3.3.0',
@@ -151,12 +151,12 @@ describe('a published plane and the blueprints that use it', () => {
   it('moves the plane and keeps its settings', () => {
     const spec = {
       planes: [
-        { name: 'in', ref: { name: 'ingress', revision: 'ingress-v1.0.0' }, values: { replicas: 2 } },
+        { name: 'in', ref: { name: 'ingress', revision: 'ingress-v1.0.0' }, properties: { replicas: 2 } },
         { name: 'dns', ref: { name: 'dns', revision: 'dns-v1.0.0' } },
       ],
     };
     expect(moveTo(spec, 'ingress', 'ingress-v1.1.0').planes).to.deep.equal([
-      { name: 'in', ref: { name: 'ingress', revision: 'ingress-v1.1.0' }, values: { replicas: 2 } },
+      { name: 'in', ref: { name: 'ingress', revision: 'ingress-v1.1.0' }, properties: { replicas: 2 } },
       { name: 'dns', ref: { name: 'dns', revision: 'dns-v1.0.0' } },
     ]);
   });

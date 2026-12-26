@@ -207,7 +207,7 @@ func TestTheYAMLOfSharedInfrastructureAndPools(t *testing.T) {
 	y := yamlOf(t, got, err)
 	assert.True(t, got.Hidden)
 	assert.Equal(t, "SharedInfrastructure", y["kind"])
-	assert.Equal(t, map[string]interface{}{"cidr": hiddenValue, "password": hiddenValue}, at(t, y, "spec", "values", "vpc"))
+	assert.Equal(t, map[string]interface{}{"cidr": hiddenValue, "password": hiddenValue}, at(t, y, "spec", "properties", "vpc"))
 	assert.Equal(t, hiddenValue, at(t, y, "status", "planes", 0, "outputs", "id"))
 
 	got, err = h.svc.ClusterPoolYAML(ctx, fleetNamespace, "web")
