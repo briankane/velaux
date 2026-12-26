@@ -66,7 +66,7 @@ export function usePlanes(b: Blueprint, wanted: boolean): Plane[] | undefined {
 const newest = '';
 
 const versionsOf = (p: Plane | undefined, at?: string) => [
-  { value: newest, label: t('Newest When Published') },
+  { value: newest, label: t('Latest When Published') },
   ...(p?.revisions || []).map((r) => ({ value: r.name, label: versionOf(r.name) })),
   // One that is gone from the hub is still what is written.
   ...(at && !p?.revisions.some((r) => r.name === at) ? [{ value: at, label: versionOf(at) }] : []),
@@ -204,16 +204,8 @@ const PlaneDialog = (props: {
           onChange={(v: string) => setRevision(v || undefined)}
         />
       </Field>
-      <TextField
-        label="Name"
-        required
-        value={name}
-        disabled={!!was}
-        onChange={setName}
-        error={tried && wrong}
-        help={t('What other planes read its outputs by')}
-      />
-      <Field label="Depends On" help={t('Installed once these are healthy')}>
+      <TextField label="Name" required value={name} disabled={!!was} onChange={setName} error={tried && wrong} />
+      <Field label="Depends On">
         <Select
           mode="multiple"
           value={dependsOn}
@@ -317,19 +309,11 @@ const RequirementDialog = (props: {
         help={
           <>
             {t('A range, such as ^1.4.0 or >=1.4.0 <3.0.0')}
-            {latest && `. ${t('Newest is')} ${versionOf(latest)}`}
+            {latest && `. ${t('Latest is')} ${versionOf(latest)}`}
           </>
         }
       />
-      <TextField
-        label="Name"
-        required
-        value={name}
-        disabled={!!was}
-        onChange={setName}
-        error={tried && wrong}
-        help={t('What the planes read its outputs by')}
-      />
+      <TextField label="Name" required value={name} disabled={!!was} onChange={setName} error={tried && wrong} />
       <Field label="Clusters">
         <Select
           value={use}
@@ -342,7 +326,7 @@ const RequirementDialog = (props: {
           onChange={(v: 'one' | 'all') => setUse(v)}
         />
       </Field>
-      <Field label="Same Labels" wide help={t('Labels that both clusters must share, such as region')}>
+      <Field label="Same Labels" wide help={t('For example, region')}>
         <Select
           mode="tag"
           value={sameLabels}
@@ -527,7 +511,7 @@ export const PublishBlueprint = (props: {
       editing={editing}
       reload={reload}
       about={<PlanesToPublish editing={editing} planes={planes} />}
-      note="No cluster changes yet. Start a rollout to move clusters to this version."
+      note="Start a rollout to update clusters."
       published={async (version) => {
         const now = await getClusterBlueprint(namespace, name);
         if (now.unpublished.problem) {

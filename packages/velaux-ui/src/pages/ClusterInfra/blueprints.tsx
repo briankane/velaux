@@ -95,7 +95,7 @@ const BlueprintList = ({ blueprints }: { blueprints: Blueprint[] }) => {
       {blueprints.length ? (
         <div className="row-list ci-blueprints">
           <div className="row-list-head">
-            {['Blueprint', 'Newest', 'Planes', 'Clusters by Version', 'Published'].map((h) => (
+            {['Blueprint', 'Latest', 'Planes', 'Clusters by Version', 'Published'].map((h) => (
               <span key={h}>
                 <Translation>{h}</Translation>
               </span>
@@ -314,7 +314,7 @@ const BlueprintView = ({ b, view, reload }: { b: Blueprint; view: BlueprintTab; 
                         {draft && <Mark of={now} section="planes" name={p.name} published={!!b.latest} />}
                         {p.ref.name !== p.name && <span className="row-list-type">{p.ref.name}</span>}
                       </span>
-                      <span>{versionOf(p.ref.revision) || t('Newest')}</span>
+                      <span>{versionOf(p.ref.revision) || t('Latest')}</span>
                       <span>{p.dependsOn?.join(', ') || <span className="row-list-muted">-</span>}</span>
                       <span className="row-list-code">
                         {Object.keys(p.settings || {}).join(', ') || <span className="row-list-muted">-</span>}
@@ -422,7 +422,7 @@ const BlueprintView = ({ b, view, reload }: { b: Blueprint; view: BlueprintTab; 
                 <div key={r?.name || ''} className="op-panel">
                   <div className="ci-versions-head">
                     <strong>{versionOf(r?.name) || t('Not Installed')}</strong>
-                    {r && r.name === b.latest && <Tag>{t('Newest')}</Tag>}
+                    {r && r.name === b.latest && <Tag>{t('Latest')}</Tag>}
                     {r && <span className="row-list-muted">{ago(r.created)}</span>}
                   </div>
                   <span className="op-chips">

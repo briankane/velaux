@@ -220,7 +220,7 @@ export const ClusterRollouts = () => (
             ))}
           </div>
         ) : (
-          <Empty message={<Translation>Nothing has been rolled out yet. Start one from a blueprint.</Translation>} />
+          <Empty message={<Translation>No rollouts yet</Translation>} />
         )
       }
     </Loaded>
@@ -233,7 +233,7 @@ const actions: Array<{ action: RolloutAction; label: string; ask?: string }> = [
   {
     action: 'terminate',
     label: 'Terminate',
-    ask: 'The rollout stops. Updated clusters stay on the new version.',
+    ask: 'Updated clusters stay on the new version.',
   },
 ];
 

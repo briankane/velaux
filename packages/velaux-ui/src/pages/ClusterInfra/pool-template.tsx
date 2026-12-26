@@ -36,7 +36,6 @@ import {
   poolVariables,
   removalLabel,
   setOnly,
-  shortDuration,
   templateChanges,
   waits,
 } from './pool-edits';
@@ -68,12 +67,10 @@ type Open =
   | { of: 'trait'; name: string; type?: string }
   | { of: 'connection' | 'settings' };
 
-const newest = 'Each new cluster takes the newest version';
-
 const ask = (name: string, onOk: () => void) =>
   Dialog.confirm({
     title: `${t('Delete')} ${name}?`,
-    content: t('It is removed once the changes are applied.'),
+    content: t('Removed when you apply your changes.'),
     locale: locale().Dialog,
     onOk,
   });
@@ -180,7 +177,6 @@ const ConnectionDialog = (props: { of: Subject; template: WrittenTemplate; onSav
             ? 'This field is required.'
             : !!registered.length && !!provider && !registered.includes(provider) && 'Not registered on this hub'
         }
-        help={t('How KubeVela gets access to each cluster')}
       >
         {registered.length || !providers ? (
           <Select
@@ -200,7 +196,7 @@ const ConnectionDialog = (props: { of: Subject; template: WrittenTemplate; onSav
           />
         )}
       </Field>
-      <Field label="When a Cluster Is Removed" help={t('The credentials that the hub reaches the cluster with')}>
+      <Field label="When a Cluster Is Removed">
         <Select
           value={policy}
           style={{ width: '100%' }}
@@ -297,22 +293,8 @@ const SettingsDialog = (props: { of: Subject; template: WrittenTemplate; onSave:
         help={<NameLike of={of} template={{ ...template, namePrefix: prefix.trim(), labels: fromPairs(labels) }} />}
         onChange={setPrefix}
       />
-      <Pairs
-        label="Labels"
-        add="Add Label"
-        rows={labels}
-        error={wrong[0]}
-        help={t('Rollouts and requirements choose clusters by these')}
-        onChange={setLabels}
-      />
-      <Pairs
-        label="Placement Labels"
-        add="Add Label"
-        rows={placement}
-        error={wrong[1]}
-        help={t('Applications are placed by these, once a cluster is ready')}
-        onChange={setPlacement}
-      />
+      <Pairs label="Labels" add="Add Label" rows={labels} error={wrong[0]} onChange={setLabels} />
+      <Pairs label="Placement Labels" add="Add Label" rows={placement} error={wrong[1]} onChange={setPlacement} />
     </EditDialog>
   );
 };
@@ -359,7 +341,7 @@ export const Template = (props: {
     ) : (
       <Mark of={{ changes }} section={section} name={name} published={!!changes} />
     );
-  const setting = (label: string, section: string, value: React.ReactNode, use: string) => (
+  const setting = (label: string, section: string, value: React.ReactNode) => (
     <div className="row-list-row" data-part={`setting/${section}`}>
       <div className="row-list-main">
         <span className="row-list-title">
@@ -367,7 +349,6 @@ export const Template = (props: {
           {mark(section)}
         </span>
         {value}
-        <span className="row-list-type">{t(use)}</span>
         <RowEdit name={section} onEdit={() => setOpen({ of: 'settings' })} />
       </div>
     </div>
@@ -432,7 +413,7 @@ export const Template = (props: {
           </div>
         ) : (
           <div className="ci-none">
-            <Translation>No components yet. They create the cluster.</Translation>
+            <Translation>No components yet</Translation>
           </div>
         )}
       </Section>
@@ -455,8 +436,8 @@ export const Template = (props: {
         </div>
       </Section>
       <Section title="Cluster Settings">
-        <div className="row-list ci-parts ci-part-template">
-          <Heads of={['Setting', 'Value', 'Used For', '']} />
+        <div className="row-list ci-parts ci-part-setting">
+          <Heads of={['Setting', 'Value', '']} />
           {setting(
             'Blueprint',
             'blueprint',
@@ -465,16 +446,13 @@ export const Template = (props: {
                 <>
                   <Link to={blueprintLink(spec.blueprintRef.name, of.namespace)}>{spec.blueprintRef.name}</Link>{' '}
                   <span className="row-list-muted">
-                    {spec.blueprintRef.revision
-                      ? versionOf(spec.blueprintRef.revision)
-                      : t('Newest, Moved by Rollouts')}
+                    {spec.blueprintRef.revision ? versionOf(spec.blueprintRef.revision) : t('Latest')}
                   </span>
                 </>
               ) : (
                 '-'
               )}
-            </span>,
-            'Planes on each cluster'
+            </span>
           )}
           {setting(
             'Name Prefix',
@@ -484,16 +462,10 @@ export const Template = (props: {
               <span className="row-list-muted">
                 <NameLike of={of} template={template} />
               </span>
-            </span>,
-            'Cluster names'
+            </span>
           )}
-          {setting('Labels', 'labels', <Labels of={template.labels} />, 'Rollouts and requirements')}
-          {setting(
-            'Placement Labels',
-            'placementLabels',
-            <Labels of={template.placementLabels} />,
-            'Placing Applications'
-          )}
+          {setting('Labels', 'labels', <Labels of={template.labels} />)}
+          {setting('Placement Labels', 'placementLabels', <Labels of={template.placementLabels} />)}
         </div>
       </Section>
       {open?.of === 'component' && (
@@ -502,7 +474,6 @@ export const Template = (props: {
           component={opened}
           ok="Done"
           reads={reads}
-          hint={newest}
           onSave={(c) => save({ ...template, components: putNamed(template.components, c) })}
           onClose={close}
         />
@@ -512,7 +483,6 @@ export const Template = (props: {
           component={opened}
           type={open.type}
           reads={reads}
-          hint={newest}
           onSave={(c) => save({ ...template, components: putNamed(template.components, c) })}
           onDelete={(c) => {
             close();
@@ -552,21 +522,21 @@ export function draftOf(was: WrittenPool, template: WrittenTemplate, pool: Pool)
 
 const effect = (d: Draft) => {
   if (!d.changes.some((c) => c.section !== 'namePrefix')) {
-    return t('Only new clusters take the new name prefix.');
+    return t('Only affects new clusters.');
   }
   if (waits(d.was)) {
-    return t('Clusters keep the old template until they are removed or a workflow step replaces them.');
+    return t('Existing clusters keep the old template.');
   }
   if (!d.replaces) {
     return t('There are no clusters to replace.');
   }
   if (d.replaces === 1) {
-    return t('Applying them replaces the cluster with a new one.');
+    return t('The cluster will be replaced.');
   }
   const many = atATime(d.was);
   return many
-    ? say('Applying them replaces all {{all}} clusters with new ones, {{many}} at a time.', { all: d.replaces, many })
-    : say('Applying them replaces all {{all}} clusters with new ones, a few at a time.', { all: d.replaces });
+    ? say('All {{all}} clusters will be replaced, {{many}} at a time.', { all: d.replaces, many })
+    : say('All {{all}} clusters will be replaced.', { all: d.replaces });
 };
 
 // Pending is what of a pool's template is changed in the browser and not applied yet.
@@ -627,8 +597,6 @@ export const ApplyDialog = (props: {
   const [meanwhile, setMeanwhile] = useState(false);
   // KubeVela takes a changed template for one that replaces clusters, whether the pool waits with it or not.
   const refused = !mayDelete && of.changes.some((c) => c.section !== 'namePrefix');
-  const drain = shortDuration(of.was.drainTimeout) || '5m';
-  const surges = !/^0+%?$/.test(String(of.was.updateStrategy?.maxSurge ?? 1));
   return (
     <EditDialog
       title={`${t('Apply Changes to')} ${pool.metadata.name}`}
@@ -647,7 +615,7 @@ export const ApplyDialog = (props: {
     >
       {meanwhile && (
         <div className="ci-wide op-line tone-suspended ci-in-dialog">
-          <Translation>Somebody else changed this pool. The changes below are now compared with theirs.</Translation>
+          <Translation>Someone else changed this pool. Review your changes.</Translation>
         </div>
       )}
       <Field label="Changes" wide>
@@ -678,17 +646,11 @@ export const ApplyDialog = (props: {
         </Field>
       )}
       <div className={`ci-wide op-line tone-${of.replaces ? 'suspended' : 'progressing'} ci-in-dialog`}>
-        {!of.replaces
-          ? effect(of)
-          : `${t(
-              surges
-                ? 'A new cluster is added first. Once Applications are healthy on it, they leave an old one, which is then deleted with everything on it.'
-                : 'Applications leave an old cluster, which is deleted with everything on it before a new one is added.'
-            )} ${say('After {{time}} it is deleted even if Applications are still there.', { time: drain })}`}
+        {!of.replaces ? effect(of) : t('Old clusters and everything on them will be deleted.')}
       </div>
       {refused && (
         <div className="ci-wide op-notice tone-neutral">
-          <Translation>You need permission to delete clusters to make this change.</Translation>
+          <Translation>You need permission to delete clusters.</Translation>
         </div>
       )}
     </EditDialog>

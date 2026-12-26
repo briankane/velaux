@@ -104,7 +104,7 @@ const Row = (props: { c: FleetCluster; p: ClusterPlaneStatus; of?: Plane; open: 
         </Link>
         <span>
           {versionOf(p.revision)}
-          {newer && <Tag>{`${t('Newest')}: ${versionOf(of!.latest)}`}</Tag>}
+          {newer && <Tag>{`${t('Latest')}: ${versionOf(of!.latest)}`}</Tag>}
         </span>
         <span>
           <StatusBadge tone={planeTone[p.phase]} label={p.phase} />

@@ -108,7 +108,7 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
             style={{ width: '100%' }}
             dataSource={b.revisions.map((r) => ({
               value: r.name,
-              label: r.name === b.latest ? `${versionOf(r.name)} (${t('Newest')})` : versionOf(r.name),
+              label: r.name === b.latest ? `${versionOf(r.name)} (${t('Latest')})` : versionOf(r.name),
             }))}
             onChange={(v: string) => {
               setRevision(v);
@@ -136,9 +136,7 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
           >
             <Translation>Edit Steps</Translation>
           </Button>
-          <div className="op-help">
-            {plan ? plan.description : t('Updates all clusters at once, and rolls them all back if one fails')}
-          </div>
+          <div className="op-help">{plan ? plan.description : t('All at once, with rollback on failure')}</div>
         </Form.Item>
       </Form>
       {plan && (

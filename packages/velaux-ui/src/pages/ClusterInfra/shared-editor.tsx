@@ -245,11 +245,7 @@ const Delete = ({ c, onClose }: { c: FleetCluster; onClose: () => void }) => {
   }
   return (
     <DeleteSetup of="shared" metadata={c.metadata} list={list} onClose={onClose}>
-      {t(
-        c.shared?.deletionPolicy === 'orphan'
-          ? 'What it created is kept, and KubeVela no longer manages it.'
-          : 'Everything it created will be deleted.'
-      )}
+      {t(c.shared?.deletionPolicy === 'orphan' ? 'Its resources will be kept.' : 'Its resources will be deleted.')}
     </DeleteSetup>
   );
 };

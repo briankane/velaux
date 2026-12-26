@@ -18,7 +18,7 @@ import type { PlaneWorkflow } from './types';
 
 const asks: Partial<Record<PlaneWorkflowAction, { title: string; content: string }>> = {
   restart: { title: 'Restart the Workflow', content: 'Every step runs again.' },
-  terminate: { title: 'Terminate the Workflow', content: 'The remaining steps do not run. What is installed stays.' },
+  terminate: { title: 'Terminate the Workflow', content: 'Remaining steps are skipped.' },
 };
 
 // WrittenSteps is a workflow as it is written, where there is no run of it to show.

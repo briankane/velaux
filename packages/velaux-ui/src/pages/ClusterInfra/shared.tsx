@@ -113,7 +113,7 @@ export const PlaneGraph = (props: {
     }
     return {
       tone: 'neutral',
-      label: versionOf(props.planes.find((p) => p.name === name)?.ref.revision) || t('Newest'),
+      label: versionOf(props.planes.find((p) => p.name === name)?.ref.revision) || t('Latest'),
     };
   };
   return (

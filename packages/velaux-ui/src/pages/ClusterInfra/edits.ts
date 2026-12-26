@@ -72,7 +72,7 @@ export function changeTexts(c: SpecChange, t: Say): string[] {
     }
     // A plane with no version written takes its newest.
     if (f.path === 'ref.revision') {
-      const newest = t('Newest When Published');
+      const newest = t('Latest When Published');
       return `${at} ${from === undefined ? newest : shown(f.path, from)} → ${
         to === undefined ? newest : shown(f.path, to)
       }`;

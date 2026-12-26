@@ -154,7 +154,7 @@ const Shown = ({ all }: { all: Everything }) => {
       </Section>
       <Section title="Blueprint Versions">
         <div className="row-list ci-adoption">
-          <Heads of={['Blueprint', 'Newest', 'Up to Date', 'Clusters by Version']} />
+          <Heads of={['Blueprint', 'Latest', 'Up to Date', 'Clusters by Version']} />
           {blueprints
             .filter((b) => b.clusters.length)
             .map((b) => (

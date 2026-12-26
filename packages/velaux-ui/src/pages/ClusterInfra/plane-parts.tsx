@@ -66,13 +66,6 @@ const details: Record<Kind, (p: { project: string; name: string; revision?: stri
   policy: detailPolicyDefinition,
 };
 
-const hints: Record<Kind, string> = {
-  component: 'Publishing keeps the version the definition has then',
-  trait: 'Publishing keeps the version the definition has then',
-  source: 'Publishing keeps the version the definition has then',
-  policy: 'Clusters take the newest version each time the plane runs',
-};
-
 type Typed = { type: string; properties?: any };
 
 // useTyped is a type with its version and its properties, as they are being edited.
@@ -140,7 +133,7 @@ function useTyped(kind: Kind, was: Typed | undefined, componentType?: string) {
 
 type TypedState = ReturnType<typeof useTyped>;
 
-const TypeFields = ({ of, hint }: { of: TypedState; hint?: string }) => (
+const TypeFields = ({ of }: { of: TypedState }) => (
   <>
     <Field label="Type" required error={of.submitted && !of.type && 'Choose a type'}>
       <Select
@@ -165,7 +158,6 @@ const TypeFields = ({ of, hint }: { of: TypedState; hint?: string }) => (
         project=""
         name={of.type}
         value={of.version}
-        hint={hint || hints[of.kind]}
         onChange={of.setVersion}
       />
     </Field>
@@ -237,7 +229,6 @@ const TraitDialog = (props: {
   trait?: WrittenTrait;
   taken: string[];
   reads: ExpressionVariable[];
-  hint?: string;
   onSave: (trait: WrittenTrait) => Promise<unknown>;
   onDelete?: () => void;
   onClose: () => void;
@@ -267,7 +258,7 @@ const TraitDialog = (props: {
       }}
       onClose={props.onClose}
     >
-      <TypeFields of={of} hint={props.hint} />
+      <TypeFields of={of} />
       <AwaitingType ready={!!of.type}>
         <Properties of={of} reads={props.reads} />
       </AwaitingType>
@@ -292,8 +283,6 @@ export const ComponentTrait = (props: {
   component: WrittenComponent;
   type?: string;
   reads: ExpressionVariable[];
-  // hint is what a definition with no version chosen comes to.
-  hint?: string;
   onSave: (c: WrittenComponent) => Promise<unknown>;
   onDelete: (c: WrittenComponent) => void;
   onClose: () => void;
@@ -306,7 +295,6 @@ export const ComponentTrait = (props: {
       trait={c.traits?.find((x) => splitType(x.type).name === at)}
       taken={(c.traits || []).map((x) => splitType(x.type).name)}
       reads={props.reads}
-      hint={props.hint}
       onSave={(trait) => props.onSave({ ...c, traits: replaceTrait(c.traits, trait) })}
       onDelete={at ? () => props.onDelete({ ...c, traits: dropTrait(c.traits, at) }) : undefined}
       onClose={props.onClose}
@@ -320,8 +308,6 @@ export const ComponentDialog = (props: {
   title?: string;
   ok?: string;
   reads: ExpressionVariable[];
-  // hint is what a definition with no version chosen comes to.
-  hint?: string;
   onSave: (c: WrittenComponent) => Promise<unknown>;
   onClose: () => void;
 }) => {
@@ -357,7 +343,7 @@ export const ComponentDialog = (props: {
         }}
         onClose={props.onClose}
       >
-        <TypeFields of={of} hint={props.hint} />
+        <TypeFields of={of} />
         <AwaitingType ready={!!of.type}>
           <TextField
             label="Name"
@@ -367,7 +353,7 @@ export const ComponentDialog = (props: {
             onChange={setName}
             error={of.submitted && wrong}
           />
-          <Field label="Depends On" help={t('Installed once these are healthy')}>
+          <Field label="Depends On">
             <Select
               mode="multiple"
               value={dependsOn}
@@ -408,7 +394,6 @@ export const ComponentDialog = (props: {
           trait={opened || undefined}
           taken={(traits || []).map((x) => splitType(x.type).name)}
           reads={props.reads}
-          hint={props.hint}
           onSave={async (one) => setTraits(replaceTrait(traits, one))}
           onClose={() => setTrait(undefined)}
         />
@@ -457,14 +442,7 @@ export const SourceDialog = (props: {
           error={of.submitted && wrong}
           help={name && <code>{`$(source.${name}.<field>)`}</code>}
         />
-        <Field
-          label="Changes Applied"
-          help={t(
-            auto
-              ? 'Clusters are updated as soon as a value changes'
-              : 'Clusters show Update Available, and take the new value when the plane next runs'
-          )}
-        >
+        <Field label="Changes Applied">
           <Checkbox checked={auto} onChange={setAuto} aria-label="Automatically">
             {t('Automatically')}
           </Checkbox>
@@ -605,14 +583,14 @@ export const TriggerDialog = (props: {
             onChange={set('schedule')}
             placeholder="0 6 * * MON-FRI"
             error={needs(on.schedule)}
-            help={t('Cron: minute, hour, day of month, month, day of week')}
+            help={t('Minute, hour, day, month, weekday')}
           />
           <TextField
             label="Time Zone"
             value={on.timeZone}
             onChange={set('timeZone')}
             placeholder="Europe/Dublin"
-            help={t('UTC when empty')}
+            help={t('Default: UTC')}
           />
         </>
       ) : (
@@ -666,22 +644,15 @@ export const TriggerDialog = (props: {
         value={account}
         onChange={setAccount}
         error={needs(account)}
-        help={t("Starts the operation. In the plane's namespace")}
+        help={t("In the plane's namespace")}
       />
       <TextField
         label="Filter"
         value={filter}
         onChange={setFilter}
         placeholder='context.data.status.phase == "Ready"'
-        help={t('Runs only when this is true')}
       />
-      <TextField
-        label="Cooldown"
-        value={cooldown}
-        onChange={setCooldown}
-        placeholder="10m"
-        help={t('Shortest time between two runs')}
-      />
+      <TextField label="Cooldown" value={cooldown} onChange={setCooldown} placeholder="10m" />
       <Field label="Operation Parameters" wide error={!given && 'This is not valid YAML'}>
         <CodeField language="yaml" value={parameters} onChange={setParameters} />
       </Field>
@@ -771,7 +742,7 @@ export const ParameterDialog = (props: {
           <Input value={text} onChange={setText} aria-label="Default" />
         )}
       </Field>
-      <Field label="Required" help={t(value === undefined ? 'Every blueprint has to set it' : 'The default is used')}>
+      <Field label="Required">
         <Checkbox checked={value === undefined && required} disabled={value !== undefined} onChange={setRequired}>
           {t('Required')}
         </Checkbox>
@@ -817,7 +788,7 @@ export const OutputDialog = (props: {
         /^[A-Za-z0-9]([-_A-Za-z0-9]*[A-Za-z0-9])?$/,
         'Letters, digits, hyphens and underscores'
       );
-  const secret = kind.trim() === 'Secret' && 'Outputs are visible to everyone, so they cannot come from a Secret';
+  const secret = kind.trim() === 'Secret' && 'Outputs cannot come from a Secret';
   return (
     <EditDialog
       title={was ? 'Edit Output' : 'New Output'}
@@ -849,7 +820,7 @@ export const OutputDialog = (props: {
         onChange={setKind}
         placeholder="Service"
         error={secret}
-        help={t("The component's workload when empty")}
+        help={t("Default: the component's workload")}
       />
       <TextField
         label="Field"
@@ -892,7 +863,7 @@ export const DetailsDialog = (props: {
           value={namespace}
           onChange={setNamespace}
           placeholder="vela-system"
-          help={t('For resources that name no namespace. Created when missing')}
+          help={t('Created if missing')}
         />
       )}
     </EditDialog>

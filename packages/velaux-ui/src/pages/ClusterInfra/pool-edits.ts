@@ -69,7 +69,7 @@ const removals = { detach: 'Remove Its Credentials', orphan: 'Keep Its Credentia
 export const removalLabel = (policy?: 'detach' | 'orphan') => removals[policy || 'detach'];
 
 const refText = (ref: BlueprintRef | undefined, t: Say) =>
-  ref ? `${ref.name} (${ref.revision ? versionOf(ref.revision) : t('Newest')})` : t('None');
+  ref ? `${ref.name} (${ref.revision ? versionOf(ref.revision) : t('Latest')})` : t('None');
 
 // templateChanges is how a pool's template differs from the one that is applied, in the words of the page.
 export function templateChanges(was: WrittenTemplate, now: WrittenTemplate, pool: string, t: Say): SpecChange[] {

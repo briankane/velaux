@@ -51,7 +51,7 @@ export const OnBlueprint = ({ c, rollout }: { c: FleetCluster; rollout?: boolean
         {ref.revision && <Tag>{t('Pinned')}</Tag>}
         {to && to !== at && !c.rolling && <Tag>{`${t('To')} ${versionOf(to)}`}</Tag>}
         {behind && !ref.revision && !c.rolling && (
-          <Tag title={`${t('Newest')}: ${versionOf(c.newest)}`}>{t('Outdated')}</Tag>
+          <Tag title={`${t('Latest')}: ${versionOf(c.newest)}`}>{t('Outdated')}</Tag>
         )}
       </span>
       {rollout && c.rolling && moving && (

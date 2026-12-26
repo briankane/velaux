@@ -56,8 +56,8 @@ describe('what changed', () => {
         },
         t
       );
-    expect(revision({ from: 'dns-v1.0.0' })).to.deep.equal(['dns v1.0.0 → Newest When Published']);
-    expect(revision({ to: 'dns-v1.0.0' })).to.deep.equal(['dns Newest When Published → v1.0.0']);
+    expect(revision({ from: 'dns-v1.0.0' })).to.deep.equal(['dns v1.0.0 → Latest When Published']);
+    expect(revision({ to: 'dns-v1.0.0' })).to.deep.equal(['dns Latest When Published → v1.0.0']);
   });
   it('says when a source is applied, and which trait', () => {
     const source = { section: 'sources', name: 'list', kind: 'changed' as const };

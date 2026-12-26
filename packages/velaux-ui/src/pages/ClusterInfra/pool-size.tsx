@@ -43,7 +43,7 @@ export const sizeError = (s: Size): string | undefined => {
     return undefined;
   }
   if (s.min > s.max) {
-    return 'The fewest clusters is more than the most';
+    return 'Minimum is higher than maximum';
   }
   if (!s.targets.cpu && !s.targets.memory) {
     return 'Set a CPU or memory target';
@@ -121,8 +121,8 @@ export const SizeFields = ({ of, full, onChange }: { of: Size; full?: boolean; o
       </Field>
       {of.auto ? (
         <>
-          <Count label="Fewest Clusters" min={1} value={of.min} onChange={(min) => put({ min })} />
-          <Count label="Most Clusters" min={1} value={of.max} onChange={(max) => put({ max })} />
+          <Count label="Minimum Clusters" min={1} value={of.min} onChange={(min) => put({ min })} />
+          <Count label="Maximum Clusters" min={1} value={of.max} onChange={(max) => put({ max })} />
           {resources.map((r) => (
             <React.Fragment key={r}>
               <Percent
@@ -137,7 +137,7 @@ export const SizeFields = ({ of, full, onChange }: { of: Size; full?: boolean; o
                   value={of.capacities[r]}
                   disabled={!of.targets[r]}
                   error={capacityError(of.capacities[r])}
-                  help={t('Needed for virtual clusters')}
+                  help={t('Required for virtual clusters')}
                   onChange={(v) => put({ capacities: { ...of.capacities, [r]: v.trim() } })}
                 />
               )}
@@ -199,32 +199,20 @@ export const SizeDialog = (props: {
     >
       <SizeFields full of={size} onChange={setSize} />
       {size.auto && (
-        <TextField
-          label="Remove Clusters After"
-          value={after}
-          error={durationError(after)}
-          help={t('How long fewer clusters must be enough')}
-          onChange={setAfter}
-        />
+        <TextField label="Remove Clusters After" value={after} error={durationError(after)} onChange={setAfter} />
       )}
       <TextField
         label="Drain Timeout"
         value={drain}
         error={durationError(drain)}
-        help={t('A cluster is removed after this, even if Applications are still on it')}
+        help={t('Deleted after this, even with Applications on it')}
         onChange={setDrain}
       />
       <GroupHead>Updates</GroupHead>
       <Field label="When the Template Changes" wide>
         <Radio.Group value={replaces ? 'replace' : 'wait'} onChange={(v) => setReplaces(v === 'replace')}>
-          <Radio value="replace">
-            {t('Replace Clusters')}
-            <small>{t('A few at a time, within the limits below')}</small>
-          </Radio>
-          <Radio value="wait">
-            {t('Wait')}
-            <small>{t('Clusters keep the old template until they are removed or a workflow step replaces them')}</small>
-          </Radio>
+          <Radio value="replace">{t('Replace Clusters')}</Radio>
+          <Radio value="wait">{t('Wait')}</Radio>
         </Radio.Group>
       </Field>
       {replaces && (
@@ -233,14 +221,14 @@ export const SizeDialog = (props: {
             label="Extra Clusters"
             value={surge}
             error={countError(surge)}
-            help={t('A number, or a percentage of the pool')}
+            help={t('Number or percentage')}
             onChange={setSurge}
           />
           <TextField
             label="Unavailable Clusters"
             value={unavailable}
             error={countError(unavailable)}
-            help={t('A number, or a percentage of the pool')}
+            help={t('Number or percentage')}
             onChange={setUnavailable}
           />
         </>
@@ -252,7 +240,7 @@ export const SizeDialog = (props: {
       )}
       {refused && (
         <div className="ci-wide op-notice tone-neutral">
-          <Translation>You need permission to delete clusters to make this change.</Translation>
+          <Translation>You need permission to delete clusters.</Translation>
         </div>
       )}
       {!wrong && !refused && removed > 0 && (
@@ -263,7 +251,7 @@ export const SizeDialog = (props: {
       )}
       {!wrong && !refused && replaced > 0 && (
         <div className="ci-wide op-notice tone-suspended">
-          {say('Clusters on the old template will be replaced: {{count}}', { count: replaced })}
+          {say('Clusters to replace: {{count}}', { count: replaced })}
         </div>
       )}
     </EditDialog>

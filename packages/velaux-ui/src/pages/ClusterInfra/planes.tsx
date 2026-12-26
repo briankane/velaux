@@ -124,7 +124,7 @@ export const PlaneVersions = (props: {
                   <Link to={props.to} onClick={() => props.onPick(r.name)} title={t('Show This Version')}>
                     {versionOf(r.name)}
                   </Link>
-                  {r.name === latest && <Tag>{t('Newest')}</Tag>}
+                  {r.name === latest && <Tag>{t('Latest')}</Tag>}
                   <small>
                     {ago(r.created)} · {on} {t(isShared(clusters) ? 'in use' : on === 1 ? 'cluster' : 'clusters')}
                   </small>
@@ -186,7 +186,7 @@ const PlaneList = ({ planes }: { planes: Plane[] }) => {
       {adding && <NewPlane planes={planes} onClose={() => setAdding(false)} />}
       {planes.length ? (
         <div className="row-list ci-plane-list">
-          <Heads of={['Plane', 'Newest', 'Components', 'Outputs', 'Version in Each Blueprint']} />
+          <Heads of={['Plane', 'Latest', 'Components', 'Outputs', 'Version in Each Blueprint']} />
           {planes.map((p) => {
             const newest = p.revisions[0];
             // One that was never published is listed as it is written.

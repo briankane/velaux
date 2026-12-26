@@ -363,7 +363,7 @@ const DeleteStrategy = (props: { of: Strategy; disabled: boolean; onDeleted: () 
                 </p>
               )}
               <p>
-                <Translation>Once deleted, new rollouts cannot use this strategy.</Translation>
+                <Translation>New rollouts cannot use it.</Translation>
               </p>
             </>
           )}
@@ -418,7 +418,7 @@ const StrategyStudio = ({ read, dispatch }: { read: Read; dispatch: Dispatch<any
           )
         ) : (
           <div className="op-line tone-neutral">
-            <Translation>You need edit access to see step settings.</Translation>
+            <Translation>You need edit access.</Translation>
           </div>
         )
       }

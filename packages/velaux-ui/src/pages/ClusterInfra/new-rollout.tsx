@@ -105,11 +105,7 @@ const Choose = (props: { onClose: () => void; dispatch?: Dispatch<any> }) => {
           <div className="op-help">
             {plan
               ? plan.description
-              : t(
-                  picked.length > 1
-                    ? 'Rolls out required blueprints first'
-                    : 'Updates all clusters at once, and rolls them all back if one fails'
-                )}
+              : t(picked.length > 1 ? 'Rolls out required blueprints first' : 'All at once, with rollback on failure')}
           </div>
           {!!(plan?.steps || chain) && (
             <span className="ci-sequence">
@@ -145,7 +141,7 @@ const Choose = (props: { onClose: () => void; dispatch?: Dispatch<any> }) => {
                       disabled={!(key in versions)}
                       dataSource={b.revisions.map((r) => ({
                         value: r.name,
-                        label: r.name === b.latest ? `${versionOf(r.name)} (${t('Newest')})` : versionOf(r.name),
+                        label: r.name === b.latest ? `${versionOf(r.name)} (${t('Latest')})` : versionOf(r.name),
                       }))}
                       onChange={(v: string) => pick(b, v)}
                       aria-label={`${b.metadata.name} version`}

@@ -253,7 +253,7 @@ const View = asPerson(
               />
             ) : (
               <div className="ci-none">
-                {failure || t(edits ? 'Loading' : 'You need permission to change clusters to see this.')}
+                {failure || t(edits ? 'Loading' : 'You need permission to change clusters.')}
               </div>
             )}
           </>
@@ -322,8 +322,8 @@ const View = asPerson(
             {!members
               ? t('The pool has no clusters.')
               : members === 1
-              ? t('Its cluster will be deleted with everything on it.')
-              : say('All {{count}} clusters in it will be deleted with everything on them.', { count: members })}
+              ? t('Its cluster and everything on it will be deleted.')
+              : say('All {{count}} clusters and everything on them will be deleted.', { count: members })}
           </DeleteSetup>
         )}
       </>

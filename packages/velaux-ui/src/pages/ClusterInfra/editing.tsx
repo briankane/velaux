@@ -202,7 +202,7 @@ export const RowEdit = (props: { name: string; onEdit: () => void; onDelete?: ()
 export const askDelete = (name: string, save: () => Promise<unknown>, more?: string) => {
   Dialog.confirm({
     title: `${t('Delete')} ${name}?`,
-    content: more || t('Clusters keep it until a version without it is published and rolled out.'),
+    content: more || t('Clusters keep it until the next rollout.'),
     locale: locale().Dialog,
     onOk: () => save().catch((e: any) => Message.error(refusal(e))) as any,
   });
@@ -269,7 +269,7 @@ export const UnpublishedNotice = <T,>({ of, metadata, latest, now, editing, relo
   if (!latest) {
     return (
       <div className="op-line tone-progressing">
-        <Translation>No version published yet. Clusters can only use published versions.</Translation>
+        <Translation>No version published yet</Translation>
       </div>
     );
   }
@@ -293,8 +293,7 @@ export const UnpublishedNotice = <T,>({ of, metadata, latest, now, editing, relo
           <strong>
             {count} {t(count === 1 ? 'change' : 'changes')}
           </strong>{' '}
-          <Translation>since</Translation> {versionOf(latest)}.{' '}
-          <Translation>Clusters stay on the published versions until this one is published and rolled out.</Translation>
+          <Translation>since</Translation> {versionOf(latest)}
         </span>
         {now.editable && editing && (
           <span className="ci-unpublished-actions">
@@ -421,7 +420,7 @@ export const PublishDialog = <T,>(
             <>
               {latest && (
                 <>
-                  <Translation>Newest is</Translation> {versionOf(latest)}.{' '}
+                  <Translation>Latest is</Translation> {versionOf(latest)}.{' '}
                 </>
               )}
               <Translation>A published version can&apos;t be changed.</Translation>
@@ -442,11 +441,7 @@ export const PublishDialog = <T,>(
             </div>
           ) : (
             <div className="op-help">
-              <Translation>
-                {of === 'planes'
-                  ? 'No changes. Publishing takes the newest version of each definition.'
-                  : 'No changes. Publishing takes the newest version of each plane that names none.'}
-              </Translation>
+              <Translation>No changes</Translation>
             </div>
           )}
         </>
@@ -475,12 +470,9 @@ export const PublishDialog = <T,>(
           </div>
           {!!unkept.length && (
             <div className="op-notice ci-notice tone-suspended" data-warning="unkept">
-              <Translation>The plane keeps no version of these definitions:</Translation>{' '}
+              <Translation>These definitions have no version:</Translation>{' '}
               <strong>{unkept.map((d) => d.name).join(', ')}</strong>.{' '}
-              <Translation>
-                A change to one reaches each cluster the next time the plane runs there, without a new version of the
-                plane.
-              </Translation>
+              <Translation>Their changes reach clusters without a new version.</Translation>
             </div>
           )}
         </>
@@ -495,7 +487,7 @@ export const PublishDialog = <T,>(
 };
 
 export const NewestTag = ({ latest }: { latest?: string }) =>
-  latest ? <Tag>{`${t('Newest')}: ${versionOf(latest)}`}</Tag> : <Tag>{t('No Version Yet')}</Tag>;
+  latest ? <Tag>{`${t('Latest')}: ${versionOf(latest)}`}</Tag> : <Tag>{t('No Version Yet')}</Tag>;
 
 // UnpublishedMark says so in a row of a list.
 export const UnpublishedMark = ({ now }: { now: Publication }) =>

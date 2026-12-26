@@ -90,7 +90,7 @@ const BlueprintDialog = (props: Props) => {
             <Radio.Group value={pin ? 'pin' : 'follow'} onChange={(v: any) => setPin(v === 'pin')} direction="ver">
               <Radio value="follow">
                 <Translation>Follow Rollouts</Translation>
-                {(another || !was) && <small>{t('Starts on the newest version')}</small>}
+                {(another || !was) && <small>{t('Latest')}</small>}
               </Radio>
               <Radio value="pin">
                 <Translation>Pin a Version</Translation>
@@ -116,7 +116,7 @@ const BlueprintDialog = (props: Props) => {
       )}
       {moves && (
         <Notice tone="suspended">
-          <Translation>Saving updates the cluster immediately, without a rollout or automatic rollback.</Translation>
+          <Translation>Applies immediately, without automatic rollback.</Translation>
         </Notice>
       )}
       {(refused || unread) && <Notice tone="failed">{refused || unread}</Notice>}
@@ -144,7 +144,7 @@ const DetachDialog = (props: Props) => {
         <Translation>This deletes everything installed by</Translation> <strong>{c.spec.blueprintRef?.name}</strong>.
       </p>
       <p>
-        <Translation>The cluster stays joined, and other workloads are not affected.</Translation>
+        <Translation>The cluster stays joined.</Translation>
       </p>
       {refused && <Notice tone="failed">{refused}</Notice>}
     </Dialog>

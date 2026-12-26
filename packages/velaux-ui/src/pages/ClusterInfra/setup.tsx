@@ -187,14 +187,14 @@ export const BlueprintFields = (props: {
           onChange={(name?: string) => props.onChange(name ? { name } : undefined)}
         />
       </Field>
-      <Field label="Version" help={props.help || t('Or choose one version to stay on')}>
+      <Field label="Version" help={props.help}>
         <Select
           value={pinned || ''}
           disabled={!value}
           style={{ width: '100%' }}
           aria-label="Version"
           dataSource={[
-            { value: '', label: t('Newest, Moved by Rollouts') },
+            { value: '', label: t('Latest') },
             ...versions.map((v) => ({ value: v, label: versionOf(v) })),
             // One that is gone from the hub is still what is written.
             ...(pinned && !versions.includes(pinned) ? [{ value: pinned, label: versionOf(pinned) }] : []),

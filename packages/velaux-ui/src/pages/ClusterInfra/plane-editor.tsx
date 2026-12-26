@@ -182,9 +182,7 @@ export const PlaneParts = ({ of: part, p, spec, editing, draft }: PartsProps) =>
     askDelete(
       name,
       () => editing!.save((s) => dropComponent(s, name)),
-      outputs.length
-        ? `${t('These outputs read from it, and need another component:')} ${outputs.join(', ')}.`
-        : undefined
+      outputs.length ? `${t('Used by outputs:')} ${outputs.join(', ')}.` : undefined
     );
   };
   return (
@@ -251,7 +249,7 @@ export const PlaneParts = ({ of: part, p, spec, editing, draft }: PartsProps) =>
                       s.name,
                       <>
                         <TypeLabel className="row-list-type" type={s.type} />
-                        <span>{t(s.autoUpdate ? 'Automatically' : 'When the plane next runs')}</span>
+                        <span>{t(s.autoUpdate ? 'Automatically' : 'Manually')}</span>
                       </>,
                       'source',
                       () => drop('sources', s.name)
@@ -419,16 +417,7 @@ export const PlaneStepsStudio = connect()(
         more={() => props.more}
         action="Save"
         dispatch={props.dispatch}
-        notice={
-          <>
-            {props.below}
-            {!editing.edit.steps?.length && (
-              <div className="op-line tone-neutral">
-                {t('Without steps, each component is installed once those it depends on are healthy.')}
-              </div>
-            )}
-          </>
-        }
+        notice={<>{props.below}</>}
         onSave={(steps: WorkflowStep[]) =>
           editSpec('planes', p.metadata, { spec: from.spec, steps, version: version.current }).then((left) => {
             version.current = left.version;
@@ -497,7 +486,7 @@ const UpdateBlueprints = (props: { p: Plane; version: string; onClose: () => voi
         {found && !found.length && <p>{t('No blueprint uses an older version.')}</p>}
         {!!found?.length && (
           <>
-            <p>{t('These blueprints use another version. Update them to this one?')}</p>
+            <p>{t('Update these blueprints to this version?')}</p>
             <div className="row-list ci-behind">
               {found.map((b) => (
                 <label className="row-list-row" key={b.metadata.name} data-blueprint={b.metadata.name}>
@@ -525,11 +514,6 @@ const UpdateBlueprints = (props: { p: Plane; version: string; onClose: () => voi
                 </label>
               ))}
             </div>
-            <div className="op-help">
-              {t(
-                'Each is saved as an unpublished change. Clusters change once the blueprint is published and rolled out.'
-              )}
-            </div>
           </>
         )}
       </div>
@@ -553,7 +537,7 @@ export const PublishPlane = (props: {
       now={p.unpublished}
       editing={editing}
       reload={reload}
-      note="No cluster changes yet. Blueprints choose the version of the plane that their clusters get."
+      note="Update blueprints to use this version."
       published={async (version) => {
         const now = await getPlane(namespace, name);
         if (now.unpublished.problem) {

@@ -111,7 +111,7 @@ const Shown = (props: Read & { name: string; view: View; reload: () => Promise<v
               <Fact label="Version">
                 <Link to={planeLink(at?.ref.name || name, namespaceOf(c.metadata))}>{versionOf(p.revision)}</Link>
               </Fact>
-              {def?.latest && def.latest !== p.revision && <Fact label="Newest">{versionOf(def.latest)}</Fact>}
+              {def?.latest && def.latest !== p.revision && <Fact label="Latest">{versionOf(def.latest)}</Fact>}
               {ref && (
                 <Fact label="Blueprint">
                   <Link to={blueprintLink(ref.name, c.metadata.namespace)}>{ref.name}</Link>

@@ -75,7 +75,7 @@ const Dialog = (props: { pools: Pool[]; onClose: () => void; dispatch?: any } & 
       <TextField label="Name" required value={name} onChange={setName} error={tried && wrong} />
       {/* What a pool is set to is read by whoever may change it. */}
       {may('update', userInfo) && !!near.length && (
-        <Field label="Copy From" help={t('Starts with its components, connection and labels')}>
+        <Field label="Copy From">
           <Select
             value={copyFrom}
             style={{ width: '100%' }}
@@ -202,12 +202,14 @@ const Page = ({ start, dispatch }: { start: Start; dispatch: any }) => {
         }
       />
       {!created && !same(begun.spec, spec) && (
-        <LeaveWarning content={t('The pool is not created yet, and will be lost.')} stays={(to) => to === page} />
+        <LeaveWarning content={t('The new pool will be lost.')} stays={(to) => to === page} />
       )}
-      <div className="op-line tone-progressing">
-        {copyFrom && `${say('Copied from {{pool}}. Check the region and other labels.', { pool: copyFrom })} `}
-        {lacks.map((x) => t(x)).join(' ')} {t('Clusters are created once you create the pool.')}
-      </div>
+      {(copyFrom || !!lacks.length) && (
+        <div className="op-line tone-progressing">
+          {copyFrom && `${say('Copied from {{pool}}. Check the labels.', { pool: copyFrom })} `}
+          {lacks.map((x) => t(x)).join(' ')}
+        </div>
+      )}
       <Template
         of={{ name, namespace, requirements }}
         template={spec.template}
