@@ -22,6 +22,7 @@ import (
 	"strconv"
 
 	"github.com/Masterminds/semver/v3"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
 	"github.com/oam-dev/kubevela/apis/types"
 	corev1 "k8s.io/api/core/v1"
@@ -45,17 +46,22 @@ var workflowsSince = semver.MustParse("v1.12.0-alpha.1")
 // Operations.
 const operationsGate = "EnableOperations"
 
+// clusterInfrastructureGate is the controller's gate for SpokeClusters and the blueprints they follow.
+const clusterInfrastructureGate = "EnableClusterInfrastructure"
+
 // controllerCapabilities is what the cluster's vela-core can do, read from its
 // version the way an addon's system requirements are. A version that cannot
 // be read, such as a branch build, an image by digest or a development chart's
-// 0.1.0, is assumed to have every capability but Operations, which it has to
-// report.
+// 0.1.0, is assumed to have every capability but Operations and cluster
+// infrastructure, which it has to report.
 func controllerCapabilities(ctx context.Context, cli client.Client) apisv1.ControllerCapabilities {
 	caps := apisv1.ControllerCapabilities{ReconcileInterval: true, WorkflowRestart: true, WorkflowLoops: true, GlobalSharedWorkflows: true}
 	if cli == nil {
 		return caps
 	}
-	caps.Operations = runsOperations(ctx, cli)
+	gates := publishedGates(ctx, cli)
+	caps.Operations = runs(cli, gates, operationsGate, v2alpha1.SchemeGroupVersion.WithKind("Operation"))
+	caps.ClusterInfrastructure = runs(cli, gates, clusterInfrastructureGate, v1beta1.SchemeGroupVersion.WithKind(v1beta1.SpokeClusterKind))
 	caps.VelaCoreVersion = cachedKubeVelaVersion(ctx, cli, types.DefaultKubeVelaNS)
 	v := readableVersion(caps.VelaCoreVersion)
 	if v == nil {
@@ -68,18 +74,23 @@ func controllerCapabilities(ctx context.Context, cli client.Client) apisv1.Contr
 	return caps
 }
 
-// runsOperations is whether the controller says its Operations gate is on and
-// the API server has their API. The CRDs are installed whether or not the gate
-// is on, so a controller that publishes no gates counts as off.
-func runsOperations(ctx context.Context, cli client.Client) bool {
+// publishedGates are the feature gates the controller says it runs with. The
+// CRDs are installed whether or not a gate is on, so a controller that
+// publishes none has every one off.
+func publishedGates(ctx context.Context, cli client.Client) map[string]string {
 	gates := &corev1.ConfigMap{}
 	if err := cli.Get(ctx, client.ObjectKey{Namespace: types.DefaultKubeVelaNS, Name: kubevelagates.ConfigMapName}, gates); err != nil {
+		return nil
+	}
+	return gates.Data
+}
+
+// runs is whether gate is on and the API server has the kind it is for.
+func runs(cli client.Client, gates map[string]string, gate string, kind schema.GroupVersionKind) bool {
+	if on, err := strconv.ParseBool(gates[gate]); err != nil || !on {
 		return false
 	}
-	if on, err := strconv.ParseBool(gates.Data[operationsGate]); err != nil || !on {
-		return false
-	}
-	_, err := cli.RESTMapper().RESTMapping(schema.GroupKind{Group: v2alpha1.Group, Kind: "Operation"}, v2alpha1.Version)
+	_, err := cli.RESTMapper().RESTMapping(kind.GroupKind(), kind.Version)
 	return err == nil
 }
 

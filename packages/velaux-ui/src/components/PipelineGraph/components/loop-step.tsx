@@ -20,7 +20,7 @@ type LoopStepProps = {
   onToggle: () => void;
   // lane draws one item's passes: a card, or a group's steps as a graph.
   lane: (lane: Lane<WorkflowStepStatus>) => React.ReactNode;
-  badge?: (step: WorkflowStepStatus) => { tone: Tone; label: string };
+  badge?: (step: WorkflowStepStatus) => { tone: Tone; label: string } | undefined;
   marks?: (step: WorkflowStepStatus) => React.ReactNode;
   selected?: string;
   onSelect?: () => void;
@@ -51,7 +51,7 @@ export const LoopStep = (props: LoopStepProps) => {
   const label = step.alias || step.name;
   return (
     <div
-      className={classNames('step', 'group', 'loop', `tone-${status.tone}`, {
+      className={classNames('step', 'group', 'loop', `tone-${status?.tone || 'neutral'}`, {
         open,
         pending: !step.phase || step.phase === 'skipped',
         selectable: !!props.onSelect,
@@ -88,7 +88,7 @@ export const LoopStep = (props: LoopStepProps) => {
           {lanes.length > 0 ? ' · ' : ''}
           {i18n.t(modeLabel(step.loop?.mode)).toString()}
         </span>
-        <StatusBadge tone={status.tone} label={status.label} />
+        {status && <StatusBadge tone={status.tone} label={status.label} />}
       </div>
       {marks && <div className="step-marks">{marks}</div>}
       {lanes.length === 0 && (

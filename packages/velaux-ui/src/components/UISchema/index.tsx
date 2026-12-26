@@ -97,6 +97,9 @@ export type ExpressionContext = {
   // draft is an application being created, which the expression endpoints of
   // an existing one cannot answer for.
   draft?: boolean;
+  // unchecked is where the server has no check of its own for an expression:
+  // it is offered what env has, always read, and saved as it is written.
+  unchecked?: boolean;
   env?: ExpressionEnv;
   // onOptIn turns the application's reading of expressions on or off,
   // resolving true once it has.
@@ -399,7 +402,7 @@ class UISchema extends Component<Props, State> {
   // such as one evaluating to a string where an integer is expected.
   checkOne = (param: UIParam, value: any): Promise<string | undefined> => {
     const ex = this.props.expressions;
-    if (!ex || !hasExpression(value)) {
+    if (!ex || ex.unchecked || !hasExpression(value)) {
       return Promise.resolve(undefined);
     }
     const kind = expressionKind(param);
@@ -568,7 +571,7 @@ class UISchema extends Component<Props, State> {
   // expressions, shown once, at the top of the outermost form.
   expressionsToggle = () => {
     const { expressions, parentScope } = this.props;
-    if (!expressions?.env?.enabled || parentScope) {
+    if (!expressions?.env?.enabled || expressions.unchecked || parentScope) {
       return null;
     }
     const on = !!expressions.env.optedIn;
@@ -1831,6 +1834,7 @@ class UISchema extends Component<Props, State> {
             component={this.props.expressions?.component}
             step={this.props.expressions?.step}
             draft={this.props.expressions?.draft}
+            unchecked={this.props.expressions?.unchecked}
             reserve={fxWidth}
             autoFocus={!!this.focusOnSwitch[param.jsonKey]}
             env={this.props.expressions?.env}

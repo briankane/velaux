@@ -7,6 +7,7 @@ import { loopLanes, withLoops } from '../../components/PipelineGraph/loop';
 import type { Lane } from '../../components/PipelineGraph/loop';
 import { stepStatus } from '../../components/PipelineGraph/status';
 import type { Tone } from '../../components/StatusBadge';
+import { placeOf } from './place';
 import { noEnvironment } from './types';
 import type {
   Impact,
@@ -87,7 +88,8 @@ export const subStepMode = (op: Operation, group?: TemplateStep): StepMode =>
 export const specOf = (steps: TemplateStep[]): any[] =>
   steps.map((s) => ({ ...s, alias: s.meta?.alias, subSteps: s.subSteps && specOf(s.subSteps) }));
 
-const merged = (step: TemplateStep, status?: StepStatus & { loop?: Loop }): WorkflowStepStatus =>
+// drawnStep is a step as it was written, with what came of it.
+export const drawnStep = (step: TemplateStep, status?: StepStatus & { loop?: Loop }): WorkflowStepStatus =>
   ({
     ...status,
     id: step.name,
@@ -98,18 +100,18 @@ const merged = (step: TemplateStep, status?: StepStatus & { loop?: Loop }): Work
     subSteps: step.forEach
       ? (status?.subSteps || []).map((p) => ({ ...p, id: p.name }))
       : step.subSteps?.map((sub) =>
-          merged(
+          drawnStep(
             sub,
             status?.subSteps?.find((s) => s.name === sub.name)
           )
         ),
-  }) as WorkflowStepStatus;
+  } as WorkflowStepStatus);
 
 // stepsOf are a cluster's steps as the template has them, with what came of those the run has reached.
 export const stepsOf = (op: Operation, w: OperationWorkflow): WorkflowStepStatus[] => {
   const steps = withLoops(w.steps, op.loops?.[w.cluster]);
   return templateSteps(op).map((step) =>
-    merged(
+    drawnStep(
       step,
       steps.find((s) => s.name === step.name)
     )
@@ -285,9 +287,11 @@ export const when = (t?: string, now = Date.now()) =>
 export const person = (user?: string) =>
   !user ? '-' : user.startsWith('system:serviceaccount:vela-system:') ? 'KubeVela' : user;
 
-// operationLink is an Operation's page, under its application where it has one.
-export const operationLink = (op: Pick<Operation, 'appName' | 'env'>, name: string) =>
-  `${op.appName ? `/applications/${op.appName}` : ''}/operations/${op.env || noEnvironment}/${name}`;
+// operationLink is an Operation's page, under its application where it has one, or what else it is on.
+export const operationLink = (op: Pick<Operation, 'appName' | 'env' | 'on'>, name: string) =>
+  op.on
+    ? `${placeOf(op.on)}/operations/${name}`
+    : `${op.appName ? `/applications/${op.appName}` : ''}/operations/${op.env || noEnvironment}/${name}`;
 
 // parentOf is the Operation a step of which started op, if one did.
 export const parentOf = (op: Operation) =>

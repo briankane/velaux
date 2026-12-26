@@ -6,6 +6,7 @@ import type { WorkflowStepStatus } from '@velaux/data';
 import type { Tone } from '../StatusBadge';
 import './index.less';
 import { LoopStep, mostLanes } from './components/loop-step';
+import type { GroupLabel } from './components/step';
 import { Step } from './components/step';
 import type { SpecStep } from './dependencies';
 import { groupMode, groupOpensItself, stepEdges } from './dependencies';
@@ -34,9 +35,11 @@ type StepGraphProps = {
   // actions are drawn under a step waiting for approval.
   actions?: (step: WorkflowStepStatus) => React.ReactNode;
   onNodeClick: (step: WorkflowStepStatus) => void;
-  // badge replaces a step's status, and marks are drawn under it, where given.
-  badge?: (step: WorkflowStepStatus) => { tone: Tone; label: string };
+  // badge replaces a step's status, or leaves it out where it gives none, and marks are drawn under it, where given.
+  badge?: (step: WorkflowStepStatus) => { tone: Tone; label: string } | undefined;
   marks?: (step: WorkflowStepStatus) => React.ReactNode;
+  // groupLabel is what a group is, where it is not a step group. Its marks are then drawn too.
+  groupLabel?: GroupLabel;
   // selectGroups makes a click on a group or a loop select it, as on a step.
   selectGroups?: boolean;
   // startClosed draws every group and loop as a summary until someone opens it.
@@ -54,7 +57,7 @@ type PipelineGraphProps = StepGraphProps & { zoom: number };
 // open loop draws each item's passes the same way, a lane per item.
 const StepGraph = (props: StepGraphProps) => {
   const { steps = [], spec, mode, subMode = 'DAG', name, selected, actions, onNodeClick, onResize } = props;
-  const { badge, marks, selectGroups, startClosed } = props;
+  const { badge, marks, selectGroups, startClosed, groupLabel } = props;
   // opened holds the groups someone opened or closed; the rest follow
   // groupOpensItself.
   const [opened, setOpened] = React.useState<Record<string, boolean>>({});
@@ -92,7 +95,8 @@ const StepGraph = (props: StepGraphProps) => {
           (group || looped) &&
           lanes.length <= mostLanes &&
           (opened[step.name] ?? (!startClosed && groupOpensItself(step)));
-        const groupSpec = specOf.get(step.name);
+        // A group put in place of a written step brings what it holds as that is written.
+        const groupSpec = (step as { written?: GroupSpec }).written || specOf.get(step.name);
         const bodyMode = groupMode(groupSpec?.mode, undefined, subMode);
         return (
           <div
@@ -122,6 +126,7 @@ const StepGraph = (props: StepGraphProps) => {
                     actions={actions}
                     badge={badge}
                     marks={marks}
+                    groupLabel={groupLabel}
                     selectGroups={selectGroups}
                     startClosed={startClosed}
                     onNodeClick={onNodeClick}
@@ -140,6 +145,7 @@ const StepGraph = (props: StepGraphProps) => {
                 actions={actions}
                 badge={badge}
                 marks={marks}
+                groupLabel={groupLabel?.(step)}
                 selectGroups={selectGroups}
                 onNodeClick={onNodeClick}
               >
@@ -153,6 +159,7 @@ const StepGraph = (props: StepGraphProps) => {
                     actions={actions}
                     badge={badge}
                     marks={marks}
+                    groupLabel={groupLabel}
                     selectGroups={selectGroups}
                     startClosed={startClosed}
                     onNodeClick={onNodeClick}

@@ -133,6 +133,7 @@ func InitAPIBean(mode string) []interface{} {
 
 	// Resources
 	RegisterAPI(NewCluster())
+	RegisterAPI(NewClusterInfra())
 	RegisterAPI(NewOAMApplication())
 	RegisterAPI(NewPayloadTypes())
 	RegisterAPI(NewTarget())

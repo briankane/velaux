@@ -104,7 +104,7 @@ describe('What may be run', () => {
 
   it('names the environments that could not be read', () => {
     const listed = { offers, unreadable: ['staging'] };
-    expect(read(React.createElement(Picker, { appName: 'shop', listed, onPick: () => {} }))).to.contain('staging');
+    expect(read(React.createElement(Picker, { on: 'shop', listed, onPick: () => {} }))).to.contain('staging');
   });
 });
 
@@ -184,7 +184,7 @@ describe('What a run waits for', () => {
     expect(toldOf([ahead, own])).to.deep.equal([ahead, own], 'one that another Operation it starts waits for');
     const html = markup(
       React.createElement(Waits, {
-        appName: 'shop',
+        on: 'shop',
         env: 'prod',
         offer: offer('a'),
         check: { warnings: [ahead, 'this Operation does not run in us-1'] },

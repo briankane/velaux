@@ -25,6 +25,26 @@ import ApplicationWorkflowList from '../../pages/ApplicationWorkflowList';
 import ApplicationWorkflowStatus from '../../pages/ApplicationWorkflowStatus/index';
 import ApplicationWorkflowStudio from '../../pages/ApplicationWorkflowStudio';
 import Clusters from '../../pages/Cluster/index';
+import {
+  ClusterBlueprintDetail,
+  ClusterBlueprints,
+  ClusterDetail,
+  FleetMap,
+  ProvisioningOverview,
+  PlaneOnCluster,
+  ClusterPlaneDetail,
+  ClusterPlanes,
+  ClusterPoolDetail,
+  ClusterPools,
+  ClusterRolloutDetail,
+  ClusterRollouts,
+  ClusterRolloutStudio,
+  ClusterStrategies,
+  ClusterStrategyStudio,
+  SharedInfrastructureDetail,
+  SharedInfrastructureList,
+  NewClusterPool,
+} from '../../pages/ClusterInfra';
 import SharedWorkflows from '../../pages/SharedWorkflows';
 import SharedWorkflowStudio from '../../pages/SharedWorkflowStudio';
 import Reports from '../../pages/Reports';
@@ -296,6 +316,49 @@ export default function Router() {
           return <TargetList {...props} />;
         }}
       />
+      <Route
+        exact
+        path="/clusters/:clusterName/planes/:plane/:view(workflow|graph|resources|triggers)?"
+        component={PlaneOnCluster}
+      />
+      <Route exact path="/provisioning" component={ProvisioningOverview} />
+      <Route exact path="/cluster-graph" component={FleetMap} />
+      <Route
+        exact
+        path="/clusters/:clusterName/:view(planes|applications|graph|resources|triggers|operations|history|yaml)?/:operationName?"
+        component={ClusterDetail}
+      />
+      <Route exact path="/shared-infrastructure" component={SharedInfrastructureList} />
+      <Route
+        exact
+        path="/shared-infrastructure/:namespace/:name/:view(setup|workflow|components|graph|resources|triggers|operations|yaml)?/:operationName?"
+        component={SharedInfrastructureDetail}
+      />
+      <Route exact path="/cluster-pools" component={ClusterPools} />
+      <Route exact path="/cluster-pools/new" component={NewClusterPool} />
+      <Route
+        exact
+        path="/cluster-pools/:namespace/:name/:view(template|graph|operations|yaml)?/:operationName?"
+        component={ClusterPoolDetail}
+      />
+      <Route exact path="/cluster-blueprints" component={ClusterBlueprints} />
+      <Route
+        exact
+        path="/cluster-blueprints/:namespace/:name/:view(graph|versions|clusters)?"
+        component={ClusterBlueprintDetail}
+      />
+      <Route exact path="/cluster-planes" component={ClusterPlanes} />
+      <Route
+        exact
+        path="/cluster-planes/:namespace/:name/:view(inputs-outputs|workflow|graph)?"
+        component={ClusterPlaneDetail}
+      />
+      <Route exact path="/cluster-rollouts" component={ClusterRollouts} />
+      <Route exact path="/cluster-rollouts/new" component={ClusterRolloutStudio} />
+      <Route exact path="/cluster-strategies" component={ClusterStrategies} />
+      <Route exact path="/cluster-strategies/new" component={ClusterStrategyStudio} />
+      <Route exact path="/cluster-strategies/:namespace/:name" component={ClusterStrategyStudio} />
+      <Route exact path="/cluster-rollouts/:namespace/:name" component={ClusterRolloutDetail} />
       <Route
         path="/clusters"
         render={(props: any) => {

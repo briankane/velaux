@@ -92,6 +92,13 @@ const LeftMenuModule = (props: Props) => {
         if (childrenItem.name === 'operations' && !props.systemInfo?.capabilities?.operations) {
           return;
         }
+        // Nor has one that sets no clusters up from blueprints.
+        if (
+          ['provisioning', 'cluster-blueprints', 'cluster-rollouts'].includes(childrenItem.name) &&
+          !props.systemInfo?.capabilities?.clusterInfrastructure
+        ) {
+          return;
+        }
         const item = (
           <div
             style={{

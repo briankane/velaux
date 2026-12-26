@@ -104,26 +104,37 @@ func (o *operationServiceImpl) offered(ctx context.Context, env *model.Env, name
 	if err := o.KubeClient.Get(ctx, types.NamespacedName{Namespace: env.Namespace, Name: name}, app); err != nil {
 		return nil, client.IgnoreNotFound(err)
 	}
-	list := &unstructured.UnstructuredList{}
-	list.SetGroupVersionKind(views.SchemeGroupVersion.WithKind("OperationTemplateList"))
-	if err := o.KubeClient.List(ctx, list, client.InNamespace(env.Namespace)); err != nil {
-		if meta.IsNoMatchError(err) || apierrors.IsNotFound(err) {
-			return nil, nil
-		}
-		return nil, err
-	}
 	var out []*apisv1.OperationTemplateBase
-	for _, item := range list.Items {
-		view, attach, err := operationTemplateOf(item)
-		if err != nil {
-			return nil, err
-		}
-		if base := templateBase(view, attach, env.Name, app); base != nil && len(base.Targets) > 0 {
+	err := o.eachTemplate(ctx, env.Namespace, func(view *views.OperationTemplate, attach *v2alpha1.OperationAttach) {
+		if base := templateBase(view, attach, env.Name, app); len(base.Targets) > 0 {
 			out = append(out, base)
 		}
+	})
+	if err != nil {
+		return nil, err
 	}
 	slices.SortFunc(out, func(a, b *apisv1.OperationTemplateBase) int { return strings.Compare(a.Name, b.Name) })
 	return out, nil
+}
+
+// eachTemplate gives do each template the person may run in namespace. A hub that serves no views has none.
+func (o *operationServiceImpl) eachTemplate(ctx context.Context, namespace string, do func(*views.OperationTemplate, *v2alpha1.OperationAttach)) error {
+	list := &unstructured.UnstructuredList{}
+	list.SetGroupVersionKind(views.SchemeGroupVersion.WithKind("OperationTemplateList"))
+	if err := o.KubeClient.List(ctx, list, client.InNamespace(namespace)); err != nil {
+		if meta.IsNoMatchError(err) || apierrors.IsNotFound(err) {
+			return nil
+		}
+		return err
+	}
+	for _, item := range list.Items {
+		view, attach, err := operationTemplateOf(item)
+		if err != nil {
+			return err
+		}
+		do(view, attach)
+	}
+	return nil
 }
 
 func operationTemplateOf(item unstructured.Unstructured) (*views.OperationTemplate, *v2alpha1.OperationAttach, error) {
@@ -216,12 +227,23 @@ func (o *operationServiceImpl) DetailOperationTemplate(ctx context.Context, app 
 	if err != nil {
 		return nil, err
 	}
-	view := found.view
+	out, err := templateDetail(found.view, found.base)
+	if err != nil {
+		return nil, err
+	}
+	if !found.attach.RunOnce {
+		out.Clusters = o.clustersOf(ctx, found.deployed, component)
+	}
+	return out, nil
+}
+
+// templateDetail is what a template asks for and does. Where it runs is left to the caller.
+func templateDetail(view *views.OperationTemplate, base *apisv1.OperationTemplateBase) (*apisv1.OperationTemplateDetail, error) {
 	account, _, err := accountOf(view)
 	if err != nil {
 		return nil, err
 	}
-	out := &apisv1.OperationTemplateDetail{OperationTemplateBase: *found.base, Parallel: view.Spec.Parallel, Steps: view.Spec.Steps, Clusters: []apisv1.OperationCluster{}}
+	out := &apisv1.OperationTemplateDetail{OperationTemplateBase: *base, Parallel: view.Spec.Parallel, Steps: view.Spec.Steps, Clusters: []apisv1.OperationCluster{}}
 	if account.Name != "" {
 		out.Account = account.String()
 	}
@@ -241,9 +263,6 @@ func (o *operationServiceImpl) DetailOperationTemplate(ctx context.Context, app 
 			}
 		}
 		out.UISchema = renderDefaultUISchema(form)
-	}
-	if !found.attach.RunOnce {
-		out.Clusters = o.clustersOf(ctx, found.deployed, component)
 	}
 	return out, nil
 }
@@ -303,17 +322,24 @@ func (o *operationServiceImpl) RunOperation(ctx context.Context, app *model.Appl
 	if err != nil {
 		return nil, err
 	}
-	if err := o.KubeClient.Create(ctx, op); err != nil {
-		if meta.IsNoMatchError(err) {
-			return nil, bcode.ErrOperationsNotServed
-		}
-		if isRefusal(err) {
-			return nil, bcode.ErrOperationRefused.SetMessage(runRefusal(err))
-		}
+	if err := o.create(ctx, op); err != nil {
 		return nil, err
 	}
-	op.ManagedFields = nil
 	return &apisv1.OperationBase{Operation: *op, Env: request.Env, AppName: app.PrimaryKey(), Project: app.Project, May: []v2alpha1.OperationAction{}}, nil
+}
+
+func (o *operationServiceImpl) create(ctx context.Context, op *v2alpha1.Operation) error {
+	if err := o.KubeClient.Create(ctx, op); err != nil {
+		if meta.IsNoMatchError(err) {
+			return bcode.ErrOperationsNotServed
+		}
+		if isRefusal(err) {
+			return bcode.ErrOperationRefused.SetMessage(runRefusal(err))
+		}
+		return err
+	}
+	op.ManagedFields = nil
+	return nil
 }
 
 // CheckOperation is what KubeVela would say to an Operation, which is not created.
@@ -322,8 +348,12 @@ func (o *operationServiceImpl) CheckOperation(ctx context.Context, app *model.Ap
 	if err != nil {
 		return nil, err
 	}
+	return o.check(ctx, op)
+}
+
+func (o *operationServiceImpl) check(ctx context.Context, op *v2alpha1.Operation) (*apisv1.OperationCheck, error) {
 	ctx, warnings := clients.WithWarnings(ctx)
-	err = o.KubeClient.Create(ctx, op, client.DryRunAll)
+	err := o.KubeClient.Create(ctx, op, client.DryRunAll)
 	switch {
 	case err == nil:
 		return &apisv1.OperationCheck{Clusters: op.Spec.Clusters, Warnings: warnings.List()}, nil
@@ -346,9 +376,14 @@ func (o *operationServiceImpl) operationFor(ctx context.Context, app *model.Appl
 	if request.Component != "" {
 		target = &v2alpha1.OperationTarget{Kind: v2alpha1.OperationTargetComponent, Name: request.Component, Application: name}
 	}
+	return operationOf(request, env.Namespace, target.Name, target)
+}
+
+// operationOf is request as an Operation in namespace, named after what it is on.
+func operationOf(request apisv1.RunOperationRequest, namespace, on string, target *v2alpha1.OperationTarget) (*v2alpha1.Operation, error) {
 	op := &v2alpha1.Operation{
-		ObjectMeta: metav1.ObjectMeta{Namespace: env.Namespace,
-			Name: oamoperation.RunName(request.Template, target, time.Now(), fmt.Sprintf("%04x", rand.Intn(1<<16)))}, //nolint:gosec // it only tells two runs of a day apart
+		ObjectMeta: metav1.ObjectMeta{Namespace: namespace,
+			Name: oamoperation.RunName(request.Template, &v2alpha1.OperationTarget{Name: on}, time.Now(), fmt.Sprintf("%04x", rand.Intn(1<<16)))}, //nolint:gosec // it only tells two runs of a day apart
 		Spec: v2alpha1.OperationSpec{Template: request.Template, Target: target, Clusters: request.Clusters},
 	}
 	if len(request.Parameters) > 0 {

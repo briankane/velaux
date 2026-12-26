@@ -1,6 +1,7 @@
 import React from 'react';
 
 import type { WorkflowMode, WorkflowStep } from '@velaux/data';
+import type { ExpressionContext } from '../components/UISchema';
 
 export interface UISchemaContextState {
   appName?: string;
@@ -25,6 +26,8 @@ type workflowContext = {
   appName?: string;
   projectName?: string;
   workflow?: WorkflowData;
+  // expressions is what the steps can read where no application says.
+  expressions?: ExpressionContext;
 };
 
 export const WorkflowContext = React.createContext<workflowContext>({});

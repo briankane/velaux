@@ -77,6 +77,13 @@ type OperationService interface {
 	CheckOperation(ctx context.Context, app *model.Application, request apisv1.RunOperationRequest) (*apisv1.OperationCheck, error)
 	DetailOperationAccess(ctx context.Context, app *model.Application, envName, id, component string) (*apisv1.OperationAccess, error)
 	GrantOperationAccess(ctx context.Context, app *model.Application, envName, id, component, revision string) (*apisv1.OperationAccess, error)
+
+	// These are for the place ctx is at (AtClusterPlace), as the calls above on one Operation are there too.
+	ListClusterOperations(ctx context.Context) (*apisv1.ListOperationsResponse, error)
+	ListClusterOperationTemplates(ctx context.Context) (*apisv1.ListOperationTemplatesResponse, error)
+	DetailClusterOperationTemplate(ctx context.Context, id string) (*apisv1.OperationTemplateDetail, error)
+	RunClusterOperation(ctx context.Context, request apisv1.RunOperationRequest) (*apisv1.OperationBase, error)
+	CheckClusterOperation(ctx context.Context, request apisv1.RunOperationRequest) (*apisv1.OperationCheck, error)
 }
 
 type operationServiceImpl struct {
@@ -257,8 +264,13 @@ func asRefusal(err error) error {
 	return err
 }
 
-// find is one Operation, with ctx acting on it as the person: in its project, or on one with no environment as removalAccess has it.
+// find is one Operation, with ctx acting on it as the person: at its cluster place, in its project, or on one with no
+// environment as removalAccess has it.
 func (o *operationServiceImpl) find(ctx context.Context, appName, envName, name string) (context.Context, *apisv1.OperationBase, error) {
+	if _, ok := clusterPlaceFrom(ctx); ok {
+		base, err := o.findOnClusters(ctx, name)
+		return ctx, base, err
+	}
 	if envName == "" {
 		return o.findRemoval(ctx, name)
 	}
@@ -532,10 +544,13 @@ func (o *operationServiceImpl) fillMay(ctx context.Context, base *apisv1.Operati
 }
 
 // allows is whether VelaUX's own roles let the person take action on base. They say nothing of one that is in no
-// project: the hub decides that, by whoever it is asked as.
+// project: the hub decides that, by whoever it is asked as. On clusters, they say who may operate on each.
 func (o *operationServiceImpl) allows(ctx context.Context, base *apisv1.OperationBase, action string) bool {
 	if inNoEnvironment(&base.Operation) {
 		return true
+	}
+	if _, ok := clusterPlaceFrom(ctx); ok {
+		return o.onEach(ctx, &base.Operation, actionOperate)
 	}
 	ok, err := o.RBACService.Allows(ctx, resourceOperation, func(name string) string {
 		switch name {
