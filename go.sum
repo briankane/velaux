@@ -138,8 +138,8 @@ github.com/blang/semver/v4 v4.0.0 h1:1PFHFE6yCCTv8C1TeyNNarDzntLi7wMI5i/pzqYIsAM
 github.com/blang/semver/v4 v4.0.0/go.mod h1:IbckMUScFkM3pff0VJDNKRiT6TG/YpiHIM2yvyW5YoQ=
 github.com/briandowns/spinner v1.23.0 h1:alDF2guRWqa/FOZZYWjlMIx2L6H0wyewPxo/CH4Pt2A=
 github.com/briandowns/spinner v1.23.0/go.mod h1:rPG4gmXeN3wQV/TsAY4w8lPdIM6RX3yqeBQJSrbXjuE=
-github.com/briankane/kubevela v0.0.0-20261227155551-92bea44d6618 h1:gR4f4HNUyv8i4VzSeRa5ywWRwDYr4Mv6q/DM0lXOWLg=
-github.com/briankane/kubevela v0.0.0-20261227155551-92bea44d6618/go.mod h1:eesMKvKIEAoQCgkH/edShDXY9udshpqLaNOd3s4nNNw=
+github.com/briankane/kubevela v0.0.0-20261227172027-b5e6731efa46 h1:D0Na4PY6CO3KIIMcJ8KZR5EUg+l7jAKr3XAL3wlSIrY=
+github.com/briankane/kubevela v0.0.0-20261227172027-b5e6731efa46/go.mod h1:eesMKvKIEAoQCgkH/edShDXY9udshpqLaNOd3s4nNNw=
 github.com/briankane/pkg v0.0.0-20261222213508-36426b680b53 h1:SRklkWRwUPlU/cmFXW1eth91oBbwc6FMYdKzlUcwpJQ=
 github.com/briankane/pkg v0.0.0-20261222213508-36426b680b53/go.mod h1:Iah36AOQVn0WNut6R++rVzt8KlriB8JyliuudW3pBH4=
 github.com/buger/jsonparser v1.1.1/go.mod h1:6RYKKt7H4d4+iWqouImQ9R2FZql3VbhNgx27UK13J/0=
