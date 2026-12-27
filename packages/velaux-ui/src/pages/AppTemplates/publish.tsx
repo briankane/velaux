@@ -81,6 +81,11 @@ export const PublishDialog = (props: Props) => {
           />
         </Form.Item>
       </Form>
+      {!check && !failure && (
+        <p role="status">
+          <Translation>Checking…</Translation>
+        </p>
+      )}
       {check?.description && <p className="app-templates-description">{check.description}</p>}
       {check?.published && (
         <Message type="success">
