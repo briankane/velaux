@@ -25,6 +25,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
+	kvfleet "github.com/oam-dev/kubevela/pkg/oam/fleet"
 
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 )
@@ -40,7 +41,7 @@ func (s *clusterInfraServiceImpl) ClusterHistory(ctx context.Context, name strin
 		return nil, err
 	}
 	out := &apisv1.ClusterHistory{Entries: []apisv1.ClusterHistoryEntry{}, Revisions: map[string]apisv1.ClusterBlueprintSpec{}}
-	for _, ro := range f.rollouts {
+	for _, ro := range f.Rollouts {
 		if ro.Namespace != sc.Namespace {
 			continue
 		}
@@ -64,14 +65,14 @@ func (s *clusterInfraServiceImpl) ClusterHistory(ctx context.Context, name strin
 	var named []*v1beta1.ClusterBlueprintRevision
 	for _, e := range out.Entries {
 		for _, name := range []string{e.From, e.To} {
-			if r := f.revisions[types.NamespacedName{Namespace: sc.Namespace, Name: name}]; r != nil && !slices.Contains(named, r) {
+			if r := f.Revisions[types.NamespacedName{Namespace: sc.Namespace, Name: name}]; r != nil && !slices.Contains(named, r) {
 				named = append(named, r)
 			}
 		}
 	}
 	// The oldest is numbered first, as where a blueprint's versions are shown.
 	slices.SortFunc(named, func(a, b *v1beta1.ClusterBlueprintRevision) int {
-		return cmp.Or(byVersion(a.Spec.Version, b.Spec.Version), strings.Compare(a.Name, b.Name))
+		return cmp.Or(kvfleet.CompareVersions(a.Spec.Version, b.Spec.Version), strings.Compare(a.Name, b.Name))
 	})
 	settings := settingNumbers{}
 	for _, r := range named {

@@ -38,8 +38,8 @@ func (s *clusterInfraServiceImpl) ListSharedInfrastructure(ctx context.Context) 
 		return nil, err
 	}
 	out := &apisv1.ListSharedInfrastructureResponse{SharedInfrastructure: []*apisv1.FleetCluster{}}
-	for i := range f.spokes {
-		if sc := &f.spokes[i]; clusterrequires.IsShared(sc) {
+	for i := range f.Spokes {
+		if sc := &f.Spokes[i]; clusterrequires.IsShared(sc) {
 			out.SharedInfrastructure = append(out.SharedInfrastructure, f.showShared(sc))
 		}
 	}
@@ -89,19 +89,19 @@ func (s *clusterInfraServiceImpl) oneShared(ctx context.Context, namespace, name
 }
 
 func (f *fleet) findShared(namespace, name string) (*v1beta1.SpokeCluster, error) {
-	i := slices.IndexFunc(f.spokes, func(sc v1beta1.SpokeCluster) bool {
+	i := slices.IndexFunc(f.Spokes, func(sc v1beta1.SpokeCluster) bool {
 		return clusterrequires.IsShared(&sc) && sc.Namespace == namespace && sc.Name == name
 	})
 	if i < 0 {
 		return nil, bcode.ErrNoSuchSharedInfrastructure
 	}
-	return &f.spokes[i], nil
+	return &f.Spokes[i], nil
 }
 
 // showShared is show, with what only shared infrastructure has.
 func (f *fleet) showShared(sc *v1beta1.SpokeCluster) *apisv1.FleetCluster {
 	out := f.show(sc, "")
-	si := f.shared[client.ObjectKeyFromObject(sc)]
+	si := f.Shared[client.ObjectKeyFromObject(sc)]
 	out.Shared = &apisv1.SharedInfrastructure{DeletionPolicy: cmp.Or(si.Spec.DeletionPolicy, v1beta1.SharedDeletionPolicyDelete),
 		Plane: f.showPlaneSpec(v1beta1.SharedInfrastructurePlane, si.Spec.Plane.Plane()), UsedBy: f.usersOf(si)}
 	return out
@@ -110,12 +110,12 @@ func (f *fleet) showShared(sc *v1beta1.SpokeCluster) *apisv1.FleetCluster {
 // usersOf is what uses si.
 func (f *fleet) usersOf(si *v1beta1.SharedInfrastructure) []apisv1.SharedInfrastructureUser {
 	out := []apisv1.SharedInfrastructureUser{}
-	for _, by := range f.requiring(si.Namespace).UsedBy(si.Name) {
+	for _, by := range f.Requiring(si.Namespace).UsedBy(si.Name) {
 		user := apisv1.SharedInfrastructureUser{Name: by}
 		// The space tells a pool from a cluster of the same name.
 		if name, isPool := strings.CutPrefix(by, "pool "); isPool {
 			user = apisv1.SharedInfrastructureUser{Name: name, Kind: clusterPoolKind}
-		} else if f.shared[types.NamespacedName{Namespace: si.Namespace, Name: by}] != nil {
+		} else if f.Shared[types.NamespacedName{Namespace: si.Namespace, Name: by}] != nil {
 			user.Kind = v1beta1.SharedInfrastructureKind
 		}
 		out = append(out, user)

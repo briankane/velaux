@@ -34,6 +34,7 @@ import (
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/pkg/oam/clusterrequires"
+	kvfleet "github.com/oam-dev/kubevela/pkg/oam/fleet"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
@@ -76,12 +77,12 @@ func (s *clusterInfraServiceImpl) graphOf(ctx context.Context, choose func(*flee
 	if err != nil {
 		return nil, err
 	}
-	for i := range f.spokes {
-		if sc := &f.spokes[i]; clusterrequires.IsShared(sc) {
+	for i := range f.Spokes {
+		if sc := &f.Spokes[i]; clusterrequires.IsShared(sc) {
 			clusters = append(clusters, f.showShared(sc))
 		}
 	}
-	spokes := f.spokes
+	spokes := f.Spokes
 	if choose != nil {
 		chosen, err := choose(f)
 		if err != nil {
@@ -89,8 +90,8 @@ func (s *clusterInfraServiceImpl) graphOf(ctx context.Context, choose func(*flee
 		}
 		shown := map[types.NamespacedName]bool{}
 		spokes = nil
-		for i := range f.spokes {
-			if o := &f.spokes[i]; chosen(o) {
+		for i := range f.Spokes {
+			if o := &f.Spokes[i]; chosen(o) {
 				shown[client.ObjectKeyFromObject(o)] = true
 				spokes = append(spokes, *o)
 			}
@@ -138,7 +139,7 @@ type planeReading struct {
 // readings is every plane that sc has, or is to have by the revision it is on, with what each reads. A cluster's planes are given
 // some by the blueprint and some by the cluster.
 func (f *fleet) readings(sc *v1beta1.SpokeCluster) []planeReading {
-	if si := f.shared[client.ObjectKeyFromObject(sc)]; clusterrequires.IsShared(sc) && si != nil {
+	if si := f.Shared[client.ObjectKeyFromObject(sc)]; clusterrequires.IsShared(sc) && si != nil {
 		return []planeReading{{name: v1beta1.SharedInfrastructurePlane, reads: readsOf(si.Spec.Plane.Components)}}
 	}
 	rev := f.revisionOf(sc)
@@ -156,7 +157,7 @@ func (f *fleet) readingsOf(rev *v1beta1.ClusterBlueprintRevision, properties *ru
 	}
 	var out []planeReading
 	for _, p := range rev.Spec.Blueprint.Planes {
-		plane := f.planes[types.NamespacedName{Namespace: rev.Namespace, Name: p.Ref.Revision}]
+		plane := f.Planes[types.NamespacedName{Namespace: rev.Namespace, Name: p.Ref.Revision}]
 		if plane == nil || !want(plane.Spec.Plane) {
 			continue
 		}
@@ -198,7 +199,7 @@ func (f *fleet) flows(sc *v1beta1.SpokeCluster) []apisv1.PlaneFlow {
 				continue
 			}
 			if path, ok := strings.CutPrefix(r.path, requiresPath); ok {
-				requiredReads(sc, on(sc), path, r.property, add)
+				requiredReads(sc, kvfleet.On(sc), path, r.property, add)
 				continue
 			}
 			if path, ok := strings.CutPrefix(r.path, sharedPath); ok {

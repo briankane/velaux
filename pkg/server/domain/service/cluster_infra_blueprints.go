@@ -29,6 +29,7 @@ import (
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/pkg/oam/clusterrequires"
+	kvfleet "github.com/oam-dev/kubevela/pkg/oam/fleet"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
@@ -39,8 +40,7 @@ import (
 const healthDisconnected = string(v1beta1.ConnectionStateDisconnected)
 
 func metaOf(o metav1.Object) apisv1.FleetMeta {
-	at := o.GetCreationTimestamp()
-	return apisv1.FleetMeta{Name: o.GetName(), Namespace: o.GetNamespace(), CreationTimestamp: &at, Labels: o.GetLabels(), Deleting: o.GetDeletionTimestamp() != nil}
+	return apisv1.FleetMeta(kvfleet.MetaOf(o))
 }
 
 // byNameThenNamespace orders by name, then by namespace.
@@ -54,7 +54,7 @@ func (s *clusterInfraServiceImpl) ListClusterBlueprints(ctx context.Context) (*a
 		return nil, err
 	}
 	out := &apisv1.ListClusterBlueprintsResponse{Blueprints: []*apisv1.ClusterBlueprint{}}
-	for _, b := range f.blueprints {
+	for _, b := range f.Blueprints {
 		out.Blueprints = append(out.Blueprints, f.showBlueprint(b))
 	}
 	slices.SortFunc(out.Blueprints, func(a, b *apisv1.ClusterBlueprint) int { return byNameThenNamespace(a.Metadata, b.Metadata) })
@@ -66,80 +66,24 @@ func (s *clusterInfraServiceImpl) DetailClusterBlueprint(ctx context.Context, na
 	if err != nil {
 		return nil, err
 	}
-	b := f.blueprints[types.NamespacedName{Namespace: namespace, Name: name}]
+	b := f.Blueprints[types.NamespacedName{Namespace: namespace, Name: name}]
 	if b == nil {
 		return nil, bcode.ErrNoSuchClusterBlueprint
 	}
 	out := f.showBlueprint(b)
-	out.Unpublished.ClusterSpecPublication = blueprintPublication(b, f.versionsOf(namespace, name))
+	out.Unpublished.ClusterSpecPublication = blueprintPublication(b, f.VersionsOf(namespace, name))
 	s.mayChange(ctx, b, &out.Unpublished.ClusterSpecPublication)
 	for i := range out.Revisions {
 		r := &out.Revisions[i]
-		r.Flows = f.blueprintFlows(b, f.revisions[types.NamespacedName{Namespace: namespace, Name: r.Name}], f.planes)
+		r.Flows = f.blueprintFlows(b, f.Revisions[types.NamespacedName{Namespace: namespace, Name: r.Name}], f.Planes)
 	}
 	return out, nil
 }
 
-// versionsOf is the published revisions of a blueprint, the newest first.
-func (f *fleet) versionsOf(namespace, blueprint string) []*v1beta1.ClusterBlueprintRevision {
-	var out []*v1beta1.ClusterBlueprintRevision
-	for _, r := range f.revisions {
-		if r.Namespace == namespace && isRevisionOf(r, blueprint) {
-			out = append(out, r)
-		}
-	}
-	slices.SortFunc(out, func(a, b *v1beta1.ClusterBlueprintRevision) int { return byVersion(b.Spec.Version, a.Spec.Version) })
-	return out
-}
-
-func (f *fleet) spokesIn(namespace string) []v1beta1.SpokeCluster {
-	var out []v1beta1.SpokeCluster
-	for i := range f.spokes {
-		if f.spokes[i].Namespace == namespace {
-			out = append(out, f.spokes[i])
-		}
-	}
-	return out
-}
-
-// requiring is what in namespace may require another.
-func (f *fleet) requiring(namespace string) clusterrequires.Fleet {
-	out := clusterrequires.Fleet{Clusters: f.spokesIn(namespace)}
-	for i := range f.pools {
-		if f.pools[i].Namespace == namespace {
-			out.Pools = append(out.Pools, f.pools[i])
-		}
-	}
-	return out
-}
-
-// breakOf is b with the blueprint that whoever has the requirement follows, where that is known.
-func breakOf(all clusterrequires.Fleet, b clusterrequires.Break) apisv1.BlueprintBreak {
-	out := apisv1.BlueprintBreak{Cluster: b.By, Version: b.Version}
-	var ref *v1beta1.BlueprintReference
-	// The space tells a pool from a cluster of the same name.
-	if name, isPool := strings.CutPrefix(b.By, "pool "); isPool {
-		out.Cluster, out.Kind = name, clusterPoolKind
-		if i := slices.IndexFunc(all.Pools, func(p v1beta1.ClusterPool) bool { return p.Name == name }); i >= 0 {
-			ref = all.Pools[i].Spec.Template.Spec.BlueprintRef
-		}
-	} else if by, err := oneNamed(all.Clusters, b.By); err == nil {
-		ref = by.Spec.BlueprintRef
-	}
-	if ref != nil {
-		out.Blueprint = ref.Name
-	}
-	return out
-}
-
-func follows(sc *v1beta1.SpokeCluster, blueprint string) bool {
-	return sc.Spec.BlueprintRef != nil && sc.Spec.BlueprintRef.Name == blueprint
-}
-
 func (f *fleet) showBlueprint(b *v1beta1.ClusterBlueprint) *apisv1.ClusterBlueprint {
-	near := f.spokesIn(b.Namespace)
-	all := f.requiring(b.Namespace)
-	versions := f.versionsOf(b.Namespace, b.Name)
+	near := f.SpokesIn(b.Namespace)
+	all := f.Requiring(b.Namespace)
+	versions := f.VersionsOf(b.Namespace, b.Name)
 	out := &apisv1.ClusterBlueprint{Metadata: metaOf(b), Latest: b.Status.LatestRevision, Rollout: f.rollingOut(b),
 		Revisions: make([]apisv1.ClusterBlueprintRevision, len(versions)), Clusters: []apisv1.BlueprintCluster{}}
 	settings := settingNumbers{}
@@ -153,11 +97,11 @@ func (f *fleet) showBlueprint(b *v1beta1.ClusterBlueprint) *apisv1.ClusterBluepr
 	out.Unpublished.Spec = f.showBlueprintSpec(b.Namespace, b.Spec, settings)
 	for i := range near {
 		sc := &near[i]
-		if !follows(sc, b.Name) {
+		if !kvfleet.Follows(sc, b.Name) {
 			continue
 		}
 		c := apisv1.BlueprintCluster{Name: sc.Name, Pinned: sc.Spec.BlueprintRef.Revision != "", Health: clusterHealth(sc)}
-		if at := on(sc); clusterrequires.VersionOf(b.Name, at) != "" {
+		if at := kvfleet.On(sc); clusterrequires.VersionOf(b.Name, at) != "" {
 			c.Revision = at
 		}
 		out.Clusters = append(out.Clusters, c)
@@ -171,7 +115,7 @@ func (f *fleet) showBlueprint(b *v1beta1.ClusterBlueprint) *apisv1.ClusterBluepr
 				continue
 			}
 			for i := range near {
-				if follows(&near[i], row.Blueprint) && reliesOn(&near[i], b.Name) {
+				if kvfleet.Follows(&near[i], row.Blueprint) && reliesOn(&near[i], b.Name) {
 					row.Clusters++
 				}
 			}
@@ -194,7 +138,7 @@ func clusterHealth(sc *v1beta1.SpokeCluster) string {
 // reliesOn is whether sc was matched, for the revision it is on, with a cluster of blueprint.
 func reliesOn(sc *v1beta1.SpokeCluster, blueprint string) bool {
 	return slices.ContainsFunc(sc.Status.Requirements, func(r v1beta1.SpokeClusterRequirement) bool {
-		return r.Revision == on(sc) && r.Blueprint == blueprint && len(r.Clusters) > 0
+		return r.Revision == kvfleet.On(sc) && r.Blueprint == blueprint && len(r.Clusters) > 0
 	})
 }
 
@@ -206,7 +150,7 @@ func blueprintOf(r *v1beta1.ClusterBlueprintRevision) string {
 // rollingOut is the rollout that is moving the clusters of b now: the last made, where there are several.
 func (f *fleet) rollingOut(b *v1beta1.ClusterBlueprint) string {
 	var last *v1beta1.ClusterRollout
-	for _, r := range f.rollouts {
+	for _, r := range f.Rollouts {
 		if t := r.Spec.TargetBlueprint; t == nil || t.Name != b.Name || r.Namespace != b.Namespace || r.Over() || r.DeletionTimestamp != nil {
 			continue
 		}
@@ -223,11 +167,11 @@ func (f *fleet) rollingOut(b *v1beta1.ClusterBlueprint) string {
 // newestOf is the newest revision of each blueprint in namespace, by the blueprint's name.
 func (f *fleet) newestOf(namespace string) []*v1beta1.ClusterBlueprintRevision {
 	var out []*v1beta1.ClusterBlueprintRevision
-	for _, b := range f.blueprints {
+	for _, b := range f.Blueprints {
 		if b.Namespace != namespace {
 			continue
 		}
-		if all := f.versionsOf(namespace, b.Name); len(all) > 0 {
+		if all := f.VersionsOf(namespace, b.Name); len(all) > 0 {
 			out = append(out, all[0])
 		}
 	}
@@ -242,20 +186,11 @@ func (f *fleet) requiredBy(b *v1beta1.ClusterBlueprint) []*v1beta1.ClusterBluepr
 	})
 }
 
-// breaks are the clusters that a rollout of revision to every cluster of blueprint would leave without what they require. The
-// clusters it would move are those that KubeVela's webhook counts: one that is pinned, or to be on revision already, is not.
+// breaks are the clusters that a rollout of revision to every cluster of blueprint would leave without what they require.
 func breaks(all clusterrequires.Fleet, blueprint, revision string) []apisv1.BlueprintBreak {
 	var out []apisv1.BlueprintBreak
-	for i := range all.Clusters {
-		sc := &all.Clusters[i]
-		if !follows(sc, blueprint) || sc.Spec.BlueprintRef.Revision != "" || sc.DeletionTimestamp != nil || sc.Assigned() == revision {
-			continue
-		}
-		for _, broken := range all.Broken(sc, blueprint, revision) {
-			if b := breakOf(all, broken); !slices.Contains(out, b) {
-				out = append(out, b)
-			}
-		}
+	for _, b := range kvfleet.Breaks(all, blueprint, revision) {
+		out = append(out, apisv1.BlueprintBreak(b))
 	}
 	return out
 }
@@ -299,7 +234,7 @@ func (n settingNumbers) of(plane string, values *runtime.RawExtension) map[strin
 // of each blueprint that requires b reads of r.
 func (f *fleet) blueprintFlows(b *v1beta1.ClusterBlueprint, r *v1beta1.ClusterBlueprintRevision, published planeRevisions) []apisv1.PlaneFlow {
 	out := published.readsAcross(b.Name, r, func(q v1beta1.ClusterBlueprintRequirement) *v1beta1.ClusterBlueprintRevision {
-		for _, v := range f.versionsOf(b.Namespace, q.Blueprint) {
+		for _, v := range f.VersionsOf(b.Namespace, q.Blueprint) {
 			if clusterrequires.InRange(q.Blueprint, v.Name, q.Version) {
 				return v
 			}
@@ -407,22 +342,22 @@ func (f *fleet) showPlane(p *v1beta1.ClusterPlane) *apisv1.ClusterPlane {
 		UsedBy: []apisv1.PlaneUse{}, Clusters: []apisv1.PlaneCluster{}}
 	own := map[string]bool{}
 	var newest *v1beta1.ClusterPlaneRevision
-	for _, r := range f.planes {
+	for _, r := range f.Planes {
 		if r.Namespace != p.Namespace || r.Name != kvtenancy.RevisionName(p.Name, r.Spec.Version) {
 			continue
 		}
 		own[r.Name] = true
 		out.Revisions = append(out.Revisions, apisv1.ClusterPlaneRevision{Name: r.Name, Version: r.Spec.Version, Created: r.CreationTimestamp, Spec: f.showPlaneSpec(p.Name, r.Spec.Plane)})
-		if newest == nil || byVersion(r.Spec.Version, newest.Spec.Version) > 0 {
+		if newest == nil || kvfleet.CompareVersions(r.Spec.Version, newest.Spec.Version) > 0 {
 			newest = r
 		}
 	}
 	out.Unpublished = apisv1.UnpublishedClusterPlane{ClusterSpecPublication: planePublication(p, newest, own), Spec: f.showPlaneSpec(p.Name, p.Spec)}
-	slices.SortFunc(out.Revisions, func(a, b apisv1.ClusterPlaneRevision) int { return byVersion(b.Version, a.Version) })
+	slices.SortFunc(out.Revisions, func(a, b apisv1.ClusterPlaneRevision) int { return kvfleet.CompareVersions(b.Version, a.Version) })
 
 	for _, newest := range f.newestOf(p.Namespace) {
 		blueprint := blueprintOf(newest)
-		for _, r := range f.versionsOf(p.Namespace, blueprint) {
+		for _, r := range f.VersionsOf(p.Namespace, blueprint) {
 			for _, x := range r.Spec.Blueprint.Planes {
 				if use := (apisv1.PlaneUse{Blueprint: blueprint, Revision: r.Name, Newest: r == newest, Plane: x.Ref.Revision}); x.Ref.Name == p.Name && !slices.Contains(out.UsedBy, use) {
 					out.UsedBy = append(out.UsedBy, use)
@@ -430,7 +365,7 @@ func (f *fleet) showPlane(p *v1beta1.ClusterPlane) *apisv1.ClusterPlane {
 			}
 		}
 	}
-	for _, sc := range f.spokesIn(p.Namespace) {
+	for _, sc := range f.SpokesIn(p.Namespace) {
 		for _, x := range sc.Status.Planes {
 			if at := (apisv1.PlaneCluster{Name: sc.Name, Revision: x.Revision}); own[x.Revision] && !slices.Contains(out.Clusters, at) {
 				out.Clusters = append(out.Clusters, at)

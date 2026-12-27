@@ -120,9 +120,9 @@ func (s *clusterInfraServiceImpl) planeOf(ctx context.Context, find func(*fleet)
 		return nil, err
 	}
 	var written v1beta1.ClusterPlaneSpec
-	if si := f.shared[client.ObjectKeyFromObject(sc)]; clusterrequires.IsShared(sc) && si != nil {
+	if si := f.Shared[client.ObjectKeyFromObject(sc)]; clusterrequires.IsShared(sc) && si != nil {
 		written = si.Spec.Plane.Plane()
-	} else if r := f.planes[types.NamespacedName{Namespace: sc.Namespace, Name: f.planeRevision(sc, p)}]; r != nil {
+	} else if r := f.Planes[types.NamespacedName{Namespace: sc.Namespace, Name: f.planeRevision(sc, p)}]; r != nil {
 		written = r.Spec.Plane
 	}
 	app, _, err := s.planeRun(ctx, sc, p, written)

@@ -30,6 +30,7 @@ import (
 	"k8s.io/utils/ptr"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
+	kvfleet "github.com/oam-dev/kubevela/pkg/oam/fleet"
 
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
@@ -44,8 +45,8 @@ func (s *clusterInfraServiceImpl) ListClusterPools(ctx context.Context) (*apisv1
 		return nil, err
 	}
 	out := &apisv1.ListClusterPoolsResponse{Pools: []*apisv1.ClusterPool{}}
-	for i := range f.pools {
-		out.Pools = append(out.Pools, f.showPool(&f.pools[i]))
+	for i := range f.Pools {
+		out.Pools = append(out.Pools, f.showPool(&f.Pools[i]))
 	}
 	slices.SortFunc(out.Pools, func(a, b *apisv1.ClusterPool) int { return byNameThenNamespace(a.Metadata, b.Metadata) })
 	return out, nil
@@ -64,11 +65,11 @@ func (s *clusterInfraServiceImpl) DetailClusterPool(ctx context.Context, namespa
 }
 
 func (f *fleet) findPool(namespace, name string) (*v1beta1.ClusterPool, error) {
-	i := slices.IndexFunc(f.pools, func(p v1beta1.ClusterPool) bool { return p.Namespace == namespace && p.Name == name })
+	i := slices.IndexFunc(f.Pools, func(p v1beta1.ClusterPool) bool { return p.Namespace == namespace && p.Name == name })
 	if i < 0 {
 		return nil, bcode.ErrNoSuchClusterPool
 	}
-	return &f.pools[i], nil
+	return &f.Pools[i], nil
 }
 
 func (s *clusterInfraServiceImpl) pool(ctx context.Context, namespace, name string) (*v1beta1.ClusterPool, error) {
@@ -89,9 +90,9 @@ func (s *clusterInfraServiceImpl) ClusterPoolGraph(ctx context.Context, namespac
 			return sc.Namespace == namespace && metav1.IsControlledBy(sc, pool)
 		}
 		var members []*v1beta1.SpokeCluster
-		for i := range f.spokes {
-			if member(&f.spokes[i]) {
-				members = append(members, &f.spokes[i])
+		for i := range f.Spokes {
+			if member(&f.Spokes[i]) {
+				members = append(members, &f.Spokes[i])
 			}
 		}
 		return func(o *v1beta1.SpokeCluster) bool {
@@ -107,12 +108,12 @@ func (f *fleet) showPool(p *v1beta1.ClusterPool) *apisv1.ClusterPool {
 		Spec: apisv1.ClusterPoolSpec{Replicas: p.Spec.Replicas, UpdateStrategy: p.Spec.UpdateStrategy, Template: apisv1.ClusterPoolTemplate{Spec: showSpec(p.Spec.Template.Spec)}},
 		Status: apisv1.ClusterPoolStatus{Replicas: st.Replicas, ReadyReplicas: st.ReadyReplicas, DesiredReplicas: st.DesiredReplicas, OutdatedReplicas: st.OutdatedReplicas,
 			Metrics: st.Metrics, LastScaleTime: st.LastScaleTime, Message: st.Message, Requirements: st.Requirements},
-		Shared: f.requiring(p.Namespace).Uses(p.Spec.Template.Spec.Shared, nil),
+		Shared: f.Requiring(p.Namespace).Uses(p.Spec.Template.Spec.Shared, nil),
 	}
 	for _, m := range st.Members {
 		member := apisv1.ClusterPoolMember{ClusterPoolMember: m}
-		if i := slices.IndexFunc(f.spokes, func(sc v1beta1.SpokeCluster) bool { return sc.Namespace == p.Namespace && sc.Name == m.Name }); i >= 0 {
-			member.Revision = on(&f.spokes[i])
+		if i := slices.IndexFunc(f.Spokes, func(sc v1beta1.SpokeCluster) bool { return sc.Namespace == p.Namespace && sc.Name == m.Name }); i >= 0 {
+			member.Revision = kvfleet.On(&f.Spokes[i])
 		}
 		out.Status.Members = append(out.Status.Members, member)
 	}
@@ -158,8 +159,8 @@ func (f *fleet) replacesClusters(pool *v1beta1.ClusterPool, next *v1beta1.Cluste
 // changed in place, and which shared infrastructure stands for each name that is read.
 func (f *fleet) making(pool *v1beta1.ClusterPool, spec v1beta1.SpokeClusterSpec) map[string]interface{} {
 	revisions := []*v1beta1.ClusterBlueprintRevision{f.revisionFor(pool)}
-	for i := range f.spokes {
-		if sc := &f.spokes[i]; metav1.IsControlledBy(sc, pool) {
+	for i := range f.Spokes {
+		if sc := &f.Spokes[i]; metav1.IsControlledBy(sc, pool) {
 			revisions = append(revisions, f.revisionOf(sc))
 		}
 	}

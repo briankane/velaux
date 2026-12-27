@@ -49,6 +49,7 @@ import (
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	velatypes "github.com/oam-dev/kubevela/apis/types"
+	kvfleet "github.com/oam-dev/kubevela/pkg/oam/fleet"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
@@ -152,7 +153,7 @@ func (w writtenPlane) newest(ctx context.Context, cli client.Client) (*newestSpe
 			continue
 		}
 		out.has[r.Spec.Version] = true
-		if out.spec == nil || byVersion(r.Spec.Version, out.version) > 0 {
+		if out.spec == nil || kvfleet.CompareVersions(r.Spec.Version, out.version) > 0 {
 			out.spec, out.version, out.hash = planeAsWritten(&r), r.Spec.Version, r.Spec.Hash
 		}
 	}
@@ -189,7 +190,7 @@ func (w writtenBlueprint) newest(ctx context.Context, cli client.Client) (*newes
 			continue
 		}
 		out.has[r.Spec.Version] = true
-		if out.spec == nil || byVersion(r.Spec.Version, out.version) > 0 {
+		if out.spec == nil || kvfleet.CompareVersions(r.Spec.Version, out.version) > 0 {
 			out.spec, out.version, out.hash = blueprintAsWritten(&r, w.Spec), r.Spec.Version, r.Spec.Hash
 		}
 	}

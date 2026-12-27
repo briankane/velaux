@@ -346,8 +346,3 @@ func TestStartARollout(t *testing.T) {
 	isCode(t, bcode.ErrSpokeClusterRefused, err)
 	assert.Contains(t, err.(*bcode.Bcode).Message, "others require clusters")
 }
-
-func TestTheNameOfARolloutFits(t *testing.T) {
-	name := rolloutName(apisv1.StartClusterRolloutRequest{TargetBlueprint: &v1beta1.ClusterRolloutTarget{Name: strings.Repeat("a", 49) + "-b"}})
-	assert.Equal(t, strings.Repeat("a", 49)+"-", name)
-}

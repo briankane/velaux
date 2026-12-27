@@ -21,7 +21,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"slices"
 	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -32,38 +31,37 @@ import (
 	wfTypesv1alpha1 "github.com/kubevela/pkg/apis/oam/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	velatypes "github.com/oam-dev/kubevela/apis/types"
+	kvfleet "github.com/oam-dev/kubevela/pkg/oam/fleet"
 
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
 
 func (s *clusterInfraServiceImpl) ListClusterRolloutStrategies(ctx context.Context) (*apisv1.ListClusterRolloutStrategiesResponse, error) {
-	var strategies v1beta1.ClusterRolloutStrategyList
-	var rollouts v1beta1.ClusterRolloutList
-	for _, l := range []client.ObjectList{&strategies, &rollouts} {
-		if err := s.KubeClient.List(ctx, l); err != nil {
-			return nil, clusterInfraError(err)
-		}
+	strategies, err := kvfleet.ListStrategies(ctx, s.KubeClient, "")
+	if err != nil {
+		return nil, clusterInfraError(err)
 	}
-	out := &apisv1.ListClusterRolloutStrategiesResponse{Strategies: []*apisv1.ClusterRolloutStrategy{}}
-	for i := range strategies.Items {
-		out.Strategies = append(out.Strategies, showStrategy(&strategies.Items[i], rollouts.Items))
+	out := &apisv1.ListClusterRolloutStrategiesResponse{Strategies: make([]*apisv1.ClusterRolloutStrategy, 0, len(strategies))}
+	for _, st := range strategies {
+		out.Strategies = append(out.Strategies, strategyOf(st))
 	}
-	slices.SortFunc(out.Strategies, func(a, b *apisv1.ClusterRolloutStrategy) int { return byNameThenNamespace(a.Metadata, b.Metadata) })
 	return out, nil
 }
 
 func (s *clusterInfraServiceImpl) DetailClusterRolloutStrategy(ctx context.Context, namespace, name string) (*apisv1.ClusterRolloutStrategy, error) {
-	of, err := s.strategy(ctx, namespace, name)
+	st, err := kvfleet.GetStrategy(ctx, s.KubeClient, namespace, name)
 	if err != nil {
-		return nil, err
+		return nil, fleetError(err, clusterInfraError)
 	}
-	out, err := s.used(ctx, of)
-	if err != nil {
-		return nil, err
-	}
-	out.Editable = s.mayUpdate(ctx) && s.hubLetsChange(ctx, of) == nil
+	out := strategyOf(st)
+	out.Editable = s.mayUpdate(ctx) && s.hubLetsChange(ctx, &v1beta1.ClusterRolloutStrategy{ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: name}}) == nil
 	return out, nil
+}
+
+func strategyOf(st *kvfleet.Strategy) *apisv1.ClusterRolloutStrategy {
+	return &apisv1.ClusterRolloutStrategy{Metadata: apisv1.FleetMeta(st.Metadata), Description: st.Description, Steps: rolloutSteps(st.Steps),
+		Rollouts: st.Rollouts, LastUsed: st.LastUsed, Running: st.Running, Waiting: st.Waiting}
 }
 
 func (s *clusterInfraServiceImpl) ClusterRolloutStrategySteps(ctx context.Context, namespace, name string) (*apisv1.ClusterRolloutStrategySteps, error) {
@@ -106,9 +104,9 @@ func (s *clusterInfraServiceImpl) CreateClusterRolloutStrategy(ctx context.Conte
 // stepsOfRollout is what a rollout runs or, before it starts, is to run. A copy shows what they are given, so it is for whoever
 // may change the rollout.
 func (s *clusterInfraServiceImpl) stepsOfRollout(ctx context.Context, namespace, name string) ([]wfTypesv1alpha1.WorkflowStep, error) {
-	ro, err := s.rollout(ctx, namespace, name)
-	if err != nil {
-		return nil, err
+	ro := &v1beta1.ClusterRollout{}
+	if err := s.KubeClient.Get(ctx, types.NamespacedName{Namespace: namespace, Name: name}, ro); err != nil {
+		return nil, clusterRolloutError(err)
 	}
 	if err := s.hubLetsChange(ctx, ro); err != nil {
 		return nil, clusterRolloutError(err)
@@ -164,9 +162,9 @@ func (s *clusterInfraServiceImpl) DeleteClusterRolloutStrategy(ctx context.Conte
 	if err != nil {
 		return err
 	}
-	used, err := s.used(ctx, of)
+	used, err := kvfleet.GetStrategy(ctx, s.KubeClient, namespace, name)
 	if err != nil {
-		return err
+		return fleetError(err, clusterInfraError)
 	}
 	if len(used.Waiting) > 0 {
 		return bcode.ErrClusterRolloutStrategyInUse.SetMessage(bcode.ErrClusterRolloutStrategyInUse.Message + ": " + strings.Join(used.Waiting, ", "))
@@ -185,43 +183,9 @@ func (s *clusterInfraServiceImpl) strategy(ctx context.Context, namespace, name 
 	return of, nil
 }
 
-// used is a strategy with the rollouts that went by it.
-func (s *clusterInfraServiceImpl) used(ctx context.Context, of *v1beta1.ClusterRolloutStrategy) (*apisv1.ClusterRolloutStrategy, error) {
-	var rollouts v1beta1.ClusterRolloutList
-	if err := s.KubeClient.List(ctx, &rollouts, client.InNamespace(of.Namespace)); err != nil {
-		return nil, clusterInfraError(err)
-	}
-	return showStrategy(of, rollouts.Items), nil
-}
-
 // hubLetsChange is nil where Kubernetes lets the person asking change of. It is tried, and nothing is changed.
 func (s *clusterInfraServiceImpl) hubLetsChange(ctx context.Context, of client.Object) error {
 	return s.KubeClient.Patch(ctx, of.DeepCopyObject().(client.Object), client.RawPatch(types.MergePatchType, []byte("{}")), client.DryRunAll)
-}
-
-// showStrategy leaves out what the steps are given, which can be a password.
-func showStrategy(of *v1beta1.ClusterRolloutStrategy, rollouts []v1beta1.ClusterRollout) *apisv1.ClusterRolloutStrategy {
-	out := &apisv1.ClusterRolloutStrategy{Metadata: metaOf(of), Description: of.Spec.Description, Steps: showSteps(of.Spec.Workflow.Steps)}
-	for i := range rollouts {
-		ro := &rollouts[i]
-		if ro.Namespace != of.Namespace || ro.Spec.StrategyRef == nil || ro.Spec.StrategyRef.Name != of.Name {
-			continue
-		}
-		out.Rollouts++
-		if out.LastUsed == nil || out.LastUsed.Before(&ro.CreationTimestamp) {
-			out.LastUsed = &ro.CreationTimestamp
-		}
-		switch {
-		case ro.Over() || ro.DeletionTimestamp != nil:
-		case ro.Status.StartTime == nil:
-			out.Waiting = append(out.Waiting, ro.Name)
-		default:
-			out.Running = append(out.Running, ro.Name)
-		}
-	}
-	slices.Sort(out.Waiting)
-	slices.Sort(out.Running)
-	return out
 }
 
 // stepsTo is steps as the workflow editor has them, with what each is given.

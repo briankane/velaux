@@ -156,8 +156,8 @@ func (s *clusterInfraServiceImpl) ClusterSetup(ctx context.Context, of ClusterSe
 		if err != nil {
 			return nil, err
 		}
-		for i := range f.pools {
-			pool := &f.pools[i]
+		for i := range f.Pools {
+			pool := &f.Pools[i]
 			if reads := f.readsOfShared(pool, name); pool.Namespace == namespace && len(reads) > 0 {
 				waits := pool.Spec.UpdateStrategy != nil && pool.Spec.UpdateStrategy.Type == v1beta1.PoolOnDelete
 				out.ReadBy = append(out.ReadBy, apisv1.SharedInfrastructureReader{Pool: pool.Name, Reads: reads, Waits: waits})
