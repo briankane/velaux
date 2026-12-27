@@ -33,16 +33,14 @@ import (
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 )
 
-// compositionClient is a fake cluster holding objects as written: the
-// ResourceTracker stays unstructured, as a KubeVela with compositions serves
-// fields this module's types do not have.
+// compositionClient is a fake cluster holding the shop Application and objs.
 func compositionClient(t *testing.T, objs ...client.Object) client.Client {
 	t.Helper()
 	s := runtime.NewScheme()
 	require.NoError(t, clientgoscheme.AddToScheme(s))
-	s.AddKnownTypes(v1beta1.SchemeGroupVersion, &v1beta1.Application{}, &v1beta1.ApplicationList{})
-	metav1.AddToGroupVersion(s, v1beta1.SchemeGroupVersion)
-	return fake.NewClientBuilder().WithScheme(s).WithObjects(objs...).Build()
+	require.NoError(t, v1beta1.AddToScheme(s))
+	app := &v1beta1.Application{ObjectMeta: metav1.ObjectMeta{Namespace: shopKey.Namespace, Name: shopKey.Name}}
+	return fake.NewClientBuilder().WithScheme(s).WithObjects(append(objs, app)...).Build()
 }
 
 func tracker(t *testing.T, doc string) *unstructured.Unstructured {
@@ -57,7 +55,7 @@ var shopKey = types.NamespacedName{Namespace: "team-a", Name: "shop"}
 // A composition's parts are read from the Application's root tracker, with
 // what they record and observe; their properties, outputs and Secrets never.
 func TestCompositionPartsFromTheTracker(t *testing.T) {
-	rt := tracker(t, `{"apiVersion":"core.oam.dev/v1beta1","kind":"ResourceTracker","metadata":{"name":"shop-team-a"},
+	rt := tracker(t, `{"apiVersion":"core.oam.dev/v1beta1","kind":"ResourceTracker","metadata":{"name":"shop-team-a","labels":{"app.oam.dev/name":"shop","app.oam.dev/namespace":"team-a"}},
 	"spec":{"type":"root","compositions":[
 		{"path":"orders","type":"shop-db","settled":true,"healthy":true,"children":[{"name":"db"},{"name":"user"}],
 		 "properties":{"name":"orders"},"outputs":{"host":"h"}},
@@ -83,12 +81,16 @@ func TestCompositionPartsFromTheTracker(t *testing.T) {
 	require.True(t, user.DriftHeld)
 }
 
-// No tracker, or one from a KubeVela without compositions, has no parts.
+// No Application, no tracker, or one from a KubeVela without compositions,
+// has no parts.
 func TestCompositionPartsWithoutCompositions(t *testing.T) {
-	parts, err := compositionParts(context.Background(), compositionClient(t), shopKey)
+	parts, err := compositionParts(context.Background(), compositionClient(t), types.NamespacedName{Namespace: "team-a", Name: "gone"})
 	require.NoError(t, err)
 	require.Empty(t, parts)
-	rt := tracker(t, `{"apiVersion":"core.oam.dev/v1beta1","kind":"ResourceTracker","metadata":{"name":"shop-team-a"},"spec":{"type":"root"}}`)
+	parts, err = compositionParts(context.Background(), compositionClient(t), shopKey)
+	require.NoError(t, err)
+	require.Empty(t, parts)
+	rt := tracker(t, `{"apiVersion":"core.oam.dev/v1beta1","kind":"ResourceTracker","metadata":{"name":"shop-team-a","labels":{"app.oam.dev/name":"shop","app.oam.dev/namespace":"team-a"}},"spec":{"type":"root"}}`)
 	parts, err = compositionParts(context.Background(), compositionClient(t, rt), shopKey)
 	require.NoError(t, err)
 	require.Empty(t, parts)
