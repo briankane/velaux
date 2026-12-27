@@ -190,7 +190,7 @@ func (f *fleet) requiredBy(b *v1beta1.ClusterBlueprint) []*v1beta1.ClusterBluepr
 func breaks(all clusterrequires.Fleet, blueprint, revision string) []apisv1.BlueprintBreak {
 	var out []apisv1.BlueprintBreak
 	for _, b := range kvfleet.Breaks(all, blueprint, revision) {
-		out = append(out, apisv1.BlueprintBreak(b))
+		out = append(out, apisv1.BlueprintBreak{Cluster: b.Cluster, Kind: b.Kind, Blueprint: b.Blueprint, Version: b.Version})
 	}
 	return out
 }

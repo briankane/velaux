@@ -17,6 +17,7 @@ import {
   readiness,
   targeting,
   breaksOf,
+  lostBy,
   planeChanges,
   requirementState,
   revisionOn,
@@ -110,6 +111,10 @@ describe('what a new rollout is for', () => {
       { b: b('edge', 'ap'), revision: 'edge-v2' },
     ];
     expect(breaksOf(picked).map((x) => `${x.cluster}:${x.of}`)).to.eql(['eu:data', 'us:llm']);
+    expect(lostBy(undefined, picked), 'until the preview is there').to.eql(breaksOf(picked));
+    expect(lostBy({ changes: [] }, picked), 'the preview is newer').to.eql([]);
+    const [lost] = lostBy({ changes: [], breaks: [{ cluster: 'eu', requires: 'data', version: '<2' }] }, picked);
+    expect(`${lost.cluster}:${lost.of}:${lost.version}`).to.equal('eu:data:<2');
   });
 });
 

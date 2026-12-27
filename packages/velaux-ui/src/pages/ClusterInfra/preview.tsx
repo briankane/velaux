@@ -41,7 +41,7 @@ export function usePreview(namespace: string | undefined, targets: BlueprintRef[
 
 // Preview is how many clusters a rollout replaces, updates and leaves, and which.
 export const Preview = (props: { of: ReturnType<typeof usePreview>; namespace?: string }) => {
-  const { changes, failure } = props.of || {};
+  const { changes, failure, lossesUnknown } = props.of || {};
   if (failure) {
     return <div className="op-notice ci-notice tone-failed">{failure}</div>;
   }
@@ -94,6 +94,12 @@ export const Preview = (props: { of: ReturnType<typeof usePreview>; namespace?: 
               : say('{{count}} clusters will be replaced.', { count: replaced })}
           </strong>{' '}
           {t('Data on them will be lost.')}
+        </div>
+      )}
+      {lossesUnknown && (
+        <div className="op-line tone-suspended ci-in-dialog" data-unknown="losses">
+          <strong>{t('Could not check which applications would lose a plane they need.')}</strong>{' '}
+          {t('KubeVela checks when the rollout starts.')}
         </div>
       )}
     </div>
