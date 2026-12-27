@@ -155,7 +155,7 @@ func (o *operationServiceImpl) DetailOperation(ctx context.Context, appName, env
 	o.fillMay(ctx, base)
 	base.Loops = o.loops(ctx, &base.Operation)
 	base.TargetAlias = o.tenantAlias(ctx, &base.Operation)
-	base.ManagedFields = nil
+	base.ManagedFields, base.Status.Definitions = nil, nil
 	return base, nil
 }
 
@@ -394,7 +394,8 @@ func (o *operationServiceImpl) fillListed(ctx context.Context, listed []*apisv1.
 // summarise leaves out of op what only its own page shows.
 func summarise(op *v2alpha1.Operation) {
 	op.ManagedFields = nil
-	op.Status.Template, op.Status.ChildTemplates, op.Status.Resolved, op.Status.Attempts = nil, nil, nil, nil
+	op.Status.Template, op.Status.ChildTemplates, op.Status.Definitions = nil, nil, nil
+	op.Status.Resolved, op.Status.Attempts = nil, nil
 	for i := range op.Status.Workflows {
 		w := &op.Status.Workflows[i]
 		w.Sources, w.Children, w.StepAttempts = nil, nil, nil

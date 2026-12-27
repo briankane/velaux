@@ -280,6 +280,20 @@ func TestListOperations(t *testing.T) {
 	})
 }
 
+func TestTheDefinitionsAnOperationKeepsAreNotSent(t *testing.T) {
+	op := anOperation("shop", "in-prod", databaseOf("payments"), v2alpha1.OperationPhaseSucceeded)
+	op.Status.Definitions = &v2alpha1.OperationDefinitions{}
+	op.Status.Definitions.Data = "a great deal of CUE"
+	h := operationsHub(t, personMay{}, []string{"shop"}, op)
+	listed, err := h.svc.ListOperations(signedInAs("niamh", ""), apisv1.ListOperationOptions{Project: "shop"})
+	require.NoError(t, err)
+	require.Len(t, listed.Operations, 1)
+	assert.Nil(t, listed.Operations[0].Status.Definitions)
+	one, err := h.svc.DetailOperation(signedInAs("niamh", "shop"), "payments", "prod", "in-prod")
+	require.NoError(t, err)
+	assert.Nil(t, one.Status.Definitions)
+}
+
 func TestAListedOperationSaysWhereItIs(t *testing.T) {
 	h := operationsHub(t, personMay{}, []string{"tills"},
 		anOperation("shared", "in-green", databaseOf("till-green"), v2alpha1.OperationPhaseRunning),
