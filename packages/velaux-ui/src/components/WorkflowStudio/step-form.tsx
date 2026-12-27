@@ -120,7 +120,7 @@ class StepForm extends Component<Props, State> {
   expressionContext = (): ExpressionContext | undefined => {
     const appName = this.appName();
     if (!appName) {
-      return undefined;
+      return this.context?.expressions;
     }
     return {
       appName,

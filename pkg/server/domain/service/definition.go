@@ -905,7 +905,7 @@ func renderUIParameter(key, label string, property *openapi3.SchemaRef, required
 	parameter.Validate.Min = property.Value.Min
 	parameter.Validate.MinLength = property.Value.MinLength
 	parameter.Validate.Pattern = property.Value.Pattern
-	parameter.Validate.Required = slices.Contains(required, property.Value.Title) && needsInput(property.Value)
+	parameter.Validate.Required = slices.Contains(required, key) && needsInput(property.Value)
 	parameter.Validate.Immutable = isImmutable(property.Value)
 	parameter.Sort = 100
 	return &parameter

@@ -71,4 +71,6 @@ export interface ControllerCapabilities {
   globalSharedWorkflows: boolean;
   // operations is whether it runs Operations. Undefined is not known yet.
   operations?: boolean;
+  // clusterInfrastructure is whether it sets clusters up from blueprints. Undefined is not known yet.
+  clusterInfrastructure?: boolean;
 }

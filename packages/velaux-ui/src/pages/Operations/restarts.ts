@@ -157,3 +157,7 @@ export function messageOf(op: Operation): string {
     ? message
     : sentence(message);
 }
+
+// clusterMessage is KubeVela's word on one cluster's run, empty where the Operation's own message already says it.
+export const clusterMessage = (op: Operation, w: OperationWorkflow): string =>
+  w.message && !op.status.message?.includes(w.message) ? sentence(w.message) : '';
