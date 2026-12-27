@@ -198,11 +198,11 @@ var _ = Describe("Test rbac service", func() {
 
 		roles, err := rbacService.ListRole(context.TODO(), "init-test", 0, 0)
 		Expect(err).Should(BeNil())
-		Expect(roles.Total).Should(BeEquivalentTo(int64(3)))
+		Expect(roles.Total).Should(BeEquivalentTo(int64(4)))
 
 		policies, err := rbacService.ListPermissions(context.TODO(), "init-test")
 		Expect(err).Should(BeNil())
-		Expect(len(policies)).Should(BeEquivalentTo(int64(15)))
+		Expect(len(policies)).Should(BeEquivalentTo(int64(16)))
 	})
 
 	It("Test UpdatePermission", func() {

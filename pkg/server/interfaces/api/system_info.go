@@ -19,8 +19,14 @@ package api
 import (
 	restfulspec "github.com/emicklei/go-restful-openapi/v2"
 	"github.com/emicklei/go-restful/v3"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/oam-dev/kubevela/apis/types"
+	"github.com/oam-dev/kubevela/pkg/access/roles"
 
 	"github.com/kubevela/velaux/pkg/server/domain/service"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
 	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
@@ -28,6 +34,8 @@ import (
 type systemInfo struct {
 	SystemInfoService service.SystemInfoService `inject:""`
 	RbacService       service.RBACService       `inject:""`
+	Store             datastore.DataStore       `inject:"datastore"`
+	ServerClient      client.Client             `inject:"serverKubeClient"`
 	// Mode is what this VelaUX serves, hub or portal, for the UI to read.
 	Mode string
 }
@@ -54,6 +62,14 @@ func (u systemInfo) GetWebServiceRoute() *restful.WebService {
 		Writes(apis.SystemInfoResponse{}))
 
 	// Post
+	ws.Route(ws.GET("/tenancy").To(u.getTenancy).
+		Doc("how projects are kept, and what moving them onto Tenants reported").
+		Metadata(restfulspec.KeyOpenAPITags, tags).
+		Filter(u.RbacService.CheckPerm("systemSetting", "update")).
+		Returns(200, "OK", apis.TenancyResponse{}).
+		Returns(400, "Bad Request", bcode.Bcode{}).
+		Writes(apis.TenancyResponse{}))
+
 	ws.Route(ws.PUT("/").To(u.updateSystemInfo).
 		Metadata(restfulspec.KeyOpenAPITags, tags).
 		Reads(apis.SystemInfoRequest{}).
@@ -118,6 +134,7 @@ func (u systemInfo) getSystemInfo(req *restful.Request, res *restful.Response) {
 		return
 	}
 	info.Mode = u.Mode
+	_, info.Tenancy = u.Store.(*tenancy.Store)
 	if err := res.WriteEntity(info); err != nil {
 		bcode.ReturnError(req, res, err)
 		return
@@ -148,5 +165,35 @@ func (u systemInfo) updateSystemInfo(req *restful.Request, res *restful.Response
 	if err := res.WriteEntity(info); err != nil {
 		bcode.ReturnError(req, res, err)
 		return
+	}
+}
+
+func (u systemInfo) getTenancy(req *restful.Request, res *restful.Response) {
+	out := apis.TenancyResponse{}
+	if ts, on := u.Store.(*tenancy.Store); on {
+		out.Enabled = true
+		m, err := tenancy.ReadMigration(req.Request.Context(), u.ServerClient, types.DefaultKubeVelaNS)
+		if err != nil {
+			bcode.ReturnError(req, res, err)
+			return
+		}
+		if m != nil {
+			out.MigratedAt, out.Tenants, out.Projects, out.Report = &m.Time, m.Tenants, m.Projects, m.Report
+		}
+		if out.InNoProject, err = ts.InNoProject(req.Request.Context()); err != nil {
+			bcode.ReturnError(req, res, err)
+			return
+		}
+		ws, err := roles.WildcardHolders(req.Request.Context(), u.ServerClient)
+		if err != nil {
+			bcode.ReturnError(req, res, err)
+			return
+		}
+		for _, w := range ws {
+			out.Wildcards = append(out.Wildcards, apis.TenancyWildcard{Role: w.Role, Holders: w.Holders})
+		}
+	}
+	if err := res.WriteEntity(out); err != nil {
+		bcode.ReturnError(req, res, err)
 	}
 }

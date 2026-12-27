@@ -5,6 +5,7 @@ export type SpecStep = {
   dependsOn?: string[] | null;
   inputs?: Array<{ from: string }> | null;
   outputs?: Array<{ name: string }> | null;
+  forEach?: { from?: string };
 };
 
 export type StepEdge = { from: string; to: string };
@@ -18,7 +19,7 @@ export function runMode(recordMode?: string, workflowMode?: string): 'StepByStep
 
 // stepEdges joins each step to the steps it waits on: the one before it in
 // StepByStep mode, those it names in dependsOn, and those whose outputs feed
-// its inputs. An edge a longer path already implies is left out.
+// its inputs or its loop's items. An edge a longer path already implies is left out.
 export function stepEdges(steps: Array<{ name: string }>, spec: SpecStep[] | undefined, mode: string): StepEdge[] {
   const names = steps.map((s) => s.name);
   const known = new Set(names);
@@ -34,8 +35,8 @@ export function stepEdges(steps: Array<{ name: string }>, spec: SpecStep[] | und
     }
     const s = specOf.get(name);
     (s?.dependsOn || []).forEach((d) => deps.add(d));
-    (s?.inputs || []).forEach((input) => {
-      const from = producer.get(input.from);
+    [...(s?.inputs || []), s?.forEach].forEach((read) => {
+      const from = read?.from && producer.get(read.from);
       if (from) {
         deps.add(from);
       }

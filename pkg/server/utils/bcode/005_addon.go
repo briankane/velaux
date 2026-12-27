@@ -101,6 +101,10 @@ var (
 
 	// ErrAddonCredentialInvalid means the properties fail the template's checks
 	ErrAddonCredentialInvalid = NewBcode(400, 50029, "")
+
+	// ErrAddonUpgradeNotHeld means the addon has no upgrade left to cancel: it
+	// went ahead, or there was none.
+	ErrAddonUpgradeNotHeld = NewBcode(400, 50030, "the upgrade can't be cancelled any more, as it is not waiting")
 )
 
 // isGithubRateLimit check if error is github rate limit

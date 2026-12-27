@@ -6,6 +6,8 @@ export interface Project {
   createTime?: string;
   updateTime?: string;
   owner?: NameAlias;
+  // tenant is the Tenant the project is in, with Tenants on.
+  tenant?: NameAlias;
 }
 
 export interface ProjectBaseCreate {
@@ -13,6 +15,7 @@ export interface ProjectBaseCreate {
   alias?: string;
   description?: string;
   owner?: string;
+  tenant?: string;
 }
 
 export interface ProjectDetail {

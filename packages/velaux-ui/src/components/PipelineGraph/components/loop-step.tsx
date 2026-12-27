@@ -4,6 +4,7 @@ import { BsArrowRepeat, BsDashSquare, BsPlusSquare } from 'react-icons/bs';
 
 import type { WorkflowStepStatus } from '@velaux/data';
 import i18n from '../../../i18n';
+import type { Tone } from '../../StatusBadge';
 import { StatusBadge } from '../../StatusBadge';
 import { Translation } from '../../Translation';
 
@@ -19,7 +20,21 @@ type LoopStepProps = {
   onToggle: () => void;
   // lane draws one item's passes: a card, or a group's steps as a graph.
   lane: (lane: Lane<WorkflowStepStatus>) => React.ReactNode;
+  badge?: (step: WorkflowStepStatus) => { tone: Tone; label: string };
+  marks?: (step: WorkflowStepStatus) => React.ReactNode;
+  selected?: string;
+  onSelect?: () => void;
 };
+
+// mostLanes is how many items a loop draws one by one. A longer one stays closed, and shows how many are in each state.
+export const mostLanes = 20;
+
+const counted: Array<[Tone, string]> = [
+  ['failed', 'failed'],
+  ['progressing', 'running'],
+  ['healthy', 'done'],
+  ['neutral', 'not started'],
+];
 
 const modeLabel = (mode?: string) => (mode === 'DAG' ? 'All at once' : 'One at a time');
 
@@ -28,13 +43,21 @@ const modeLabel = (mode?: string) => (mode === 'DAG' ? 'All at once' : 'One at a
 // holding its passes. Items run one at a time are joined in order.
 export const LoopStep = (props: LoopStepProps) => {
   const { step, lanes, width, open, onToggle, lane } = props;
-  const status = stepStatus(step);
+  const status = props.badge ? props.badge(step) : stepStatus(step);
+  const marks = props.marks?.(step);
+  const many = lanes.length > mostLanes;
   const progress = loopProgress(lanes);
   const inOrder = step.loop?.mode !== 'DAG';
   const label = step.alias || step.name;
   return (
     <div
-      className={classNames('step', 'group', 'loop', `tone-${status.tone}`, { open, pending: !step.phase })}
+      className={classNames('step', 'group', 'loop', `tone-${status.tone}`, {
+        open,
+        pending: !step.phase || step.phase === 'skipped',
+        selectable: !!props.onSelect,
+        selected: !!step.id && props.selected === step.id,
+      })}
+      onClick={props.onSelect}
       style={open ? undefined : { width: width + 120 + 'px' }}
     >
       <div className="step-group-head">
@@ -42,17 +65,19 @@ export const LoopStep = (props: LoopStepProps) => {
           <BsArrowRepeat />
           <Translation>Loop</Translation>
         </span>
-        <button
-          type="button"
-          className="step-group-toggle"
-          title={i18n.t(open ? 'Show a summary' : 'Show each item').toString()}
-          onClick={(event) => {
-            event.stopPropagation();
-            onToggle();
-          }}
-        >
-          {open ? <BsDashSquare /> : <BsPlusSquare />}
-        </button>
+        {!many && (
+          <button
+            type="button"
+            className="step-group-toggle"
+            title={i18n.t(open ? 'Show a summary' : 'Show each item').toString()}
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggle();
+            }}
+          >
+            {open ? <BsDashSquare /> : <BsPlusSquare />}
+          </button>
+        )}
       </div>
       <div className="step-name" title={label}>
         {label}
@@ -65,6 +90,7 @@ export const LoopStep = (props: LoopStepProps) => {
         </span>
         <StatusBadge tone={status.tone} label={status.label} />
       </div>
+      {marks && <div className="step-marks">{marks}</div>}
       {lanes.length === 0 && (
         <div className="step-caption">
           <Translation>The items are known once the loop starts</Translation>
@@ -73,12 +99,24 @@ export const LoopStep = (props: LoopStepProps) => {
       {!open && lanes.length > 0 && (
         <>
           <div className="loop-segments">
-            {progress.segments.map((s, i) => (
-              <div key={i} className={classNames('loop-segment', `tone-${s.tone}`)} title={s.label}>
-                <span className="loop-segment-bar" />
-                <span className="loop-segment-label">{s.label}</span>
-              </div>
-            ))}
+            {many
+              ? counted
+                  .map(([tone, word]) => ({ tone, word, n: progress.segments.filter((s) => s.tone === tone).length }))
+                  .filter((c) => c.n > 0)
+                  .map((c) => (
+                    <div key={c.tone} className={`loop-segment counted tone-${c.tone}`} style={{ flexGrow: c.n }}>
+                      <span className="loop-segment-bar" />
+                      <span className="loop-segment-label">
+                        {c.n} {i18n.t(c.word).toString()}
+                      </span>
+                    </div>
+                  ))
+              : progress.segments.map((s, i) => (
+                  <div key={i} className={classNames('loop-segment', `tone-${s.tone}`)} title={s.label}>
+                    <span className="loop-segment-bar" />
+                    <span className="loop-segment-label">{s.label}</span>
+                  </div>
+                ))}
           </div>
           <div className="step-caption">
             {progress.done} {i18n.t('of').toString()} {progress.total} {i18n.t('done').toString()}

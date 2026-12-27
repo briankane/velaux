@@ -32,12 +32,15 @@ import (
 	corev1 "k8s.io/api/core/v1"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/common"
+	corev1alpha1 "github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/apis/types"
+	"github.com/oam-dev/kubevela/pkg/accessrules"
 	"github.com/oam-dev/kubevela/pkg/addon"
 	"github.com/oam-dev/kubevela/pkg/config"
 	velacommon "github.com/oam-dev/kubevela/pkg/utils/common"
 	"github.com/oam-dev/kubevela/pkg/utils/schema"
+	querytypes "github.com/oam-dev/kubevela/pkg/utils/types"
 
 	pluginTypes "github.com/kubevela/velaux/pkg/plugin/types"
 	"github.com/kubevela/velaux/pkg/server/domain/model"
@@ -165,6 +168,8 @@ type AddonInfo struct {
 // ListEnabledAddonResponse defines the format for enabled addon list response
 type ListEnabledAddonResponse struct {
 	EnabledAddons []*AddonBaseStatus `json:"enabledAddons"`
+	// RemovingAddons are being removed. What they installed may all be there still, but nothing new is to rely on it.
+	RemovingAddons []*AddonBaseStatus `json:"removingAddons,omitempty"`
 }
 
 // AddonBaseStatus addon base status
@@ -176,6 +181,32 @@ type AddonBaseStatus struct {
 	// ManagedBy is the Application whose addon component installed the addon;
 	// the addon is enabled, upgraded and disabled there, not here.
 	ManagedBy *AddonManager `json:"managedBy,omitempty"`
+	// Removal is how its removal stands, once somebody has disabled it. A list of addons leaves out canOpen.
+	Removal *Removal `json:"removal,omitempty"`
+	// Upgrade is how its upgrade stands while that waits for an Operation. A list of addons leaves out canOpen.
+	Upgrade *AddonUpgrade `json:"upgrade,omitempty"`
+}
+
+// AddonUpgrade is an upgrade that waits for an Operation. Until that lets it go the addon stays at from.
+type AddonUpgrade struct {
+	// State is Waiting, Running or Failed.
+	State   string    `json:"state"`
+	From    string    `json:"from"`
+	To      string    `json:"to"`
+	Started time.Time `json:"started"`
+	// Reason is what it is Waiting for.
+	Reason string `json:"reason,omitempty"`
+	// Operation is the Operation it waits for, by name, once KubeVela has made it.
+	Operation string `json:"operation,omitempty"`
+	CanOpen   bool   `json:"canOpen,omitempty"`
+}
+
+// AddonUpgradeHook is an OperationTemplate that runs before an addon moves between two versions, with the step in which it does.
+type AddonUpgradeHook struct {
+	Template string `json:"template"`
+	Step     string `json:"step"`
+	From     string `json:"from"`
+	To       string `json:"to"`
 }
 
 // AddonManager names the Application that manages an addon
@@ -199,6 +230,8 @@ type DetailAddonResponse struct {
 	// Conditions are what the addon's metadata.cue installs under which
 	// scenario, as written; nil for an addon without one.
 	Conditions *addon.Conditions `json:"conditions,omitempty"`
+	// UpgradeHook is what runs before the addon, which is enabled, moves to this version.
+	UpgradeHook *AddonUpgradeHook `json:"upgradeHook,omitempty"`
 }
 
 // AddonPlanStatus is what an enable does with one row of its plan.
@@ -290,6 +323,8 @@ type AddonDefinition struct {
 // AddonStatusResponse defines the format of addon status response
 type AddonStatusResponse struct {
 	AddonBaseStatus
+	// RemovalHook is what runs before it is removed.
+	RemovalHook      *RemovalHook           `json:"removalHook,omitempty"`
 	Args             map[string]interface{} `json:"args"`
 	EnablingProgress *EnablingProgress      `json:"enabling_progress,omitempty"`
 	AppStatus        common.AppStatus       `json:"appStatus,omitempty"`
@@ -366,8 +401,11 @@ type ConfigTemplate struct {
 // ConfigTemplateDetail define the format for detail the config template
 type ConfigTemplateDetail struct {
 	ConfigTemplate
-	APISchema *openapi3.Schema `json:"schema"`
-	UISchema  schema.UISchema  `json:"uiSchema"`
+	// KeepsValues is whether the values of a config of this sensitive template may be given: the hub keeps
+	// them in a Secret and never shows them.
+	KeepsValues bool             `json:"keepsValues,omitempty"`
+	APISchema   *openapi3.Schema `json:"schema"`
+	UISchema    schema.UISchema  `json:"uiSchema"`
 	// OutputSchema is a source definition's `schema`: the value an
 	// Application reads with $(source.<name>).
 	OutputSchema *openapi3.Schema `json:"outputSchema,omitempty"`
@@ -1005,6 +1043,7 @@ type EnvBindingBase struct {
 	UpdateTime         time.Time          `json:"updateTime"`
 	AppDeployName      string             `json:"appDeployName"`
 	AppDeployNamespace string             `json:"appDeployNamespace"`
+	AppPrimaryKey      string             `json:"-"`
 	Workflow           NameAlias          `json:"workflow"`
 }
 
@@ -1146,6 +1185,8 @@ type ProjectBase struct {
 	UpdateTime  time.Time `json:"updateTime"`
 	Owner       NameAlias `json:"owner,omitempty"`
 	Namespace   string    `json:"namespace"`
+	// Tenant is the Tenant the project is in, with Tenants on
+	Tenant *NameAlias `json:"tenant,omitempty"`
 }
 
 // CreateProjectRequest create project request body
@@ -1156,6 +1197,8 @@ type CreateProjectRequest struct {
 	Owner       string `json:"owner" optional:"true"`
 	// the namespace to save the pipelines belong to this project.
 	Namespace string `json:"namespace" optional:"true"`
+	// Tenant is the Tenant the project goes in, with Tenants on: absent, the one the page is in
+	Tenant string `json:"tenant,omitempty" optional:"true"`
 }
 
 // UpdateProjectRequest update a project request body
@@ -1179,6 +1222,11 @@ type Env struct {
 	// Targets defines the name of delivery target that belongs to this env
 	// In one project, a delivery target can only belong to one env.
 	Targets []NameAlias `json:"targets,omitempty"  optional:"true"`
+
+	// Clusters are where the env deploys, with Tenants on
+	Clusters []string `json:"clusters,omitempty"  optional:"true"`
+	// Fixed is set where a hub admin chose what the env deploys to
+	Fixed bool `json:"fixed,omitempty"  optional:"true"`
 
 	CreateTime time.Time `json:"createTime"`
 	UpdateTime time.Time `json:"updateTime"`
@@ -1210,6 +1258,9 @@ type CreateEnvRequest struct {
 	// In one project, a delivery target can only belong to one env.
 	Targets []string `json:"targets,omitempty"  optional:"true"`
 
+	// Clusters are where the env deploys, with Tenants on. It then needs no targets.
+	Clusters []string `json:"clusters,omitempty"  optional:"true"`
+
 	// AllowTargetConflict means allow binding the targets that belong to other envs
 	AllowTargetConflict bool `json:"allowTargetConflict,omitempty"  optional:"true"`
 }
@@ -1221,6 +1272,8 @@ type UpdateEnvRequest struct {
 	// Targets defines the name of delivery target that belongs to this env
 	// In one project, a delivery target can only belong to one env.
 	Targets []string `json:"targets,omitempty"  optional:"true"`
+	// Clusters are where the env deploys from now on, with Tenants on
+	Clusters []string `json:"clusters,omitempty"  optional:"true"`
 }
 
 // ListDefinitionResponse list definition response model
@@ -1780,6 +1833,9 @@ type CreateTargetRequest struct {
 	Description string                 `json:"description,omitempty" optional:"true"`
 	Cluster     *ClusterTarget         `json:"cluster,omitempty"`
 	Variable    map[string]interface{} `json:"variable,omitempty"`
+	// Environment is the env the target is of, with Tenants on; Clusters are those of it to take in, or all when empty
+	Environment string   `json:"environment,omitempty" optional:"true"`
+	Clusters    []string `json:"clusters,omitempty" optional:"true"`
 }
 
 // UpdateTargetRequest only support full quantity update
@@ -1818,6 +1874,9 @@ type TargetBase struct {
 	UpdateTime   time.Time              `json:"updateTime"`
 	AppNum       int64                  `json:"appNum,omitempty"`
 	Project      NameAlias              `json:"project"`
+	// Environment is the env the target is of, with Tenants on; Fixed is set for one that comes from it or from the Tenant
+	Environment string `json:"environment,omitempty"`
+	Fixed       bool   `json:"fixed,omitempty"`
 }
 
 // ApplicationRevisionBase application revision base spec
@@ -1860,6 +1919,599 @@ type SystemInfoResponse struct {
 	StatisticInfo StatisticInfo `json:"statisticInfo,omitempty"`
 	// Capabilities are what the cluster's KubeVela controller can do.
 	Capabilities ControllerCapabilities `json:"capabilities"`
+	// Tenancy is projects, envs, targets and members kept on KubeVela's Tenants and Projects.
+	Tenancy bool `json:"tenancy,omitempty"`
+}
+
+// TenancyResponse is how projects are kept, and what moving them onto Tenants did.
+type TenancyResponse struct {
+	Enabled bool `json:"enabled"`
+	// MigratedAt, Tenants, Projects and Report are the one-time migration's: what it wrote and what it could not map.
+	MigratedAt *time.Time `json:"migratedAt,omitempty"`
+	Tenants    []string   `json:"tenants,omitempty"`
+	Projects   []string   `json:"projects,omitempty"`
+	Report     []string   `json:"report,omitempty"`
+	// Wildcards are the roles whose wildcards on KubeVela's groups hold every definition, package and cluster and
+	// may assume any role, whatever the Tenants grant, with who holds each.
+	Wildcards []TenancyWildcard `json:"wildcards,omitempty"`
+	// InNoProject are the Applications whose namespaces no project holds, by namespace.
+	InNoProject map[string][]string `json:"inNoProject,omitempty"`
+}
+
+// SessionsResponse is what a person may assume in a project, and the sessions they hold there.
+type SessionsResponse struct {
+	// StandingGrants is false where the project's Tenant gives members no standing role, so they work in sessions.
+	StandingGrants bool            `json:"standingGrants"`
+	Roles          []AssumableRole `json:"roles,omitempty"`
+	Open           []OpenSession   `json:"open,omitempty"`
+}
+
+// AssumableRole is a role the person may assume, in the namespaces named.
+type AssumableRole struct {
+	Name            string   `json:"name"`
+	Role            string   `json:"role,omitempty"`
+	Namespaces      []string `json:"namespaces"`
+	MaxDuration     string   `json:"maxDuration,omitempty"`
+	RequireReason   bool     `json:"requireReason,omitempty"`
+	RequireApproval bool     `json:"requireApproval,omitempty"`
+	Limited         bool     `json:"limited,omitempty"`
+}
+
+// OpenSession is a session the person holds, or one waiting for approval (phase Pending).
+type OpenSession struct {
+	Namespace string     `json:"namespace"`
+	Role      string     `json:"role"`
+	Name      string     `json:"name"`
+	Phase     string     `json:"phase"`
+	Message   string     `json:"message,omitempty"`
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+}
+
+// AssumeRequest asks to assume a role for a while; Exemption asks to pass the role's limits.
+type AssumeRequest struct {
+	Role      string `json:"role"`
+	Duration  string `json:"duration,omitempty"`
+	Reason    string `json:"reason,omitempty"`
+	Exemption bool   `json:"exemption,omitempty"`
+}
+
+// ApprovalsResponse are the assumptions waiting for the person's answer.
+type ApprovalsResponse struct {
+	Requests []ApprovalRequest `json:"requests"`
+}
+
+// ApprovalRequest is one assumption waiting for an answer.
+type ApprovalRequest struct {
+	ID        string    `json:"id"`
+	Project   string    `json:"project"`
+	User      string    `json:"user"`
+	Role      string    `json:"role"`
+	Reason    string    `json:"reason,omitempty"`
+	Exemption bool      `json:"exemption,omitempty"`
+	Message   string    `json:"message,omitempty"`
+	Asked     time.Time `json:"asked"`
+}
+
+// TenantsResponse are the tenants a person is offered.
+type TenantsResponse struct {
+	Tenants []TenantBase `json:"tenants"`
+}
+
+// TenantBase is a tenant the person can switch to: a Tenant other Tenants name as parent.
+type TenantBase struct {
+	Name     string   `json:"name"`
+	Alias    string   `json:"alias"`
+	Path     []string `json:"path"`
+	Projects []string `json:"projects"`
+	// Platform is set for the Tenant holding the system namespace.
+	Platform bool `json:"platform,omitempty"`
+	// HubOnly is set when neither it nor a Tenant above was allowed any destination.
+	AllowedDestinations []corev1alpha1.DestinationSelector `json:"allowedDestinations,omitempty"`
+	HubOnly             bool                               `json:"hubOnly,omitempty"`
+}
+
+// TenantSettings are a Tenant as its settings page shows it, with what the person may change.
+type TenantSettings struct {
+	Platform bool                       `json:"platform,omitempty"`
+	Name     string                     `json:"name"`
+	Alias    string                     `json:"alias"`
+	Parent   string                     `json:"parent,omitempty"`
+	Path     []string                   `json:"path"`
+	Admins   []corev1alpha1.TenantAdmin `json:"admins"`
+	Members  []corev1alpha1.Member      `json:"members"`
+	Children []TenantChild              `json:"children"`
+	Projects []string                   `json:"projects"`
+	Removal  *Removal                   `json:"removal,omitempty"`
+	// ProjectRemovals are how the removals of its Projects stand, by name.
+	ProjectRemovals map[string]*Removal `json:"projectRemovals,omitempty"`
+	// ChildHook and ProjectHook are what runs before a Tenant below it, or one of its Projects, is removed.
+	ChildHook           *RemovalHook                                             `json:"childHook,omitempty"`
+	ProjectHook         *RemovalHook                                             `json:"projectHook,omitempty"`
+	Home                string                                                   `json:"home"`
+	HomeProject         string                                                   `json:"homeProject,omitempty"`
+	Sharing             []TenantSharing                                          `json:"sharing"`
+	Connections         []accessrules.Connection                                 `json:"connections"`
+	Sessions            map[corev1alpha1.ProjectRole]*corev1alpha1.SessionLimits `json:"sessions"`
+	AllowedDestinations []corev1alpha1.DestinationSelector                       `json:"allowedDestinations"`
+	Attributes          map[string]string                                        `json:"attributes"`
+	HubOnly             bool                                                     `json:"hubOnly,omitempty"`
+	// Clusters are those the person may give the Tenant.
+	Clusters []TenantCluster `json:"clusters"`
+	Can      TenantCan       `json:"can"`
+}
+
+// TenantCluster is a cluster a Tenant may be given, local being the hub.
+type TenantCluster struct {
+	Name   string            `json:"name"`
+	Alias  string            `json:"alias,omitempty"`
+	Labels map[string]string `json:"labels,omitempty"`
+}
+
+// AccessLevel is what a role selects: everything matching each field set. A single definition or function has a name.
+type AccessLevel struct {
+	// Tree is definition, package, template or operation
+	Tree   string   `json:"tree"`
+	Module string   `json:"module,omitempty"`
+	Type   string   `json:"type,omitempty"`
+	Groups []string `json:"groups,omitempty"`
+	Set    string   `json:"set,omitempty"`
+	// Version is the API version a module's definition is shipped under, and Prerelease an alpha or beta. A module
+	// with neither is its stable versions.
+	Version    string `json:"version,omitempty"`
+	Prerelease bool   `json:"prerelease,omitempty"`
+	Name       string `json:"name,omitempty"`
+}
+
+// AccessNode is a level or a single thing there is to tick, with the role that grants it.
+type AccessNode struct {
+	AccessLevel
+	Role string `json:"role"`
+	// Deprecated is "true", or what to use instead
+	Deprecated string `json:"deprecated,omitempty"`
+}
+
+// AccessSource is what a level above gives already, and who.
+type AccessSource struct {
+	AccessLevel
+	From string `json:"from"`
+}
+
+// TenantAccess is what there is to tick at a scope: limit (what the Tenant may use), tenant (what all its projects
+// get) or project (what one gets on top). What a level above does not allow is left out.
+type TenantAccess struct {
+	Scope    string         `json:"scope"`
+	Project  string         `json:"project,omitempty"`
+	Projects []string       `json:"projects"`
+	Nodes    []AccessNode   `json:"nodes"`
+	Ticked   []string       `json:"ticked"`
+	Above    []AccessSource `json:"above"`
+	Limited  bool           `json:"limited,omitempty"`
+	Can      bool           `json:"can"`
+	CanLimit bool           `json:"canLimit,omitempty"`
+}
+
+// OperatingRole is what a project role runs and approves, by impact: safe, disruptive or irreversible.
+type OperatingRole struct {
+	Role    string   `json:"role"`
+	Run     []string `json:"run"`
+	Approve []string `json:"approve"`
+}
+
+// OperatedCluster is a cluster a project deploys to and the project roles that run operations there.
+type OperatedCluster struct {
+	Name  string   `json:"name"`
+	Roles []string `json:"roles"`
+}
+
+// TenantOperators are who runs and approves the operations a Tenant's projects are given, and for one project, where.
+type TenantOperators struct {
+	Roles       []OperatingRole   `json:"roles"`
+	Clusters    []OperatedCluster `json:"clusters,omitempty"`
+	CanRoles    bool              `json:"canRoles"`
+	CanClusters bool              `json:"canClusters"`
+}
+
+// SetTenantOperators sets the roles for a Tenant or, with a project named, the clusters for it. Was is what the person saw.
+type SetTenantOperators struct {
+	Project     string            `json:"project,omitempty" optional:"true"`
+	WasRoles    []OperatingRole   `json:"wasRoles,omitempty" optional:"true"`
+	Roles       []OperatingRole   `json:"roles,omitempty" optional:"true"`
+	WasClusters []OperatedCluster `json:"wasClusters,omitempty" optional:"true"`
+	Clusters    []OperatedCluster `json:"clusters,omitempty" optional:"true"`
+}
+
+// RuleKind is a kind a rule writes, and the names allowed; none where it does not say.
+type RuleKind struct {
+	Kind  string   `json:"kind"`
+	Names []string `json:"names,omitempty"`
+}
+
+// PlatformRule is one of the Platform's rules: a cluster-scoped kind or a namespace of its own that Tenants may use.
+type PlatformRule struct {
+	// Kind is cluster or namespace.
+	Kind       string     `json:"kind"`
+	Config     string     `json:"config,omitempty"`
+	Name       string     `json:"name"`
+	Title      string     `json:"title,omitempty"`
+	Write      []RuleKind `json:"write,omitempty"`
+	Read       []string   `json:"read,omitempty"`
+	Namespaces []string   `json:"namespaces,omitempty"`
+	// Clusters are those it covers, or none for all.
+	Clusters []string `json:"clusters,omitempty"`
+	// OwnNames holds what is written to names starting with the project's Tenant.
+	OwnNames bool     `json:"ownNames,omitempty"`
+	Tenants  []string `json:"tenants,omitempty"`
+	Projects []string `json:"projects,omitempty"`
+}
+
+// RulePlace is a Tenant a rule may be for, and its own projects.
+type RulePlace struct {
+	Name     string   `json:"name"`
+	Alias    string   `json:"alias"`
+	Parent   string   `json:"parent,omitempty"`
+	Projects []string `json:"projects"`
+}
+
+// PlatformRules are the Platform's rules and whom each is for, and the Tenants and projects there are.
+type PlatformRules struct {
+	Rules   []PlatformRule `json:"rules"`
+	Tenants []RulePlace    `json:"tenants"`
+	// Can is whether the hub lets the caller change whom one is for.
+	Can bool `json:"can"`
+}
+
+// BlueprintRef names a Tenant blueprint, at a version or with none the newest.
+type BlueprintRef struct {
+	Name      string `json:"name"`
+	Namespace string `json:"namespace,omitempty"`
+	Version   string `json:"version,omitempty"`
+}
+
+// PlaneSets are the components a plane sets up once for a Tenant, for each project or for each destination.
+type PlaneSets struct {
+	// Scope is tenant, project or destination
+	Scope      string   `json:"scope"`
+	Components []string `json:"components"`
+	// Exposed says of a component whether a Tenant's people are shown nothing of it (Hidden) or may read it (Detail)
+	Exposed map[string]string `json:"exposed,omitempty"`
+}
+
+// BlueprintPlane is a plane in a blueprint. After names those that go first.
+type BlueprintPlane struct {
+	Name    string      `json:"name"`
+	Title   string      `json:"title"`
+	Version string      `json:"version"`
+	After   []string    `json:"after,omitempty"`
+	Sets    []PlaneSets `json:"sets"`
+}
+
+// BlueprintRevision is a published version of a blueprint.
+type BlueprintRevision struct {
+	Version string           `json:"version"`
+	Planes  []BlueprintPlane `json:"planes"`
+}
+
+// PlatformBlueprint is a blueprint Tenants may follow, its newest version first.
+type PlatformBlueprint struct {
+	Name        string              `json:"name"`
+	Namespace   string              `json:"namespace"`
+	Title       string              `json:"title"`
+	Description string              `json:"description,omitempty"`
+	Revisions   []BlueprintRevision `json:"revisions"`
+}
+
+// PlatformPlane is a plane at its newest version, and the blueprints it is in.
+type PlatformPlane struct {
+	Name        string      `json:"name"`
+	Namespace   string      `json:"namespace"`
+	Title       string      `json:"title"`
+	Description string      `json:"description,omitempty"`
+	Version     string      `json:"version"`
+	Sets        []PlaneSets `json:"sets"`
+	UsedBy      []string    `json:"usedBy"`
+}
+
+// TenantFollows is the blueprint a Tenant follows and how that is doing.
+type TenantFollows struct {
+	Name  string `json:"name"`
+	Alias string `json:"alias"`
+	Depth int    `json:"depth"`
+	// Own is the blueprint named on the Tenant itself
+	Own     *BlueprintRef `json:"own,omitempty"`
+	Title   string        `json:"title,omitempty"`
+	Version string        `json:"version,omitempty"`
+	// From is the Tenant above that names it
+	From        string `json:"from,omitempty"`
+	FromDefault bool   `json:"fromDefault,omitempty"`
+	// Values is set where the Tenant differs from the blueprint
+	Values bool `json:"values,omitempty"`
+	// NotReady counts the places something is not set up in
+	NotReady int    `json:"notReady,omitempty"`
+	Problem  string `json:"problem,omitempty"`
+}
+
+// PlatformBlueprints are what the Platform sets up, and which Tenants follow what.
+type PlatformBlueprints struct {
+	Default    *BlueprintRef       `json:"default,omitempty"`
+	Tenants    []TenantFollows     `json:"tenants"`
+	Blueprints []PlatformBlueprint `json:"blueprints"`
+	Planes     []PlatformPlane     `json:"planes"`
+	// Can is whether the hub lets the caller change who follows what
+	Can bool `json:"can"`
+}
+
+// SetDefaultBlueprint is what Tenants that name no blueprint follow from now on, and what it was when the person looked.
+type SetDefaultBlueprint struct {
+	Was *BlueprintRef `json:"was,omitempty"`
+	To  *BlueprintRef `json:"to,omitempty"`
+}
+
+// SetTenantBlueprint is what a Tenant follows from now on and its values by plane, and what they were when the person looked.
+type SetTenantBlueprint struct {
+	Was       *BlueprintRef                     `json:"was,omitempty"`
+	To        *BlueprintRef                     `json:"to,omitempty"`
+	WasValues map[string]map[string]interface{} `json:"wasValues,omitempty"`
+	Values    map[string]map[string]interface{} `json:"values,omitempty"`
+}
+
+// PlaneForm is what may be set on a plane: Inherited is what a Tenant gets with nothing set, and Values what is set for it.
+type PlaneForm struct {
+	Name      string                 `json:"name"`
+	Title     string                 `json:"title"`
+	UISchema  schema.UISchema        `json:"uiSchema"`
+	Problem   string                 `json:"problem,omitempty"`
+	Inherited map[string]interface{} `json:"inherited"`
+	Values    map[string]interface{} `json:"values,omitempty"`
+}
+
+// BlueprintForm is what may be set for a Tenant following a blueprint.
+type BlueprintForm struct {
+	Planes []PlaneForm `json:"planes"`
+}
+
+// SetUpPlane is a plane the Platform set up for a Tenant, as the Tenant's own admins see it.
+type SetUpPlane struct {
+	Title   string `json:"title"`
+	Version string `json:"version"`
+	// SharedWith is the Tenant above it is set up once for
+	SharedWith string      `json:"sharedWith,omitempty"`
+	Sets       []PlaneSets `json:"sets"`
+	NotReady   []string    `json:"notReady,omitempty"`
+	// Hidden is set, for the Platform's admins, where the Tenant's own people are shown nothing of it
+	Hidden bool `json:"hidden,omitempty"`
+	// Settings are the plane's parameters marked for showing, and Values what they came to
+	Settings schema.UISchema        `json:"settings,omitempty"`
+	Values   map[string]interface{} `json:"values,omitempty"`
+}
+
+// GraphPlane is a plane in one place: healthy, notReady or, where KubeVela does not say, unknown.
+type GraphPlane struct {
+	Name    string   `json:"name"`
+	Title   string   `json:"title"`
+	Version string   `json:"version"`
+	After   []string `json:"after,omitempty"`
+	Health  string   `json:"health"`
+	Message string   `json:"message,omitempty"`
+}
+
+// GraphPlace is a cluster and namespace the Platform set planes up in.
+type GraphPlace struct {
+	// Place is <cluster>/<namespace>
+	Place string `json:"place"`
+	// Project is the project's it is, and SharedWith the Tenant above it is set up once for
+	Project    string       `json:"project,omitempty"`
+	SharedWith string       `json:"sharedWith,omitempty"`
+	Planes     []GraphPlane `json:"planes"`
+}
+
+// TenantName is a Tenant and what it is called.
+type TenantName struct {
+	Name  string `json:"name"`
+	Alias string `json:"alias"`
+}
+
+// TenantGraph is a Tenant, the Tenants directly below, and what the Platform set up in each place.
+type TenantGraph struct {
+	TenantName
+	Children []TenantName `json:"children"`
+	Places   []GraphPlace `json:"places"`
+}
+
+// TenantResource is an object the Platform set up for a Tenant, with what was made for it below.
+type TenantResource struct {
+	Plane     string `json:"plane,omitempty"`
+	Component string `json:"component,omitempty"`
+	// Project is the project it was made for
+	Project string `json:"project,omitempty"`
+	// Exposed is Hidden, Name or Detail, as its plane says, and ReadAs the project it is read in
+	Exposed string `json:"exposed"`
+	ReadAs  string `json:"readAs,omitempty"`
+	// Missing is set for one that is recorded and not there, and Unread for one that could not be read
+	Missing bool                         `json:"missing,omitempty"`
+	Unread  bool                         `json:"unread,omitempty"`
+	Tree    *querytypes.ResourceTreeNode `json:"tree"`
+}
+
+// TenantResources are the objects the Platform set up for a Tenant.
+type TenantResources struct {
+	Resources []TenantResource `json:"resources"`
+	// All is whether the caller may look into every one, and not only those of their projects
+	All bool `json:"all,omitempty"`
+}
+
+// TenantSetUp is what the Platform set up for a Tenant.
+type TenantSetUp struct {
+	Planes []SetUpPlane `json:"planes"`
+}
+
+// InUse is an Application using what its project may no longer.
+type InUse struct {
+	Namespace   string    `json:"namespace"`
+	Application string    `json:"application"`
+	Project     string    `json:"project"`
+	Uses        []string  `json:"uses"`
+	Since       time.Time `json:"since"`
+}
+
+// StillInUse are the Applications using what their projects may no longer.
+type StillInUse struct {
+	Applications []InUse `json:"applications"`
+}
+
+// SetRuleFor is whom a rule is for from now on, and whom it was when the person looked.
+type SetRuleFor struct {
+	Kind        string   `json:"kind" validate:"oneof=cluster namespace"`
+	Config      string   `json:"config" validate:"required"`
+	Name        string   `json:"name" validate:"required"`
+	WasTenants  []string `json:"wasTenants"`
+	WasProjects []string `json:"wasProjects"`
+	Tenants     []string `json:"tenants"`
+	Projects    []string `json:"projects"`
+}
+
+// TenantRule is a rule a Tenant was given. From says who gives it already, where it is not to be chosen here.
+type TenantRule struct {
+	PlatformRule
+	Taken bool   `json:"taken,omitempty"`
+	From  string `json:"from,omitempty"`
+}
+
+// TenantRules are the Platform's rules given to a Tenant, and which are taken for all its projects or for one.
+type TenantRules struct {
+	Rules []TenantRule `json:"rules"`
+	Can   bool         `json:"can"`
+}
+
+// SetTenantRules is what is taken from now on, and what was when the person looked, each as <kind>/<name>.
+type SetTenantRules struct {
+	Scope   string   `json:"scope" validate:"oneof=tenant project"`
+	Project string   `json:"project,omitempty"`
+	Was     []string `json:"was"`
+	Taken   []string `json:"taken"`
+}
+
+// Readable is something a Tenant's projects, or one of them, may read from outside their own namespaces.
+type Readable struct {
+	Kind      string `json:"kind"`
+	Name      string `json:"name"`
+	Alias     string `json:"alias,omitempty"`
+	Template  string `json:"template,omitempty"`
+	From      string `json:"from"`
+	Namespace string `json:"namespace"`
+	Private   bool   `json:"private,omitempty"`
+	Own       bool   `json:"own,omitempty"`
+	Use       bool   `json:"use,omitempty"`
+}
+
+// TenantReadables are what a Tenant's projects may read, and whether the person may change what it keeps private.
+type TenantReadables struct {
+	Items    []Readable `json:"items"`
+	CanShare bool       `json:"canShare"`
+}
+
+// SetTenantPrivate keeps a Config or ConfigTemplate the Tenant holds from the projects below, or shares it with them.
+type SetTenantPrivate struct {
+	Kind    string `json:"kind" validate:"oneof=Config ConfigTemplate"`
+	Name    string `json:"name"`
+	Private bool   `json:"private"`
+}
+
+// SetTenantAccess is what is ticked at a scope from now on, and what was when the person looked.
+type SetTenantAccess struct {
+	Scope   string   `json:"scope" validate:"oneof=limit tenant project"`
+	Project string   `json:"project,omitempty" optional:"true"`
+	Was     []string `json:"was"`
+	Ticked  []string `json:"ticked"`
+	// Limited is false to take a limit off, at scope limit
+	Limited bool `json:"limited,omitempty" optional:"true"`
+}
+
+// ProjectClusters are the clusters a project's envs may use.
+type ProjectClusters struct {
+	Clusters []TenantCluster `json:"clusters"`
+}
+
+// TenantSharing is one sharing rule, of a Project or, with none named, of the Tenant's own shared objects.
+type TenantSharing struct {
+	Project string                   `json:"project,omitempty"`
+	Rule    corev1alpha1.SharingRule `json:"rule"`
+	// Closed says what of the rule reaches nobody.
+	Closed []string `json:"closed,omitempty"`
+}
+
+// SetTenantSharing replaces the sharing rules of a Project or, with none named, of the Tenant.
+type SetTenantSharing struct {
+	Project string                     `json:"project,omitempty"`
+	Rules   []corev1alpha1.SharingRule `json:"rules"`
+}
+
+// TenantChild is a Tenant directly below.
+type TenantChild struct {
+	Name                string                             `json:"name"`
+	Alias               string                             `json:"alias"`
+	Projects            int                                `json:"projects"`
+	AllowedDestinations []corev1alpha1.DestinationSelector `json:"allowedDestinations,omitempty"`
+	HubOnly             bool                               `json:"hubOnly,omitempty"`
+	Removal             *Removal                           `json:"removal,omitempty"`
+}
+
+// Removal is how the removal of a Tenant, a Project or an addon that somebody deleted stands. Until it is Going, all of it is as it was.
+type Removal struct {
+	// State is Going, Waiting, Running or Failed.
+	State   string    `json:"state"`
+	Deleted time.Time `json:"deleted"`
+	// Reason is what it is Waiting for.
+	Reason string `json:"reason,omitempty"`
+	// Operation is the Operation it waits for, by name.
+	Operation  string `json:"operation,omitempty"`
+	CanOpen    bool   `json:"canOpen,omitempty"`
+	CanRestart bool   `json:"canRestart,omitempty"`
+	// RestartRefused is that KubeVela could not run it again when somebody last asked
+	RestartRefused bool `json:"restartRefused,omitempty"`
+}
+
+// RemovalHook is an OperationTemplate that runs before a Tenant, a Project or an addon is removed, with the step in which that goes.
+type RemovalHook struct {
+	Template string `json:"template"`
+	Step     string `json:"step"`
+}
+
+// TenantCan is what the person may change: People and what sits below are the Tenant's admins', Policies the level above's.
+type TenantCan struct {
+	People   bool `json:"people"`
+	Children bool `json:"children"`
+	Projects bool `json:"projects"`
+	Policies bool `json:"policies"`
+}
+
+// TenantPeople are a Tenant's admins and members.
+type TenantPeople struct {
+	Admins  []corev1alpha1.TenantAdmin `json:"admins"`
+	Members []corev1alpha1.Member      `json:"members"`
+}
+
+// TenantPolicies are what a Tenant may reach, set from the level above.
+type TenantPolicies struct {
+	Sessions            map[corev1alpha1.ProjectRole]*corev1alpha1.SessionLimits `json:"sessions"`
+	AllowedDestinations []corev1alpha1.DestinationSelector                       `json:"allowedDestinations"`
+	Attributes          map[string]string                                        `json:"attributes"`
+}
+
+// NewTenantChild names a Tenant or a Project to create.
+type NewTenantChild struct {
+	Name  string `json:"name"`
+	Alias string `json:"alias,omitempty"`
+}
+
+// DecideRequest answers an assumption: Approve or Deny.
+type DecideRequest struct {
+	Decision string `json:"decision"`
+}
+
+// TenancyWildcard is one wildcard role and its holders.
+type TenancyWildcard struct {
+	Role    string   `json:"role"`
+	Holders []string `json:"holders"`
 }
 
 // SystemInfo system info
@@ -1937,6 +2589,8 @@ type ControllerCapabilities struct {
 	// GlobalSharedWorkflows is whether it finds a workflowRef in the system
 	// namespace when the Application's namespace has no Workflow of that name.
 	GlobalSharedWorkflows bool `json:"globalSharedWorkflows"`
+	// Operations is whether it runs Operations.
+	Operations bool `json:"operations"`
 }
 
 // ChartVersionListResponse contains helm chart versions info

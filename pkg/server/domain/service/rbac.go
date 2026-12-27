@@ -27,6 +27,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/emicklei/go-restful/v3"
 	"github.com/julienschmidt/httprouter"
@@ -41,6 +42,7 @@ import (
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/domain/repository"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
 	assembler "github.com/kubevela/velaux/pkg/server/interfaces/api/assembler/v1"
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	apiserverutils "github.com/kubevela/velaux/pkg/server/utils"
@@ -76,6 +78,7 @@ const (
 	resourceProjectDefinitions = "project:{projectName}/definition:*"
 	resourceDefinitions        = "definition:*"
 	resourceHubs               = "hub:*"
+	resourceOperation          = "operation"
 )
 
 // pathParamName is the path parameter of a resource whose routes call it {name}.
@@ -138,6 +141,9 @@ const (
 // permRoleManagement manages roles and their members, in a project and on the platform.
 const permRoleManagement = "role-management"
 
+// permOperationManagement runs Operations on a project's applications and acts on them.
+const permOperationManagement = "operation-management"
+
 // defaultProjectPermissionTemplate are the permissions each project is given:
 // a View (list, detail) and a Management (everything) for each feature, and
 // Project View for the project itself, its members and roles.
@@ -162,6 +168,14 @@ var defaultProjectPermissionTemplate = []*model.PermissionTemplate{
 		Name:      "app-management",
 		Alias:     "App Management",
 		Resources: []string{"project:{projectName}/application:*/*"},
+		Actions:   []string{"*"},
+		Effect:    permissionAllow,
+		Scope:     permissionScopeProject,
+	},
+	{
+		Name:      permOperationManagement,
+		Alias:     "Operation Management",
+		Resources: []string{"project:{projectName}/application:*/operation:*"},
 		Actions:   []string{"*"},
 		Effect:    permissionAllow,
 		Scope:     permissionScopeProject,
@@ -484,6 +498,9 @@ var ResourceMaps = map[string]resourceMetadata{
 						},
 					},
 					"trigger": {},
+					resourceOperation: {
+						pathName: "operationName",
+					},
 				},
 			},
 			"environment": {
@@ -779,6 +796,10 @@ type RBACService interface {
 	// Allows is whether the signed-in user may take actions on resource, its
 	// names read through pathParameter, for a check inside a handler.
 	Allows(ctx context.Context, resource string, pathParameter func(name string) string, actions ...string) (bool, error)
+	// ActIn is ctx acting on KubeVela as the signed-in user in project, as a
+	// route's CheckPerm leaves it, and whether the user may take actions on
+	// resource there.
+	ActIn(ctx context.Context, project, resource string, actions ...string) (context.Context, bool, error)
 	CheckPluginRequestPerm(httpParams httprouter.Params, r2 *plugintypes.Route) func(req *http.Request, res http.ResponseWriter) bool
 	GetUserPermissions(ctx context.Context, user *model.User, projectName string, withPlatform bool) ([]*model.Permission, error)
 	CreateRole(ctx context.Context, projectName string, req apisv1.CreateRoleRequest) (*apisv1.RoleBase, error)
@@ -1251,7 +1272,17 @@ func (p *rbacServiceImpl) GetUserPermissions(ctx context.Context, user *model.Us
 			Username:    user.Name,
 		}
 		var roles []string
-		if err := p.Store.Get(ctx, &projectUser); err == nil {
+		if ts, ok := p.Store.(*tenancy.Store); ok && ts.Asker != nil {
+			// KEP-2.37: the project role is what Kubernetes lets the person do in the Tenant's namespaces.
+			asked, err := ts.ProjectRoles(ctx, user.Name, user.Groups, projectName)
+			if err != nil {
+				return nil, err
+			}
+			roles = asked
+			if err := p.ensureProjectRoles(ctx, projectName); err != nil {
+				return nil, err
+			}
+		} else if err := p.Store.Get(ctx, &projectUser); err == nil {
 			roles = append(roles, projectUser.UserRoles...)
 		}
 		if len(roles) > 0 {
@@ -1433,10 +1464,18 @@ func (p *rbacServiceImpl) CheckPerm(resource string, actions ...string) func(req
 			return
 		}
 
-		apiserverutils.SetUsernameAndProjectInRequestContext(req.Request, userName, projectName, roles)
+		*req.Request = *req.Request.WithContext(p.actingIn(req.Request.Context(), user, projectName, roles))
 		chain.ProcessFilter(req, res)
 	}
 	return f
+}
+
+// actingIn is ctx acting on KubeVela as user in project, holding roles.
+func (p *rbacServiceImpl) actingIn(ctx context.Context, user *model.User, project string, roles []string) context.Context {
+	if _, ok := p.Store.(*tenancy.Store); ok {
+		ctx = apiserverutils.WithOwnGroups(ctx, user.Groups)
+	}
+	return apiserverutils.WithUserInProject(ctx, user.Name, project, roles)
 }
 
 // Config values are checked inside the config handlers, not by a route.
@@ -1588,21 +1627,41 @@ func (p *rbacServiceImpl) EffectivePermissions(ctx context.Context, subject apis
 // with the resource's names, the project's included, read through
 // pathParameter.
 func (p *rbacServiceImpl) Allows(ctx context.Context, resource string, pathParameter func(name string) string, actions ...string) (bool, error) {
+	_, _, allowed, err := p.allowed(ctx, resource, pathParameter, actions...)
+	return allowed, err
+}
+
+// ActIn is ctx acting on KubeVela as the signed-in user in project, and whether they may take actions on resource there.
+func (p *rbacServiceImpl) ActIn(ctx context.Context, project, resource string, actions ...string) (context.Context, bool, error) {
+	user, roles, allowed, err := p.allowed(ctx, resource, func(name string) string {
+		if name == ResourceMaps["project"].pathName {
+			return project
+		}
+		return ""
+	}, actions...)
+	if err != nil || !allowed {
+		return ctx, false, err
+	}
+	return p.actingIn(ctx, user, project, roles), true, nil
+}
+
+// allowed is Allows, with the user signed in on ctx and the platform roles the call carries on.
+func (p *rbacServiceImpl) allowed(ctx context.Context, resource string, pathParameter func(name string) string, actions ...string) (*model.User, []string, bool, error) {
 	registerResourceAction(resource, actions...)
 	userName, ok := ctx.Value(&apisv1.CtxKeyUser).(string)
 	if !ok {
-		return false, nil
+		return nil, nil, false, nil
 	}
 	user := &model.User{Name: userName}
 	if err := p.Store.Get(ctx, user); err != nil {
-		return false, err
+		return nil, nil, false, err
 	}
 	if user.Disabled {
-		return false, nil
+		return nil, nil, false, nil
 	}
 	path, err := checkResourcePath(resource)
 	if err != nil {
-		return false, err
+		return nil, nil, false, err
 	}
 	projectName := pathParameter(ResourceMaps["project"].pathName)
 	ra := &RequestResourceAction{}
@@ -1610,10 +1669,10 @@ func (p *rbacServiceImpl) Allows(ctx context.Context, resource string, pathParam
 	ra.SetActions(actions)
 	permissions, err := p.GetUserPermissions(ctx, user, projectName, true)
 	if err != nil {
-		return false, err
+		return nil, nil, false, err
 	}
-	allowed, _, err := p.allows(ctx, ra, permissions, user, projectName)
-	return allowed, err
+	allowed, roles, err := p.allows(ctx, ra, permissions, user, projectName)
+	return user, roles, allowed, err
 }
 
 // allows is whether permissions, all of user's, allow ra, and the platform
@@ -1807,6 +1866,9 @@ func (p *rbacServiceImpl) CheckPluginRequestPerm(httpParams httprouter.Params, r
 		if !allowed {
 			bcode.ReturnHTTPError(req, res, bcode.ErrForbidden)
 			return false
+		}
+		if _, ok := p.Store.(*tenancy.Store); ok {
+			*req = *req.WithContext(apiserverutils.WithOwnGroups(req.Context(), user.Groups))
 		}
 		apiserverutils.SetUsernameAndProjectInRequestContext(req, userName, projectName, roles)
 		return true
@@ -2023,6 +2085,96 @@ func (p *rbacServiceImpl) CreatePermission(ctx context.Context, projectName stri
 	return assembler.ConvertPermission2DTO(&permission), nil
 }
 
+// ensureProjectRoles writes VelaUX's built-in roles for a project it did not make, such as one applied with kubectl.
+// Each missing one is written alone, permissions before the roles naming them, so a write that was cut short, or raced
+// another, is finished by the next. It outlives the request that needed it.
+func (p *rbacServiceImpl) ensureProjectRoles(ctx context.Context, projectName string) error {
+	held, err := p.Store.List(ctx, &model.Role{Project: projectName}, nil)
+	if err != nil {
+		return err
+	}
+	has := map[string]bool{}
+	for _, e := range held {
+		has[e.(*model.Role).Name] = true
+	}
+	var missing []datastore.Entity
+	for _, r := range builtInProjectRoles(projectName) {
+		if !has[r.Name] {
+			missing = append(missing, r)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	named := map[string]bool{}
+	for _, r := range missing {
+		for _, name := range r.(*model.Role).Permissions {
+			named[name] = true
+		}
+	}
+	var perms []datastore.Entity
+	for _, perm := range builtInProjectPermissions(projectName) {
+		if len(held) == 0 || named[perm.Name] {
+			perms = append(perms, perm)
+		}
+	}
+	missing = append(perms, missing...)
+	for _, e := range missing {
+		if err := p.Store.Add(ctx, e); err != nil && !errors.Is(err, datastore.ErrRecordExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+// builtInProjectPermissions are the permissions every project has.
+func builtInProjectPermissions(project string) []*model.Permission {
+	out := make([]*model.Permission, 0, len(defaultProjectPermissionTemplate))
+	for _, t := range defaultProjectPermissionTemplate {
+		var rra = RequestResourceAction{}
+		var resources []string
+		for _, resource := range t.Resources {
+			rra.SetResourceWithName(resource, func(name string) string {
+				if name == ResourceMaps["project"].pathName {
+					return project
+				}
+				return ""
+			})
+			resources = append(resources, rra.GetResource().String())
+		}
+		out = append(out, &model.Permission{Name: t.Name, Alias: t.Alias, Project: project, Resources: resources, Actions: t.Actions, Effect: t.Effect})
+	}
+	return out
+}
+
+// builtInProjectRoles are the roles every project has.
+func builtInProjectRoles(project string) []*model.Role {
+	return []*model.Role{{
+		Name:        "app-developer",
+		Alias:       "App Developer",
+		Permissions: []string{permProjectView, permAppView, permEnvView, permWorkflowView, permDefinitionView, permConfigView, permPipelineView, permReportView, "app-management", permWorkflowManagement, permDefinitionManagement, "env-management", "config-management", "pipeline-management"},
+		Project:     project,
+	}, {
+		Name:        "project-admin",
+		Alias:       "Project Admin",
+		Permissions: []string{permProjectView, permAppView, permEnvView, permWorkflowView, permDefinitionView, permConfigView, permPipelineView, permReportView, "app-management", permWorkflowManagement, permDefinitionManagement, "env-management", "config-management", "pipeline-management", permRoleManagement},
+		Project:     project,
+	}, {
+		Name:        "project-operator",
+		Alias:       "Project Operator",
+		Permissions: []string{permProjectView, permAppView, permEnvView, permWorkflowView, permDefinitionView, permConfigView, permPipelineView, permReportView, permOperationManagement},
+		Project:     project,
+	}, {
+		Name:        "project-viewer",
+		Alias:       "Project Viewer",
+		Permissions: []string{permProjectView, permAppView, permEnvView, permWorkflowView, permDefinitionView, permConfigView, permPipelineView, permReportView},
+		Project:     project,
+	},
+	}
+}
+
 func (p *rbacServiceImpl) SyncDefaultRoleAndUsersForProject(ctx context.Context, project *model.Project) error {
 
 	permissions, err := p.ListPermissions(ctx, project.Name)
@@ -2035,26 +2187,8 @@ func (p *rbacServiceImpl) SyncDefaultRoleAndUsersForProject(ctx context.Context,
 	}
 
 	var batchData []datastore.Entity
-	for _, permissionTemp := range defaultProjectPermissionTemplate {
-		var rra = RequestResourceAction{}
-		var formattedResource []string
-		for _, resource := range permissionTemp.Resources {
-			rra.SetResourceWithName(resource, func(name string) string {
-				if name == ResourceMaps["project"].pathName {
-					return project.Name
-				}
-				return ""
-			})
-			formattedResource = append(formattedResource, rra.GetResource().String())
-		}
-		permission := &model.Permission{
-			Name:      permissionTemp.Name,
-			Alias:     permissionTemp.Alias,
-			Project:   project.Name,
-			Resources: formattedResource,
-			Actions:   permissionTemp.Actions,
-			Effect:    permissionTemp.Effect,
-		}
+	for i, permission := range builtInProjectPermissions(project.Name) {
+		permissionTemp := defaultProjectPermissionTemplate[i]
 		if perm, exist := permissionMap[permissionTemp.Name]; exist {
 			if !apiserverutils.EqualSlice(perm.Resources, permissionTemp.Resources) || apiserverutils.EqualSlice(perm.Actions, permissionTemp.Actions) {
 				if err := p.Store.Put(ctx, permission); err != nil {
@@ -2067,22 +2201,9 @@ func (p *rbacServiceImpl) SyncDefaultRoleAndUsersForProject(ctx context.Context,
 	}
 
 	if len(permissions) == 0 {
-		batchData = append(batchData, &model.Role{
-			Name:        "app-developer",
-			Alias:       "App Developer",
-			Permissions: []string{permProjectView, permAppView, permEnvView, permWorkflowView, permDefinitionView, permConfigView, permPipelineView, permReportView, "app-management", permWorkflowManagement, permDefinitionManagement, "env-management", "config-management", "pipeline-management"},
-			Project:     project.Name,
-		}, &model.Role{
-			Name:        "project-admin",
-			Alias:       "Project Admin",
-			Permissions: []string{permProjectView, permAppView, permEnvView, permWorkflowView, permDefinitionView, permConfigView, permPipelineView, permReportView, "app-management", permWorkflowManagement, permDefinitionManagement, "env-management", "config-management", "pipeline-management", permRoleManagement},
-			Project:     project.Name,
-		}, &model.Role{
-			Name:        "project-viewer",
-			Alias:       "Project Viewer",
-			Permissions: []string{permProjectView, permAppView, permEnvView, permWorkflowView, permDefinitionView, permConfigView, permPipelineView, permReportView},
-			Project:     project.Name,
-		})
+		for _, r := range builtInProjectRoles(project.Name) {
+			batchData = append(batchData, r)
+		}
 		if project.Owner != "" {
 			var projectUser = &model.ProjectUser{
 				ProjectName: project.Name,

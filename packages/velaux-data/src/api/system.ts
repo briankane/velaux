@@ -9,6 +9,8 @@ export interface SystemInfo {
     kubeVelaVersion?: string;
   };
   installTime: string;
+  // tenancy is projects kept on KubeVela Tenants.
+  tenancy?: boolean;
   // experimentalFeatures are the experimental features an admin has switched on.
   experimentalFeatures?: string[];
   // experimentalAvailable are the experimental features an admin may switch on here: those whose
@@ -67,4 +69,6 @@ export interface ControllerCapabilities {
   // globalSharedWorkflows is whether an Application in any namespace can run
   // a shared Workflow in the system namespace.
   globalSharedWorkflows: boolean;
+  // operations is whether it runs Operations. Undefined is not known yet.
+  operations?: boolean;
 }

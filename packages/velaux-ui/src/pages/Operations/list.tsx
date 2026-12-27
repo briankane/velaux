@@ -1,0 +1,143 @@
+import { Link } from 'dva/router';
+import React, { useState } from 'react';
+import { AiOutlineDown, AiOutlineRight } from 'react-icons/ai';
+
+import { StatusBadge } from '../../components/StatusBadge';
+import { Translation } from '../../components/Translation';
+import i18n from '../../i18n';
+import { inside, keyOf, rowsOf } from './fold';
+import type { Folded, Inside } from './fold';
+import { ago, environmentOf, operationLink, person, state, targetName, took, workflowState } from './model';
+import type { Operation } from './types';
+import './index.less';
+
+export const TargetName = (props: { op: Operation }) => {
+  const t = props.op.spec.target;
+  if (!t) {
+    return (
+      <span className="row-list-muted">
+        <Translation>No target</Translation>
+      </span>
+    );
+  }
+  return (
+    <span className="op-target">
+      <span>{targetName(props.op)}</span>
+      <span className="row-list-type">
+        <Translation>{t.kind}</Translation>
+      </span>
+    </span>
+  );
+};
+
+// ClusterChips are the clusters an Operation runs in, each with how it stands there.
+export const ClusterChips = ({ op }: { op: Operation }) => (
+  <span className="op-chips">
+    {op.spec.clusters.map((c) => {
+      const w = op.status.workflows?.find((x) => x.cluster === c);
+      const s = w && workflowState(op, w);
+      return (
+        <span key={c} className={`component-env tone-${s?.tone || 'neutral'}`} title={s?.label}>
+          <span className="status-dot" />
+          {c}
+        </span>
+      );
+    })}
+  </span>
+);
+
+// insideOf says how many runs are under a row, and how many are in the worst state.
+const insideOf = ({ count, worst, label }: Inside) => {
+  const most = worst < count ? `${worst} ` : count > 1 ? `${i18n.t('all')} ` : '';
+  return `${count} ${i18n.t(count === 1 ? 'run inside' : 'runs inside')}, ${most}${i18n.t(label)}`;
+};
+
+// OperationList lists Operations in the order given, those another one started folded under it.
+export const OperationList = (props: { rows: Folded[]; showApplication?: boolean }) => {
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggle = (key: string) => {
+    const next = new Set(open);
+    if (!next.delete(key)) {
+      next.add(key);
+    }
+    setOpen(next);
+  };
+  return (
+  <div className={`row-list operation-list ${props.showApplication ? 'with-app' : ''}`}>
+    <div className="row-list-head">
+      <span />
+      {[
+        'Operation',
+        ...(props.showApplication ? ['Application'] : []),
+        'Target',
+        'Environment',
+        'Clusters',
+        'Status',
+        'Created',
+        'By',
+      ].map((h) => (
+        <span key={h}>
+          <Translation>{h}</Translation>
+        </span>
+      ))}
+    </div>
+    {rowsOf(props.rows, open).map((row) => {
+      const { op, depth } = row;
+      const key = keyOf(op);
+      const all = inside(row);
+      const s = state(op);
+      const t = op.spec.target;
+      return (
+        <div key={key} className={`row-list-row ${depth ? 'op-under' : ''}`} data-op={op.metadata.name}>
+          <div className="row-list-main">
+            {all ? (
+              <button type="button" className="row-list-chevron op-fold" onClick={() => toggle(key)}
+                aria-expanded={open.has(key)} aria-label={i18n.t('Runs Inside')}>
+                {open.has(key) ? <AiOutlineDown /> : <AiOutlineRight />}
+              </button>
+            ) : (
+              <span />
+            )}
+            <span className="row-list-name" style={{ paddingLeft: depth * 20 }}>
+              <span>
+                <Link className="row-list-title" to={operationLink(op, op.metadata.name)}>
+                  {op.spec.template}
+                </Link>
+                <span className="row-list-type op-name" title={op.metadata.name}>
+                  {op.metadata.name}
+                </span>
+                {all && <span className={`op-inside tone-${all.tone}`}><span className="status-dot" />{insideOf(all)}</span>}
+              </span>
+            </span>
+            {props.showApplication && <span>{op.appName || t?.application || (op.spec.removal || op.spec.upgrade ? '-' : t?.name) || '-'}</span>}
+            <TargetName op={op} />
+            <span title={op.sharedNamespace ? 'Several environments share its namespace' : undefined}>
+              {environmentOf(op)}
+            </span>
+            <ClusterChips op={op} />
+            <span>
+              <StatusBadge tone={s.tone} label={s.label} title={op.status.message} />
+              {op.status.skipped && (
+                <span className="row-list-type op-hook-skipped">
+                  <Translation>Hook Skipped</Translation>
+                </span>
+              )}
+            </span>
+            <span className="op-time">
+              <span>{ago(op.metadata.creationTimestamp)}</span>
+              <span className="row-list-type">
+                {op.status.completionTime && (
+                  <>
+                    <Translation>Took</Translation> {took(op.status.startTime, op.status.completionTime)}
+                  </>
+                )}
+              </span>
+            </span>
+            <span>{person(op.spec.invoker?.user)}</span>
+          </div>
+        </div>
+      );
+    })}
+  </div>
+);
+};

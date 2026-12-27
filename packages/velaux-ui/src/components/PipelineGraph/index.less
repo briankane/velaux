@@ -1,8 +1,11 @@
 // Steps are cards laid out by what they wait on, joined left to right; a card's
 // left edge and badge are its status, in the badge's tone.
 .run-canvas {
-  transform-origin: left top;
   cursor: grab;
+}
+
+.run-scale {
+  transform-origin: left top;
 }
 
 .run-graph {
@@ -46,6 +49,14 @@
         border-left-color: var(--tone);
         box-shadow: none;
       }
+    }
+    &.group.selectable {
+      cursor: pointer;
+    }
+    &.group.selected {
+      border-color: var(--primary-color);
+      border-left-color: var(--tone);
+      border-style: solid;
     }
     &.pending .step-name {
       color: #64748b;
@@ -106,6 +117,13 @@
   .loop-segment.tone-neutral .loop-segment-bar {
     background: #e2e8f0;
   }
+  .loop-segment.counted {
+    flex: 1 1 auto;
+    .loop-segment-label {
+      font-family: inherit;
+      overflow: visible;
+    }
+  }
   .loop-segment-label {
     overflow: hidden;
     color: #475569;
@@ -132,7 +150,7 @@
     display: flex;
     flex: none;
     flex-direction: column;
-    width: 76px;
+    width: 110px;
     cursor: default;
   }
   .loop-lane-name {
@@ -224,6 +242,17 @@
     &.error {
       color: var(--failed-color, #dc2626);
     }
+  }
+
+  .step-marks {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin-top: 6px;
+    overflow: hidden;
+    color: #475569;
+    font-size: 12px;
+    white-space: nowrap;
   }
 
   .step-subs {

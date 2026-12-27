@@ -189,6 +189,27 @@ describe('loopProgress', () => {
   });
 });
 
+describe('an item with a step its condition left out', () => {
+  const lane = (...phases: string[]) => ({
+    index: 0,
+    label: 'a',
+    key: 'a',
+    passes: phases.map((phase) => ({ name: 'p', phase })),
+  });
+
+  it('is done once the rest succeeded, and not when nothing ran', () => {
+    expect(loopProgress([lane('succeeded', 'skipped'), lane('skipped', 'skipped')])).to.deep.equal({
+      segments: [
+        { label: 'a', tone: 'healthy' },
+        { label: 'a', tone: 'neutral' },
+      ],
+      done: 1,
+      total: 2,
+    });
+    expect(loopProgress([lane('succeeded', 'skipped', 'running'), lane('skipped', 'failed')]).done).to.equal(0);
+  });
+});
+
 describe('describeItems', () => {
   it('lists typed-in items by label, a few at a time', () => {
     expect(describeItems({ items: ['a', 'b', 'c', 'd', 'e', 'f'] })).to.deep.equal({

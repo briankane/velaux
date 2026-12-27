@@ -300,6 +300,15 @@ export interface ComponentStatus {
     apiVersion: string;
     kind: string;
   };
+  migration?: ComponentMigration;
+}
+
+// ComponentMigration is a component's change from one type to another, and the Operation it goes through.
+export interface ComponentMigration {
+  state: 'Migrating' | 'MigrationFailed';
+  operation: string;
+  from: string;
+  to: string;
 }
 
 export interface Condition {

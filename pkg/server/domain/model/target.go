@@ -30,6 +30,14 @@ type Target struct {
 	Description string                 `json:"description,omitempty"`
 	Cluster     *ClusterTarget         `json:"cluster,omitempty" gorm:"serializer:json"`
 	Variable    map[string]interface{} `json:"variable,omitempty" gorm:"serializer:json"`
+
+	// Environment is, with tenancy on, the env the target is of. A new one takes in Clusters of it, or all of them.
+	Environment string   `json:"environment,omitempty" gorm:"-"`
+	Clusters    []string `json:"clusters,omitempty" gorm:"-"`
+	// Fixed is set for one that comes from the env itself or from the project's Tenant.
+	Fixed bool `json:"fixed,omitempty" gorm:"-"`
+	// Given is set for one nobody made, that an env deploys to a cluster through.
+	Given bool `json:"given,omitempty" gorm:"-"`
 }
 
 // TableName return custom table name
@@ -52,6 +60,9 @@ func (d *Target) Index() map[string]interface{} {
 	index := make(map[string]interface{})
 	if d.Name != "" {
 		index["name"] = d.Name
+	}
+	if d.Given {
+		index["given"] = d.Given
 	}
 	if d.Project != "" {
 		index["project"] = d.Project

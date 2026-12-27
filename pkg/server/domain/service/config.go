@@ -32,6 +32,7 @@ import (
 	"github.com/oam-dev/kubevela/pkg/utils/schema"
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
 	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
@@ -45,7 +46,7 @@ const (
 // ConfigService handle CRUD of config and template
 type ConfigService interface {
 	ListTemplates(ctx context.Context, project, scope string) ([]*apis.ConfigTemplate, error)
-	GetTemplate(ctx context.Context, tem config.NamespacedName) (*apis.ConfigTemplateDetail, error)
+	GetTemplate(ctx context.Context, project string, tem config.NamespacedName) (*apis.ConfigTemplateDetail, error)
 	CreateConfig(ctx context.Context, project string, req apis.CreateConfigRequest) (*apis.Config, error)
 	UpdateConfig(ctx context.Context, project string, name string, req apis.UpdateConfigRequest) (*apis.Config, error)
 	ListConfigs(ctx context.Context, project, template string, withProperties bool) ([]*apis.Config, error)
@@ -74,15 +75,24 @@ func NewConfigService() ConfigService {
 }
 
 type configServiceImpl struct {
-	KubeClient     client.Client    `inject:"kubeClient"`
-	ProjectService ProjectService   `inject:""`
-	TargetService  TargetService    `inject:""`
-	Factory        config.Factory   `inject:"configFactory"`
-	Apply          apply.Applicator `inject:"apply"`
+	KubeClient     client.Client       `inject:"kubeClient"`
+	ProjectService ProjectService      `inject:""`
+	TargetService  TargetService       `inject:""`
+	Factory        config.Factory      `inject:"configFactory"`
+	Apply          apply.Applicator    `inject:"apply"`
+	Store          datastore.DataStore `inject:"datastore"`
+	// ServerKubeClient reads with VelaUX's own identity, not the user's.
+	ServerKubeClient client.Client `inject:"serverKubeClient"`
 }
 
 // ListTemplates list the config templates
 func (u *configServiceImpl) ListTemplates(ctx context.Context, project, scope string) ([]*apis.ConfigTemplate, error) {
+	if templates, held, err := u.projectTemplates(ctx, project); err != nil || held {
+		sort.SliceStable(templates, func(i, j int) bool {
+			return templates[i].Alias < templates[j].Alias
+		})
+		return templates, err
+	}
 	listCtx := utils.AsVelaUXAdmin(ctx)
 	queryTemplates, err := u.Factory.ListTemplates(listCtx, GlobalConfigNamespace, scope)
 	if err != nil {
@@ -141,10 +151,13 @@ func (u *configServiceImpl) ListTemplates(ctx context.Context, project, scope st
 	return templates, nil
 }
 
-// GetTemplate detail a template
-func (u *configServiceImpl) GetTemplate(ctx context.Context, tem config.NamespacedName) (*apis.ConfigTemplateDetail, error) {
+// GetTemplate detail a template. For a project, one the hub does not say it may use is not found.
+func (u *configServiceImpl) GetTemplate(ctx context.Context, project string, tem config.NamespacedName) (*apis.ConfigTemplateDetail, error) {
 	if tem.Namespace == "" {
 		tem.Namespace = GlobalConfigNamespace
+	}
+	if _, err := u.mayUseTemplate(ctx, project, tem); err != nil {
+		return nil, err
 	}
 	getCtx := utils.AsVelaUXAdmin(ctx)
 	template, err := u.Factory.LoadTemplate(getCtx, tem.Name, tem.Namespace)
@@ -171,7 +184,8 @@ func (u *configServiceImpl) GetTemplate(ctx context.Context, tem config.Namespac
 			// A template with no ConfigTemplate is a legacy ConfigMap.
 			Legacy: ct == nil,
 		},
-		APISchema: template.Schema,
+		KeepsValues: ct != nil && template.Sensitive && u.hubKeepsValues(),
+		APISchema:   template.Schema,
 		// TODO: Support to define the custom UI schema in the template cue script.
 		// The custom UI schema is a ConfigMap beside the template, in its namespace.
 		UISchema: renderCustomUISchema(ctx, u.KubeClient, tem.Namespace, template.Name, "config", defaultUISchema),
@@ -209,9 +223,14 @@ func (u *configServiceImpl) CreateConfig(ctx context.Context, project string, re
 		req.Template.Namespace = GlobalConfigNamespace
 	}
 	// VelaUX renders the template with its own identity, so it is held to the templates it
-	// offers: the system namespace's, and the config's own namespace's. An update keeps the
+	// offers: those the hub says the project may use, or off Tenants the system namespace's and
+	// the config's own namespace's. An update keeps the
 	// config's template, so this applies only here.
-	if req.Template.Namespace != GlobalConfigNamespace && req.Template.Namespace != ns {
+	held, err := u.mayUseTemplate(ctx, project, config.NamespacedName(req.Template))
+	if err != nil {
+		return nil, err
+	}
+	if !held && req.Template.Namespace != GlobalConfigNamespace && req.Template.Namespace != ns {
 		return nil, bcode.ErrTemplateNamespaceNotAllowed
 	}
 	// The templates VelaUX offers are read as VelaUX: a project's members may not read
@@ -222,6 +241,13 @@ func (u *configServiceImpl) CreateConfig(ctx context.Context, project string, re
 	}
 	if ct != nil {
 		tpl := config.NamespacedName{Name: ct.Name, Namespace: ct.Namespace}
+		if ct.Spec.Sensitive && req.PropertiesFrom == nil && u.hubKeepsValues() {
+			c, err := u.writeOnHub(ctx, tpl, req.Name, ns, req.Alias, req.Description, properties)
+			if err != nil {
+				return nil, err
+			}
+			return u.sensitiveTemplates().readConfigCR(ctx, project, *c, true)
+		}
 		if err := u.validateConfigCR(checkCtx, tpl, ct.Spec.Sensitive && req.PropertiesFrom == nil, req.Name, ns, properties); err != nil {
 			return nil, err
 		}

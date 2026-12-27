@@ -233,7 +233,12 @@ func (c *cloudShellServiceImpl) prepareKubeConfig(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var groups []string
+	// With Tenants on, the shell acts as the person with their own groups: the hub has already granted them their
+	// projects, so VelaUX grants nothing.
+	groups, asThemselves := utils.OwnGroupsFrom(ctx)
+	if asThemselves {
+		projects = nil
+	}
 	for _, p := range projects {
 		permissions, err := c.RBACService.GetUserPermissions(ctx, user, p.Name, false)
 		// The kubernetes permission set is generated based on simple rules, but this is not completely strict.
@@ -264,7 +269,7 @@ func (c *cloudShellServiceImpl) prepareKubeConfig(ctx context.Context) error {
 	}
 	groups = append(groups, utils.TemplateReaderGroup)
 
-	if slices.Contains(user.UserRoles, model.RoleAdmin) && PortalCeilingFrom(ctx) == "" {
+	if !asThemselves && slices.Contains(user.UserRoles, model.RoleAdmin) && PortalCeilingFrom(ctx) == "" {
 		groups = append(groups, utils.KubeVelaAdminGroupPrefix+"admin")
 	}
 

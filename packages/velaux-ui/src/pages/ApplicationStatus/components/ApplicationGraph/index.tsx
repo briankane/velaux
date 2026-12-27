@@ -1,8 +1,6 @@
 import React from 'react';
 
-import { RowAction } from '../../../../components/RowAction';
-import i18n from '../../../../i18n';
-
+import { GraphFrame } from '../../../../components/GraphFrame';
 import { TreeGraph } from '../../../../components/TreeGraph';
 import { dependencyItems } from '../../../../utils/dependencies';
 import type { DependencyItem } from '../../../../utils/dependencies';
@@ -27,12 +25,8 @@ import type {
 
 import { ShowResource } from './resource-show';
 
-import './index.less';
-import classNames from 'classnames';
 
 import { If } from '../../../../components/If';
-import { IoMdAdd } from 'react-icons/io';
-import { AiOutlineMinus } from 'react-icons/ai';
 
 type Props = {
   applicationStatus?: ApplicationStatus;
@@ -46,7 +40,6 @@ type Props = {
 type State = {
   showResource: boolean;
   resource?: ResourceTreeNode;
-  zoom: number;
   // flows are what moves between sources and components; undefined until read.
   flows?: DataFlow[];
 };
@@ -56,7 +49,6 @@ class ApplicationGraph extends React.Component<Props, State> {
     super(props);
     this.state = {
       showResource: false,
-      zoom: 1,
     };
   }
 
@@ -269,33 +261,12 @@ class ApplicationGraph extends React.Component<Props, State> {
 
   render() {
     const { env, application, graphType } = this.props;
-    const { showResource, resource, zoom } = this.state;
+    const { showResource, resource } = this.state;
     const data = this.buildTree();
     return (
-      <div className="graph-frame">
-        <div className="graph-zoom">
-          <RowAction
-            icon={<AiOutlineMinus />}
-            label="Zoom out"
-            disabled={zoom <= 0.5}
-            onClick={() => this.setState({ zoom: Math.round((zoom - 0.1) * 10) / 10 })}
-          />
-          <button
-            type="button"
-            className="graph-zoom-level"
-            title={i18n.t('Reset zoom').toString()}
-            onClick={() => this.setState({ zoom: 1 })}
-          >
-            {Math.round(zoom * 100)}%
-          </button>
-          <RowAction
-            icon={<IoMdAdd />}
-            label="Zoom in"
-            disabled={zoom >= 2}
-            onClick={() => this.setState({ zoom: Math.round((zoom + 0.1) * 10) / 10 })}
-          />
-        </div>
-        <div className={classNames('graph-container')}>
+      <GraphFrame>
+        {(zoom) => (
+          <>
           <ProjectContext.Provider value={application?.project?.name || ''}>
             <TreeGraph
               onResourceDetailClick={this.onResourceDetailClick}
@@ -317,8 +288,9 @@ class ApplicationGraph extends React.Component<Props, State> {
               />
             )}
           </If>
-        </div>
-      </div>
+          </>
+        )}
+      </GraphFrame>
     );
   }
 }

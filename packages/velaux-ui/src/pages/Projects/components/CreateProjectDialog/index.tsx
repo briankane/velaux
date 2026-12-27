@@ -8,10 +8,14 @@ import { Translation } from '../../../../components/Translation';
 import i18n from '../../../../i18n';
 import type { Project, User } from '@velaux/data';
 import { checkName } from '../../../../utils/common';
+import { tenantName } from '../../../../utils/tenantBase';
+import type { Tenant } from '../../../../api/tenants';
 
 type Props = {
   visible: boolean;
   userList: User[];
+  /** tenants are those a new project may go in, on a hub with Tenants. */
+  tenants?: Tenant[];
   isEditProject: boolean;
   editProjectItem: Project;
   onCreate: () => void;
@@ -55,8 +59,9 @@ class CreateConfig extends React.Component<Props, State> {
         return;
       }
       const { isEditProject } = this.props;
-      const { name, alias, description, owner } = values;
+      const { name, alias, description, owner, tenant } = values;
       const param = {
+        tenant: isEditProject ? undefined : tenant,
         name,
         alias,
         owner,
@@ -114,7 +119,8 @@ class CreateConfig extends React.Component<Props, State> {
       },
     };
 
-    const { isEditProject, userList = [] } = this.props;
+    const { isEditProject, userList = [], tenants } = this.props;
+    const offered = (tenants || []).filter((x) => !x.platform);
     const buttons = [
       <Button type="secondary" onClick={this.onCloseCreate}>
         <Translation>Cancel</Translation>
@@ -172,6 +178,22 @@ class CreateConfig extends React.Component<Props, State> {
               </Col>
             </Row>
             <Row>
+              {tenants && !isEditProject && (
+                <Col span={12} style={{ padding: '0 8px' }}>
+                  <FormItem label={<Translation>Tenant</Translation>} required>
+                    <Select
+                      showSearch
+                      placeholder={i18n.t('Please select').toString()}
+                      dataSource={offered.map((x) => ({ label: x.path.join(' / '), value: x.name }))}
+                      style={{ width: '100%' }}
+                      {...init('tenant', {
+                        initValue: offered.some((x) => x.name === tenantName()) ? tenantName() : undefined,
+                        rules: [{ required: true, message: <Translation>Please select</Translation> }],
+                      })}
+                    />
+                  </FormItem>
+                </Col>
+              )}
               <Col span={12} style={{ padding: '0 8px' }}>
                 <FormItem label={<Translation>Owner</Translation>}>
                   <Select

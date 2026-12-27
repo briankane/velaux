@@ -1,0 +1,329 @@
+/*
+Copyright 2026 The KubeVela Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	authorizationv1 "k8s.io/api/authorization/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/klog/v2"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	workflowv1alpha1 "github.com/kubevela/workflow/api/v1alpha1"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
+	"github.com/oam-dev/kubevela/apis/types"
+	oamoperation "github.com/oam-dev/kubevela/pkg/oam/operation"
+	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
+
+	"github.com/kubevela/velaux/pkg/features"
+	"github.com/kubevela/velaux/pkg/server/domain/model"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
+	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
+	"github.com/kubevela/velaux/pkg/server/utils"
+	"github.com/kubevela/velaux/pkg/server/utils/bcode"
+)
+
+// The Operation that removes a Tenant, a Project or an addon, or that upgrades an addon, is in vela-system, in no environment and
+// no project, so VelaUX's own roles say nothing of it. It is read and acted on as the person themselves, and the hub decides. An
+// addon's is VelaUX's Administrators' too, who enable, upgrade and disable addons: they may open, restart and skip it whatever
+// the hub lets them do.
+
+// signedIn is the person signed in. Without impersonation the hub can't tell who is asking, so nobody is.
+func (o *operationServiceImpl) signedIn(ctx context.Context) (*model.User, error) {
+	name, _ := ctx.Value(&apisv1.CtxKeyUser).(string)
+	if name == "" || !features.APIServerFeatureGate.Enabled(features.APIServerEnableImpersonation) {
+		return nil, bcode.ErrOperationNotExist
+	}
+	user := &model.User{Name: name}
+	if err := o.Store.Get(ctx, user); err != nil {
+		return nil, bcode.ErrUnauthorized
+	}
+	if user.Disabled {
+		return nil, bcode.ErrUserDisabled
+	}
+	return user, nil
+}
+
+// themselves is ctx acting as the person signed in, with their own groups, which only a hub with Tenants knows them by.
+func (o *operationServiceImpl) themselves(ctx context.Context) (context.Context, error) {
+	if _, ok := o.Store.(*tenancy.Store); !ok {
+		return nil, bcode.ErrOperationNotExist
+	}
+	user, err := o.signedIn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return utils.AsThemselves(ctx, user.Name, user.Groups), nil
+}
+
+// removalAccess is how the person signed in gets at removals: as themselves, and as an Administrator, each nil where they can't.
+type removalAccess struct {
+	themselves, administrator context.Context
+}
+
+// addonOperationKey has the removalAccess of whoever acts on the removal or the upgrade of an addon.
+type addonOperationKey struct{}
+
+// removalAccess is how the person gets at removals, or why they can't at all. A key is for what its permission sets say, and the
+// Global Portal may lend less than somebody's platform role, so neither makes an Administrator.
+func (o *operationServiceImpl) removalAccess(ctx context.Context) (removalAccess, error) {
+	user, err := o.signedIn(ctx)
+	if err != nil {
+		return removalAccess{}, err
+	}
+	var by removalAccess
+	if own, err := o.themselves(ctx); err == nil {
+		by.themselves = own
+	}
+	if user.IsAdmin() && KeyLimitFrom(ctx) == nil && PortalCeilingFrom(ctx) == "" {
+		by.administrator = utils.WithUserInProject(ctx, user.Name, "", []string{model.RoleAdmin})
+	}
+	if by.themselves == nil && by.administrator == nil {
+		return by, bcode.ErrOperationNotExist
+	}
+	return by, nil
+}
+
+// acting is ctx, which has read op, acting on it. What it may ask for on the Operation of an addon depends on the action.
+func (by removalAccess) acting(ctx context.Context, op *v2alpha1.Operation) context.Context {
+	if !actsOnAddon(op) || by.administrator == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, addonOperationKey{}, by)
+}
+
+// inNoEnvironment is whether op is the kind this file is about.
+func inNoEnvironment(op *v2alpha1.Operation) bool {
+	return op.Spec.Removal != nil || op.Spec.Upgrade != nil
+}
+
+func actsOnAddon(op *v2alpha1.Operation) bool {
+	return inNoEnvironment(op) && op.Spec.Target != nil && op.Spec.Target.Kind == v2alpha1.OperationTargetAddon
+}
+
+// askOfAddonOperation asks as the person themselves, and where the hub refuses them, a restart or a skip as an Administrator.
+func (o *operationServiceImpl) askOfAddonOperation(by removalAccess, op *v2alpha1.Operation, request v2alpha1.OperationRequest, opts ...client.SubResourcePatchOption) error {
+	err := error(apierrors.NewForbidden(v2alpha1.SchemeGroupVersion.WithResource("operations").GroupResource(), op.Name,
+		fmt.Errorf("an Administrator may only restart or skip it")))
+	if by.themselves != nil {
+		err = o.ask(by.themselves, op, request, opts...)
+	}
+	if apierrors.IsForbidden(err) && (request.Action == v2alpha1.OperationActionRestart || request.Action == v2alpha1.OperationActionSkip) {
+		return o.ask(by.administrator, op, request, opts...)
+	}
+	return err
+}
+
+// listRemovals adds the removals the person may read. Most people may read none, which goes without saying.
+func (o *operationServiceImpl) listRemovals(ctx context.Context, opts apisv1.ListOperationOptions, found *operationsFound) error {
+	if KeyLimitFrom(ctx) != nil {
+		return nil
+	}
+	by, err := o.removalAccess(ctx)
+	if err != nil {
+		return nil //nolint:nilerr // whoever is not known to the hub has none to see
+	}
+	if by.themselves != nil {
+		if err := o.listRemovalsAs(by.themselves, by, opts, found, func(*v2alpha1.Operation) bool { return true }); err != nil {
+			return err
+		}
+	}
+	if by.administrator != nil {
+		return o.listRemovalsAs(by.administrator, by, opts, found, actsOnAddon)
+	}
+	return nil
+}
+
+// listRemovalsAs adds the removals that whoever ctx acts as may read, of those shown wants.
+func (o *operationServiceImpl) listRemovalsAs(ctx context.Context, by removalAccess, opts apisv1.ListOperationOptions, found *operationsFound, wants func(*v2alpha1.Operation) bool) error {
+	ops := &v2alpha1.OperationList{}
+	switch err := o.KubeClient.List(ctx, ops, client.InNamespace(types.DefaultKubeVelaNS)); {
+	case apierrors.IsForbidden(err):
+		return nil
+	case meta.IsNoMatchError(err):
+		return bcode.ErrOperationsNotServed
+	case err != nil:
+		klog.Warningf("failed to list the operations that remove Tenants, Projects and addons, or upgrade addons: %s", err.Error())
+		found.unreadable = append(found.unreadable, types.DefaultKubeVelaNS)
+		return nil
+	}
+	before := len(found.operations)
+	for i := range ops.Items {
+		if op := &ops.Items[i]; inNoEnvironment(op) && wants(op) && (opts.Status == "" || string(op.Status.Phase) == opts.Status) {
+			found.add(removalBase(op))
+		}
+	}
+	added := found.operations[before:]
+	var addons, others []*apisv1.OperationBase
+	for _, base := range added {
+		if actsOnAddon(&base.Operation) {
+			addons = append(addons, base)
+		} else {
+			others = append(others, base)
+		}
+	}
+	if err := o.fillListed(ctx, others); err != nil || len(addons) == 0 {
+		return err
+	}
+	return o.fillListed(by.acting(ctx, &addons[0].Operation), addons)
+}
+
+func removalBase(op *v2alpha1.Operation) *apisv1.OperationBase {
+	return &apisv1.OperationBase{Operation: *op, May: []v2alpha1.OperationAction{}}
+}
+
+// findRemoval is the removal called name, with ctx acting on it as the person may.
+func (o *operationServiceImpl) findRemoval(ctx context.Context, name string) (context.Context, *apisv1.OperationBase, error) {
+	by, err := o.removalAccess(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	err = bcode.ErrOperationNotExist
+	if by.themselves != nil {
+		var base *apisv1.OperationBase
+		if base, err = o.readRemoval(by.themselves, name); err == nil {
+			return by.acting(by.themselves, &base.Operation), base, nil
+		}
+	}
+	if by.administrator == nil || !errors.Is(err, bcode.ErrOperationNotExist) {
+		return nil, nil, err
+	}
+	base, err := o.readRemoval(by.administrator, name)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !actsOnAddon(&base.Operation) {
+		return nil, nil, bcode.ErrOperationNotExist
+	}
+	return by.acting(by.administrator, &base.Operation), base, nil
+}
+
+func (o *operationServiceImpl) readRemoval(ctx context.Context, name string) (*apisv1.OperationBase, error) {
+	op := &v2alpha1.Operation{}
+	switch err := o.KubeClient.Get(ctx, client.ObjectKey{Namespace: types.DefaultKubeVelaNS, Name: name}, op); {
+	case meta.IsNoMatchError(err):
+		return nil, bcode.ErrOperationsNotServed
+	case apierrors.IsNotFound(err), apierrors.IsForbidden(err):
+		return nil, bcode.ErrOperationNotExist
+	case err != nil:
+		return nil, err
+	case !inNoEnvironment(op):
+		return nil, bcode.ErrOperationNotExist
+	}
+	return removalBase(op), nil
+}
+
+// MayOpenAddonOperation is whether the person may read the Operation called name, which removes or upgrades an addon.
+func (o *operationServiceImpl) MayOpenAddonOperation(ctx context.Context, name string) bool {
+	by, err := o.removalAccess(ctx)
+	if err != nil {
+		return false
+	}
+	for _, as := range []context.Context{by.themselves, by.administrator} {
+		if as == nil {
+			continue
+		}
+		r := &authorizationv1.SelfSubjectAccessReview{Spec: authorizationv1.SelfSubjectAccessReviewSpec{ResourceAttributes: &authorizationv1.ResourceAttributes{
+			Verb: "get", Group: v2alpha1.Group, Version: v2alpha1.Version, Resource: "operations", Namespace: types.DefaultKubeVelaNS, Name: name}}}
+		if o.KubeClient.Create(as, r) == nil && r.Status.Allowed {
+			return true
+		}
+	}
+	return false
+}
+
+// tenantAlias is what people call the Tenant that op removes, or "" once it is gone or where the person may not read it.
+func (o *operationServiceImpl) tenantAlias(ctx context.Context, op *v2alpha1.Operation) string {
+	if op.Spec.Removal == nil || op.Spec.Target == nil || op.Spec.Target.Kind != v2alpha1.OperationTargetTenant {
+		return ""
+	}
+	t := &v1alpha1.Tenant{}
+	if err := o.KubeClient.Get(ctx, client.ObjectKey{Name: op.Spec.Target.Name}, t); err != nil || t.UID != op.Spec.Removal.UID {
+		return ""
+	}
+	return t.Annotations[kvtenancy.AnnotationAlias]
+}
+
+// targetWent is whether op, a removal or an upgrade, has got as far as letting its target go, whatever came after.
+func targetWent(op *v2alpha1.Operation) bool {
+	for _, w := range op.Status.Workflows {
+		for _, s := range w.Steps {
+			if (s.Type == oamoperation.RemoveStepType || s.Type == oamoperation.UpgradeStepType) && reached(s.Phase) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// upgradeDropped is whether the addon that op, which stopped short, upgrades no longer waits for it.
+func (o *operationServiceImpl) upgradeDropped(ctx context.Context, op *v2alpha1.Operation) bool {
+	app := &v1beta1.Application{}
+	if err := o.KubeClient.Get(ctx, oamoperation.TargetKey(op.Spec.Target), app); err != nil {
+		if !apierrors.IsNotFound(err) {
+			klog.Warningf("failed to read the addon that the operation %s upgrades: %s", op.Name, err.Error())
+		}
+		return apierrors.IsNotFound(err)
+	}
+	up, err := tenancy.AddonUpgrade(ctx, o.KubeClient, app)
+	if err != nil {
+		klog.Warningf("failed to find how the upgrade of addon %s stands: %s", op.Spec.Target.Name, err.Error())
+		return false
+	}
+	return up == nil || up.Operation != op.Name
+}
+
+func reached(phase workflowv1alpha1.WorkflowStepPhase) bool {
+	return phase != "" && phase != workflowv1alpha1.WorkflowStepPhasePending && phase != workflowv1alpha1.WorkflowStepPhaseSkipped
+}
+
+// RestartRemoval has KubeVela run the failed Operation that removes target again, for somebody who may delete target. They ask
+// it of target itself, as themselves, since the Operation need not be theirs to read or to write to.
+func (o *operationServiceImpl) RestartRemoval(ctx context.Context, target v2alpha1.OperationTarget) error {
+	ctx, err := o.themselves(ctx)
+	if err != nil {
+		return err
+	}
+	key := oamoperation.TargetKey(&target)
+	var object client.Object = &v1alpha1.Tenant{}
+	resource := "tenants"
+	if target.Kind == v2alpha1.OperationTargetProject {
+		object, resource = &v1alpha1.Project{}, "projects"
+	}
+	object.SetNamespace(key.Namespace)
+	object.SetName(key.Name)
+	review := &authorizationv1.SelfSubjectAccessReview{Spec: authorizationv1.SelfSubjectAccessReviewSpec{ResourceAttributes: &authorizationv1.ResourceAttributes{
+		Verb: "delete", Group: v1alpha1.Group, Version: v1alpha1.Version, Resource: resource, Namespace: key.Namespace, Name: key.Name}}}
+	if err := o.KubeClient.Create(ctx, review); err != nil {
+		return err
+	}
+	if !review.Status.Allowed {
+		return bcode.ErrRemovalNotYours
+	}
+	err = kvtenancy.RestartRemoval(ctx, o.KubeClient, object)
+	if apierrors.IsForbidden(err) || apierrors.IsInvalid(err) || apierrors.IsNotFound(err) {
+		klog.Infof("the removal of %s %s was not restarted: %s", target.Kind, key, err.Error())
+		return bcode.ErrRemovalNotRestarted
+	}
+	return err
+}
