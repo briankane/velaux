@@ -18,16 +18,10 @@ package service
 
 import (
 	"context"
-	"fmt"
-	"sort"
-	"strings"
 
 	cuexv1alpha1 "github.com/kubevela/pkg/apis/cue/v1alpha1"
-	cuexruntime "github.com/kubevela/pkg/cue/cuex/runtime"
-	velacuex "github.com/oam-dev/kubevela/pkg/cue/cuex"
-	"github.com/oam-dev/kubevela/pkg/workflow/providers"
+	"github.com/oam-dev/kubevela/pkg/cue/cuex/describe"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/klog/v2"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
@@ -51,76 +45,18 @@ func NewPackageService() PackageService {
 	return &packageServiceImpl{}
 }
 
-// builtinPackage is a package built into KubeVela, with what can import it.
-type builtinPackage struct {
-	pkg    cuexruntime.Package
-	usedBy []string
-}
-
-// builtinPackages are the packages built into the KubeVela this VelaUX is built
-// against: those components, traits and sources compile with, and those
-// workflow steps do. A path both import is one package where its templates are
-// the same and two where they differ, each with what imports it. A running
-// controller of another version may differ.
-func builtinPackages() []builtinPackage {
-	var out []builtinPackage
-	add := func(pkgs []cuexruntime.Package, usedBy string) {
-		for _, p := range pkgs {
-			merged := false
-			for i := range out {
-				if out[i].pkg.GetPath() == p.GetPath() && sameTemplates(out[i].pkg, p) {
-					out[i].usedBy = append(out[i].usedBy, usedBy)
-					merged = true
-				}
-			}
-			if !merged {
-				out = append(out, builtinPackage{pkg: p, usedBy: []string{usedBy}})
-			}
-		}
-	}
-	add(velacuex.WorkloadPackages(), "components")
-	add(providers.WorkflowPackages(), "workflow steps")
-	sort.SliceStable(out, func(i, j int) bool { return out[i].pkg.GetPath() < out[j].pkg.GetPath() })
-	return out
-}
-
-func sameTemplates(a, b cuexruntime.Package) bool {
-	return strings.Join(a.GetTemplates(), "\x00") == strings.Join(b.GetTemplates(), "\x00")
-}
-
-// variant names what imports a built-in package, for its URL.
-func (b builtinPackage) variant() string {
-	return strings.ReplaceAll(strings.Join(b.usedBy, ","), " ", "-")
-}
-
-// builtinFiles names a built-in package's templates, which carry no file names.
-func builtinFiles(p cuexruntime.Package) map[string]string {
-	files := map[string]string{}
-	for i, t := range p.GetTemplates() {
-		name := p.GetName() + ".cue"
-		if i > 0 {
-			name = fmt.Sprintf("%s-%d.cue", p.GetName(), i+1)
-		}
-		files[name] = t
-	}
-	return files
-}
-
 func (s *packageServiceImpl) ListPackages(ctx context.Context) ([]*apisv1.PackageBase, error) {
 	var list cuexv1alpha1.PackageList
 	if err := s.KubeClient.List(ctx, &list); err != nil && !apierrors.IsNotFound(err) {
 		return nil, err
 	}
-	sort.Slice(list.Items, func(i, j int) bool {
-		a, b := list.Items[i], list.Items[j]
-		return a.Spec.Path < b.Spec.Path || (a.Spec.Path == b.Spec.Path && a.Namespace+"/"+a.Name < b.Namespace+"/"+b.Name)
-	})
+	describe.Sort(list.Items)
 	out := make([]*apisv1.PackageBase, 0, len(list.Items))
 	for i := range list.Items {
-		out = append(out, packageBase(&list.Items[i]))
+		out = append(out, describe.Summarize(&list.Items[i]))
 	}
-	for _, b := range builtinPackages() {
-		out = append(out, builtinBase(b))
+	for _, b := range describe.Builtins() {
+		out = append(out, b.Summary())
 	}
 	return out, nil
 }
@@ -133,78 +69,16 @@ func (s *packageServiceImpl) DetailPackage(ctx context.Context, namespace, name 
 		}
 		return nil, err
 	}
-	return packageDetail(packageBase(&pkg), pkg.Spec.Templates), nil
+	return describe.Describe(&pkg), nil
 }
 
+// DetailBuiltinPackage reads a package built into the KubeVela this VelaUX is built against; a running controller of
+// another version may differ.
 func (s *packageServiceImpl) DetailBuiltinPackage(_ context.Context, path, variant string) (*apisv1.PackageDetail, error) {
-	for _, b := range builtinPackages() {
-		if b.pkg.GetPath() == path && b.variant() == variant {
-			return packageDetail(builtinBase(b), builtinFiles(b.pkg)), nil
+	for _, b := range describe.Builtins() {
+		if b.Package.GetPath() == path && b.Variant() == variant {
+			return b.Detail(), nil
 		}
 	}
 	return nil, bcode.ErrPackageNotExist
-}
-
-func packageBase(pkg *cuexv1alpha1.Package) *apisv1.PackageBase {
-	base := &apisv1.PackageBase{
-		Name:       pkg.Name,
-		Namespace:  pkg.Namespace,
-		Path:       pkg.Spec.Path,
-		Files:      len(pkg.Spec.Templates),
-		CreateTime: &pkg.CreationTimestamp.Time,
-	}
-	if p := pkg.Spec.Provider; p != nil {
-		base.Provider = &apisv1.PackageProvider{Protocol: string(p.Protocol), Endpoint: p.Endpoint}
-		for k := range p.Header {
-			base.Provider.Headers = append(base.Provider.Headers, k)
-		}
-		sort.Strings(base.Provider.Headers)
-	}
-	base.Functions = countFunctions(pkg.Spec.Templates)
-	return base
-}
-
-func builtinBase(b builtinPackage) *apisv1.PackageBase {
-	files := builtinFiles(b.pkg)
-	return &apisv1.PackageBase{
-		Name:      b.pkg.GetName(),
-		Path:      b.pkg.GetPath(),
-		Builtin:   true,
-		UsedBy:    b.usedBy,
-		Variant:   b.variant(),
-		Files:     len(files),
-		Functions: countFunctions(files),
-	}
-}
-
-func countFunctions(files map[string]string) int {
-	parsed, err := parsePackage(files)
-	if err != nil {
-		return 0
-	}
-	return len(parsed.functions)
-}
-
-// packageDetail reads what a package's files offer; files that do not parse
-// are still listed, with why.
-func packageDetail(base *apisv1.PackageBase, files map[string]string) *apisv1.PackageDetail {
-	detail := &apisv1.PackageDetail{PackageBase: *base, Functions: []*apisv1.PackageFunction{}, Types: []*apisv1.PackageType{}}
-	names := make([]string, 0, len(files))
-	for name := range files {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		detail.FileList = append(detail.FileList, &apisv1.PackageFile{Name: name, Content: files[name]})
-	}
-	parsed, err := parsePackage(files)
-	if err != nil {
-		klog.V(4).Infof("package %s does not parse: %v", base.Path, err)
-		detail.Issue = err.Error()
-		return detail
-	}
-	detail.PackageName = parsed.name
-	detail.Functions = append(detail.Functions, parsed.functions...)
-	detail.Types = append(detail.Types, parsed.types...)
-	return detail
 }

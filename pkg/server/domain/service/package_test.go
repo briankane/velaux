@@ -18,7 +18,6 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"testing"
 
 	cuexv1alpha1 "github.com/kubevela/pkg/apis/cue/v1alpha1"
@@ -31,6 +30,23 @@ import (
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
+
+const mysqlTemplate = `package mysql
+
+#Table: {
+	name: string
+	rows?: int
+}
+
+#ListTables: {
+	#do:       "list-tables"
+	#provider: "mysql"
+	$params: {
+		conn: string
+	}
+	$returns: [...#Table]
+}
+`
 
 func packageService(t *testing.T) *packageServiceImpl {
 	t.Helper()
@@ -109,13 +125,4 @@ func TestDetailPackage(t *testing.T) {
 	assert.ErrorIs(t, err, bcode.ErrPackageNotExist)
 	_, err = svc.DetailBuiltinPackage(context.Background(), "vela/nope", "components")
 	assert.ErrorIs(t, err, bcode.ErrPackageNotExist)
-}
-
-// Every package built into KubeVela reads, so none is listed without its functions.
-func TestBuiltinPackagesParse(t *testing.T) {
-	for _, b := range builtinPackages() {
-		detail := packageDetail(builtinBase(b), builtinFiles(b.pkg))
-		assert.Empty(t, detail.Issue, b.pkg.GetPath())
-		t.Logf("%-22s %-28s functions=%d types=%d", b.pkg.GetPath(), fmt.Sprint(b.usedBy), len(detail.Functions), len(detail.Types))
-	}
 }
