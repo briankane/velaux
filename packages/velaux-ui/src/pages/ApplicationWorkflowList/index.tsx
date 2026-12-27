@@ -6,6 +6,7 @@ import { RowAction } from '../../components/RowAction';
 import { AiOutlineDelete, AiOutlineEdit } from 'react-icons/ai';
 import type { Dispatch } from 'redux';
 
+import type { ApplicationTemplate } from '../../api/appTemplate';
 import { deleteWorkflow } from '../../api/workflows';
 import { If } from '../../components/If';
 import Permission from '../../components/Permission';
@@ -14,10 +15,13 @@ import i18n from '../../i18n';
 import type { ApplicationDetail, EnvBinding, Workflow } from '@velaux/data';
 import { momentDate } from '../../utils/common';
 import { locale } from '../../utils/locale';
+import { TemplateNotice } from '../ApplicationTemplate/notice';
+import { specLocked } from '../ApplicationTemplate/settings';
 
 type Props = {
   revisions: [];
   applicationDetail?: ApplicationDetail;
+  applicationTemplate?: ApplicationTemplate;
   envbinding?: EnvBinding[];
   workflows: Workflow[];
   dispatch: Dispatch<any>;
@@ -78,9 +82,14 @@ class ApplicationWorkflowList extends React.Component<Props, State> {
     const projectName = applicationDetail?.project?.name;
     return (
       <div>
+        <TemplateNotice app={applicationDetail} template={this.props.applicationTemplate} />
         <div className="app-tab-toolbar">
           <span className="app-tab-hint">
-            <Translation>The workflow each environment deploys with. Open one to edit its steps.</Translation>
+            <Translation>
+              {specLocked(applicationDetail)
+                ? 'The workflow each environment deploys with.'
+                : 'The workflow each environment deploys with. Open one to edit its steps.'}
+            </Translation>
           </span>
         </div>
         <Table dataSource={workflows}>
@@ -88,8 +97,8 @@ class ApplicationWorkflowList extends React.Component<Props, State> {
             dataIndex="name"
             title={i18n.t('Name').toString()}
             cell={(v: string, i: number, w: Workflow) => {
-              if (applicationDetail?.readOnly) {
-                return v;
+              if (specLocked(applicationDetail)) {
+                return <Link to={`/applications/${applicationDetail?.name}/envbinding/${w.envName}/workflow`}>{v}</Link>;
               }
               return (
                 <Link to={`/applications/${applicationDetail?.name}/envbinding/${w.envName}/workflow/${v}/studio`}>
@@ -133,7 +142,7 @@ class ApplicationWorkflowList extends React.Component<Props, State> {
             cell={(v: string, i: number, w: Workflow) => {
               return (
                 <div>
-                  {!applicationDetail?.readOnly && (
+                  {!specLocked(applicationDetail) && (
                     <React.Fragment>
                       <Permission
                         project={projectName}

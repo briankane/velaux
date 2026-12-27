@@ -30,6 +30,7 @@ import { locale } from '../../utils/locale';
 
 import Header from './components/Header';
 import PodDetail from './components/PodDetail';
+import { specLocked } from '../ApplicationTemplate/settings';
 
 const { Column } = Table;
 type Props = {
@@ -579,7 +580,7 @@ class ApplicationInstanceList extends React.Component<Props, State> {
               <div className="noticeAction">
                 <Button
                   loading={deployLoading}
-                  disabled={applicationDetail?.readOnly}
+                  disabled={specLocked(applicationDetail)}
                   onClick={() => this.onDeploy()}
                   type="primary"
                 >

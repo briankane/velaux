@@ -46,12 +46,14 @@ export interface Filled {
   parameters: Record<string, unknown>;
 }
 
+export const wholeForm = (uiSchema?: UIParam[] | null): UIParam[] => uiSchema || [];
+
 // wholeOf fills in the lists the server leaves null: a template with no parameters has no form.
 export const wholeOf = (d: AppTemplateDetail): AppTemplateDetail => ({
   ...d,
   versions: d.versions || [],
   places: d.places || [],
-  uiSchema: d.uiSchema || [],
+  uiSchema: wholeForm(d.uiSchema),
 });
 
 // startingAt is where the form opens: the only place or destination there is, so somebody with no choice makes none.

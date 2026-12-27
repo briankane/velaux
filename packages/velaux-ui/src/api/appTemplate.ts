@@ -1,7 +1,7 @@
 import type { UIParam } from '@velaux/data';
 
 import { getDomain } from '../utils/common';
-import { get, post } from './request';
+import { get, post, put } from './request';
 
 /** AppTemplate is an Application template a project may install. */
 export interface AppTemplate {
@@ -87,4 +87,81 @@ export function installAppTemplate(
   request: InstallRequest
 ): Promise<Installed> {
   return post(`${template(project, name)}/install`, request, true);
+}
+
+// WhatItMade is an object an application has made.
+export interface WhatItMade {
+  kind: string;
+  name: string;
+  namespace?: string;
+  cluster?: string;
+}
+
+// ApplicationTemplate is the template an application is made from, and the form that changes it. Its version is the
+// one the form is for.
+export interface ApplicationTemplate extends AppTemplate {
+  /** installed is the version the application runs. */
+  installed: string;
+  /** update is the newest release, where the application runs an older version. */
+  update?: string;
+  /** withdrawn is set where the hub no longer has this version for the project. */
+  withdrawn?: boolean;
+  uiSchema?: UIParam[];
+  parameters: Record<string, unknown>;
+  /** dropped are the parameters set now that this version does not take. */
+  dropped?: string[];
+  generation: number;
+  objects: WhatItMade[];
+  configNamespace: string;
+}
+
+export interface ChangeRequest {
+  version: string;
+  generation: number;
+  revision?: string;
+  parameters: Record<string, unknown>;
+}
+
+export type Changed = 'added' | 'removed' | 'changed';
+
+export interface ParameterChange {
+  name: string;
+  label?: string;
+  change: Changed;
+  was?: unknown;
+  is?: unknown;
+  hidden?: boolean;
+}
+
+export interface ObjectChange extends MadeObject {
+  change?: Changed;
+}
+
+/** TemplateChange is what a change does, or why the hub refuses it. */
+export interface TemplateChange {
+  refused?: string;
+  unchanged?: boolean;
+  from: string;
+  to: string;
+  parameters: ParameterChange[];
+  objects: ObjectChange[];
+  unknown?: boolean;
+}
+
+const ofApplication = (appName: string) =>
+  `${getDomain().APIBASE}/api/v1/applications/${encodeURIComponent(appName)}/app_template`;
+
+export function getApplicationTemplate(
+  appName: string,
+  at: { version?: string; revision?: string } = {}
+): Promise<ApplicationTemplate> {
+  return get(ofApplication(appName), { params: at, customError: true });
+}
+
+export function previewTemplateChange(appName: string, request: ChangeRequest): Promise<TemplateChange> {
+  return post(`${ofApplication(appName)}/preview`, request, true);
+}
+
+export function changeApplicationTemplate(appName: string, request: ChangeRequest): Promise<Installed> {
+  return put(ofApplication(appName), request, true);
 }

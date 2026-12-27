@@ -12,6 +12,7 @@ import DefKitModuleDetail from '../../pages/DefKitModuleDetail';
 import DefKitModules from '../../pages/DefKitModules';
 import PackageDetail from '../../pages/PackageDetail';
 import Library from '../../pages/Library';
+import ApplicationTemplate from '../../pages/ApplicationTemplate';
 import InstallTemplate from '../../pages/Library/install';
 import Packages from '../../pages/Packages';
 import ApplicationConfig from '../../pages/ApplicationConfig';
@@ -148,6 +149,17 @@ export default function Router() {
           return (
             <ApplicationLayout {...props}>
               <ApplicationConfig {...props} />
+            </ApplicationLayout>
+          );
+        }}
+      />
+      <Route
+        exact
+        path="/applications/:appName/template"
+        render={(props: any) => {
+          return (
+            <ApplicationLayout {...props}>
+              <ApplicationTemplate {...props} />
             </ApplicationLayout>
           );
         }}

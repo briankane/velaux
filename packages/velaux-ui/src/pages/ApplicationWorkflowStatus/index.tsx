@@ -27,6 +27,7 @@ import ApplicationWorkflowRecord from './components/WorkflowRecord';
 import { recordStatus } from '../../components/PipelineGraph/status';
 import './index.less';
 import { LoginUserInfo } from '@velaux/data';
+import { specLocked } from '../ApplicationTemplate/settings';
 
 type Props = {
   dispatch: Dispatch<any>;
@@ -208,7 +209,7 @@ class ApplicationWorkflow extends React.Component<Props, State> {
             }}
             dataSource={recordOptions}
           />
-          <If condition={!applicationDetail?.readOnly}>
+          <If condition={!specLocked(applicationDetail)}>
             <Permission
               project={applicationDetail.project?.name}
               request={{
