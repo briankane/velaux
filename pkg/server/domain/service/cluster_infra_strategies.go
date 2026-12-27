@@ -185,7 +185,7 @@ func (s *clusterInfraServiceImpl) strategy(ctx context.Context, namespace, name 
 
 // hubLetsChange is nil where Kubernetes lets the person asking change of. It is tried, and nothing is changed.
 func (s *clusterInfraServiceImpl) hubLetsChange(ctx context.Context, of client.Object) error {
-	return s.KubeClient.Patch(ctx, of.DeepCopyObject().(client.Object), client.RawPatch(types.MergePatchType, []byte("{}")), client.DryRunAll)
+	return kvfleet.Changeable(ctx, s.KubeClient, of)
 }
 
 // stepsTo is steps as the workflow editor has them, with what each is given.

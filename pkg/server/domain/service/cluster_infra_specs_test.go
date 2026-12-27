@@ -19,7 +19,6 @@ package service
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -286,34 +285,4 @@ any?: "a" | "b"
 
 	got, _ = planeParameters("a: nothing\nb: *1 | int")
 	assert.Equal(t, []apisv1.ClusterPlaneParameterToEdit{field("a", "", true, nil), field("b", "int", false, float64(1))}, got, "CUE that does not compile is still listed")
-}
-
-func TestBlueprintAsWritten(t *testing.T) {
-	plane := func(name, revision string) v1beta1.ClusterBlueprintPlane {
-		return v1beta1.ClusterBlueprintPlane{Name: name, Ref: v1beta1.BlueprintReference{Name: name, Revision: revision}}
-	}
-	wrote := v1beta1.ClusterBlueprintSpec{Planes: []v1beta1.ClusterBlueprintPlane{plane("gateway", "gateway-v1.3.0"), plane("portal", ""), plane("dns", "")}}
-	published := &v1beta1.ClusterBlueprintRevision{Spec: v1beta1.ClusterBlueprintRevisionSpec{Hash: kvtenancy.SpecHash(wrote), Blueprint: v1beta1.ClusterBlueprintSpec{
-		Planes: []v1beta1.ClusterBlueprintPlane{plane("gateway", "gateway-v1.3.0"), plane("portal", "portal-v1.0.0"), plane("dns", "dns-v1.0.0")}}}}
-
-	assert.Equal(t, wrote, blueprintAsWritten(published, wrote), "some name a version and some take the newest")
-	now := *wrote.DeepCopy()
-	now.Planes[0].Ref.Revision, now.Planes[1].Ref.Revision = "", "portal-v1.0.0"
-	assert.Equal(t, wrote, blueprintAsWritten(published, now), "whatever is written since")
-	published.Spec.Hash = "another"
-	assert.Equal(t, published.Spec.Blueprint, blueprintAsWritten(published, now))
-
-	many := v1beta1.ClusterBlueprintSpec{}
-	pinned := v1beta1.ClusterBlueprintSpec{}
-	for i := range 40 {
-		name := fmt.Sprintf("p%d", i)
-		is := plane(name, name+"-v1.0.0")
-		pinned.Planes = append(pinned.Planes, is)
-		if i%2 == 0 {
-			is.Ref.Revision = ""
-		}
-		many.Planes = append(many.Planes, is)
-	}
-	published.Spec.Hash, published.Spec.Blueprint = kvtenancy.SpecHash(many), pinned
-	assert.Equal(t, many, blueprintAsWritten(published, many), "with more planes than can be tried one by one")
 }
