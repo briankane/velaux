@@ -102,8 +102,10 @@ func TestGrantUXOnCluster(t *testing.T) {
 func TestAdminsOnlyReadClustersWhoseAccessKubeVelaKeeps(t *testing.T) {
 	ctx := context.Background()
 	hub := fake.NewClientBuilder().WithScheme(common2.Scheme).WithObjects(
+		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "kube-system", UID: "hub"}},
 		&configv1alpha1.ConfigTemplate{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-system", Name: "cluster-access"}}).Build()
-	spoke := fake.NewClientBuilder().WithScheme(common2.Scheme).Build()
+	spoke := fake.NewClientBuilder().WithScheme(common2.Scheme).WithObjects(
+		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "kube-system", UID: "eu"}}).Build()
 	at := func(ctx context.Context) client.WithWatch {
 		if c := multicluster.ClusterNameInContext(ctx); c == "" || c == multicluster.ClusterLocalName {
 			return hub
@@ -154,6 +156,20 @@ func TestAdminsOnlyReadClustersWhoseAccessKubeVelaKeeps(t *testing.T) {
 	admin := &rbacv1.ClusterRoleBinding{}
 	require.NoError(t, hub.Get(ctx, client.ObjectKey{Name: utils.UXAdminGroup}, admin))
 	assert.Equal(t, "cluster-admin", admin.RoleRef.Name, "the hub is not a joined cluster")
+}
+
+// A hub may be joined to itself, where its admins would otherwise lose the hub.
+func TestAHubJoinedToItselfKeepsItsAdmins(t *testing.T) {
+	ctx := context.Background()
+	cli := fake.NewClientBuilder().WithScheme(common2.Scheme).WithObjects(
+		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "kube-system", UID: "one"}},
+		&configv1alpha1.ConfigTemplate{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-system", Name: "cluster-access"}}).Build()
+	svc := &clusterServiceImpl{K8sClient: cli, ServerKubeClient: cli}
+	require.NoError(t, grantUXOnCluster(ctx, cli, multicluster.ClusterLocalName, false))
+	require.NoError(t, svc.grantUXOnJoined(ctx, "itself"))
+	admin := &rbacv1.ClusterRoleBinding{}
+	require.NoError(t, cli.Get(ctx, client.ObjectKey{Name: utils.UXAdminGroup}, admin))
+	assert.Equal(t, "cluster-admin", admin.RoleRef.Name)
 }
 
 func TestEveryJoinedClusterIsGrantedAtStart(t *testing.T) {

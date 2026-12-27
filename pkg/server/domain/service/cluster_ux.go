@@ -20,6 +20,7 @@ import (
 	"context"
 	"fmt"
 
+	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -150,6 +151,23 @@ func (c *clusterServiceImpl) grantUXOnJoined(ctx context.Context, cluster string
 	if err != nil {
 		return err
 	}
+	return c.grantUXWhere(ctx, cluster, kept)
+}
+
+// grantUXWhere is grantUXOnCluster for a joined cluster, except where that is the hub itself, whose admins are the hub's.
+func (c *clusterServiceImpl) grantUXWhere(ctx context.Context, cluster string, kept bool) error {
+	if kept {
+		hub, there := &corev1.Namespace{}, &corev1.Namespace{}
+		if err := c.K8sClient.Get(multicluster.ContextInLocalCluster(utils.AsVelaUXAdmin(ctx)), client.ObjectKey{Name: metav1.NamespaceSystem}, hub); err != nil {
+			return err
+		}
+		if err := c.ServerKubeClient.Get(multicluster.ContextWithClusterName(ctx, cluster), client.ObjectKey{Name: metav1.NamespaceSystem}, there); err != nil {
+			return err
+		}
+		if hub.UID == there.UID {
+			return nil
+		}
+	}
 	return grantUXOnCluster(ctx, c.ServerKubeClient, cluster, kept)
 }
 
@@ -180,7 +198,7 @@ func (c *clusterServiceImpl) grantUXOnEveryCluster(ctx context.Context) error {
 		if !ok || cluster.Name == multicluster.ClusterLocalName {
 			continue
 		}
-		if err := grantUXOnCluster(ctx, c.ServerKubeClient, cluster.Name, kept); err != nil {
+		if err := c.grantUXWhere(ctx, cluster.Name, kept); err != nil {
 			klog.Warningf("could not give VelaUX's groups their rights on cluster %s: %v", velautils.Sanitize(cluster.Name), err)
 		}
 	}
