@@ -320,7 +320,9 @@ class Structs extends React.Component<Props, State> {
               const labelTitle = (
                 <span>
                   {label}:{' '}
-                  <span style={{ marginLeft: '8px' }}>{rowTitle(index, fieldObj[`struct${struct.key}`]?.[titleKey])}</span>
+                  <span style={{ marginLeft: '8px' }}>
+                    {rowTitle(index, fieldObj[`struct${struct.key}`]?.[titleKey])}
+                  </span>
                 </span>
               );
               return (
