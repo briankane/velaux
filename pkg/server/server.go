@@ -56,6 +56,7 @@ import (
 	"github.com/kubevela/velaux/pkg/plugin/router"
 	plugintypes "github.com/kubevela/velaux/pkg/plugin/types"
 	"github.com/kubevela/velaux/pkg/server/config"
+	"github.com/kubevela/velaux/pkg/server/domain/hubidentity"
 	"github.com/kubevela/velaux/pkg/server/domain/service"
 	"github.com/kubevela/velaux/pkg/server/event"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/clients"
@@ -149,11 +150,16 @@ func New(cfg config.Config) (a APIServer) {
 }
 
 func (s *restServer) buildIoCContainer() error {
+	connectors, err := hubidentity.Parse(s.cfg.HubIdentity)
+	if err != nil {
+		return fmt.Errorf("--hub-identity: %w", err)
+	}
+	hubidentity.Connectors = connectors
 	// infrastructure
 	if err := s.beanContainer.ProvideWithName("RestServer", s); err != nil {
 		return fmt.Errorf("fail to provides the RestServer bean to the container: %w", err)
 	}
-	err := clients.SetKubeConfig(s.cfg)
+	err = clients.SetKubeConfig(s.cfg)
 	if err != nil {
 		return err
 	}

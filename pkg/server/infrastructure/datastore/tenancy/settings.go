@@ -269,6 +269,16 @@ func (s *Store) changeIf(ctx context.Context, user string, groups []string, name
 
 // SetPeople writes a Tenant's admins and members.
 func (s *Store) SetPeople(ctx context.Context, user string, groups []string, name string, admins []v1alpha1.TenantAdmin, members []v1alpha1.Member) error {
+	who, err := s.hubNames(ctx)
+	if err != nil {
+		return err
+	}
+	for i := range admins {
+		who.subject(&admins[i].Subject)
+	}
+	for i := range members {
+		who.subject(&members[i].Subject)
+	}
 	return s.change(ctx, user, groups, name, func(t *v1alpha1.Tenant) {
 		t.Spec.Admins, t.Spec.Members = admins, members
 	})

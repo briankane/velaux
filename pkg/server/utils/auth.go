@@ -71,7 +71,7 @@ func ContextWithUserInfo(ctx context.Context) context.Context {
 	if admin, _ := ctx.Value(asVelaUXAdminKey).(bool); admin {
 		return request.WithUser(ctx, &user.DefaultInfo{Name: UXServerUser, Groups: []string{UXAdminGroup}})
 	}
-	username, ok := UsernameFrom(ctx)
+	username, ok := HubNameFrom(ctx)
 	if !ok || username == "" {
 		return request.WithUser(ctx, nil)
 	}

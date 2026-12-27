@@ -98,7 +98,7 @@ func hubError(err error) error {
 // writer is who a Project is written as: the person whose request it is, so that the hub's own rules decide, or
 // VelaUX itself where no one asked, as when signing in sets the roles a person's groups give them.
 func (s *Store) writer(ctx context.Context) (c client.Client, person bool, err error) {
-	user, _ := utils.UsernameFrom(ctx)
+	user, _ := utils.HubNameFrom(ctx)
 	if user == "" {
 		return s.Client, false, nil
 	}
@@ -780,6 +780,10 @@ func (s *Store) removeTarget(ctx context.Context, r *model.Target) error {
 // writeMember sets a user's roles in the project: built-in roles as members, others for VelaUX alone. What they have
 // from a Tenant comes with it, so written back with their record it is no membership.
 func (s *Store) writeMember(ctx context.Context, u *model.ProjectUser) error {
+	u, err := s.memberOnHub(ctx, u)
+	if err != nil {
+		return err
+	}
 	h, err := s.read(ctx)
 	if err != nil {
 		return err
@@ -798,6 +802,10 @@ func (s *Store) writeMember(ctx context.Context, u *model.ProjectUser) error {
 }
 
 func (s *Store) removeMember(ctx context.Context, u *model.ProjectUser) error {
+	u, err := s.memberOnHub(ctx, u)
+	if err != nil {
+		return err
+	}
 	h, err := s.read(ctx)
 	if err != nil {
 		return err

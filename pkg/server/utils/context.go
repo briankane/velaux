@@ -29,12 +29,26 @@ const (
 	asVelaUXAdminKey
 	asUXDefaultGroupKey
 	ownGroupsKey
+	hubNameKey
 )
 
 // WithOwnGroups marks ctx to act in a project as the user and their own groups, as KubeVela's Tenants grant them,
 // rather than in VelaUX's group for the project.
 func WithOwnGroups(parent context.Context, groups []string) context.Context {
 	return context.WithValue(parent, ownGroupsKey, append([]string{}, groups...))
+}
+
+// WithHubName marks ctx to act on the hub as name, what its API server calls the signed-in user.
+func WithHubName(parent context.Context, name string) context.Context {
+	return context.WithValue(parent, hubNameKey, name)
+}
+
+// HubNameFrom is the username ctx acts on the hub as: the one its API server knows the user by, or else VelaUX's own.
+func HubNameFrom(ctx context.Context) (string, bool) {
+	if name, _ := ctx.Value(hubNameKey).(string); name != "" {
+		return name, true
+	}
+	return UsernameFrom(ctx)
 }
 
 // OwnGroupsFrom are the user's own groups, if ctx acts as them.

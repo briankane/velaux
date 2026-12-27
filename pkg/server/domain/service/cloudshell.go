@@ -236,8 +236,10 @@ func (c *cloudShellServiceImpl) prepareKubeConfig(ctx context.Context) error {
 	// With Tenants on, the shell acts as the person with their own groups: the hub has already granted them their
 	// projects, so VelaUX grants nothing.
 	groups, asThemselves := utils.OwnGroupsFrom(ctx)
+	hubName := userName
 	if asThemselves {
 		projects = nil
+		hubName, _ = utils.HubNameFrom(ctx)
 	}
 	for _, p := range projects {
 		permissions, err := c.RBACService.GetUserPermissions(ctx, user, p.Name, false)
@@ -302,7 +304,7 @@ func (c *cloudShellServiceImpl) prepareKubeConfig(ctx context.Context) error {
 	}
 	buffer := bytes.NewBuffer(nil)
 	cfg, err = c.GenerateKubeConfig(ctx, cli, cfg, buffer, auth.KubeConfigWithIdentityGenerateOption(auth.Identity{
-		User:   userName,
+		User:   hubName,
 		Groups: groups,
 	}))
 	if err != nil {
@@ -320,7 +322,7 @@ func (c *cloudShellServiceImpl) prepareKubeConfig(ctx context.Context) error {
 		DefaultLabelKey: "kubeconfig",
 	}
 	identityByte, _ := yaml.Marshal(auth.Identity{
-		User:   userName,
+		User:   hubName,
 		Groups: groups,
 	})
 	cm.Data = map[string]string{
