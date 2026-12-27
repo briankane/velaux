@@ -2244,5 +2244,21 @@
   "Applications need planes this version removes": "应用需要此版本移除的平面",
   "Remove the applications on this cluster first:": "请先移除此集群上的应用：",
   "The cluster will keep running. KubeVela will no longer manage it.": "集群将继续运行，KubeVela 不再管理它。",
-  "The cluster and everything on it will be deleted.": "集群及其上的所有内容都将被删除。"
+  "The cluster and everything on it will be deleted.": "集群及其上的所有内容都将被删除。",
+  "Library": "模板库",
+  "Ready-made applications this project can install": "此项目可以安装的现成应用",
+  "Search templates": "搜索模板",
+  "All Categories": "所有类别",
+  "Category": "类别",
+  "No templates match": "没有匹配的模板",
+  "There are no templates for this project yet": "此项目还没有可用的模板",
+  "Pick a project to see what it can install": "选择一个项目，查看它可以安装的内容",
+  "Goes To": "部署到",
+  "The project's own namespace on the hub": "项目在中心集群上的命名空间",
+  "What It Makes": "将创建的内容",
+  "Checking\u2026": "正在检查…",
+  "Fill in what is needed above to see what this makes.": "填写上面的必填项，即可查看将创建的内容。",
+  "This can be installed. What it makes shows once it is running.": "可以安装。运行后会显示它创建的内容。",
+  "Enter a name": "请输入名称",
+  "Use lowercase letters, numbers and dashes": "请使用小写字母、数字和连字符"
 }

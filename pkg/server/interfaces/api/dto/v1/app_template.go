@@ -92,4 +92,8 @@ type AppTemplateObject struct {
 type InstallAppTemplateResponse struct {
 	Name      string `json:"name"`
 	Namespace string `json:"namespace"`
+	// RunsIn are the namespaces it goes to.
+	RunsIn []ClusterTarget `json:"runsIn"`
+	// ConfigNamespace is where the project's Configs are, which have to be sent to any other namespace it runs in.
+	ConfigNamespace string `json:"configNamespace"`
 }

@@ -195,6 +195,8 @@ hub GET /api/v1/portal_trust/ portalTrust:detail
 hub GET /api/v1/projects/ project:list
 hub GET /api/v1/projects/stale-access project:delete
 hub GET /api/v1/projects/{projectName} project:detail
+hub GET /api/v1/projects/{projectName}/app_templates project/application:list
+hub GET /api/v1/projects/{projectName}/app_templates/{appTemplateName} project/application:list
 hub GET /api/v1/projects/{projectName}/clusters project:detail
 hub GET /api/v1/projects/{projectName}/config_secrets project/config:create
 hub GET /api/v1/projects/{projectName}/config_templates project/config:list
@@ -382,6 +384,8 @@ hub POST /api/v1/permission_sets/ permissionSet:create
 hub POST /api/v1/permission_sets/{setName}/grants permissionSet:grant
 hub POST /api/v1/permissions permission:create
 hub POST /api/v1/projects/ project:create
+hub POST /api/v1/projects/{projectName}/app_templates/{appTemplateName}/install project/application:create project/application:deploy
+hub POST /api/v1/projects/{projectName}/app_templates/{appTemplateName}/preview project/application:create project/application:deploy
 hub POST /api/v1/projects/{projectName}/configs project/config:create
 hub POST /api/v1/projects/{projectName}/distributions project/config:distribute
 hub POST /api/v1/projects/{projectName}/permissions project/permission:list

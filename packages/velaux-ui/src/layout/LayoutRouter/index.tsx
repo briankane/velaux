@@ -11,6 +11,8 @@ import DefinitionFile from '../../pages/DefinitionFile';
 import DefKitModuleDetail from '../../pages/DefKitModuleDetail';
 import DefKitModules from '../../pages/DefKitModules';
 import PackageDetail from '../../pages/PackageDetail';
+import Library from '../../pages/Library';
+import InstallTemplate from '../../pages/Library/install';
 import Packages from '../../pages/Packages';
 import ApplicationConfig from '../../pages/ApplicationConfig';
 import ApplicationEnvRoute from '../../pages/ApplicationEnvRoute';
@@ -371,6 +373,8 @@ export default function Router() {
           return <Addons {...props} />;
         }}
       />
+      <Route exact path="/library" component={Library} />
+      <Route exact path="/library/:name" component={InstallTemplate} />
       <Route exact path="/packages" component={Packages} />
       <Route exact path="/defkit" component={DefKitModules} />
       <Route exact path="/defkit/:name" component={DefKitModuleDetail} />

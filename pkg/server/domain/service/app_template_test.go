@@ -215,7 +215,8 @@ func TestAnInstallIsWrittenToTheHub(t *testing.T) {
 
 	made, err := svc.InstallAppTemplate(ctx, "shop", "redis", req)
 	require.NoError(t, err)
-	require.Equal(t, &apisv1.InstallAppTemplateResponse{Name: "cache", Namespace: "team-shop"}, made)
+	require.Equal(t, &apisv1.InstallAppTemplateResponse{Name: "cache", Namespace: "team-shop", ConfigNamespace: "team-shop", RunsIn: []apisv1.ClusterTarget{
+		{ClusterName: "prod-eu", Namespace: "team-shop"}, {ClusterName: "prod-eu", Namespace: "shop-live"}}}, made)
 	require.NoError(t, h.Client.Get(ctx, at, app))
 	require.Equal(t, &v1beta1.ApplicationTemplateRef{Name: "redis", Version: "1.2.0"}, app.Spec.Template, "the version is written down")
 	require.JSONEq(t, `{"replicas":3}`, string(app.Spec.Parameters.Raw))
@@ -262,7 +263,7 @@ func TestWithTenantsOffAnInstallGoesToAnEnvsTargets(t *testing.T) {
 	h := newLibraryHub(t)
 	store, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, h.Client)
 	require.NoError(t, err)
-	for _, e := range []datastore.Entity{&model.Env{Name: "prod", Alias: "Production", Namespace: "shop-prod", Project: "shop", Targets: []string{"eu"}},
+	for _, e := range []datastore.Entity{&model.Project{Name: "shop", Namespace: "shop-home"}, &model.Env{Name: "prod", Alias: "Production", Namespace: "shop-prod", Project: "shop", Targets: []string{"eu"}},
 		&model.Env{Name: "dev", Namespace: "shop-dev", Project: "shop"},
 		&model.Target{Name: "eu", Project: "shop", Cluster: &model.ClusterTarget{ClusterName: "prod-eu", Namespace: "live"}}} {
 		require.NoError(t, store.Add(ctx, e))
@@ -275,9 +276,13 @@ func TestWithTenantsOffAnInstallGoesToAnEnvsTargets(t *testing.T) {
 	for env, want := range map[string]struct {
 		namespace string
 		policies  int
-	}{"prod": {"shop-prod", 1}, "dev": {"shop-dev", 0}} {
-		_, err = svc.InstallAppTemplate(ctx, "shop", "redis", apisv1.InstallAppTemplateRequest{Name: "cache", Env: env})
+		runsIn    apisv1.ClusterTarget
+	}{"prod": {"shop-prod", 1, apisv1.ClusterTarget{ClusterName: "prod-eu", Namespace: "live"}},
+		"dev": {"shop-dev", 0, apisv1.ClusterTarget{ClusterName: "local", Namespace: "shop-dev"}}} {
+		made, err := svc.InstallAppTemplate(ctx, "shop", "redis", apisv1.InstallAppTemplateRequest{Name: "cache", Env: env})
 		require.NoError(t, err)
+		require.Equal(t, "shop-home", made.ConfigNamespace)
+		require.Equal(t, []apisv1.ClusterTarget{want.runsIn}, made.RunsIn)
 		app := &v1beta1.Application{}
 		require.NoError(t, h.Client.Get(ctx, client.ObjectKey{Namespace: want.namespace, Name: "cache"}, app))
 		require.Len(t, app.Spec.Policies, want.policies)

@@ -38,6 +38,7 @@ import (
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	views "github.com/oam-dev/kubevela/pkg/apiserver/apis/v1alpha1"
+	"github.com/oam-dev/kubevela/pkg/multicluster"
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
@@ -261,20 +262,32 @@ func (s *appTemplateServiceImpl) DetailAppTemplate(ctx context.Context, project,
 	return out, nil
 }
 
-// application is the Application req asks for. Its template is one the hub lists for the project.
-func (s *appTemplateServiceImpl) application(ctx context.Context, project, name string, req apisv1.InstallAppTemplateRequest) (*v1beta1.Application, error) {
+// configNamespace is where project's Configs are, for an Application written at p.
+func (s *appTemplateServiceImpl) configNamespace(ctx context.Context, project string, p place) (string, error) {
+	if p.Env == "" {
+		return p.namespace, nil
+	}
+	m := &model.Project{Name: project}
+	if err := s.Store.Get(ctx, m); err != nil {
+		return "", err
+	}
+	return m.GetNamespace(), nil
+}
+
+// application is the Application req asks for, and what is said once it is made. Its template is one the hub lists for the project.
+func (s *appTemplateServiceImpl) application(ctx context.Context, project, name string, req apisv1.InstallAppTemplateRequest) (*v1beta1.Application, *apisv1.InstallAppTemplateResponse, error) {
 	places, err := s.places(ctx, project)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	i := slices.IndexFunc(places, func(p place) bool { return p.Env == req.Env })
 	if i < 0 {
-		return nil, bcode.ErrAppTemplatePlace
+		return nil, nil, bcode.ErrAppTemplatePlace
 	}
 	at := places[i]
 	t, _, err := s.hubTemplate(ctx, at.namespace, name, req.Version)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	to := at.to
 	if at.Env == "" {
@@ -282,7 +295,7 @@ func (s *appTemplateServiceImpl) application(ctx context.Context, project, name 
 			for _, asked := range req.Destinations {
 				j := slices.IndexFunc(at.to, func(d views.DestinationSpec) bool { return destinationName(d) == asked })
 				if j < 0 {
-					return nil, bcode.ErrAppTemplatePlace
+					return nil, nil, bcode.ErrAppTemplatePlace
 				}
 				to = append(to, at.to[j])
 			}
@@ -290,7 +303,7 @@ func (s *appTemplateServiceImpl) application(ctx context.Context, project, name 
 	}
 	policies, err := placementPolicies(at.namespace, to)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	app := &v1beta1.Application{
 		TypeMeta:   metav1.TypeMeta{APIVersion: v1beta1.SchemeGroupVersion.String(), Kind: v1beta1.ApplicationKind},
@@ -300,11 +313,22 @@ func (s *appTemplateServiceImpl) application(ctx context.Context, project, name 
 	if len(req.Parameters) > 0 {
 		raw, err := json.Marshal(req.Parameters)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		app.Spec.Parameters = &runtime.RawExtension{Raw: raw}
 	}
-	return app, nil
+	configs, err := s.configNamespace(ctx, project, at)
+	if err != nil {
+		return nil, nil, err
+	}
+	made := &apisv1.InstallAppTemplateResponse{Name: app.Name, Namespace: app.Namespace, ConfigNamespace: configs}
+	for _, d := range to {
+		made.RunsIn = append(made.RunsIn, apisv1.ClusterTarget{ClusterName: d.Cluster, Namespace: d.Env})
+	}
+	if len(to) == 0 {
+		made.RunsIn = []apisv1.ClusterTarget{{ClusterName: multicluster.ClusterLocalName, Namespace: app.Namespace}}
+	}
+	return app, made, nil
 }
 
 // placementPolicies are the topology policies that send an Application of namespace to each destination, one for each
@@ -360,7 +384,7 @@ func refusal(err error) string {
 }
 
 func (s *appTemplateServiceImpl) PreviewAppTemplate(ctx context.Context, project, name string, req apisv1.InstallAppTemplateRequest) (*apisv1.AppTemplatePreview, error) {
-	app, err := s.application(ctx, project, name, req)
+	app, _, err := s.application(ctx, project, name, req)
 	if err != nil {
 		return nil, err
 	}
@@ -402,7 +426,7 @@ func (s *appTemplateServiceImpl) PreviewAppTemplate(ctx context.Context, project
 }
 
 func (s *appTemplateServiceImpl) InstallAppTemplate(ctx context.Context, project, name string, req apisv1.InstallAppTemplateRequest) (*apisv1.InstallAppTemplateResponse, error) {
-	app, err := s.application(ctx, project, name, req)
+	app, made, err := s.application(ctx, project, name, req)
 	if err != nil {
 		return nil, err
 	}
@@ -415,5 +439,5 @@ func (s *appTemplateServiceImpl) InstallAppTemplate(ctx context.Context, project
 		}
 		return nil, err
 	}
-	return &apisv1.InstallAppTemplateResponse{Name: app.Name, Namespace: app.Namespace}, nil
+	return made, nil
 }
