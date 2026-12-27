@@ -1471,6 +1471,11 @@ type CreateSourceRequest struct {
 	AutoUpdate *bool `json:"autoUpdate,omitempty"`
 }
 
+// ListAppTriggersResponse is an application's spec.triggers, as the Application spells them
+type ListAppTriggersResponse struct {
+	Triggers []v1beta1.ApplicationTrigger `json:"triggers"`
+}
+
 // UpdateSourceRequest changes the type or parameter of an application source
 type UpdateSourceRequest struct {
 	Type string `json:"type" validate:"checktype"`
@@ -2593,6 +2598,8 @@ type ControllerCapabilities struct {
 	Operations bool `json:"operations"`
 	// ClusterInfrastructure is whether it sets clusters up from blueprints.
 	ClusterInfrastructure bool `json:"clusterInfrastructure"`
+	// ApplicationTriggers is whether it runs an Application's spec.triggers.
+	ApplicationTriggers bool `json:"applicationTriggers"`
 }
 
 // ChartVersionListResponse contains helm chart versions info

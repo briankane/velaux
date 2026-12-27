@@ -16,6 +16,9 @@ import {
   getApplicationStatistics,
   getSources,
   deleteSource,
+  getAppTriggers,
+  updateAppTrigger,
+  deleteAppTrigger,
   updatePolicy,
   updateSource,
   updateTrait,
@@ -23,6 +26,7 @@ import {
 } from '../../api/application';
 import { getComponentDefinitions, getPolicyDefinitions } from '../../api/definitions';
 import { wantsAdd } from '../../layout/Application/components/AppTabs/add';
+import { controllerCapabilities } from '../../utils/useCapabilities';
 import { deployNamespaces } from '../../utils/restrictions';
 import { If } from '../../components/If';
 import Permission from '../../components/Permission';
@@ -47,6 +51,7 @@ import type {
   ApplicationEnvStatus,
   DefinitionBase,
   ApplicationSource,
+  ApplicationTrigger,
 } from '@velaux/data';
 import type { APIError } from '../../utils/errors';
 import { handleError } from '../../utils/errors';
@@ -60,6 +65,9 @@ import { dependencyItems } from '../../utils/dependencies';
 import PolicyDialog from './components/PolicyDialog';
 import PolicyList from './components/PolicyList';
 import SourceDialog from './components/SourceDialog';
+import AppTriggerList from './components/AppTriggerList';
+import AppTriggerDialog from './components/AppTriggerDialog';
+import TriggerOverviewList from './components/TriggerOverviewList';
 import SourceList from './components/SourceList';
 import TraitDialog from './components/TraitDialog';
 import TriggerDialog from './components/TriggerDialog';
@@ -114,6 +122,12 @@ type State = {
   sources: ApplicationSource[];
   visibleSource: boolean;
   editSource?: ApplicationSource;
+  // appTriggers are the Application's spec.triggers; triggers are VelaUX's webhooks.
+  appTriggers: ApplicationTrigger[];
+  visibleAppTrigger: boolean;
+  editAppTrigger?: ApplicationTrigger;
+  // appTriggersRun is whether the cluster's KubeVela runs spec.triggers.
+  appTriggersRun: boolean;
 };
 @connect((store: any) => {
   return { ...store.application };
@@ -139,6 +153,9 @@ class ApplicationConfig extends Component<Props, State> {
       visiblePolicy: false,
       sources: [],
       visibleSource: false,
+      appTriggers: [],
+      visibleAppTrigger: false,
+      appTriggersRun: true,
     };
   }
 
@@ -149,6 +166,8 @@ class ApplicationConfig extends Component<Props, State> {
     this.onGetPolicyScopes();
     this.loadAppStatistics();
     this.loadSources();
+    this.loadAppTriggers();
+    controllerCapabilities().then((caps) => this.setState({ appTriggersRun: caps.applicationTriggers }));
   }
 
   componentDidUpdate(prevProps: Props) {
@@ -187,6 +206,9 @@ class ApplicationConfig extends Component<Props, State> {
           this.onAddPolicy();
           break;
         case 'triggers':
+          this.setState({ visibleAppTrigger: true, editAppTrigger: undefined });
+          break;
+        case 'webhooks':
           this.onAddTrigger();
           break;
       }
@@ -250,6 +272,32 @@ class ApplicationConfig extends Component<Props, State> {
       if (res) {
         this.usedType(to);
         this.loadSources();
+      }
+    });
+  };
+
+  loadAppTriggers = () => {
+    getAppTriggers(this.state.appName).then((res: { triggers?: ApplicationTrigger[] }) => {
+      if (res) {
+        this.setState({ appTriggers: res.triggers || [] });
+      }
+    });
+  };
+
+  onDeleteAppTrigger = (name: string) => {
+    deleteAppTrigger(this.state.appName, name).then((res: any) => {
+      if (res) {
+        Message.success(i18n.t('Trigger deleted'));
+        this.loadAppTriggers();
+      }
+    });
+  };
+
+  onSuspendAppTrigger = (t: ApplicationTrigger, suspend: boolean) => {
+    updateAppTrigger(this.state.appName, t.name, { ...t, suspend }).then((res: any) => {
+      if (res) {
+        Message.success(suspend ? i18n.t('Trigger suspended') : i18n.t('Trigger resumed'));
+        this.loadAppTriggers();
       }
     });
   };
@@ -654,6 +702,10 @@ class ApplicationConfig extends Component<Props, State> {
       sources,
       visibleSource,
       editSource,
+      appTriggers,
+      visibleAppTrigger,
+      editAppTrigger,
+      appTriggersRun,
     } = this.state;
     const projectName = (applicationDetail && applicationDetail.project?.name) || '';
     const dependencyEdges = (this.props.applicationAllStatus || []).flatMap((s) => s.status?.dependencies || []);
@@ -749,6 +801,7 @@ class ApplicationConfig extends Component<Props, State> {
 
             <div className="app-overview-stats">
               {[
+                { n: appTriggers.length, label: 'Triggers', to: 'config/triggers' },
                 { n: statistics?.envCount, label: 'Environments', to: 'environments' },
                 { n: statistics?.targetCount, label: 'Targets', to: 'environments' },
                 { n: components?.length, label: 'Components', to: 'config/components' },
@@ -771,6 +824,18 @@ class ApplicationConfig extends Component<Props, State> {
               applicationAllStatus={(this.props.applicationAllStatus || []) as EnvironmentStatus[]}
               dispatch={this.props.dispatch}
             />
+            {appTriggers.length > 0 && (
+              <>
+                <div className="app-overview-section">
+                  <Translation>Triggers</Translation>
+                </div>
+                <TriggerOverviewList
+                  appName={appName}
+                  triggers={appTriggers}
+                  statuses={(this.props.applicationAllStatus || []) as EnvironmentStatus[]}
+                />
+              </>
+            )}
           </div>
         )}
         <Row wrap={true} className="app-spec">
@@ -918,6 +983,67 @@ class ApplicationConfig extends Component<Props, State> {
                 <Col span={24} className="padding16">
                   <Title
                     actions={
+                      applicationDetail?.readOnly || !appTriggersRun
+                        ? []
+                        : [
+                            <Permission
+                              request={{
+                                resource: `project:${projectName}/application:${applicationDetail?.name}/appTrigger:*`,
+                                action: 'create',
+                              }}
+                              project={projectName}
+                            >
+                              <Button
+                                key={'add'}
+                                type="primary"
+                                onClick={() => this.setState({ visibleAppTrigger: true, editAppTrigger: undefined })}
+                              >
+                                <Translation>New Trigger</Translation>
+                              </Button>
+                            </Permission>,
+                          ]
+                    }
+                    title={
+                      <span className="app-section-hint">
+                        <Translation>
+                          Run a workflow action when something changes: an object, a schedule, a new chart or image.
+                        </Translation>
+                      </span>
+                    }
+                  />
+                </Col>
+              </Row>
+              {!appTriggersRun && (
+                <Message type="warning" className="app-trigger-notice">
+                  <Translation>
+                    {"This cluster's KubeVela does not run triggers: they need KubeVela 1.13 or later."}
+                  </Translation>
+                </Message>
+              )}
+              {triggers.length > 0 && (
+                <Message type="notice" className="app-trigger-notice">
+                  <Translation>{"Webhooks that start this application's workflow are now under"}</Translation>{' '}
+                  <Link to={`/applications/${appName}/config/webhooks`}>
+                    <Translation>Webhooks</Translation>
+                  </Link>
+                  .
+                </Message>
+              )}
+              <AppTriggerList
+                triggers={appTriggers}
+                applicationDetail={applicationDetail}
+                onDelete={this.onDeleteAppTrigger}
+                onEdit={(t: ApplicationTrigger) => this.setState({ visibleAppTrigger: true, editAppTrigger: t })}
+                onSuspend={this.onSuspendAppTrigger}
+              />
+            </Col>
+          )}
+          {section === 'webhooks' && (
+            <Col span={24} className="app-spec-item">
+              <Row>
+                <Col span={24} className="padding16">
+                  <Title
+                    actions={
                       applicationDetail?.readOnly
                         ? []
                         : [
@@ -929,7 +1055,7 @@ class ApplicationConfig extends Component<Props, State> {
                               project={projectName}
                             >
                               <Button key={'add'} type="primary" onClick={this.onAddTrigger}>
-                                <Translation>New Trigger</Translation>
+                                <Translation>New Webhook</Translation>
                               </Button>
                             </Permission>,
                           ]
@@ -1015,6 +1141,18 @@ class ApplicationConfig extends Component<Props, State> {
             componentDefinitions={componentDefinitions}
             onComponentClose={this.onComponentClose}
             onComponentOK={this.onComponentOK}
+          />
+        </If>
+        <If condition={visibleAppTrigger}>
+          <AppTriggerDialog
+            project={projectName}
+            appName={appName}
+            trigger={editAppTrigger}
+            onClose={() => this.setState({ visibleAppTrigger: false, editAppTrigger: undefined })}
+            onOK={() => {
+              this.loadAppTriggers();
+              this.setState({ visibleAppTrigger: false, editAppTrigger: undefined });
+            }}
           />
         </If>
         <If condition={visibleSource}>

@@ -29,6 +29,7 @@ require (
 	github.com/grafana/grafana v1.9.2-0.20230216173926-a0bea04a0274
 	github.com/julienschmidt/httprouter v1.3.0
 	github.com/koding/websocketproxy v0.0.0-20181220232114-7ed82d81a28c
+	github.com/kubevela/kube-trigger v0.1.2-0.20261009024712-394932042ab6
 	github.com/kubevela/pkg v1.12.0
 	github.com/kubevela/prism v1.7.1-0.20261008155615-dba749127f62
 	github.com/kubevela/workflow v0.8.0
@@ -372,3 +373,6 @@ replace github.com/oam-dev/kubevela => github.com/briankane/kubevela v0.0.0-2026
 
 replace github.com/kubevela/pkg => github.com/briankane/pkg v0.0.0-20261222213508-36426b680b53
 
+// Fork pins for KubeVela's spec.triggers (KEP-2.39), until they merge upstream.
+
+replace github.com/kubevela/kube-trigger => github.com/briankane/kube-trigger v0.0.0-20261220121806-e4d3920104b7

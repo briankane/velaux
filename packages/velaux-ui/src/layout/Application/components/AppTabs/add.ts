@@ -68,3 +68,68 @@ export function statusMode(view?: string): 'overview' | 'resource-graph' | 'appl
   }
   return view === 'graph' || view === 'application-graph' ? 'application-graph' : 'resource-graph';
 }
+
+// A tab may sit in a labelled group; one that can add has a + that opens its
+// add dialog.
+export type Tab = {
+  key: string;
+  label: string;
+  to: string;
+  active: (path: string) => boolean;
+  group?: string;
+  canAdd?: boolean;
+};
+
+// appTabs are the application page's tabs, in the order a reader builds an
+// application up: what starts it, what it reads, what it runs, its rules, then
+// how it is delivered and where, then what is done to it once it runs.
+// operations is whether the cluster serves Operations at all.
+export function appTabs(appName: string, operations = false): Tab[] {
+  const base = `/applications/${appName}`;
+  const config = (section: string) => ({
+    to: `${base}/config/${section}`,
+    active: (path: string) => path.startsWith(`${base}/config/${section}`),
+    group: 'Configure',
+    canAdd: true,
+  });
+  return [
+    { key: 'overview', label: 'Overview', to: `${base}/config`, active: (path) => path === `${base}/config` },
+    { key: 'triggers', label: 'Triggers', ...config('triggers') },
+    { key: 'webhooks', label: 'Webhooks', ...config('webhooks') },
+    { key: 'sources', label: 'Sources', ...config('sources') },
+    { key: 'components', label: 'Components', ...config('components') },
+    { key: 'policies', label: 'Policies', ...config('policies') },
+    {
+      key: 'workflows',
+      group: 'Deploy',
+      label: 'Workflows',
+      to: `${base}/workflows`,
+      active: (path) => path.startsWith(`${base}/workflows`),
+    },
+    {
+      key: 'environments',
+      group: 'Deploy',
+      label: 'Environments',
+      to: `${base}/environments`,
+      active: (path) => path.startsWith(`${base}/environments`) || path.startsWith(`${base}/envbinding`),
+    },
+    {
+      key: 'revisions',
+      group: 'Deploy',
+      label: 'Revisions',
+      to: `${base}/revisions`,
+      active: (path) => path.startsWith(`${base}/revisions`),
+    },
+    ...(operations
+      ? [
+          {
+            key: 'operations',
+            group: 'Operate',
+            label: 'Operations',
+            to: `${base}/operations`,
+            active: (path: string) => path.startsWith(`${base}/operations`),
+          },
+        ]
+      : []),
+  ];
+}
