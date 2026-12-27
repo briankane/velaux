@@ -9,6 +9,7 @@ import {
   healthCounts,
   healthOf,
   pausedEnvs,
+  reported,
   summariseStatuses,
   workflowLabel,
 } from '../../pages/ApplicationList/components/AppStatus/health';
@@ -101,5 +102,12 @@ describe('envPhase', () => {
     expect(phaseTone('running')).to.equal('healthy');
     expect(phaseTone('workflowFailed')).to.equal('failed');
     expect(phaseTone('rendering')).to.equal('progressing');
+  });
+
+  it('is reported once the env has a status', () => {
+    expect(reported(undefined, 'prod')).to.equal(false);
+    expect(reported([{ envName: 'prod' }], 'prod')).to.equal(false);
+    expect(reported([{ envName: 'dev', status: { status: 'running' } }], 'prod')).to.equal(false);
+    expect(reported([{ envName: 'prod', status: { status: 'runningWorkflow' } }], 'prod')).to.equal(true);
   });
 });

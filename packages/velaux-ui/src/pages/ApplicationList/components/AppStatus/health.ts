@@ -164,3 +164,9 @@ export function phaseLabel(phase?: string): string {
 export function envPhase(statuses: EnvironmentStatus[], envName: string): string | undefined {
   return (statuses || []).find((s) => s.envName === envName)?.status?.status;
 }
+
+// reported is whether an env's Application has a status yet: it has none from
+// the deploy until the controller first writes one.
+export function reported(statuses: EnvironmentStatus[] | undefined, envName: string): boolean {
+  return (statuses || []).some((s) => s.envName === envName && !!s.status);
+}
