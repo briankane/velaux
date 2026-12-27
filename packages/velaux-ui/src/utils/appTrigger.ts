@@ -1,7 +1,7 @@
 import type { ApplicationTrigger } from '@velaux/data';
 
 // sourceTypes are the sources KubeVela runs a trigger on.
-export const sourceTypes = ['resource-watcher', 'cronjob', 'application', 'helm-repository', 'oci', 'git'];
+export const sourceTypes = ['resource-watcher', 'cronjob', 'app-event', 'helm-repository', 'oci', 'git'];
 
 // actionTypes are what a trigger can do: to the Application's workflow, or
 // to whether the controller reconciles it.
@@ -20,17 +20,15 @@ export const actionTypes = [
 // stepActions are the actions that name a step; restart-step needs one.
 export const stepActions = ['suspend', 'resume', 'restart-step'];
 
-// phases are the Application phases an application source may fire on.
-export const phases = [
-  'starting',
-  'rendering',
-  'generatingPolicy',
-  'runningWorkflow',
-  'workflowSuspending',
-  'workflowTerminated',
-  'workflowFailed',
-  'running',
+// appEvents are what happens to an Application that an app-event source may fire on.
+export const appEvents = [
+  'deployed',
   'unhealthy',
+  'healthy',
+  'workflow-failed',
+  'workflow-suspended',
+  'workflow-terminated',
+  'deleted',
 ];
 
 // sourceFields are the properties the form edits for each source type, as
@@ -38,7 +36,7 @@ export const phases = [
 const sourceFields: Record<string, string[]> = {
   'resource-watcher': ['apiVersion', 'kind', 'name', 'events'],
   cronjob: ['schedule', 'timeZone'],
-  application: ['phases'],
+  'app-event': ['name', 'events', 'step'],
   'helm-repository': ['registry', 'chart', 'version', 'interval'],
   oci: ['registry', 'repository', 'tag', 'version', 'interval'],
   git: ['registry', 'ref', 'version', 'interval'],
@@ -60,8 +58,8 @@ export function toForm(t?: ApplicationTrigger): TriggerForm {
     sourceType: t.source.type,
     filter: t.filter,
     actionType: t.action.type,
-    step: t.action.step,
-    version: t.action.version,
+    step: t.action.properties?.step,
+    version: t.action.properties?.version,
     debounce: t.debounce,
     cooldown: t.cooldown,
     concurrency: t.concurrency,
@@ -91,11 +89,19 @@ export function fromForm(form: TriggerForm, original?: ApplicationTrigger): Appl
     }
   });
   const action: ApplicationTrigger['action'] = { type: form.actionType };
+  // Properties of the original action the form does not edit are kept while its type stays the same.
+  const set: Record<string, any> =
+    original && original.action.type === form.actionType ? { ...(original.action.properties || {}) } : {};
+  delete set.step;
+  delete set.version;
   if (stepActions.includes(form.actionType) && !blank(form.step)) {
-    action.step = form.step;
+    set.step = form.step;
   }
   if (form.actionType === 'update-revision' && !blank(form.version)) {
-    action.version = form.version;
+    set.version = form.version;
+  }
+  if (Object.keys(set).length > 0) {
+    action.properties = set;
   }
   const t: ApplicationTrigger = { name: form.name, source: { type }, action };
   if (Object.keys(properties).length > 0) {
@@ -122,8 +128,8 @@ export function sourceSummary(t: ApplicationTrigger): string {
     }
     case 'cronjob':
       return p.timeZone ? `${p.schedule} ${p.timeZone}` : p.schedule || '';
-    case 'application':
-      return p.phases?.length ? p.phases.join(', ') : 'any phase';
+    case 'app-event':
+      return `${p.name ? p.name + ' ' : ''}${(p.events || []).join(', ')}`;
     case 'helm-repository':
       return `${p.registry || '?'}/${p.chart || '?'}${p.version ? ' ' + p.version : ''}`;
     case 'oci':
@@ -137,11 +143,12 @@ export function sourceSummary(t: ApplicationTrigger): string {
 
 // actionSummary is what a trigger does, in a few words.
 export function actionSummary(t: ApplicationTrigger): string {
-  if (t.action.step) {
-    return `${t.action.type} ${t.action.step}`;
+  const { step, version } = t.action.properties || {};
+  if (step) {
+    return `${t.action.type} ${step}`;
   }
-  if (t.action.version) {
-    return `${t.action.type} to ${t.action.version}`;
+  if (version) {
+    return `${t.action.type} to ${version}`;
   }
   return t.action.type;
 }
