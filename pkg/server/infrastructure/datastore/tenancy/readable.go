@@ -51,7 +51,7 @@ type Readable struct {
 }
 
 // Readables are what the Tenant's projects, or with project set that one, may read beyond their own namespaces, and
-// whether the person may change what this Tenant keeps private.
+// whether the person may change what this Tenant keeps private. Templates are told to a platform admin alone.
 func (s *Store) Readables(ctx context.Context, user string, groups []string, platformAdmin bool, tenant, project string) ([]Readable, bool, error) {
 	if _, err := s.TenantSettings(ctx, user, groups, platformAdmin, tenant); err != nil {
 		return nil, false, err
@@ -83,6 +83,10 @@ func (s *Store) Readables(ctx context.Context, user string, groups []string, pla
 			if !r.Private || r.Own {
 				out = append(out, r)
 			}
+		}
+		// The templates behind Configs are the Platform's business: a Tenant's people work with the Configs.
+		if !platformAdmin {
+			continue
 		}
 		var templates configv1alpha1.ConfigTemplateList
 		if err := s.Client.List(ctx, &templates, client.InNamespace(home(t))); err != nil {
