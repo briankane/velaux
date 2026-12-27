@@ -18,10 +18,12 @@ package sync
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
@@ -95,4 +97,23 @@ func TestAnApplicationInNoProjectWaitsForOne(t *testing.T) {
 	got, err = ts.InNoProject(ctx)
 	require.NoError(t, err)
 	require.Empty(t, got)
+}
+
+func TestTheTemplateAnApplicationIsMadeFromIsKept(t *testing.T) {
+	ctx := context.Background()
+	c := fake.NewClientBuilder().WithScheme(common.Scheme).Build()
+	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, c)
+	require.NoError(t, err)
+	app := &v1beta1.Application{ObjectMeta: metav1.ObjectMeta{Namespace: "shop", Name: "cache"},
+		Spec: v1beta1.ApplicationSpec{Template: &v1beta1.ApplicationTemplateRef{Name: "redis", Version: "1.2.0"},
+			Parameters: &runtime.RawExtension{Raw: []byte(`{"password":"hunter2"}`)}}}
+	got, err := (&CR2UX{ds: ds, cli: c}).ConvertApp2DatastoreApp(ctx, app)
+	require.NoError(t, err)
+	require.NoError(t, ds.Add(ctx, got.AppMeta))
+	kept := &model.Application{Name: "cache"}
+	require.NoError(t, ds.Get(ctx, kept))
+	require.Equal(t, app.Spec.Template, kept.Template)
+	raw, err := json.Marshal(got)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "hunter2")
 }
