@@ -38,6 +38,7 @@ import (
 	wfTypesv1alpha1 "github.com/kubevela/pkg/apis/oam/v1alpha1"
 	workflowv1alpha1 "github.com/kubevela/workflow/api/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
+	"github.com/oam-dev/kubevela/pkg/oam/clusterrequires"
 
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
@@ -345,4 +346,14 @@ func TestStartARollout(t *testing.T) {
 	_, err = h.svc.StartClusterRollout(visiting("niamh"), apisv1.StartClusterRolloutRequest{Namespace: fleetNamespace, TargetBlueprint: &llm})
 	isCode(t, bcode.ErrSpokeClusterRefused, err)
 	assert.Contains(t, err.(*bcode.Bcode).Message, "others require clusters")
+
+	h.fail = func(verb, _ string) error {
+		if verb == "create" {
+			return webhookRefuses("spec.targetBlueprint: Forbidden: " + clusterrequires.RolloutBreaks("llm-v1.4.0", []string{"eu, as Application shop/chat: chat needs the plane serving"}))
+		}
+		return nil
+	}
+	_, err = h.svc.StartClusterRollout(visiting("niamh"), apisv1.StartClusterRolloutRequest{Namespace: fleetNamespace, TargetBlueprint: &llm})
+	isCode(t, bcode.ErrClusterRolloutBreaks, err)
+	assert.Equal(t, "updating to llm-v1.4.0 breaks what requires the current version: eu, as Application shop/chat: chat needs the plane serving", err.(*bcode.Bcode).Message)
 }

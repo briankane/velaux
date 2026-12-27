@@ -29,10 +29,11 @@ import { WorkflowYAML } from '../../components/WorkflowYAML';
 import { WorkflowContext } from '../../context';
 import { locale } from '../../utils/locale';
 import { ago } from '../Operations/model';
-import { namespaceOf, rolloutLink, strategyLink, targeting, versionOf } from './model';
+import { namespaceOf, refusedFor, rolloutLink, strategyLink, targeting, versionOf } from './model';
 import { RolloutTabs } from './rollouts';
 import { NameStrategy, SaveAsStrategy } from './save-strategy';
 import { Loaded, t, Tag, unread } from './shared';
+import { Breaks } from './start';
 import type { RolloutDraft, Strategy, StrategyDraft } from './types';
 
 const keyOf = (s: Strategy) => `${namespaceOf(s.metadata)}/${s.metadata.name}`;
@@ -176,6 +177,8 @@ export const StepsStudio = (props: {
   // fresh is steps that are saved nowhere yet, so there is something to save before any is changed.
   fresh?: boolean;
   action: string;
+  // held is that the steps can't be saved until something in the notice is agreed to.
+  held?: boolean;
   // more is what else can be done with the steps as they are.
   more?: (steps: WorkflowStep[], changed: boolean) => React.ReactNode;
   onSave: (steps: WorkflowStep[]) => Promise<unknown>;
@@ -206,7 +209,7 @@ export const StepsStudio = (props: {
       .catch((e: any) => {
         setFresh(!!props.fresh);
         setSaved(saved);
-        Message.error(e?.Message || t('Could not save the change'));
+        return refusedFor(e) || Message.error(e?.Message || t('Could not save the change'));
       })
       .finally(() => setSaving(false));
   };
@@ -248,7 +251,7 @@ export const StepsStudio = (props: {
               <Button
                 type="primary"
                 loading={saving}
-                disabled={!changed || (!steps?.length && !props.optional)}
+                disabled={!changed || props.held || (!steps?.length && !props.optional)}
                 onClick={() => confirmOrderedSave(steps, mode, subMode, save)}
               >
                 <Translation>{props.action}</Translation>
@@ -476,7 +479,9 @@ export const ClusterStrategyStudio = connect()((props: StudioProps) => {
 const RolloutStudio = ({ draft, dispatch }: { draft: RolloutDraft; dispatch: Dispatch<any> }) => {
   // saved is the strategy the steps were last kept as.
   const [saved, setSaved] = useState<{ name: string; steps: WorkflowStep[] }>();
-  const { targets, namespace, breakRequirements } = draft;
+  const [refused, setRefused] = useState<string>();
+  const [anyway, setAnyway] = useState(false);
+  const { targets, namespace } = draft;
   const title = targets.map((b) => `${b.name} ${versionOf(b.revision)}`).join(', ');
   return (
     <StepsStudio
@@ -486,36 +491,45 @@ const RolloutStudio = ({ draft, dispatch }: { draft: RolloutDraft; dispatch: Dis
       steps={draft.steps}
       fresh
       action="Start Rollout"
+      held={!!refused && !anyway}
       dispatch={dispatch}
       more={(steps) => (
         <SaveAsStrategy namespace={namespace} steps={steps} onSaved={(name) => setSaved({ name, steps })} />
       )}
       notice={
-        <div className="op-line tone-progressing">
-          {saved ? (
-            <>
-              <Translation>Saved as strategy</Translation> {saved.name}.{' '}
-              <Translation>Changes apply to this rollout only.</Translation>
-            </>
-          ) : (
-            <>
-              <Translation>Changes apply to this rollout only.</Translation>{' '}
-              {draft.strategy && (
-                <>
-                  <Translation>Copied from</Translation> {draft.strategy}.
-                </>
-              )}
-            </>
-          )}
-        </div>
+        <>
+          <div className="op-line tone-progressing">
+            {saved ? (
+              <>
+                <Translation>Saved as strategy</Translation> {saved.name}.{' '}
+                <Translation>Changes apply to this rollout only.</Translation>
+              </>
+            ) : (
+              <>
+                <Translation>Changes apply to this rollout only.</Translation>{' '}
+                {draft.strategy && (
+                  <>
+                    <Translation>Copied from</Translation> {draft.strategy}.
+                  </>
+                )}
+              </>
+            )}
+          </div>
+          <Breaks refused={refused} anyway={anyway} onChange={setAnyway} />
+        </>
       }
       onSave={(steps) =>
         startRollout({
           ...targeting(targets),
           namespace,
-          breakRequirements,
+          breakRequirements: draft.breakRequirements || anyway || undefined,
           ...(saved && _.isEqual(saved.steps, steps) ? { strategy: saved.name } : { steps }),
-        }).then((made) => dispatch(routerRedux.replace(rolloutLink(made.name, made.namespace))))
+        })
+          .then((made) => dispatch(routerRedux.replace(rolloutLink(made.name, made.namespace))))
+          .catch((e) => {
+            setRefused(refusedFor(e));
+            throw e;
+          })
       }
     />
   );

@@ -18,6 +18,7 @@ import {
   targeting,
   breaksOf,
   lostBy,
+  refusedFor,
   planeChanges,
   requirementState,
   revisionOn,
@@ -91,6 +92,12 @@ describe('what a new rollout is for', () => {
     const [a, b] = [{ name: 'a', revision: 'a-v1.0.0' }, { name: 'b' }];
     expect(targeting([a])).to.eql({ targetBlueprint: a });
     expect(targeting([a, b])).to.eql({ targetBlueprints: [a, b] });
+  });
+
+  it('offers to go on only where KubeVela refused for what would be lost', () => {
+    expect(refusedFor({ BusinessCode: 34038, Message: 'eu needs data 1.x' })).to.equal('eu needs data 1.x');
+    expect(refusedFor({ BusinessCode: 34003, Message: 'not permitted' })).to.equal(undefined);
+    expect(refusedFor(undefined)).to.equal(undefined);
   });
 
   it('breaks what the versions chosen break, whichever blueprint it is of', () => {

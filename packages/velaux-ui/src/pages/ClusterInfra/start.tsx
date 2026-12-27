@@ -1,12 +1,12 @@
 import { Button, Checkbox, Dialog, Form, Message, Select } from '@alifd/next';
 import { connect } from 'dva';
 import { routerRedux } from 'dva/router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import { getStrategySteps, listStrategies, startRollout } from '../../api/clusterInfra';
 import { Translation } from '../../components/Translation';
 import { locale } from '../../utils/locale';
-import { lostBy, namespaceOf, rolloutLink, versionOf } from './model';
+import { lostBy, namespaceOf, refusedFor, rolloutLink, versionOf } from './model';
 import { t, unread } from './shared';
 import { PlaneMoves } from './planes';
 import { countOf, Preview, usePreview } from './preview';
@@ -17,22 +17,38 @@ export const losesAny = (preview: ReturnType<typeof usePreview>) =>
   !!preview?.losses?.length || !!preview?.hiddenLosses;
 
 // Breaks says which clusters would lose what they require, and which applications a plane they need, and asks to go on all
-// the same.
+// the same. refused is what KubeVela said of them, where it would not start the rollout.
 export const Breaks = (props: {
-  breaks: ReturnType<typeof lostBy>;
-  preview: ReturnType<typeof usePreview>;
+  breaks?: ReturnType<typeof lostBy>;
+  preview?: ReturnType<typeof usePreview>;
+  refused?: string;
   anyway: boolean;
   onChange: (anyway: boolean) => void;
-}) =>
-  props.breaks.length || losesAny(props.preview) ? (
-    <div className="op-notice tone-failed ci-breaks">
-      {!!props.breaks.length && (
+}) => {
+  const { breaks = [], refused } = props;
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (refused) {
+      box.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [refused]);
+  return breaks.length || losesAny(props.preview) || refused ? (
+    <div className="op-notice tone-failed ci-breaks" ref={box}>
+      {refused && (
+        <>
+          <strong>
+            <Translation>KubeVela refused this rollout</Translation>
+          </strong>
+          <p>{refused[0].toUpperCase() + refused.slice(1)}</p>
+        </>
+      )}
+      {!!breaks.length && (
         <>
           <strong>
             <Translation>Other clusters require the current version</Translation>
           </strong>
           <ul>
-            {props.breaks.map((x) => (
+            {breaks.map((x) => (
               <li key={`${x.cluster}/${x.of}/${x.version}`}>
                 {x.kind === 'ClusterPool' && `${t('Pool')} `}
                 <strong>{x.cluster}</strong> {x.blueprint && `(${x.blueprint}) `}
@@ -68,6 +84,7 @@ export const Breaks = (props: {
       </Checkbox>
     </div>
   ) : null;
+};
 
 const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) => void }) => {
   const { b, onClose, dispatch } = props;
@@ -76,6 +93,7 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
   const [strategy, setStrategy] = useState('');
   const [starting, setStarting] = useState(false);
   const [anyway, setAnyway] = useState(false);
+  const [refused, setRefused] = useState<string>();
   useEffect(() => {
     listStrategies()
       .then((r) => setStrategies(r?.strategies || []))
@@ -84,7 +102,7 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
   const moved = b.clusters.filter((c) => !c.pinned && c.revision !== revision);
   const preview = usePreview(namespaceOf(b.metadata), revision ? [{ name: b.metadata.name, revision }] : []);
   const breaks = lostBy(preview, [{ b, revision }]);
-  const breaking = breaks.length > 0 || losesAny(preview);
+  const breaking = breaks.length > 0 || losesAny(preview) || !!refused;
   const held = breaking && !anyway;
   // Until it is known what would happen, or where that can't be read, those on another version are there to be moved.
   const none = preview?.changes ? !countOf(preview.changes, 'replaced', 'updated', 'waiting') : !moved.length;
@@ -105,7 +123,8 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
       })
       .catch((e: any) => {
         setStarting(false);
-        Message.error(e?.Message || t('Could not start the rollout'));
+        setRefused(refusedFor(e));
+        return refusedFor(e) || Message.error(e?.Message || t('Could not start the rollout'));
       });
   };
   const editSteps = async () => {
@@ -148,6 +167,7 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
             onChange={(v: string) => {
               setRevision(v);
               setAnyway(false);
+              setRefused(undefined);
             }}
           />
         </Form.Item>
@@ -183,7 +203,7 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
       )}
       <Preview of={preview} namespace={b.metadata.namespace} />
       <PlaneMoves b={b} from={moved.map((c) => c.revision)} to={revision} />
-      <Breaks breaks={breaks} preview={preview} anyway={anyway} onChange={setAnyway} />
+      <Breaks breaks={breaks} preview={preview} refused={refused} anyway={anyway} onChange={setAnyway} />
     </Dialog>
   );
 };

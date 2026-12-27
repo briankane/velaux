@@ -1766,6 +1766,7 @@
   "Roll Out": "发布",
   "Could not start the rollout": "无法启动滚动发布",
   "Roll out anyway": "仍然发布",
+  "KubeVela refused this rollout": "KubeVela 拒绝了此次发布",
   "Other clusters require the current version": "其他集群依赖当前版本",
   "needs": "需要",
   "cluster to update": "个集群待更新",

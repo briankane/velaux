@@ -329,6 +329,11 @@ export const lostBy = (
   picked: Array<{ b: Blueprint; revision?: string }>
 ) => (preview?.changes ? (preview.breaks || []).map((x) => ({ ...x, of: x.requires })) : breaksOf(picked));
 
+// refusedFor is who would lose what, where that is why KubeVela would not start a rollout, or nothing. It starts one that may
+// break requirements.
+export const refusedFor = (e?: { BusinessCode?: number; Message?: string }) =>
+  (e?.BusinessCode === 34038 && e.Message) || undefined;
+
 // targeting is what a rollout is for, as KubeVela has it: one blueprint, whose clusters it moves itself, or several, which
 // the rollouts that its steps start move.
 export const targeting = (targets: BlueprintRef[]) =>

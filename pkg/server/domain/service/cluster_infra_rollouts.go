@@ -172,6 +172,10 @@ func clusterRolloutError(err error) error {
 	if errors.Is(err, kvfleet.ErrUnknownAct) {
 		return bcode.ErrClusterRolloutRequest
 	}
+	var breaks *kvfleet.BreaksError
+	if errors.As(err, &breaks) {
+		return bcode.ErrClusterRolloutBreaks.SetMessage(breaks.Says)
+	}
 	return fleetError(err, func(err error) error {
 		switch told := clusterInfraError(err); {
 		case apierrors.IsNotFound(err) && errors.Is(told, bcode.ErrSpokeClusterNotExist):

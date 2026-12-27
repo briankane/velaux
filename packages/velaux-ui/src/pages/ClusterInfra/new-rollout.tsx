@@ -8,7 +8,7 @@ import { getStrategySteps, listClusterBlueprints, listStrategies, startRollout }
 import Permission from '../../components/Permission';
 import { Translation } from '../../components/Translation';
 import { locale } from '../../utils/locale';
-import { chainOf, lostBy, namespaceOf, rolloutLink, targeting, versionOf } from './model';
+import { chainOf, lostBy, namespaceOf, refusedFor, rolloutLink, targeting, versionOf } from './model';
 import { t, unread } from './shared';
 import { Preview, usePreview } from './preview';
 import { Breaks, losesAny } from './start';
@@ -24,6 +24,7 @@ const Choose = (props: { onClose: () => void; dispatch?: Dispatch<any> }) => {
   const [versions, setVersions] = useState<Record<string, string | undefined>>({});
   const [starting, setStarting] = useState(false);
   const [anyway, setAnyway] = useState(false);
+  const [refused, setRefused] = useState<string>();
   useEffect(() => {
     listClusterBlueprints()
       .then((r) => setBlueprints((r?.blueprints || []).filter((b) => b.revisions.length)))
@@ -43,13 +44,14 @@ const Choose = (props: { onClose: () => void; dispatch?: Dispatch<any> }) => {
   const preview = usePreview(first && namespaceOf(first.metadata), targets);
   const chain = !plan && picked.length > 1 ? chainOf(picked) : undefined;
   const breaks = lostBy(preview, picked);
-  const breaking = breaks.length > 0 || losesAny(preview);
+  const breaking = breaks.length > 0 || losesAny(preview) || !!refused;
   const held = !picked.length || (breaking && !anyway);
   const pick = (b: Blueprint, revision?: string) => {
     const next = { ...versions };
     delete next[keyOf(b)];
     setVersions(revision ? { ...next, [keyOf(b)]: revision } : next);
     setAnyway(false);
+    setRefused(undefined);
   };
   const choose = (key: string) => {
     const to = strategies.find((s) => keyOf(s) === key);
@@ -73,7 +75,8 @@ const Choose = (props: { onClose: () => void; dispatch?: Dispatch<any> }) => {
       .then((made) => go(rolloutLink(made.name, made.namespace)))
       .catch((e: any) => {
         setStarting(false);
-        Message.error(e?.Message || t('Could not start the rollout'));
+        setRefused(refusedFor(e));
+        return refusedFor(e) || Message.error(e?.Message || t('Could not start the rollout'));
       });
   };
   const editSteps = async () => {
@@ -161,7 +164,7 @@ const Choose = (props: { onClose: () => void; dispatch?: Dispatch<any> }) => {
         </Button>
       </Form>
       {!!targets.length && <Preview of={preview} namespace={first && namespaceOf(first.metadata)} />}
-      <Breaks breaks={breaks} preview={preview} anyway={anyway} onChange={setAnyway} />
+      <Breaks breaks={breaks} preview={preview} refused={refused} anyway={anyway} onChange={setAnyway} />
     </Dialog>
   );
 };
