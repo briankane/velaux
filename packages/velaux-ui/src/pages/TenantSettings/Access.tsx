@@ -62,7 +62,11 @@ const describe = (l: AccessLevel) =>
   ]
     .filter(Boolean)
     .join(' ') ||
-  t({ package: 'All Packages', template: 'All Templates', operation: 'All Operations', definition: 'All Definitions' }[l.tree]);
+  t(
+    { package: 'All Packages', template: 'All Templates', operation: 'All Operations', definition: 'All Definitions' }[
+      l.tree
+    ]
+  );
 
 /** ruleSections are the Platform's rules, shown to a Tenant that was given some: id, name and kind. */
 const ruleSections: Array<[string, string, 'cluster' | 'namespace']> = [
@@ -258,6 +262,8 @@ export const AccessTab = ({ tenant, alias }: { tenant: string; alias: string }) 
           // A module with nothing stable yet is ticked for its prereleases.
           const pre = m && !packages && !n ? find({ ...base, module: m, prerelease: true }) : undefined;
           const name = m || t('Built In');
+          const ticked = n || pre;
+          const by = ticked && from(ticked);
           return (
             <React.Fragment key={id}>
               <div className="access-row module">
@@ -272,7 +278,7 @@ export const AccessTab = ({ tenant, alias }: { tenant: string; alias: string }) 
                 )}
                 <span className="access-count">{list.length}</span>
                 {deprecated(n)}
-                {n && from(n) && <span className="access-from">{`${t('From')} ${from(n)}`}</span>}
+                {by && <span className="access-from">{`${t('From')} ${by}`}</span>}
               </div>
               {shown && m && !q && facets(list, { ...base, module: m }, true)}
               {shown &&
