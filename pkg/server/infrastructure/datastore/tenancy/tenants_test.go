@@ -205,12 +205,14 @@ func TestATenantsPeopleReachThoseBelowIt(t *testing.T) {
 	require.Equal(t, []string{"acme", "shop", "till"}, got)
 }
 
-func TestTemplatesAreShownToHubAdminsAlone(t *testing.T) {
+func TestTemplatesAreShownToHubAdminsAloneAndSettingsToNobody(t *testing.T) {
 	ctx := context.Background()
 	c := fake.NewClientBuilder().WithScheme(common.Scheme).WithObjects(
 		&v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "shop"}, Spec: v1alpha1.TenantSpec{Admins: []v1alpha1.TenantAdmin{{Subject: user("cat").Subject}}}},
 		&configv1alpha1.Config{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-tenant-shop", Name: "keys"}},
 		&configv1alpha1.ConfigTemplate{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-tenant-shop", Name: "registry"}},
+		&v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "vela-system"}},
+		&configv1alpha1.Config{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-system", Name: "tenancy"}},
 	).Build()
 	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, c)
 	require.NoError(t, err)

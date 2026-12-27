@@ -75,6 +75,9 @@ func (s *Store) Readables(ctx context.Context, user string, groups []string, pla
 			return nil, false, err
 		}
 		for _, c := range configs.Items {
+			if access.IsSettings(c.Namespace, c.Name, c.Spec.TemplateRef) {
+				continue // KubeVela's own, which no project reads
+			}
 			r := Readable{Kind: KindConfig, Name: c.Name, Alias: c.Spec.Alias, From: alias(t), Namespace: c.Namespace, Private: c.Labels[access.LabelPrivate] == "true", Own: own && project == ""}
 			if c.Spec.TemplateRef != nil {
 				r.Template = c.Spec.TemplateRef.Name
