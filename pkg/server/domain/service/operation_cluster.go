@@ -27,7 +27,6 @@ import (
 	"golang.org/x/sync/errgroup"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
@@ -38,7 +37,7 @@ import (
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
 	views "github.com/oam-dev/kubevela/pkg/apiserver/apis/v1alpha1"
 	"github.com/oam-dev/kubevela/pkg/multicluster"
-	oamoperation "github.com/oam-dev/kubevela/pkg/oam/operation"
+	kvfleet "github.com/oam-dev/kubevela/pkg/oam/fleet"
 
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils"
@@ -52,8 +51,6 @@ const (
 	// resourceCluster is VelaUX's resource for clusters, and actionOperate its action for running Operations on them.
 	resourceCluster = "cluster"
 	actionOperate   = "operate"
-	// labelOperationPool is the pool that an Operation was run on, which outlasts the clusters it had then.
-	labelOperationPool = "cluster.oam.dev/pool"
 )
 
 func init() {
@@ -86,63 +83,33 @@ func clusterPlaceFrom(ctx context.Context) (ClusterPlace, bool) {
 	return place, ok
 }
 
-// clusterPlace is a ClusterPlace as it stands on the hub.
-type clusterPlace struct {
-	ClusterPlace
-	// clusters are those it is, or has now. Shared infrastructure has none.
-	clusters []string
-}
-
 // clusterPlace reads the place ctx is at as the person.
-func (o *operationServiceImpl) clusterPlace(ctx context.Context) (*clusterPlace, error) {
+func (o *operationServiceImpl) clusterPlace(ctx context.Context) (*kvfleet.Place, error) {
 	at, ok := clusterPlaceFrom(ctx)
 	if !ok {
 		return nil, bcode.ErrOperationNotExist
 	}
-	place := &clusterPlace{ClusterPlace: at}
-	key := types.NamespacedName{Namespace: at.Namespace, Name: at.Name}
+	kind := kvfleet.KindCluster
 	switch at.Kind {
 	case ClusterPlacePool:
-		pool := &v1beta1.ClusterPool{}
-		if err := o.KubeClient.Get(ctx, key, pool); err != nil {
-			return nil, clusterPoolError(err)
-		}
-		for _, m := range pool.Status.Members {
-			place.clusters = append(place.clusters, m.Name)
-		}
-		slices.Sort(place.clusters)
+		kind = kvfleet.KindPool
 	case ClusterPlaceShared:
-		if err := o.KubeClient.Get(ctx, key, &v1beta1.SharedInfrastructure{}); err != nil {
-			return nil, clusterInfraError(err)
-		}
-	default:
-		var spokes v1beta1.SpokeClusterList
-		if err := o.KubeClient.List(ctx, &spokes); err != nil {
-			return nil, clusterInfraError(err)
-		}
-		sc, err := oneNamed(spokes.Items, at.Name)
-		if err != nil {
-			return nil, err
-		}
-		place.Namespace, place.clusters = sc.Namespace, []string{sc.Name}
+		kind = kvfleet.KindShared
 	}
-	return place, nil
-}
-
-// has is whether op is one of the place's own: run on clusters of it, and on nothing in them.
-func (p *clusterPlace) has(op *v2alpha1.Operation) bool {
-	if op.Spec.Target != nil || op.Spec.Removal != nil {
-		return false
+	place, err := kvfleet.FindPlace(ctx, o.KubeClient, kind, at.Namespace, at.Name)
+	var both *kvfleet.AmbiguousError
+	var gone *kvfleet.NotFoundError
+	switch {
+	case err == nil:
+		return place, nil
+	case errors.As(err, &both):
+		return nil, bcode.ErrSpokeClusterRefused.SetMessage(both.Error())
+	case kind == kvfleet.KindPool:
+		return nil, clusterPoolError(err)
+	case errors.As(err, &gone):
+		return nil, bcode.ErrSpokeClusterNotExist
 	}
-	switch p.Kind {
-	case ClusterPlaceShared:
-		return op.Labels[labelTriggerInfrastructure] == p.Name
-	case ClusterPlacePool:
-		if op.Labels[labelOperationPool] == p.Name {
-			return true
-		}
-	}
-	return slices.ContainsFunc(op.Spec.Clusters, func(c string) bool { return slices.Contains(p.clusters, c) })
+	return nil, clusterInfraError(err)
 }
 
 // onEach is whether VelaUX's roles let the person take action on each cluster of op.
@@ -192,7 +159,7 @@ func (o *operationServiceImpl) ListClusterOperations(ctx context.Context) (*apis
 	}
 	all := o.seesAll(ctx)
 	for i := range ops.Items {
-		if op := &ops.Items[i]; place.has(op) && (all || o.onEach(ctx, op, actionDetail)) {
+		if op := &ops.Items[i]; place.Has(op) && (all || o.onEach(ctx, op, actionDetail)) {
 			found.add(clusterOperation(op))
 		}
 	}
@@ -217,7 +184,7 @@ func (o *operationServiceImpl) findOnClusters(ctx context.Context, name string) 
 	case err != nil:
 		return nil, err
 	}
-	if !place.has(op) || !o.seesAll(ctx) && !o.onEach(ctx, op, actionDetail) {
+	if !place.Has(op) || !o.seesAll(ctx) && !o.onEach(ctx, op, actionDetail) {
 		return nil, bcode.ErrOperationNotExist
 	}
 	return clusterOperation(op), nil
@@ -225,13 +192,13 @@ func (o *operationServiceImpl) findOnClusters(ctx context.Context, name string) 
 
 // labelsOf are the labels of the place's clusters, which a template's clusterSelector is matched against. A cluster that has
 // left the hub has none here. They are on Secrets, which the person need not be able to read, so VelaUX reads them.
-func (o *operationServiceImpl) labelsOf(ctx context.Context, place *clusterPlace) (map[string]labels.Set, error) {
+func (o *operationServiceImpl) labelsOf(ctx context.Context, place *kvfleet.Place) (map[string]labels.Set, error) {
 	as := utils.AsVelaUXAdmin(ctx)
 	var mu sync.Mutex
 	out := map[string]labels.Set{}
 	calls := &errgroup.Group{}
 	calls.SetLimit(operationCalls)
-	for _, name := range place.clusters {
+	for _, name := range place.Clusters {
 		calls.Go(func() error {
 			vc, err := multicluster.GetVirtualCluster(as, o.KubeClient, name)
 			if errors.Is(err, multicluster.ErrClusterNotExists) {
@@ -252,24 +219,13 @@ func (o *operationServiceImpl) labelsOf(ctx context.Context, place *clusterPlace
 // onClusters is a template as it may be run on clusters, and which of them it fits. One with no clusterSelector says nothing
 // of the clusters it is for, and may be meant for the hub, so it fits none.
 func onClusters(view *views.OperationTemplate, attach *v2alpha1.OperationAttach, clusters map[string]labels.Set) (*apisv1.OperationTemplateBase, []string) {
-	if oamoperation.Scope(attach) != v2alpha1.OperationAttachScopeNone || attach.Hook != nil || attach.ClusterSelector == nil {
-		return nil, nil
-	}
-	selector, err := metav1.LabelSelectorAsSelector(attach.ClusterSelector)
+	fits, err := kvfleet.FitsClusters(attach, clusters)
 	if err != nil {
 		klog.Warningf("ignoring the operation template %s: %s", view.Name, err.Error())
-		return nil, nil
-	}
-	var fits []string
-	for name, set := range clusters {
-		if selector.Matches(set) {
-			fits = append(fits, name)
-		}
 	}
 	if len(fits) == 0 {
 		return nil, nil
 	}
-	slices.Sort(fits)
 	base := templateBase(view, attach, "", nil)
 	base.Targets = []apisv1.OperationTemplateTarget{{}}
 	return base, fits
@@ -282,7 +238,7 @@ func (o *operationServiceImpl) ListClusterOperationTemplates(ctx context.Context
 		return nil, err
 	}
 	out := &apisv1.ListOperationTemplatesResponse{Templates: []*apisv1.OperationTemplateBase{}}
-	if len(place.clusters) == 0 {
+	if len(place.Clusters) == 0 {
 		return out, nil
 	}
 	clusters, err := o.labelsOf(ctx, place)
@@ -395,7 +351,7 @@ func (o *operationServiceImpl) clusterOperationFor(ctx context.Context, request 
 		return nil, bcode.ErrOperationRefused.SetMessage("choose at least one cluster to run it on")
 	}
 	for _, c := range request.Clusters {
-		if !slices.Contains(place.clusters, c) {
+		if !slices.Contains(place.Clusters, c) {
 			return nil, bcode.ErrOperationRefused.SetMessage(fmt.Sprintf("%s has no cluster %s", place.Name, c))
 		}
 	}
@@ -403,8 +359,6 @@ func (o *operationServiceImpl) clusterOperationFor(ctx context.Context, request 
 	if err != nil {
 		return nil, err
 	}
-	if place.Kind == ClusterPlacePool {
-		op.Labels = map[string]string{labelOperationPool: place.Name}
-	}
+	op.Labels = place.OperationLabels()
 	return op, nil
 }
