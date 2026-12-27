@@ -96,7 +96,7 @@ export function getNodeSize(node: TreeNode): { width: number; height: number } {
   // A resource has room for its health beside its name; one a component
   // applied has a line naming that component, and one more for the trait that
   // applied it, where one did.
-  let width = node.nodeType == 'resource' ? 280 : 220;
+  let width = node.nodeType == 'resource' || node.nodeType == 'record' ? 280 : 220;
   let height = node.origin ? (node.origin.trait ? 92 : 74) : node.nodeType == 'resource' ? 48 : 40;
   if (node.nodeType == 'cluster') {
     width = 140;
