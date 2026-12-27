@@ -95,8 +95,8 @@ func TestWhoOperates(t *testing.T) {
 	}
 	all := []string{"safe", "disruptive", "irreversible"}
 	was := read("retail", "").Roles
-	require.Equal(t, []OperatingRole{{"admin", all, all}, {"developer", all[:2], []string{}}, {"operator", all[:2], []string{}}}, was)
-	now := []OperatingRole{{"admin", all, []string{}}, {"developer", all[:2], []string{}}, {"operator", all[:2], all[:1]}}
+	require.Equal(t, []OperatingRole{{Role: "admin", Run: all, Approve: all}, {Role: "developer", Run: all[:2], Approve: []string{}}, {Role: "operator", Run: all[:2], Approve: []string{}}}, was)
+	now := []OperatingRole{{Role: "admin", Run: all, Approve: []string{}}, {Role: "developer", Run: all[:2], Approve: []string{}}, {Role: "operator", Run: all[:2], Approve: all[:1]}}
 	require.NoError(t, s.SetOperatingRoles(ctx, "eve", nil, "retail", was, now))
 	pr := tenantOf(t, ctx, s, "retail").Spec.ProjectRoles
 	require.Equal(t, v1alpha1.ProjectRoleSettings{ApproveImpact: []v1alpha1.OperationImpact{}}, pr["admin"], "none, and what admins run is not written")
@@ -112,18 +112,18 @@ func TestWhoOperates(t *testing.T) {
 	p.Status.Destinations = []string{"prod/retail-store", "dev/retail-store"}
 	require.NoError(t, s.Client.Update(ctx, p))
 	every := []string{"admin", "developer", "operator"}
-	there := []OperatedCluster{{"local", every}, {"dev", every}, {"prod", every}}
+	there := []OperatedCluster{{Name: "local", Roles: every}, {Name: "dev", Roles: every}, {Name: "prod", Roles: every}}
 	require.Equal(t, there, read("retail", "store").Clusters)
 	set := func(was, now []OperatedCluster) error {
 		return s.SetOperatedClusters(ctx, "eve", nil, "retail", "store", was, now)
 	}
-	narrowed := []OperatedCluster{{"local", every}, {"dev", every}, {"prod", every[:1]}}
+	narrowed := []OperatedCluster{{Name: "local", Roles: every}, {Name: "dev", Roles: every}, {Name: "prod", Roles: every[:1]}}
 	require.NoError(t, set(there, narrowed))
 	require.Equal(t, map[v1alpha1.ProjectRole][]string{"admin": {"prod"}}, projectOf(t, s, "retail", "store").Spec.OperateClusters)
 	require.Equal(t, narrowed, read("retail", "store").Clusters)
 	require.ErrorIs(t, set(there, there), ErrAccessChanged)
-	require.ErrorIs(t, set(narrowed, []OperatedCluster{{"prod", nil}}), ErrNotAllowed, "none named is everybody")
-	require.ErrorIs(t, set(narrowed, []OperatedCluster{{"elsewhere", every[:1]}}), ErrNotAllowed)
+	require.ErrorIs(t, set(narrowed, []OperatedCluster{{Name: "prod", Roles: nil}}), ErrNotAllowed, "none named is everybody")
+	require.ErrorIs(t, set(narrowed, []OperatedCluster{{Name: "elsewhere", Roles: every[:1]}}), ErrNotAllowed)
 	require.NoError(t, set(narrowed, there))
 	require.Empty(t, projectOf(t, s, "retail", "store").Spec.OperateClusters)
 	_, err := s.Operators(ctx, "eve", nil, true, "retail", "nosuch")
