@@ -447,6 +447,8 @@ export interface PlaneWorkflow {
   suspend: boolean;
   startTime?: string;
   endTime?: string;
+  // requested is what somebody asked of it that KubeVela has not done yet.
+  requested?: 'resume' | 'restart' | 'terminate';
   // steps are those the run has reached, and spec every step as written.
   steps: WorkflowStepStatus[];
   spec: TemplateStep[];

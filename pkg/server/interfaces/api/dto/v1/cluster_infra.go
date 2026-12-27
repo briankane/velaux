@@ -267,6 +267,8 @@ type PlaneWorkflow struct {
 	Suspend   bool                              `json:"suspend"`
 	StartTime *metav1.Time                      `json:"startTime,omitempty"`
 	EndTime   *metav1.Time                      `json:"endTime,omitempty"`
+	// Requested is what somebody asked of it that KubeVela has not done yet.
+	Requested PlaneWorkflowAct `json:"requested,omitempty"`
 	// Steps are those of the last run, with each that has not started as pending.
 	Steps []workflowv1alpha1.WorkflowStepStatus `json:"steps"`
 	Spec  []PlaneWorkflowStep                   `json:"spec"`

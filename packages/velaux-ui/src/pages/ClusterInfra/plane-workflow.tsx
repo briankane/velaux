@@ -69,8 +69,8 @@ export const PlaneWorkflowOf = (props: {
       <Button
         type={action === 'resume' ? 'primary' : 'normal'}
         warning={action === 'terminate'}
-        loading={asked === action}
-        disabled={!!asked}
+        loading={asked === action || w.requested === action}
+        disabled={!!asked || (!!w.requested && action !== 'terminate')}
         data-action={action}
         onClick={() => {
           const ask = asks[action];

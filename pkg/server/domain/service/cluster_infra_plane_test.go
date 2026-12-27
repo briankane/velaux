@@ -236,7 +236,11 @@ func TestAPlaneOfSharedInfrastructure(t *testing.T) {
 	require.NoError(t, h.svc.ActOnSharedInfrastructurePlane(ctx, fleetNamespace, "vpc-eu", "plane", apisv1.PlaneWorkflowRestart))
 	si := &v1beta1.SharedInfrastructure{}
 	require.NoError(t, h.cli.Get(context.Background(), client.ObjectKey{Namespace: fleetNamespace, Name: "vpc-eu"}, si))
-	assert.Nil(t, si.Status.Run.Status.Workflow)
+	assert.Equal(t, &v1beta1.ClusterPlaneRequest{Action: v1beta1.ClusterPlaneRestart}, si.Status.PlaneRequest)
+	assert.NotNil(t, si.Status.Run.Status.Workflow, "KubeVela does it")
+	got, err = h.svc.SharedInfrastructurePlane(ctx, fleetNamespace, "vpc-eu", "plane")
+	require.NoError(t, err)
+	assert.Equal(t, apisv1.PlaneWorkflowRestart, got.Workflow.Requested)
 	assert.Equal(t, v1beta1.SpokeHealthy, si.Status.Health.Status, "the rest of it is as it was")
 	_, err = h.svc.SharedInfrastructurePlane(ctx, "nowhere", "vpc-eu", "vpc")
 	assert.ErrorIs(t, err, bcode.ErrNoSuchSharedInfrastructure)
@@ -249,19 +253,13 @@ func TestActOnThePlanesWorkflow(t *testing.T) {
 		act    apisv1.PlaneWorkflowAct
 		change func(w *common.WorkflowStatus)
 		want   error
-		left   func(t *testing.T, w *common.WorkflowStatus)
+		asked  v1beta1.ClusterPlaneAction
 	}{
-		"resume": {act: apisv1.PlaneWorkflowResume, left: func(t *testing.T, w *common.WorkflowStatus) {
-			assert.False(t, w.Suspend)
-			assert.Equal(t, workflowv1alpha1.WorkflowStepPhaseRunning, w.Steps[1].Phase)
-		}},
-		"resume one that runs": {act: apisv1.PlaneWorkflowResume, change: func(w *common.WorkflowStatus) { w.Suspend = false }, want: bcode.ErrPlaneWorkflowNotWaiting},
-		"terminate": {act: apisv1.PlaneWorkflowTerminate, left: func(t *testing.T, w *common.WorkflowStatus) {
-			assert.True(t, w.Terminated)
-			assert.Equal(t, workflowv1alpha1.WorkflowStepPhaseFailed, w.Steps[1].Phase)
-		}},
+		"resume":                   {act: apisv1.PlaneWorkflowResume, asked: v1beta1.ClusterPlaneResume},
+		"resume one that runs":     {act: apisv1.PlaneWorkflowResume, change: func(w *common.WorkflowStatus) { w.Suspend = false }, want: bcode.ErrPlaneWorkflowNotWaiting},
+		"terminate":                {act: apisv1.PlaneWorkflowTerminate, asked: v1beta1.ClusterPlaneTerminate},
 		"terminate one that ended": {act: apisv1.PlaneWorkflowTerminate, change: func(w *common.WorkflowStatus) { w.Finished = true }, want: bcode.ErrWorkflowNotTerminable},
-		"restart":                  {act: apisv1.PlaneWorkflowRestart, left: func(t *testing.T, w *common.WorkflowStatus) { assert.Nil(t, w) }},
+		"restart":                  {act: apisv1.PlaneWorkflowRestart, asked: v1beta1.ClusterPlaneRestart},
 		"something else":           {act: "rollback", want: bcode.ErrClusterRolloutRequest},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -279,7 +277,9 @@ func TestActOnThePlanesWorkflow(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			tc.left(t, runOf([]client.Object{sc}, "data-eu", "postgres").Status.Workflow)
+			assert.Equal(t, &v1beta1.ClusterPlaneRequest{Action: tc.asked, Plane: "postgres"}, sc.Status.PlaneRequest)
+			was, is := runOf(objs, "data-eu", "postgres").Status.Workflow, runOf([]client.Object{sc}, "data-eu", "postgres").Status.Workflow
+			assert.Equal(t, []any{was.Suspend, was.Terminated, was.Steps[1].Phase}, []any{is.Suspend, is.Terminated, is.Steps[1].Phase}, "KubeVela does it")
 			assert.Equal(t, "step ask waits", sc.Status.Planes[1].Message, "the rest of it is as it was")
 		})
 	}

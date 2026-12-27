@@ -20,6 +20,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"regexp"
 	"slices"
 	"strings"
@@ -35,8 +36,8 @@ import (
 	"github.com/oam-dev/kubevela/pkg/oam"
 	"github.com/oam-dev/kubevela/pkg/oam/clusterplane"
 	"github.com/oam-dev/kubevela/pkg/oam/clusterrequires"
+	kvfleet "github.com/oam-dev/kubevela/pkg/oam/fleet"
 	oamutil "github.com/oam-dev/kubevela/pkg/oam/util"
-	"github.com/oam-dev/kubevela/pkg/workflow/operation"
 
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
@@ -84,17 +85,16 @@ func asWritten(plane v1beta1.ClusterPlaneSpec) *v1beta1.Application {
 	return app
 }
 
-// planeRun is how written, a plane, runs on sc, and the client that has it, or nil before it is first sent.
-func (s *clusterInfraServiceImpl) planeRun(ctx context.Context, sc *v1beta1.SpokeCluster, p *v1beta1.SpokeClusterPlane, written v1beta1.ClusterPlaneSpec) (*v1beta1.Application, client.Client, error) {
+// planeRun is how written, a plane, runs on sc, or nil before it is first sent.
+func (s *clusterInfraServiceImpl) planeRun(ctx context.Context, sc *v1beta1.SpokeCluster, p *v1beta1.SpokeClusterPlane, written v1beta1.ClusterPlaneSpec) (*v1beta1.Application, error) {
 	if p.Run == nil {
-		return nil, nil, nil
+		return nil, nil
 	}
-	run := clusterplane.NewRun(s.KubeClient, nil, sc, p.Name).As(asWritten(written))
-	app, err := run.Application(ctx)
+	app, err := clusterplane.NewRun(s.KubeClient, nil, sc, p.Name).As(asWritten(written)).Application(ctx)
 	if err != nil {
-		return nil, nil, clusterInfraError(err)
+		return nil, clusterInfraError(err)
 	}
-	return app, run, nil
+	return app, nil
 }
 
 func planeOn(sc *v1beta1.SpokeCluster, name string) (*v1beta1.SpokeClusterPlane, error) {
@@ -125,7 +125,7 @@ func (s *clusterInfraServiceImpl) planeOf(ctx context.Context, find func(*fleet)
 	} else if r := f.Planes[types.NamespacedName{Namespace: sc.Namespace, Name: f.planeRevision(sc, p)}]; r != nil {
 		written = r.Spec.Plane
 	}
-	app, _, err := s.planeRun(ctx, sc, p, written)
+	app, err := s.planeRun(ctx, sc, p, written)
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +134,9 @@ func (s *clusterInfraServiceImpl) planeOf(ctx context.Context, find func(*fleet)
 		Components: []apisv1.PlaneDetailComponent{}, Reads: f.planeReads(sc, p.Name, written)}
 	var services []common.ApplicationComponentStatus
 	if app != nil {
-		out.Workflow = planeWorkflow(app)
+		if out.Workflow = planeWorkflow(app); out.Workflow != nil {
+			out.Workflow.Requested = requestedOf(sc, p.Name)
+		}
 		if ranPlane(app) {
 			services = app.Status.Services
 		}
@@ -382,38 +384,43 @@ func (f *fleet) planeReads(sc *v1beta1.SpokeCluster, name string, written v1beta
 	return out
 }
 
+var planeActs = map[apisv1.PlaneWorkflowAct]v1beta1.ClusterPlaneAction{
+	apisv1.PlaneWorkflowResume:    v1beta1.ClusterPlaneResume,
+	apisv1.PlaneWorkflowRestart:   v1beta1.ClusterPlaneRestart,
+	apisv1.PlaneWorkflowTerminate: v1beta1.ClusterPlaneTerminate,
+}
+
+// requestedOf is what somebody asked of plane that KubeVela has not done yet.
+func requestedOf(sc *v1beta1.SpokeCluster, plane string) apisv1.PlaneWorkflowAct {
+	asked := sc.Status.PlaneRequest
+	if asked == nil || clusterplane.PlaneAsked(sc, asked) != plane {
+		return ""
+	}
+	for act, action := range planeActs {
+		if action == asked.Action {
+			return act
+		}
+	}
+	return ""
+}
+
 func (s *clusterInfraServiceImpl) actOnPlane(ctx context.Context, sc *v1beta1.SpokeCluster, plane string, act apisv1.PlaneWorkflowAct) error {
-	p, err := planeOn(sc, plane)
-	if err != nil {
-		return err
-	}
-	// Only what it did is needed to act on it.
-	app, run, err := s.planeRun(ctx, sc, p, v1beta1.ClusterPlaneSpec{})
-	if err != nil {
-		return err
-	}
-	if app == nil || !ranPlane(app) {
-		return bcode.ErrPlaneWorkflowNotStarted
-	}
-	w, do := app.Status.Workflow, operation.NewApplicationWorkflowOperator(run, nil, app)
-	switch act {
-	case apisv1.PlaneWorkflowResume:
-		if !w.Suspend || w.Terminated {
-			return bcode.ErrPlaneWorkflowNotWaiting
-		}
-		err = do.Resume(ctx)
-	case apisv1.PlaneWorkflowRestart:
-		err = do.Restart(ctx)
-	case apisv1.PlaneWorkflowTerminate:
-		if w.Terminated || w.Finished {
-			return bcode.ErrWorkflowNotTerminable
-		}
-		err = do.Terminate(ctx)
-	default:
+	action, ok := planeActs[act]
+	if !ok {
 		return bcode.ErrClusterRolloutRequest
 	}
-	if err != nil {
-		return clusterInfraError(err)
+	err := kvfleet.ActOnPlane(ctx, s.KubeClient, sc, v1beta1.ClusterPlaneRequest{Action: action, Plane: plane})
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, clusterplane.ErrNoSuchPlane):
+		return bcode.ErrPlaneNotOnCluster
+	case errors.Is(err, clusterplane.ErrPlaneNotStarted):
+		return bcode.ErrPlaneWorkflowNotStarted
+	case errors.Is(err, clusterplane.ErrPlaneNotWaiting):
+		return bcode.ErrPlaneWorkflowNotWaiting
+	case errors.Is(err, clusterplane.ErrPlaneOver):
+		return bcode.ErrWorkflowNotTerminable
 	}
-	return nil
+	return clusterInfraError(err)
 }
