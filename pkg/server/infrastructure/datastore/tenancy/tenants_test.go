@@ -184,3 +184,22 @@ func TestATenantsAdminsAreAdminsOfItsProjects(t *testing.T) {
 	require.NoError(t, s.Delete(ctx, &model.ProjectUser{ProjectName: "web", Username: "cat"}))
 	require.Empty(t, members())
 }
+
+func TestATenantsPeopleReachThoseBelowIt(t *testing.T) {
+	ctx := context.Background()
+	c := fake.NewClientBuilder().WithScheme(common.Scheme).WithObjects(
+		&v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "acme"}},
+		&v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "shop"}, Spec: v1alpha1.TenantSpec{Parent: "acme", Admins: []v1alpha1.TenantAdmin{{Subject: user("cat").Subject, Assume: true}}}},
+		&v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "till"}, Spec: v1alpha1.TenantSpec{Parent: "shop"}},
+		&v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "blog"}, Spec: v1alpha1.TenantSpec{Parent: "acme"}},
+	).Build()
+	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, c)
+	require.NoError(t, err)
+	ts, err := (&Store{DataStore: ds, Client: c}).Tenants(ctx, "cat", nil, false)
+	require.NoError(t, err)
+	got := make([]string, 0, len(ts))
+	for _, x := range ts {
+		got = append(got, x.Name)
+	}
+	require.Equal(t, []string{"acme", "shop", "till"}, got)
+}
