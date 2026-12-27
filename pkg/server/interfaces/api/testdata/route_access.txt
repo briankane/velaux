@@ -63,6 +63,7 @@ hub GET /api/v1/applications/{appName}/operation_templates/{envName}/{templateNa
 hub GET /api/v1/applications/{appName}/operation_templates/{envName}/{templateName}/access operation:create
 hub GET /api/v1/applications/{appName}/operations operation:list
 hub GET /api/v1/applications/{appName}/operations/{envName}/{operationName} operation:detail
+hub GET /api/v1/applications/{appName}/operations/{envName}/{operationName}/logs operation:detail
 hub GET /api/v1/applications/{appName}/policies policy:list
 hub GET /api/v1/applications/{appName}/policies/{policyName} policy:detail
 hub GET /api/v1/applications/{appName}/records application/workflow/record:list
@@ -119,6 +120,7 @@ hub GET /api/v1/manage/plugins/ managePlugin:list
 hub GET /api/v1/manage/plugins/{pluginId} managePlugin:detail
 hub GET /api/v1/operations/ signed-in
 hub GET /api/v1/operations/{envName}/{operationName} operation:detail
+hub GET /api/v1/operations/{envName}/{operationName}/logs operation:detail
 hub GET /api/v1/packages/ package:list
 hub GET /api/v1/packages/builtin package:detail
 hub GET /api/v1/packages/{namespace}/{name} package:detail
@@ -163,6 +165,7 @@ hub GET /api/v1/projects/{projectName}/targets project:detail
 hub GET /api/v1/projects/{projectName}/users project/projectUser:list
 hub GET /api/v1/query/ project/query:detail
 hub GET /api/v1/removals/{operationName} signed-in
+hub GET /api/v1/removals/{operationName}/logs signed-in
 hub GET /api/v1/repository/chart/values signed-in
 hub GET /api/v1/repository/chart/versions signed-in
 hub GET /api/v1/repository/chart_repos project/config:list

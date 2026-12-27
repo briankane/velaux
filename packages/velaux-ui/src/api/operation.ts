@@ -13,6 +13,7 @@ import type {
   RestartCheck,
   RunCheck,
   RunRequest,
+  StepLogs,
 } from '../pages/Operations/types';
 import { getDomain } from '../utils/common';
 import { application, operations, removals } from './productionLink';
@@ -64,6 +65,11 @@ export function act(op: Operation, action: OperationAction, request: ActionReque
 // checkRestart is what KubeVela would say to a restart, which nothing comes of.
 export function checkRestart(op: Operation, request: ActionRequest): Promise<RestartCheck> {
   return post(`${at(op.env, op.metadata.name, op.appName)}/check_restart`, request, true);
+}
+
+// getStepLogs is what a step logged, as far as the person may read it.
+export function getStepLogs(op: Operation, cluster: string, step: string): Promise<StepLogs> {
+  return get(`${at(op.env, op.metadata.name, op.appName)}/logs`, { params: { cluster, step }, customError: true });
 }
 
 const impactOf = (impact?: string) => (impact ? impact.charAt(0).toUpperCase() + impact.slice(1) : 'Safe') as Impact;

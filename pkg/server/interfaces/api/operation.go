@@ -205,6 +205,18 @@ func operationRoutes(ws *restful.WebService, prefix string, tags []string, guard
 		Doc("one Operation, and what the user may do to it").
 		Do(guarded("detail"), one))
 
+	ws.Route(ws.GET(prefix+"/{operationName}/logs").To(func(req *restful.Request, res *restful.Response) {
+		logs, err := svc().GetOperationStepLogs(req.Request.Context(), req.PathParameter("appName"), req.PathParameter("envName"), req.PathParameter("operationName"),
+			req.QueryParameter("cluster"), req.QueryParameter("step"))
+		answer(req, res, logs, err)
+	}).
+		Doc("what a step of the Operation logged, as far as the user may read it").
+		Param(ws.QueryParameter("cluster", "the cluster whose workflow has the step").DataType("string").Required(true)).
+		Param(ws.QueryParameter("step", "the step, or a pass of a loop").DataType("string").Required(true)).
+		Do(guarded("detail"), one).
+		Returns(200, "OK", apis.OperationStepLogs{}).
+		Writes(apis.OperationStepLogs{}))
+
 	acting := func(action v2alpha1.OperationAction, req *restful.Request, res *restful.Response, do func(v2alpha1.OperationRequest) (interface{}, error)) {
 		var body apis.OperationActionRequest
 		if err := req.ReadEntity(&body); err != nil {

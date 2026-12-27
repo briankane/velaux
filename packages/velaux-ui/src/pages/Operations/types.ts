@@ -184,6 +184,24 @@ export interface Operation {
   you: string;
   // loops are its forEach steps by cluster, then by step: their items and labels, and the item each pass ran for.
   loops?: Record<string, Record<string, Loop>>;
+  // logged are the names of the steps with logs, by cluster.
+  logged?: Record<string, string[]>;
+}
+
+// ContainerLogs are the last lines a container logged. One with no pod is what KubeVela itself logged for the step.
+export interface ContainerLogs {
+  cluster?: string;
+  pod?: string;
+  container?: string;
+  lines: string[];
+  // unread is why they could not be read, or not all of them.
+  unread?: string;
+}
+
+export interface StepLogs {
+  containers: ContainerLogs[];
+  // url is where the logs are, where the step says they are at one.
+  url?: string;
 }
 
 export interface Loop {

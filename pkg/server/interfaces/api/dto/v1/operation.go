@@ -60,6 +60,25 @@ type OperationBase struct {
 	You string `json:"you"`
 	// Loops are its forEach steps by cluster, then by step.
 	Loops map[string]map[string]PipelineRunLoop `json:"loops,omitempty"`
+	// Logged are the names of the steps with logs, by cluster.
+	Logged map[string][]string `json:"logged,omitempty"`
+}
+
+// OperationStepLogs is what a step logged.
+type OperationStepLogs struct {
+	Containers []OperationContainerLogs `json:"containers"`
+	// URL is where its logs are, where the step says they are at one.
+	URL string `json:"url,omitempty"`
+}
+
+// OperationContainerLogs are the last lines a container logged. One with no pod is what KubeVela itself logged for the step.
+type OperationContainerLogs struct {
+	Cluster   string   `json:"cluster,omitempty"`
+	Pod       string   `json:"pod,omitempty"`
+	Container string   `json:"container,omitempty"`
+	Lines     []string `json:"lines"`
+	// Unread is why they could not be read, or not all of them.
+	Unread string `json:"unread,omitempty"`
 }
 
 // OperationActionRequest is how far an action on an Operation goes. All but a resume or suspend of one step is for restarts.

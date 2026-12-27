@@ -35,4 +35,6 @@ var (
 	ErrRemovalNotRestarted = NewBcode(400, 33008, "it can't be restarted from here. Ask a hub admin to look at its Operation")
 	// ErrRemovalNotYours is a removal that is not the person's to restart
 	ErrRemovalNotYours = NewBcode(403, 33009, "only somebody who may delete it can restart its removal")
+	// ErrOperationStepNoLogs is a step that has no logs, or has not started
+	ErrOperationStepNoLogs = NewBcode(404, 33010, "this step has no logs")
 )

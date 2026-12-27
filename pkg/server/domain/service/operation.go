@@ -19,6 +19,7 @@ package service
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -28,6 +29,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/rest"
 	"k8s.io/klog/v2"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -67,6 +69,7 @@ type OperationService interface {
 	ListOperations(ctx context.Context, opts apisv1.ListOperationOptions) (*apisv1.ListOperationsResponse, error)
 	ListApplicationOperations(ctx context.Context, app *model.Application, env string) (*apisv1.ListOperationsResponse, error)
 	DetailOperation(ctx context.Context, appName, envName, name string) (*apisv1.OperationBase, error)
+	GetOperationStepLogs(ctx context.Context, appName, envName, name, cluster, step string) (*apisv1.OperationStepLogs, error)
 	ActOnOperation(ctx context.Context, appName, envName, name string, request v2alpha1.OperationRequest) (*apisv1.OperationBase, error)
 	CheckRestart(ctx context.Context, appName, envName, name string, request v2alpha1.OperationRequest) (*apisv1.RestartCheck, error)
 	RestartRemoval(ctx context.Context, target v2alpha1.OperationTarget) error
@@ -82,6 +85,7 @@ type OperationService interface {
 type operationServiceImpl struct {
 	Store          datastore.DataStore `inject:"datastore"`
 	KubeClient     client.Client       `inject:"kubeClient"`
+	KubeConfig     *rest.Config        `inject:"kubeConfig"`
 	RBACService    RBACService         `inject:""`
 	ProjectService ProjectService      `inject:""`
 }
@@ -153,7 +157,7 @@ func (o *operationServiceImpl) DetailOperation(ctx context.Context, appName, env
 	}
 	base.Dropped = o.dropped(ctx, &base.Operation)
 	o.fillMay(ctx, base)
-	base.Loops = o.loops(ctx, &base.Operation)
+	base.Loops, base.Logged = o.kept(ctx, &base.Operation)
 	base.TargetAlias = o.tenantAlias(ctx, &base.Operation)
 	base.ManagedFields, base.Status.Definitions = nil, nil
 	return base, nil
@@ -579,30 +583,38 @@ func refusalOf(err error) string {
 	return message
 }
 
-// loops are the forEach steps of op's template by cluster, each with its items and the item each of its passes ran for.
-func (o *operationServiceImpl) loops(ctx context.Context, op *v2alpha1.Operation) map[string]map[string]apisv1.PipelineRunLoop {
+// kept is what is shown of the workflows' contexts by cluster: the forEach steps of op's template, each with its items and
+// the item each of its passes ran for, and the names of the steps with logs.
+func (o *operationServiceImpl) kept(ctx context.Context, op *v2alpha1.Operation) (map[string]map[string]apisv1.PipelineRunLoop, map[string][]string) {
 	if op.Status.Template == nil {
-		return nil
+		return nil, nil
 	}
 	steps := op.Status.Template.Spec.Workflow.Steps
-	out := map[string]map[string]apisv1.PipelineRunLoop{}
+	loops, logged := map[string]map[string]apisv1.PipelineRunLoop{}, map[string][]string{}
 	for _, w := range op.Status.Workflows {
 		status := make([]workflowv1alpha1.WorkflowStepStatus, 0, len(w.Steps))
 		for _, s := range w.Steps {
 			status = append(status, s.WorkflowStepStatus)
 		}
-		if loops := stepLoops(steps, status, func() map[string]string { return o.workflowContext(ctx, op, w.ContextBackend) }); len(loops) > 0 {
-			out[w.Cluster] = loops
+		kept := o.workflowContext(ctx, op, w.ContextBackend)
+		if of := stepLoops(steps, status, func() map[string]string { return kept }); len(of) > 0 {
+			loops[w.Cluster] = of
+		}
+		if with := slices.Sorted(maps.Keys(logsOf(kept))); len(with) > 0 {
+			logged[w.Cluster] = with
 		}
 	}
-	if len(out) == 0 {
-		return nil
+	if len(loops) == 0 {
+		loops = nil
 	}
-	return out
+	if len(logged) == 0 {
+		logged = nil
+	}
+	return loops, logged
 }
 
 // workflowContext is what a workflow of op keeps, or nothing once that is gone. It is read as VelaUX, since members may not
-// read it, and only its loops' items and labels are passed on. It is always beside the Operation.
+// read it, and only its loops' items and labels, and which steps have logs, are passed on. It is always beside the Operation.
 func (o *operationServiceImpl) workflowContext(ctx context.Context, op *v2alpha1.Operation, backend *corev1.ObjectReference) map[string]string {
 	if backend == nil || backend.Name == "" {
 		return nil

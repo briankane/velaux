@@ -10,6 +10,7 @@ import { loopProgress } from '../../components/PipelineGraph/loop';
 import { stepStatus } from '../../components/PipelineGraph/status';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Translation } from '../../components/Translation';
+import { Logs } from './logs';
 import type { Item, ItemState } from './model';
 import {
   badgeOf,
@@ -106,6 +107,7 @@ export const StepDetails = ({ op, w, step }: Run & { step: WorkflowStepStatus })
           ))}
         </div>
       )}
+      <Logs op={op} w={w} step={step} />
     </div>
   );
 };

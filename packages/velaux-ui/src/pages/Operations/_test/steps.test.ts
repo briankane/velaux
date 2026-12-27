@@ -4,6 +4,7 @@ import { expect } from 'chai';
 import React from 'react';
 
 import { stepNamed } from '../model';
+import { ShownLogs } from '../logs';
 import { LoopItems, StepDetails, StepList } from '../steps';
 import type { Operation, StepStatus, TemplateStep } from '../types';
 import { markup, text } from '../../../utils/_test/render';
@@ -285,5 +286,44 @@ describe("a step's details", () => {
     const w = op.status.workflows![0];
     const details = text(markup(React.createElement(StepDetails, { op, w, step: stepNamed(op, w, 'a')! })));
     expect(details).to.match(/Runs only if\|params.full.*Attempt\|2\|.*Succeeded\|Attempt\|1\|.*Failed$/);
+  });
+});
+
+describe('the logs of a step', () => {
+  const step = (name: string): StepStatus => ({ name, type: 'dump', phase: 'succeeded' });
+  const op = operation({
+    template: [{ name: 'dump', type: 'dump' }, { name: 'tell', type: 'notification' }],
+    steps: [step('dump'), step('tell')],
+  });
+  const details = (name: string, logged?: Record<string, string[]>) =>
+    markup(
+      React.createElement(StepDetails, { op: { ...op, logged }, w: op.status.workflows![0], step: step(name) as any })
+    );
+  const shown = (logs: any) => markup(React.createElement(ShownLogs, { logs }));
+
+  it('are offered where the step has any in that cluster', () => {
+    expect(details('dump', { local: ['dump'] })).to.contain('data-action="logs"');
+    expect(details('tell', { local: ['dump'] })).not.to.contain('data-action="logs"');
+    expect(details('dump', { elsewhere: ['dump'] })).not.to.contain('data-action="logs"');
+    expect(details('dump')).not.to.contain('data-action="logs"');
+  });
+  it('say which container each is of, and why one could not be read', () => {
+    const got = text(
+      shown({
+        containers: [
+          { pod: 'dump-1', container: 'main', cluster: 'eu', lines: ['took 4s'] },
+          { pod: 'dump-0', lines: [], unread: 'niamh may not read it' },
+          { pod: 'dump-2', lines: [] },
+        ],
+      })
+    );
+    expect(got).to.contain('dump-1 · main · eu');
+    expect(got).to.contain('took 4s');
+    expect(got).to.contain('niamh may not read it');
+    expect(got.match(/Nothing logged/g)).to.have.length(1);
+  });
+  it('link to a web address only', () => {
+    expect(shown({ containers: [], url: 'https://logs.example.com/1' })).to.contain('href="https://logs.example.com/1"');
+    expect(shown({ containers: [], url: 'javascript:alert(1)' })).not.to.contain('href');
   });
 });

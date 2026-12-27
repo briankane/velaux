@@ -188,6 +188,7 @@ var signedInRoutes = map[string]string{
 	"PUT /api/v1/tenant_settings/{tenantName}/sharing":                   "written as the caller; the hub's RBAC and admission decide each change",
 	"POST /api/v1/tenant_settings/{tenantName}/removal/restart":          "asked in the caller's name, once the hub says they may delete the Tenant or Project",
 	"GET /api/v1/removals/{operationName}":                               "read as the caller; the hub decides what they see, and Administrators see those of addons",
+	"GET /api/v1/removals/{operationName}/logs":                          "read as the caller; the hub decides what they see, and Administrators see those of addons",
 	"POST /api/v1/removals/{operationName}/approve":                      "asked as the caller; the hub decides",
 	"POST /api/v1/removals/{operationName}/resume":                       "asked as the caller; the hub decides",
 	"POST /api/v1/removals/{operationName}/suspend":                      "asked as the caller; the hub decides",
