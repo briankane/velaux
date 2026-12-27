@@ -23,6 +23,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -827,26 +828,17 @@ func (s *Store) removeMember(ctx context.Context, u *model.ProjectUser) error {
 }
 
 func setMember(p *v1alpha1.Project, user string, roles, groupRoles []string) {
-	var members []v1alpha1.Member
-	for _, m := range p.Spec.Members {
-		if m.Subject.Kind == rbacv1.UserKind && m.Subject.Name == user && velauxRole(m.Role) != "" {
-			if len(m.Assume) > 0 {
-				members = append(members, v1alpha1.Member{Subject: m.Subject, Assume: m.Assume})
-			}
-			continue
-		}
-		members = append(members, m)
-	}
+	var held []v1alpha1.ProjectRole
 	var custom []string
 	for _, r := range roles {
-		role, ok := kvtenancy.VelaUXRoles[r]
-		if !ok {
+		if role, ok := kvtenancy.VelaUXRoles[r]; ok {
+			held = append(held, role)
+		} else {
 			custom = append(custom, r)
-			continue
 		}
-		members = append(members, v1alpha1.Member{Role: role, Subject: rbacv1.Subject{APIGroup: rbacv1.GroupName, Kind: rbacv1.UserKind, Name: user}})
 	}
-	p.Spec.Members = members
+	p.Spec.Members = kvtenancy.SetHeld(p.Spec.Members, rbacv1.Subject{APIGroup: rbacv1.GroupName, Kind: rbacv1.UserKind, Name: user},
+		slices.Collect(maps.Values(kvtenancy.VelaUXRoles)), held)
 	setUserRoles(p, kvtenancy.AnnotationVelaUXMemberRoles, user, custom)
 	setUserRoles(p, annotationGroupRoles, user, groupRoles)
 }
