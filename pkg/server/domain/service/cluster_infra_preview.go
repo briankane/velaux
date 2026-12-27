@@ -53,6 +53,9 @@ func (s *clusterInfraServiceImpl) PreviewClusterRollout(ctx context.Context, req
 		out.Changes = append(out.Changes, apisv1.ClusterRolloutPreviewChange{Name: c.Name, Kind: c.Kind, Blueprint: c.Blueprint, Clusters: c.Clusters,
 			From: c.From, What: apisv1.ClusterRolloutPreviewAction(c.What), Why: c.Why})
 	}
+	for _, a := range does.WaitsFor {
+		out.WaitsFor = append(out.WaitsFor, apisv1.ClusterRolloutPreviewAhead(a))
+	}
 	if len(does.Losses) == 0 {
 		return out, nil
 	}

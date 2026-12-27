@@ -108,6 +108,19 @@ func TestWhatARolloutWouldDo(t *testing.T) {
 	assert.ErrorIs(t, err, bcode.ErrClusterBlueprintNotExist)
 }
 
+func TestWhichRolloutsOneWouldWaitFor(t *testing.T) {
+	g1, g2 := spokeOn("g1", "gpu", "gpu-v1.0.0"), spokeOn("g2", "gpu", "gpu-v1.0.0")
+	g1.Status.Rollout = &v1beta1.SpokeClusterRollout{Name: "canary", UID: "canary"}
+	running := &v1beta1.ClusterRollout{ObjectMeta: fleetMeta("canary")}
+	running.UID, running.Status.Phase = "canary", v1beta1.RolloutPaused
+	queued := &v1beta1.ClusterRollout{ObjectMeta: fleetMeta("next"), Spec: v1beta1.ClusterRolloutSpec{TargetBlueprint: &v1beta1.ClusterRolloutTarget{Name: "gpu"}}}
+	queued.UID, queued.Status.Phase, queued.Status.WaitsFor = "next", v1beta1.RolloutPending, []string{"canary"}
+	h := aFleetHub(t, &v1beta1.ClusterBlueprint{ObjectMeta: fleetMeta("gpu")}, blueprintRevision("gpu", "1.0.0", nil), blueprintRevision("gpu", "2.0.0", nil), g1, g2, running, queued)
+	got, err := h.svc.PreviewClusterRollout(visiting("niamh"), apisv1.PreviewClusterRolloutRequest{Namespace: fleetNamespace, Targets: []v1beta1.ClusterRolloutTarget{{Name: "gpu", Revision: "gpu-v2.0.0"}}})
+	require.NoError(t, err)
+	assert.Equal(t, []apisv1.ClusterRolloutPreviewAhead{{Name: "canary", Phase: v1beta1.RolloutPaused, Clusters: []string{"g1"}}, {Name: "next", Phase: v1beta1.RolloutPending}}, got.WaitsFor)
+}
+
 // placedOn is an Application with something on each of clusters, and a component whose definition needs plane.
 func placedOn(namespace, name, plane string, clusters ...string) []client.Object {
 	app := deployedApp(namespace, name, common.ApplicationRunning)

@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 
 import { previewRollout } from '../../api/clusterInfra';
 import type { Tone } from '../../components/StatusBadge';
-import { clusterLink, poolLink } from './model';
+import { clusterLink, poolLink, rolloutLink, rolloutState } from './model';
 import { say } from './setup';
 import { Badge, Heads, t } from './shared';
 import type { BlueprintRef, PreviewChange, RolloutPreview } from './types';
@@ -41,7 +41,7 @@ export function usePreview(namespace: string | undefined, targets: BlueprintRef[
 
 // Preview is how many clusters a rollout replaces, updates and leaves, and which.
 export const Preview = (props: { of: ReturnType<typeof usePreview>; namespace?: string }) => {
-  const { changes, failure, lossesUnknown } = props.of || {};
+  const { changes, failure, lossesUnknown, waitsFor = [] } = props.of || {};
   if (failure) {
     return <div className="op-notice ci-notice tone-failed">{failure}</div>;
   }
@@ -57,6 +57,33 @@ export const Preview = (props: { of: ReturnType<typeof usePreview>; namespace?: 
   );
   return (
     <div className="ci-preview">
+      {!!waitsFor.length && (
+        <>
+          <div className="op-line tone-suspended ci-in-dialog" data-ahead={waitsFor.length}>
+            <strong>
+              {waitsFor.length === 1
+                ? t('This rollout waits until another one finishes.')
+                : say('This rollout waits until {{count}} others finish.', { count: waitsFor.length })}
+            </strong>
+          </div>
+          <div className="row-list ci-ahead-list">
+            <Heads of={['Rollout', 'Status', 'Clusters']} />
+            {waitsFor.map((r) => (
+              <div className="row-list-row" key={r.name}>
+                <div className="row-list-main">
+                  <Link className="row-list-title" target="_blank" to={rolloutLink(r.name, props.namespace)}>
+                    {r.name}
+                  </Link>
+                  <span>
+                    <Badge state={rolloutState(r.phase)} />
+                  </span>
+                  <span className="row-list-type">{(r.clusters || []).join(', ') || '-'}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
       <div className="ci-preview-counts">
         {box(replaced, 'Replaced')}
         {box(countOf(changes, 'updated'), 'Updated in Place')}

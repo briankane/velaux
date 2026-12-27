@@ -793,6 +793,16 @@ type ClusterRolloutPreview struct {
 	HiddenLosses int `json:"hiddenLosses,omitempty"`
 	// LossesUnknown is that what Applications have on the clusters could not be read. KubeVela reads it as the rollout starts.
 	LossesUnknown bool `json:"lossesUnknown,omitempty"`
+	// WaitsFor are the rollouts that have to finish before this one starts.
+	WaitsFor []ClusterRolloutPreviewAhead `json:"waitsFor,omitempty"`
+}
+
+// ClusterRolloutPreviewAhead is a rollout that another has to wait for.
+type ClusterRolloutPreviewAhead struct {
+	Name  string                      `json:"name"`
+	Phase v1beta1.ClusterRolloutPhase `json:"phase"`
+	// Clusters are those it has that the other is for. One that waits itself has none yet.
+	Clusters []string `json:"clusters,omitempty"`
 }
 
 // ClusterRolloutPreviewBreak is a cluster that would lose what it requires: another at Version of the blueprint Requires.

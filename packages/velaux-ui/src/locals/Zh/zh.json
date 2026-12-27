@@ -2210,6 +2210,8 @@
   "Applications need planes this version removes": "应用需要此版本移除的平面",
   "Could not check which applications would lose a plane they need.": "无法检查哪些应用会失去所需的平面。",
   "KubeVela checks when the rollout starts.": "KubeVela 会在发布开始时检查。",
+  "This rollout waits until another one finishes.": "此发布会等待另一个发布完成。",
+  "This rollout waits until {{count}} others finish.": "此发布会等待其他 {{count}} 个发布完成。",
   "Remove the applications on this cluster first:": "请先移除此集群上的应用：",
   "The cluster will keep running. KubeVela will no longer manage it.": "集群将继续运行，KubeVela 不再管理它。",
   "The cluster and everything on it will be deleted.": "集群及其上的所有内容都将被删除。"

@@ -605,6 +605,13 @@ export interface PreviewBreak extends Break {
   requires: string;
 }
 
+// PreviewAhead is a rollout that has to finish first. clusters are those it has that the new one is for.
+export interface PreviewAhead {
+  name: string;
+  phase: RolloutPhase;
+  clusters?: string[];
+}
+
 // RolloutPreview is what a rollout started now would do. hiddenLosses are the applications that the person may not see, and
 // lossesUnknown is that what applications have on the clusters could not be read.
 export interface RolloutPreview {
@@ -613,6 +620,7 @@ export interface RolloutPreview {
   losses?: PreviewLoss[];
   hiddenLosses?: number;
   lossesUnknown?: boolean;
+  waitsFor?: PreviewAhead[];
 }
 
 export interface RolloutCluster {
