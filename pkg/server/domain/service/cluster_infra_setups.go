@@ -26,7 +26,6 @@ import (
 	"strings"
 
 	"github.com/getkin/kin-openapi/openapi3"
-	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -35,9 +34,7 @@ import (
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	velatypes "github.com/oam-dev/kubevela/apis/types"
-	"github.com/oam-dev/kubevela/pkg/multicluster"
 	kvfleet "github.com/oam-dev/kubevela/pkg/oam/fleet"
-	"github.com/oam-dev/kubevela/pkg/spokecluster/credential"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 	uischema "github.com/oam-dev/kubevela/pkg/utils/schema"
 
@@ -274,17 +271,13 @@ func (s *clusterInfraServiceImpl) DeleteClusterSetup(ctx context.Context, of Clu
 
 func (s *clusterInfraServiceImpl) ListClusterCredentialProviders(ctx context.Context) (*apisv1.ListClusterCredentialProvidersResponse, error) {
 	out := &apisv1.ListClusterCredentialProvidersResponse{Providers: []apisv1.ClusterCredentialProvider{}}
-	var registered corev1.SecretList
-	if err := s.KubeClient.List(ctx, &registered, client.InNamespace(multicluster.ClusterGatewaySecretNamespace), client.HasLabels{credential.LabelKeyProviderRegistration}); err != nil {
-		if apierrors.IsForbidden(err) {
-			return out, nil
-		}
+	registered, err := kvfleet.CredentialProviders(ctx, s.KubeClient)
+	if err != nil {
 		return nil, clusterInfraError(err)
 	}
-	for _, r := range registered.Items {
-		out.Providers = append(out.Providers, apisv1.ClusterCredentialProvider{Name: r.Labels[credential.LabelKeyProviderRegistration], Settings: providerSettings(r.Data[credential.RegistrationKeySchema])})
+	for _, r := range registered {
+		out.Providers = append(out.Providers, apisv1.ClusterCredentialProvider{Name: r.Name, Settings: providerSettings(r.Schema)})
 	}
-	slices.SortFunc(out.Providers, func(a, b apisv1.ClusterCredentialProvider) int { return strings.Compare(a.Name, b.Name) })
 	return out, nil
 }
 
