@@ -407,7 +407,7 @@ func (c *clusterServiceImpl) DeleteKubeCluster(ctx context.Context, clusterName 
 	cluster, err := c.getClusterFromDataStore(ctx, clusterName)
 	if err != nil {
 		if errors.Is(err, datastore.ErrRecordNotExist) {
-			if err = multicluster.DetachCluster(ctx, c.K8sClient, clusterName); err != nil {
+			if err = c.detachKubeCluster(ctx, clusterName); err != nil {
 				return nil, bcode.ErrClusterNotFoundInDataStore
 			}
 			return &apis.ClusterBase{Name: clusterName}, nil
@@ -420,11 +420,17 @@ func (c *clusterServiceImpl) DeleteKubeCluster(ctx context.Context, clusterName 
 		}
 		return nil, errors.Wrapf(err, "failed to delete cluster %s in data store", clusterName)
 	}
-	if err = multicluster.DetachCluster(ctx, c.K8sClient, clusterName); err != nil {
+	if err = c.detachKubeCluster(ctx, clusterName); err != nil {
 		c.rollbackDeletedClusterInDataStore(ctx, cluster)
 		return nil, errors.Wrapf(err, "failed to delete cluster %s in kubernetes", clusterName)
 	}
 	return newClusterBaseFromCluster(cluster), nil
+}
+
+// detachKubeCluster detaches a cluster, first taking off it the access that KubeVela keeps there for the platform's people.
+// That is done as VelaUX: the person detaching it may have no rights on the cluster itself.
+func (c *clusterServiceImpl) detachKubeCluster(ctx context.Context, clusterName string) error {
+	return multicluster.DetachCluster(ctx, c.K8sClient, clusterName, multicluster.DetachClusterAccessOption{Client: c.ServerKubeClient})
 }
 
 func (c *clusterServiceImpl) CreateClusterNamespace(ctx context.Context, clusterName string, req apis.CreateClusterNamespaceRequest) (*apis.CreateClusterNamespaceResponse, error) {
