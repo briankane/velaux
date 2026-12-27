@@ -22,6 +22,7 @@ import type {
   TriggerFiring,
   RolloutCluster,
   RolloutPhase,
+  RolloutPreview,
 } from './types';
 
 type State = { tone: Tone; label: string };
@@ -320,6 +321,13 @@ export const breaksOf = (picked: Array<{ b: Blueprint; revision?: string }>) =>
   picked.flatMap(({ b, revision }) =>
     (b.revisions.find((r) => r.name === revision)?.breaks || []).map((x) => ({ ...x, of: b.metadata.name }))
   );
+
+// lostBy are the clusters that a rollout would leave without what they require: as its preview has it or, until that is there,
+// as the versions chosen do.
+export const lostBy = (
+  preview: Partial<RolloutPreview> | undefined,
+  picked: Array<{ b: Blueprint; revision?: string }>
+) => (preview?.changes ? (preview.breaks || []).map((x) => ({ ...x, of: x.requires })) : breaksOf(picked));
 
 // targeting is what a rollout is for, as KubeVela has it: one blueprint, whose clusters it moves itself, or several, which
 // the rollouts that its steps start move.

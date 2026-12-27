@@ -782,11 +782,26 @@ type PreviewClusterRolloutRequest struct {
 // ClusterRolloutPreview is what a rollout started now would do.
 type ClusterRolloutPreview struct {
 	Changes []ClusterRolloutPreviewChange `json:"changes"`
-	// Losses are the Applications that need a plane the clusters would no longer have. KubeVela refuses the rollout for them
-	// unless it is to break requirements.
+	// Breaks are the clusters that would lose what they require. KubeVela refuses the rollout for them, and for Losses, unless it
+	// is to break requirements.
+	Breaks []ClusterRolloutPreviewBreak `json:"breaks,omitempty"`
+	// Losses are the Applications that need a plane the clusters would no longer have.
 	Losses []ClusterRolloutPreviewLoss `json:"losses,omitempty"`
 	// HiddenLosses is how many more there are that the person may not see.
 	HiddenLosses int `json:"hiddenLosses,omitempty"`
+	// LossesUnknown is that what Applications have on the clusters could not be read. KubeVela reads it as the rollout starts.
+	LossesUnknown bool `json:"lossesUnknown,omitempty"`
+}
+
+// ClusterRolloutPreviewBreak is a cluster that would lose what it requires: another at Version of the blueprint Requires.
+type ClusterRolloutPreviewBreak struct {
+	Cluster string `json:"cluster"`
+	// Kind is ClusterPool where it is that, and not set for a cluster.
+	Kind string `json:"kind,omitempty"`
+	// Blueprint is the one it follows itself, where that is known.
+	Blueprint string `json:"blueprint"`
+	Requires  string `json:"requires"`
+	Version   string `json:"version"`
 }
 
 // ClusterRolloutPreviewLoss is an application that would lose planes it needs.

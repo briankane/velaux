@@ -8,7 +8,7 @@ import { getStrategySteps, listClusterBlueprints, listStrategies, startRollout }
 import Permission from '../../components/Permission';
 import { Translation } from '../../components/Translation';
 import { locale } from '../../utils/locale';
-import { breaksOf, chainOf, namespaceOf, rolloutLink, targeting, versionOf } from './model';
+import { chainOf, lostBy, namespaceOf, rolloutLink, targeting, versionOf } from './model';
 import { t, unread } from './shared';
 import { Preview, usePreview } from './preview';
 import { Breaks, losesAny } from './start';
@@ -42,7 +42,7 @@ const Choose = (props: { onClose: () => void; dispatch?: Dispatch<any> }) => {
   const targets = picked.map(({ b, revision }) => ({ name: b.metadata.name, revision }));
   const preview = usePreview(first && namespaceOf(first.metadata), targets);
   const chain = !plan && picked.length > 1 ? chainOf(picked) : undefined;
-  const breaks = breaksOf(picked);
+  const breaks = lostBy(preview, picked);
   const breaking = breaks.length > 0 || losesAny(preview);
   const held = !picked.length || (breaking && !anyway);
   const pick = (b: Blueprint, revision?: string) => {

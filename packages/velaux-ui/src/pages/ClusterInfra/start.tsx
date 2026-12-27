@@ -6,7 +6,7 @@ import React, { useEffect, useState } from 'react';
 import { getStrategySteps, listStrategies, startRollout } from '../../api/clusterInfra';
 import { Translation } from '../../components/Translation';
 import { locale } from '../../utils/locale';
-import { breaksOf, namespaceOf, rolloutLink, versionOf } from './model';
+import { lostBy, namespaceOf, rolloutLink, versionOf } from './model';
 import { t, unread } from './shared';
 import { PlaneMoves } from './planes';
 import { countOf, Preview, usePreview } from './preview';
@@ -19,7 +19,7 @@ export const losesAny = (preview: ReturnType<typeof usePreview>) =>
 // Breaks says which clusters would lose what they require, and which applications a plane they need, and asks to go on all
 // the same.
 export const Breaks = (props: {
-  breaks: ReturnType<typeof breaksOf>;
+  breaks: ReturnType<typeof lostBy>;
   preview: ReturnType<typeof usePreview>;
   anyway: boolean;
   onChange: (anyway: boolean) => void;
@@ -81,9 +81,9 @@ const Start = (props: { b: Blueprint; onClose: () => void; dispatch?: (a: any) =
       .then((r) => setStrategies(r?.strategies || []))
       .catch(unread);
   }, []);
-  const breaks = breaksOf([{ b, revision }]);
   const moved = b.clusters.filter((c) => !c.pinned && c.revision !== revision);
   const preview = usePreview(namespaceOf(b.metadata), revision ? [{ name: b.metadata.name, revision }] : []);
+  const breaks = lostBy(preview, [{ b, revision }]);
   const breaking = breaks.length > 0 || losesAny(preview);
   const held = breaking && !anyway;
   // Until it is known what would happen, or where that can't be read, those on another version are there to be moved.

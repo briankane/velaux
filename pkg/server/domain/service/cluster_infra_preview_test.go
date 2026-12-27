@@ -20,7 +20,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -150,6 +152,34 @@ func TestARolloutThatTakesAPlaneAway(t *testing.T) {
 	got = preview("gpu-v3.0.0")
 	assert.Empty(t, got.Losses)
 	assert.Zero(t, got.HiddenLosses)
+}
+
+func TestAPreviewSaysWhatItBreaksAndWhatItCouldNotCheck(t *testing.T) {
+	db := []v1beta1.ClusterBlueprintRequirement{{Name: "db", Blueprint: "store", Version: "<2.0.0", Use: v1beta1.RequireOne}}
+	web := spokeOn("front-eu", "front", "front-v1.0.0")
+	web.Status.Requirements = []v1beta1.SpokeClusterRequirement{{Name: "db", Revision: "front-v1.0.0", Blueprint: "store", Version: "<2.0.0", Use: v1beta1.RequireOne, Met: true,
+		Clusters: []v1beta1.SpokeRequiredCluster{{Name: "store-eu", Revision: "store-v1.0.0"}}}}
+	data := spokeOn("store-eu", "store", "store-v1.0.0")
+	data.Status.Planes = []v1beta1.SpokeClusterPlane{{Name: "postgres", Phase: v1beta1.SpokePlaneHealthy}}
+	h := withApplications(t, web, data, planeRevision("postgres", "1.0.0"), blueprintRevision("front", "1.0.0", db), blueprintRevision("store", "1.0.0", nil, planeAt("postgres", "1.0.0")),
+		blueprintRevision("store", "1.1.0", nil, planeAt("postgres", "1.0.0")), blueprintRevision("store", "2.0.0", nil))
+	h.fail = func(verb, kind string) error {
+		if verb == "list" && kind == "ResourceTrackerList" {
+			return apierrors.NewForbidden(schema.GroupResource{Resource: "resourcetrackers"}, "", nil)
+		}
+		return nil
+	}
+	preview := func(revision string) *apisv1.ClusterRolloutPreview {
+		got, err := h.svc.PreviewClusterRollout(signedIn("niamh"), apisv1.PreviewClusterRolloutRequest{Namespace: fleetNamespace, Targets: []v1beta1.ClusterRolloutTarget{{Name: "store", Revision: revision}}})
+		require.NoError(t, err)
+		return got
+	}
+	got := preview("store-v2.0.0")
+	assert.Equal(t, []apisv1.ClusterRolloutPreviewBreak{{Cluster: "front-eu", Blueprint: "front", Requires: "store", Version: "<2.0.0"}}, got.Breaks)
+	assert.True(t, got.LossesUnknown)
+	got = preview("store-v1.1.0")
+	assert.Empty(t, got.Breaks)
+	assert.False(t, got.LossesUnknown, "it takes no plane away, so there was nothing to check")
 }
 
 func TestDeleteProvisionedCluster(t *testing.T) {

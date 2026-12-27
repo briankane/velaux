@@ -600,11 +600,19 @@ export interface PreviewLoss {
   clusters: string[];
 }
 
-// RolloutPreview is what a rollout started now would do. hiddenLosses are the applications that the person may not see.
+// PreviewBreak is a cluster that would lose what it requires: another at version of the blueprint requires.
+export interface PreviewBreak extends Break {
+  requires: string;
+}
+
+// RolloutPreview is what a rollout started now would do. hiddenLosses are the applications that the person may not see, and
+// lossesUnknown is that what applications have on the clusters could not be read.
 export interface RolloutPreview {
   changes: PreviewChange[];
+  breaks?: PreviewBreak[];
   losses?: PreviewLoss[];
   hiddenLosses?: number;
+  lossesUnknown?: boolean;
 }
 
 export interface RolloutCluster {
