@@ -24,6 +24,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -285,4 +286,11 @@ any?: "a" | "b"
 
 	got, _ = planeParameters("a: nothing\nb: *1 | int")
 	assert.Equal(t, []apisv1.ClusterPlaneParameterToEdit{field("a", "", true, nil), field("b", "int", false, float64(1))}, got, "CUE that does not compile is still listed")
+}
+
+func TestWhoMayNotUseWhatATriggerNamesIsForbidden(t *testing.T) {
+	err := &apierrors.StatusError{ErrStatus: metav1.Status{Status: metav1.StatusFailure, Code: 403, Reason: metav1.StatusReasonForbidden,
+		Message: `admission webhook "a" denied the request: spec.triggers[0].operation.template: Forbidden: aoife may not invoke backup`,
+		Details: &metav1.StatusDetails{Causes: []metav1.StatusCause{{Type: metav1.CauseTypeForbidden, Message: "Forbidden: aoife may not invoke backup"}}}}}
+	assert.Equal(t, bcode.ErrClusterInfraForbidden.SetMessage(bcode.ErrClusterInfraForbidden.Message+": aoife may not invoke backup"), clusterInfraError(err))
 }

@@ -553,11 +553,14 @@ func fleetError(err error, told func(error) error) error {
 }
 
 // clusterInfraError is err as the person is told of it. An admission webhook's refusal has the same status as one by access
-// rules, and only its words tell them apart.
+// rules: its causes tell that it was for who asked, and its words the rest.
 func clusterInfraError(err error) error {
 	switch {
 	case meta.IsNoMatchError(err):
 		return bcode.ErrClusterInfraNotServed
+	case kvfleet.NotPermitted(err):
+		says, _ := kvfleet.Refusal(err)
+		return bcode.ErrClusterInfraForbidden.SetMessage(bcode.ErrClusterInfraForbidden.Message + ": " + says)
 	case strings.Contains(err.Error(), "denied the request"):
 		return bcode.ErrSpokeClusterRefused.SetMessage(refusalOf(err))
 	case apierrors.IsForbidden(err):
