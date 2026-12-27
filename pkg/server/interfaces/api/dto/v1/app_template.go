@@ -97,3 +97,81 @@ type InstallAppTemplateResponse struct {
 	// ConfigNamespace is where the project's Configs are, which have to be sent to any other namespace it runs in.
 	ConfigNamespace string `json:"configNamespace"`
 }
+
+// ApplicationTemplateDetail is the template an application is made from, and the form that changes it. AppTemplate's version is
+// the one the form is for.
+type ApplicationTemplateDetail struct {
+	AppTemplate
+	// Installed is the version the application runs.
+	Installed string `json:"installed"`
+	// Update is the newest release, where the application runs an older version.
+	Update string `json:"update,omitempty"`
+	// Withdrawn is set where the hub has no such template, or not at this version, for the project any more.
+	Withdrawn bool            `json:"withdrawn,omitempty"`
+	UISchema  json.RawMessage `json:"uiSchema,omitempty"`
+	// Parameters are those the version takes. A secret is held by a stand-in, which a change sends back to keep it.
+	Parameters map[string]interface{} `json:"parameters"`
+	// Dropped are the parameters set now that the version does not take.
+	Dropped []string `json:"dropped,omitempty"`
+	// Generation is of the Application this was read from.
+	Generation int64 `json:"generation"`
+	// Objects are what the application has made.
+	Objects []ApplicationTemplateObject `json:"objects"`
+	// ConfigNamespace is where the project's Configs are.
+	ConfigNamespace string `json:"configNamespace"`
+}
+
+// ApplicationTemplateObject is an object an application has made.
+type ApplicationTemplateObject struct {
+	Kind      string `json:"kind"`
+	Name      string `json:"name"`
+	Namespace string `json:"namespace,omitempty"`
+	Cluster   string `json:"cluster,omitempty"`
+}
+
+// ChangeApplicationTemplateRequest moves an application to a version of its template, with all of its parameters.
+type ChangeApplicationTemplateRequest struct {
+	Version    string                 `json:"version" validate:"required"`
+	Parameters map[string]interface{} `json:"parameters,omitempty"`
+	// Generation is of the Application the change was made to.
+	Generation int64 `json:"generation" validate:"required"`
+	// Revision is the one the parameters were read from, if any.
+	Revision string `json:"revision,omitempty"`
+}
+
+// ApplicationTemplateChange is what a change does, or why the hub refuses it.
+type ApplicationTemplateChange struct {
+	Refused string `json:"refused,omitempty"`
+	// Unchanged is set where there is nothing to save.
+	Unchanged  bool              `json:"unchanged,omitempty"`
+	From       string            `json:"from"`
+	To         string            `json:"to"`
+	Parameters []ParameterChange `json:"parameters"`
+	// Objects are all it makes afterwards, and what it no longer makes.
+	Objects []ObjectChange `json:"objects"`
+	// Unknown is set where the hub takes the change and cannot say beforehand what it makes.
+	Unknown bool `json:"unknown,omitempty"`
+}
+
+// The ways a parameter or an object changes.
+const (
+	ChangeAdded   = "added"
+	ChangeRemoved = "removed"
+	ChangeChanged = "changed"
+)
+
+// ParameterChange is a parameter whose value changes. A hidden one says only that it does.
+type ParameterChange struct {
+	Name   string      `json:"name"`
+	Label  string      `json:"label,omitempty"`
+	Change string      `json:"change"`
+	Was    interface{} `json:"was,omitempty"`
+	Is     interface{} `json:"is,omitempty"`
+	Hidden bool        `json:"hidden,omitempty"`
+}
+
+// ObjectChange is an object and how it changes, or no change.
+type ObjectChange struct {
+	AppTemplateObject
+	Change string `json:"change,omitempty"`
+}

@@ -63,6 +63,13 @@ type AppTemplateService interface {
 	// PreviewAppTemplate says what req would make, or why it is refused, and writes nothing.
 	PreviewAppTemplate(ctx context.Context, project, name string, req apisv1.InstallAppTemplateRequest) (*apisv1.AppTemplatePreview, error)
 	InstallAppTemplate(ctx context.Context, project, name string, req apisv1.InstallAppTemplateRequest) (*apisv1.InstallAppTemplateResponse, error)
+
+	// TemplateOfApplication is the template app is made from, with its parameters in the form of version, or of the version it
+	// runs. With revision they are what that revision of app had.
+	TemplateOfApplication(ctx context.Context, app *model.Application, version, revision string) (*apisv1.ApplicationTemplateDetail, error)
+	// PreviewTemplateChange says what req would change, or why it is refused, and writes nothing.
+	PreviewTemplateChange(ctx context.Context, app *model.Application, req apisv1.ChangeApplicationTemplateRequest) (*apisv1.ApplicationTemplateChange, error)
+	ChangeApplicationTemplate(ctx context.Context, app *model.Application, req apisv1.ChangeApplicationTemplateRequest) (*apisv1.InstallAppTemplateResponse, error)
 }
 
 type appTemplateServiceImpl struct {
@@ -243,23 +250,24 @@ func (s *appTemplateServiceImpl) DetailAppTemplate(ctx context.Context, project,
 	for i := range places {
 		out.Places[i] = places[i].AppTemplatePlace
 	}
-	// The hub's own form keeps the template's +ui hints. A hub without one still says what the parameters are.
+	out.UISchema, err = templateForm(t, u)
+	return out, err
+}
+
+// templateForm is what asks for t's parameters, or nil where it takes none. The hub's own form keeps the template's +ui
+// hints; a hub without one still says what the parameters are.
+func templateForm(t *views.Template, u *unstructured.Unstructured) (json.RawMessage, error) {
 	if form, found, _ := unstructured.NestedFieldNoCopy(u.Object, "spec", "uiSchema"); found && form != nil {
-		if out.UISchema, err = json.Marshal(form); err != nil {
-			return nil, err
-		}
-		return out, nil
+		return json.Marshal(form)
 	}
-	if t.Spec.Schema != nil && len(t.Spec.Schema.Raw) > 0 {
-		params := &openapi3.Schema{}
-		if err := json.Unmarshal(t.Spec.Schema.Raw, params); err != nil {
-			return nil, fmt.Errorf("the parameters of template %s could not be read: %w", name, err)
-		}
-		if out.UISchema, err = json.Marshal(renderDefaultUISchema(params)); err != nil {
-			return nil, err
-		}
+	if t.Spec.Schema == nil || len(t.Spec.Schema.Raw) == 0 {
+		return nil, nil
 	}
-	return out, nil
+	params := &openapi3.Schema{}
+	if err := json.Unmarshal(t.Spec.Schema.Raw, params); err != nil {
+		return nil, fmt.Errorf("the parameters of template %s could not be read: %w", t.Spec.Name, err)
+	}
+	return json.Marshal(renderDefaultUISchema(params))
 }
 
 // configNamespace is where project's Configs are, for an Application written at p.
@@ -267,6 +275,11 @@ func (s *appTemplateServiceImpl) configNamespace(ctx context.Context, project st
 	if p.Env == "" {
 		return p.namespace, nil
 	}
+	return s.projectNamespace(ctx, project)
+}
+
+// projectNamespace is where VelaUX keeps project's own objects, with Tenants off.
+func (s *appTemplateServiceImpl) projectNamespace(ctx context.Context, project string) (string, error) {
 	m := &model.Project{Name: project}
 	if err := s.Store.Get(ctx, m); err != nil {
 		return "", err
@@ -397,6 +410,28 @@ func (s *appTemplateServiceImpl) PreviewAppTemplate(ctx context.Context, project
 		}
 		return nil, err
 	}
+	made, err := s.render(ctx, app)
+	if err != nil {
+		// The Application is admitted, so it can be installed all the same.
+		klog.Warningf("cannot say what an install of template %s makes: %s", name, err.Error())
+		return &apisv1.AppTemplatePreview{Unknown: true}, nil
+	}
+	out := &apisv1.AppTemplatePreview{Objects: []apisv1.AppTemplateObject{}}
+	for _, o := range made {
+		out.Objects = append(out.Objects, o.AppTemplateObject)
+	}
+	return out, nil
+}
+
+// renderedObject is an object the hub renders, with what is in it kept to compare.
+type renderedObject struct {
+	apisv1.AppTemplateObject
+	key  string
+	body interface{}
+}
+
+// render is what the hub says app makes.
+func (s *appTemplateServiceImpl) render(ctx context.Context, app *v1beta1.Application) ([]renderedObject, error) {
 	spec, err := runtime.DefaultUnstructuredConverter.ToUnstructured(&app.Spec)
 	if err != nil {
 		return nil, err
@@ -406,21 +441,23 @@ func (s *appTemplateServiceImpl) PreviewAppTemplate(ctx context.Context, project
 	render.SetNamespace(app.Namespace)
 	render.SetName(app.Name)
 	if err := s.KubeClient.Create(ctx, render); err != nil {
-		// The Application is admitted, so it can be installed all the same.
-		klog.Warningf("cannot say what an install of template %s makes: %s", name, err.Error())
-		return &apisv1.AppTemplatePreview{Unknown: true}, nil
+		return nil, err
 	}
-	out := &apisv1.AppTemplatePreview{Objects: []apisv1.AppTemplateObject{}}
 	made := &views.Render{}
 	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(render.Object, made); err != nil {
 		return nil, err
 	}
+	var out []renderedObject
 	for _, o := range made.Status.Objects {
-		var id metav1.PartialObjectMetadata
-		if json.Unmarshal(o.Object.Raw, &id) != nil || id.Kind == "" {
+		u := &unstructured.Unstructured{}
+		if json.Unmarshal(o.Object.Raw, &u.Object) != nil || u.GetKind() == "" {
 			continue
 		}
-		out.Objects = append(out.Objects, apisv1.AppTemplateObject{Kind: id.Kind, Name: id.Name, Component: o.Component})
+		out = append(out, renderedObject{
+			AppTemplateObject: apisv1.AppTemplateObject{Kind: u.GetKind(), Name: u.GetName(), Component: o.Component},
+			key:               strings.Join([]string{o.Component, u.GetAPIVersion(), u.GetKind(), u.GetNamespace(), u.GetName()}, "/"),
+			body:              u.Object,
+		})
 	}
 	return out, nil
 }

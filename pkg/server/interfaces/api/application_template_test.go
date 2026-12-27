@@ -46,12 +46,15 @@ func (fromTemplate) GetApplication(_ context.Context, name string) (*model.Appli
 	return &model.Application{Name: name, Template: &v1beta1.ApplicationTemplateRef{Name: "redis", Version: "1.2.0"}}, nil
 }
 
-// ownWrites are what somebody may still do to an Application its template makes: none writes its spec. Operations do not either.
+// ownWrites are what somebody may still do to an Application its template makes: change its template and
+// parameters, or what does not write its spec. Operations do not write it either.
 var ownWrites = map[string]bool{
 	"DELETE /{appName}":                                 true,
 	"PUT /{appName}":                                    true,
 	"DELETE /{appName}/triggers/{token}":                true,
 	"POST /{appName}/template":                          true,
+	"PUT /{appName}/app_template":                       true,
+	"POST /{appName}/app_template/preview":              true,
 	"DELETE /{appName}/envs/{envName}":                  true,
 	"POST /{appName}/envs/{envName}/recycle":            true,
 	"POST /{appName}/envs/{envName}/pause":              true,

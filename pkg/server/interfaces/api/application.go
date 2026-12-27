@@ -43,6 +43,7 @@ type application struct {
 	EnvBindingService  service.EnvBindingService  `inject:""`
 	ExpressionService  service.ExpressionService  `inject:""`
 	OperationService   service.OperationService   `inject:""`
+	AppTemplateService service.AppTemplateService `inject:""`
 }
 
 // NewApplication new application manage
@@ -180,6 +181,8 @@ func (c *application) GetWebServiceRoute() *restful.WebService {
 		Returns(200, "OK", apis.ApplicationTemplateBase{}).
 		Returns(400, "Bad Request", bcode.Bcode{}).
 		Writes(apis.ApplicationTemplateBase{}))
+
+	c.madeFromTemplateRoutes(ws, tags)
 
 	ws.Route(ws.POST("/{appName}/deploy").To(c.deployApplication).
 		Doc("deploy or upgrade the application").

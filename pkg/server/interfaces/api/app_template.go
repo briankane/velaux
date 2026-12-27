@@ -19,6 +19,7 @@ import (
 	restfulspec "github.com/emicklei/go-restful-openapi/v2"
 	"github.com/emicklei/go-restful/v3"
 
+	"github.com/kubevela/velaux/pkg/server/domain/model"
 	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
@@ -102,6 +103,88 @@ func (n *project) installAppTemplate(req *restful.Request, res *restful.Response
 
 // installRequest reads the install asked for, answering one that is not valid itself.
 func installRequest(req *restful.Request, res *restful.Response) (in apis.InstallAppTemplateRequest, ok bool) {
+	err := req.ReadEntity(&in)
+	if err == nil {
+		err = validate.Struct(&in)
+	}
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return in, false
+	}
+	return in, true
+}
+
+// madeFromTemplateRoutes are the template an application is made from. A change to it is written and deployed, so it takes both
+// permissions.
+func (c *application) madeFromTemplateRoutes(ws *restful.WebService, tags []string) {
+	app := ws.PathParameter("appName", "identifier of the application").DataType("string")
+	const base = "/{appName}/app_template"
+
+	ws.Route(ws.GET(base).To(c.templateOfApplication).
+		Doc("the template an application is made from, and the form that changes it").
+		Metadata(restfulspec.KeyOpenAPITags, tags).
+		Filter(c.RbacService.CheckPerm("application", "detail")).
+		Filter(c.appCheckFilter).
+		Param(app).
+		Param(ws.QueryParameter("version", "the version of the form; empty is the one the application runs").DataType("string")).
+		Param(ws.QueryParameter("revision", "fill the form in with what this revision of the application had").DataType("string")).
+		Returns(200, "OK", apis.ApplicationTemplateDetail{}).
+		Returns(400, "Bad Request", bcode.Bcode{}).
+		Writes(apis.ApplicationTemplateDetail{}))
+
+	ws.Route(ws.POST(base+"/preview").To(c.previewTemplateChange).
+		Doc("what a new version or new parameters would change, or why they are refused; nothing is written").
+		Metadata(restfulspec.KeyOpenAPITags, tags).
+		Filter(c.RbacService.CheckPerm("application", "update")).
+		Filter(c.RbacService.CheckPerm("application", "deploy")).
+		Filter(c.appCheckFilter).
+		Param(app).
+		Reads(apis.ChangeApplicationTemplateRequest{}).
+		Returns(200, "OK", apis.ApplicationTemplateChange{}).
+		Returns(400, "Bad Request", bcode.Bcode{}).
+		Writes(apis.ApplicationTemplateChange{}))
+
+	ws.Route(ws.PUT(base).To(c.changeApplicationTemplate).
+		Doc("move an application to a version of its template, or change its parameters").
+		Metadata(restfulspec.KeyOpenAPITags, tags).
+		Filter(c.RbacService.CheckPerm("application", "update")).
+		Filter(c.RbacService.CheckPerm("application", "deploy")).
+		Filter(c.appCheckFilter).
+		Param(app).
+		Reads(apis.ChangeApplicationTemplateRequest{}).
+		Returns(200, "OK", apis.InstallAppTemplateResponse{}).
+		Returns(400, "Bad Request", bcode.Bcode{}).
+		Writes(apis.InstallAppTemplateResponse{}))
+}
+
+func (c *application) templateOfApplication(req *restful.Request, res *restful.Response) {
+	app := req.Request.Context().Value(&apis.CtxKeyApplication).(*model.Application)
+	out, err := c.AppTemplateService.TemplateOfApplication(req.Request.Context(), app, req.QueryParameter("version"), req.QueryParameter("revision"))
+	answer(req, res, out, err)
+}
+
+func (c *application) previewTemplateChange(req *restful.Request, res *restful.Response) {
+	in, ok := changeRequest(req, res)
+	if !ok {
+		return
+	}
+	app := req.Request.Context().Value(&apis.CtxKeyApplication).(*model.Application)
+	out, err := c.AppTemplateService.PreviewTemplateChange(req.Request.Context(), app, in)
+	answer(req, res, out, err)
+}
+
+func (c *application) changeApplicationTemplate(req *restful.Request, res *restful.Response) {
+	in, ok := changeRequest(req, res)
+	if !ok {
+		return
+	}
+	app := req.Request.Context().Value(&apis.CtxKeyApplication).(*model.Application)
+	out, err := c.AppTemplateService.ChangeApplicationTemplate(req.Request.Context(), app, in)
+	answer(req, res, out, err)
+}
+
+// changeRequest reads the change asked for, answering one that is not valid itself.
+func changeRequest(req *restful.Request, res *restful.Response) (in apis.ChangeApplicationTemplateRequest, ok bool) {
 	err := req.ReadEntity(&in)
 	if err == nil {
 		err = validate.Struct(&in)

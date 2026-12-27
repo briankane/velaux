@@ -26,4 +26,10 @@ var (
 	ErrAppTemplateNameTaken = NewBcode(409, 35004, "an application of this name already exists. Choose another name")
 	// ErrAppTemplateRefused means the hub refused the install; the message says why
 	ErrAppTemplateRefused = NewBcode(400, 35005, "the hub refused the install")
+	// ErrAppTemplateChanged means the application's spec is not the one the change was made to
+	ErrAppTemplateChanged = NewBcode(409, 35006, "this application changed since you opened it. Reload to see how it is now")
+	// ErrAppNotFromTemplate means no template makes the application, or the revision of it
+	ErrAppNotFromTemplate = NewBcode(400, 35007, "this is not made from a template")
+	// ErrAppTemplateSecretLost means a secret left as it was cannot be found again
+	ErrAppTemplateSecretLost = NewBcode(400, 35008, "a hidden value could not be kept. Enter it again")
 )

@@ -58,6 +58,9 @@ type libraryHub struct {
 	// noRender has the hub unable to render.
 	noRender bool
 	form     interface{}
+	// forms are of the versions that have one of their own, and withdrawn is a version there no longer is.
+	forms     map[string]interface{}
+	withdrawn string
 }
 
 func newLibraryHub(t *testing.T) *libraryHub {
@@ -104,11 +107,11 @@ func newLibraryHub(t *testing.T) *libraryHub {
 				return c.Get(ctx, key, obj, opts...)
 			}
 			h.asked = append(h.asked, key.Namespace)
-			version := map[string]string{"vela-system.redis": "1.2.0", "vela-system.redis-v1.1.0": "1.1.0"}[key.Name]
+			version := map[string]string{"vela-system.redis": "1.2.0", "vela-system.redis-v1.2.0": "1.2.0", "vela-system.redis-v1.1.0": "1.1.0"}[key.Name]
 			if h.views != nil {
 				return h.views
 			}
-			if version == "" {
+			if version == "" || version == h.withdrawn {
 				return apierrors.NewNotFound(schema.GroupResource{Resource: "templates"}, key.Name)
 			}
 			gvk := u.GroupVersionKind()
@@ -117,6 +120,9 @@ func newLibraryHub(t *testing.T) *libraryHub {
 			spec := u.Object["spec"].(fields)
 			if h.form != nil {
 				spec["uiSchema"] = h.form
+			}
+			if form, ok := h.forms[version]; ok {
+				spec["uiSchema"] = form
 			}
 			spec["schema"] = fields{"type": "object", "properties": fields{"memory": fields{"type": "string", "title": "memory"}}}
 			return nil
@@ -132,9 +138,23 @@ func newLibraryHub(t *testing.T) *libraryHub {
 			if h.noRender {
 				return apierrors.NewForbidden(schema.GroupResource{Resource: "renders"}, "", errors.New("no"))
 			}
-			u.Object["status"] = fields{"objects": []interface{}{fields{"component": "cache", "from": "output",
-				"object": fields{"apiVersion": "v1", "kind": "Secret", "metadata": fields{"name": "cache"}, "stringData": fields{"password": "hunter2"}}}}}
+			made := []interface{}{fields{"component": "cache", "from": "output",
+				"object": fields{"apiVersion": "v1", "kind": "Secret", "metadata": fields{"name": "cache"}, "stringData": fields{"password": "hunter2"}}}}
+			// The older version makes a Service as well, and the size is in a StatefulSet.
+			if version, _, _ := unstructured.NestedString(u.Object, "spec", "template", "version"); version == "1.1.0" {
+				made = append(made, fields{"component": "cache", "from": "outputs", "object": fields{"apiVersion": "v1", "kind": "Service", "metadata": fields{"name": "cache"}}})
+			}
+			if size, found, _ := unstructured.NestedString(u.Object, "spec", "parameters", "size"); found {
+				made = append(made, fields{"component": "cache", "from": "outputs", "object": fields{"apiVersion": "apps/v1", "kind": "StatefulSet", "metadata": fields{"name": "cache"}, "spec": fields{"size": size}}})
+			}
+			u.Object["status"] = fields{"objects": made}
 			return nil
+		},
+		Update: func(ctx context.Context, c client.WithWatch, o client.Object, opts ...client.UpdateOption) error {
+			if h.refuse != nil {
+				return h.refuse
+			}
+			return c.Update(ctx, o, opts...)
 		},
 	})
 	return h

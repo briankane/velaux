@@ -24,6 +24,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/klog/v2"
 
@@ -42,6 +43,10 @@ import (
 // ConvertApp2DatastoreApp will convert Application CR to datastore application related resources
 func (c *CR2UX) ConvertApp2DatastoreApp(ctx context.Context, targetApp *v1beta1.Application) (*DataStoreApp, error) {
 	cli := c.cli
+	targetApp, err := c.rendered(ctx, targetApp)
+	if err != nil {
+		return nil, err
+	}
 	appName := c.getAppMetaName(ctx, targetApp.Name, targetApp.Namespace)
 	project := v1.CreateProjectRequest{
 		Name: model.DefaultInitName,
@@ -180,6 +185,26 @@ func (c *CR2UX) ConvertApp2DatastoreApp(ctx context.Context, targetApp *v1beta1.
 		dsApp.Record = record
 	}
 	return dsApp, nil
+}
+
+// rendered is app with the spec its template made, which its latest revision holds. An application no template makes, or
+// with no revision yet, is as it is written.
+func (c *CR2UX) rendered(ctx context.Context, app *v1beta1.Application) (*v1beta1.Application, error) {
+	name := getRevision(*app)
+	if app.Spec.Template == nil || name == "" {
+		return app, nil
+	}
+	rev := &v1beta1.ApplicationRevision{}
+	if err := c.cli.Get(ctx, types.NamespacedName{Namespace: app.Namespace, Name: name}, rev); err != nil {
+		if apierrors.IsNotFound(err) {
+			return app, nil
+		}
+		return nil, fmt.Errorf("read revision %s of application %s: %w", name, app.Name, err)
+	}
+	out := app.DeepCopy()
+	out.Spec = *rev.Spec.Application.Spec.DeepCopy()
+	out.Spec.Template = app.Spec.Template
+	return out, nil
 }
 
 // In order to maintain compatibility with old data,

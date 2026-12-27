@@ -55,6 +55,7 @@ hub GET /api/v1/applications/ signed-in
 hub GET /api/v1/applications/{appName} application:detail
 hub GET /api/v1/applications/{appName}/app-triggers appTrigger:list
 hub GET /api/v1/applications/{appName}/app-triggers/{appTriggerName} appTrigger:detail
+hub GET /api/v1/applications/{appName}/app_template application:detail
 hub GET /api/v1/applications/{appName}/components component:list
 hub GET /api/v1/applications/{appName}/components/{compName} component:detail
 hub GET /api/v1/applications/{appName}/components/{compName}/traits trait:list
@@ -280,6 +281,7 @@ hub POST /api/v1/addons/{addonName}/plan addon:enable
 hub POST /api/v1/addons/{addonName}/upgrade/cancel addon:update
 hub POST /api/v1/applications/ application:create
 hub POST /api/v1/applications/{appName}/app-triggers appTrigger:create
+hub POST /api/v1/applications/{appName}/app_template/preview application:update application:deploy
 hub POST /api/v1/applications/{appName}/compare application:compare
 hub POST /api/v1/applications/{appName}/components component:create
 hub POST /api/v1/applications/{appName}/components/{compName}/traits trait:create
@@ -431,6 +433,7 @@ hub PUT /api/v1/addon_registries/{addonRegName} addonRegistry:update
 hub PUT /api/v1/addons/{addonName}/update addon:update
 hub PUT /api/v1/applications/{appName} application:update
 hub PUT /api/v1/applications/{appName}/app-triggers/{appTriggerName} appTrigger:update
+hub PUT /api/v1/applications/{appName}/app_template application:update application:deploy
 hub PUT /api/v1/applications/{appName}/components/{compName} component:update
 hub PUT /api/v1/applications/{appName}/components/{compName}/traits/{traitType} trait:update
 hub PUT /api/v1/applications/{appName}/envs/{envName} envBinding:update
