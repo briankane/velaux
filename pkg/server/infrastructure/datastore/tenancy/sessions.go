@@ -52,6 +52,7 @@ type AssumableRole struct {
 	RequireApproval bool `json:"requireApproval,omitempty"`
 	// Limited is set when the role caps how many sessions open in a window.
 	Limited bool `json:"limited,omitempty"`
+	hub     bool
 }
 
 // Session is a session VelaUX holds for a person, in one namespace: open, or waiting for approval.
@@ -62,9 +63,11 @@ type Session struct {
 	Phase     accessv1alpha1.SessionPhase `json:"phase"`
 	Message   string                      `json:"message,omitempty"`
 	ExpiresAt time.Time                   `json:"expiresAt,omitempty"`
-	token     string
-	public    string
-	private   *[32]byte
+	// hub is set for a role over the whole hub, whose rights are not its namespace's.
+	hub     bool
+	token   string
+	public  string
+	private *[32]byte
 }
 
 // LabelRequest ties the sessions VelaUX opens for one assumption, one per namespace, so an approver answers them
@@ -94,11 +97,25 @@ type Sessions struct {
 	// Wait is how long a session may take to open.
 	Wait time.Duration
 
+	// asUser is a client acting as a person; it defaults to one impersonating them.
+	asUser func(user string, groups []string) (client.Client, error)
+
 	mu   sync.Mutex
 	open map[string]map[string]Session
 }
 
+// HubRoles stands for a project where the roles over the whole hub are asked for, such as clusters-full.
+const HubRoles = "_hub"
+
+// overHub reports whether ar is a role over the whole hub, rather than over the namespace it is in.
+func overHub(ar *accessv1alpha1.AccessRole) bool {
+	return ar.Namespace == kvtenancy.PlatformTenant() && ar.Spec.Role == "" && ar.Spec.GrantScope != accessv1alpha1.GrantScopeNamespace
+}
+
 func (s *Sessions) as(user string, groups []string) (client.Client, error) {
+	if s.asUser != nil {
+		return s.asUser(user, groups)
+	}
 	cfg := rest.CopyConfig(s.Config)
 	cfg.WrapTransport = nil
 	cfg.Impersonate = rest.ImpersonationConfig{UserName: user, Groups: append(append([]string{}, groups...), "system:authenticated")}
@@ -116,6 +133,9 @@ func (s *Sessions) project(ctx context.Context, name string) (*hub, *v1alpha1.Pr
 
 // namespaces are where the project's sessions are opened: its own namespace, whose roles reach its others.
 func (s *Sessions) namespaces(ctx context.Context, project string) ([]string, error) {
+	if project == HubRoles {
+		return []string{kvtenancy.PlatformTenant()}, nil
+	}
 	_, p, err := s.project(ctx, project)
 	if err != nil || p == nil {
 		return nil, err
@@ -154,7 +174,11 @@ func (s *Sessions) Assumable(ctx context.Context, user string, groups []string, 
 		if err := s.Client.List(ctx, &ars, client.InNamespace(ns)); err != nil {
 			return nil, err
 		}
-		for _, ar := range ars.Items {
+		for i := range ars.Items {
+			ar := &ars.Items[i]
+			if project == HubRoles && !overHub(ar) {
+				continue
+			}
 			review := &authorizationv1.SelfSubjectAccessReview{Spec: authorizationv1.SelfSubjectAccessReviewSpec{ResourceAttributes: &authorizationv1.ResourceAttributes{
 				Namespace: ns, Verb: access.VerbAssume, Group: "access.oam.dev", Resource: "roles", Name: ar.Name}}}
 			if err := me.Create(ctx, review); err != nil {
@@ -165,7 +189,7 @@ func (s *Sessions) Assumable(ctx context.Context, user string, groups []string, 
 			}
 			r := byName[ar.Name]
 			if r == nil {
-				r = &AssumableRole{Name: ar.Name, Role: ar.Spec.Role, MaxDuration: ar.Spec.MaxDuration.Duration}
+				r = &AssumableRole{Name: ar.Name, Role: ar.Spec.Role, MaxDuration: ar.Spec.MaxDuration.Duration, hub: overHub(ar)}
 				byName[ar.Name] = r
 			}
 			r.Namespaces = append(r.Namespaces, ns)
@@ -200,6 +224,9 @@ func (s *Sessions) Assume(ctx context.Context, user string, groups []string, pro
 		}
 	}
 	if target == nil {
+		if project == HubRoles {
+			return nil, fmt.Errorf("you may not assume %s", role)
+		}
 		return nil, fmt.Errorf("you may not assume %s in %s", role, project)
 	}
 	me, err := s.as(user, groups)
@@ -238,7 +265,7 @@ func (s *Sessions) Assume(ctx context.Context, user string, groups []string, pro
 				return held, err
 			}
 		}
-		o := Session{Namespace: ns, Role: role, Name: sess.Name, Phase: sess.Status.Phase, Message: sess.Status.Message, public: pub, private: priv}
+		o := Session{Namespace: ns, Role: role, Name: sess.Name, Phase: sess.Status.Phase, Message: sess.Status.Message, hub: target.hub, public: pub, private: priv}
 		switch sess.Status.Phase {
 		case accessv1alpha1.SessionOpen:
 			if o.token, err = sessions.Open(pub, priv, sess.Status.SealedToken); err != nil {
@@ -269,12 +296,18 @@ func (s *Sessions) keep(user string, o Session) {
 	s.open[user][o.Namespace] = o
 }
 
-// Open are the person's sessions in the project's namespaces, open or waiting for approval. One that was waiting is
+// Open are the person's sessions in the project's namespaces, open or waiting for approval, and one over the whole hub, which
+// counts wherever they are. One that was waiting is
 // read again: approved, its token is opened; denied or lapsed, it is dropped.
 func (s *Sessions) Open(ctx context.Context, user, project string) ([]Session, error) {
 	nss, err := s.namespaces(ctx, project)
 	if err != nil {
 		return nil, err
+	}
+	if system := kvtenancy.PlatformTenant(); !contains(nss, system) {
+		if o, ok := s.session(user, system); ok && o.hub {
+			nss = append(nss, system)
+		}
 	}
 	var out []Session
 	for _, ns := range nss {
@@ -323,10 +356,17 @@ func (s *Sessions) session(user, ns string) (Session, bool) {
 	return o, ok
 }
 
-// Token is the token of the person's open session in the namespace.
+// Token is the token of the person's open session in the namespace. One over the whole hub is not the namespace's: what
+// they may do there stays their own.
 func (s *Sessions) Token(user, ns string) (string, bool) {
 	o, ok := s.session(user, ns)
-	return o.token, ok && o.token != ""
+	return o.token, ok && o.token != "" && !o.hub
+}
+
+// HubToken is the token of the person's open session over the whole hub.
+func (s *Sessions) HubToken(user string) (string, bool) {
+	o, ok := s.session(user, kvtenancy.PlatformTenant())
+	return o.token, ok && o.token != "" && o.hub
 }
 
 // End ends the person's sessions in the project, or withdraws those waiting: the hub revokes a token within

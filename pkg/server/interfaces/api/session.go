@@ -53,20 +53,20 @@ func (s *session) GetWebServiceRoute() *restful.WebService {
 	ws.Route(ws.GET("/{projectName}").To(s.list).
 		Doc("the roles the person may assume in the project, and their open sessions").
 		Metadata(restfulspec.KeyOpenAPITags, tags).
-		Param(ws.PathParameter("projectName", "the project").DataType("string")).
+		Param(ws.PathParameter("projectName", "the project, or "+tenancy.HubRoles+" for the roles over the whole hub").DataType("string")).
 		Returns(200, "OK", apis.SessionsResponse{}).
 		Writes(apis.SessionsResponse{}))
 	ws.Route(ws.POST("/{projectName}").To(s.assume).
 		Doc("assume a role in the project: a session in each of its namespaces the role is in").
 		Metadata(restfulspec.KeyOpenAPITags, tags).
-		Param(ws.PathParameter("projectName", "the project").DataType("string")).
+		Param(ws.PathParameter("projectName", "the project, or "+tenancy.HubRoles+" for the roles over the whole hub").DataType("string")).
 		Reads(apis.AssumeRequest{}).
 		Returns(200, "OK", apis.SessionsResponse{}).
 		Writes(apis.SessionsResponse{}))
 	ws.Route(ws.DELETE("/{projectName}").To(s.end).
 		Doc("end the person's sessions in the project").
 		Metadata(restfulspec.KeyOpenAPITags, tags).
-		Param(ws.PathParameter("projectName", "the project").DataType("string")).
+		Param(ws.PathParameter("projectName", "the project, or "+tenancy.HubRoles+" for the roles over the whole hub").DataType("string")).
 		Returns(200, "OK", apis.SessionsResponse{}).
 		Writes(apis.SessionsResponse{}))
 	ws.Filter(authCheckFilter)

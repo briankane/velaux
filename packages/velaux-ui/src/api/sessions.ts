@@ -1,5 +1,8 @@
 import { get, post, rdelete } from './request';
 
+/** hubRoles stands for a project where the roles over the whole hub are asked for. */
+export const hubRoles = '_hub';
+
 /** Sessions is what a person may assume in a project, and the sessions they hold or wait on there. */
 export interface Sessions {
   standingGrants: boolean;

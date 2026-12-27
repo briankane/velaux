@@ -34,6 +34,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
+	configv1alpha1 "github.com/oam-dev/kubevela/apis/config.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/pkg/multicluster"
 	common2 "github.com/oam-dev/kubevela/pkg/utils/common"
 
@@ -65,8 +66,8 @@ func TestGrantUXOnCluster(t *testing.T) {
 	}).Build()
 
 	// A second join of the same cluster finds every object and leaves it as it should be.
-	require.NoError(t, grantUXOnCluster(context.Background(), cli, "spoke"))
-	require.NoError(t, grantUXOnCluster(context.Background(), cli, "spoke"))
+	require.NoError(t, grantUXOnCluster(context.Background(), cli, "spoke", false))
+	require.NoError(t, grantUXOnCluster(context.Background(), cli, "spoke", false))
 
 	group := func(name string) []rbacv1.Subject {
 		return []rbacv1.Subject{{Kind: rbacv1.GroupKind, APIGroup: rbacv1.GroupName, Name: name}}
@@ -95,6 +96,64 @@ func TestGrantUXOnCluster(t *testing.T) {
 	for _, c := range clusters {
 		assert.Equal(t, "spoke", c)
 	}
+}
+
+// Where KubeVela says what people hold on joined clusters, VelaUX must not give its admins more.
+func TestAdminsOnlyReadClustersWhoseAccessKubeVelaKeeps(t *testing.T) {
+	ctx := context.Background()
+	hub := fake.NewClientBuilder().WithScheme(common2.Scheme).WithObjects(
+		&configv1alpha1.ConfigTemplate{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-system", Name: "cluster-access"}}).Build()
+	spoke := fake.NewClientBuilder().WithScheme(common2.Scheme).Build()
+	at := func(ctx context.Context) client.WithWatch {
+		if c := multicluster.ClusterNameInContext(ctx); c == "" || c == multicluster.ClusterLocalName {
+			return hub
+		}
+		return spoke
+	}
+	cli := interceptor.NewClient(hub, interceptor.Funcs{
+		Get: func(ctx context.Context, _ client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			return at(ctx).Get(ctx, key, obj, opts...)
+		},
+		Create: func(ctx context.Context, _ client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+			return at(ctx).Create(ctx, obj, opts...)
+		},
+		Update: func(ctx context.Context, _ client.WithWatch, obj client.Object, opts ...client.UpdateOption) error {
+			return at(ctx).Update(ctx, obj, opts...)
+		},
+		Delete: func(ctx context.Context, _ client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
+			return at(ctx).Delete(ctx, obj, opts...)
+		},
+	})
+	// One joined before has the wide binding.
+	require.NoError(t, bindGroup(multicluster.ContextWithClusterName(ctx, "eu"), cli, utils.UXAdminGroup, "cluster-admin"))
+	svc := &clusterServiceImpl{K8sClient: cli, ServerKubeClient: cli}
+	for range 2 {
+		require.NoError(t, svc.grantUXOnJoined(ctx, "eu"))
+	}
+	var l rbacv1.ClusterRoleBindingList
+	require.NoError(t, spoke.List(ctx, &l))
+	got := map[string][]string{}
+	for _, b := range l.Items {
+		got[b.RoleRef.Name] = append(got[b.RoleRef.Name], b.Subjects[0].Kind+" "+b.Subjects[0].Name)
+	}
+	assert.Equal(t, map[string][]string{
+		"view":                          {"Group " + utils.UXAdminGroup},
+		utils.UXAdminGroup + ":cluster": {"Group " + utils.UXAdminGroup},
+		utils.UXReaderGroup:             {"Group " + utils.UXReaderGroup},
+		"cluster-admin":                 {"User " + utils.UXServerUser},
+	}, got)
+	for _, r := range uxClusterRules {
+		assert.NotContains(t, r.Resources, "secrets")
+		assert.Subset(t, []string{"get", "list", "watch"}, r.Verbs)
+	}
+
+	store, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, fake.NewClientBuilder().WithScheme(common2.Scheme).Build())
+	require.NoError(t, err)
+	svc.Store = store
+	require.NoError(t, svc.grantUXOnEveryCluster(ctx))
+	admin := &rbacv1.ClusterRoleBinding{}
+	require.NoError(t, hub.Get(ctx, client.ObjectKey{Name: utils.UXAdminGroup}, admin))
+	assert.Equal(t, "cluster-admin", admin.RoleRef.Name, "the hub is not a joined cluster")
 }
 
 func TestEveryJoinedClusterIsGrantedAtStart(t *testing.T) {

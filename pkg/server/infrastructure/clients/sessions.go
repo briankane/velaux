@@ -18,6 +18,7 @@ package clients
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 
@@ -29,7 +30,11 @@ import (
 // SessionToken is the person's open KEP-2.37 session token in a namespace, set where VelaUX keeps sessions.
 var SessionToken func(user, namespace string) (string, bool)
 
-// sessionRoundTripper sends a person's request into a namespace they hold a session in with the session's token,
+// HubSessionToken is the person's open session token over the whole hub, for clusters and the operations on them.
+var HubSessionToken func(user string) (string, bool)
+
+// sessionRoundTripper sends a person's request into a namespace they hold a session in, or to a cluster or what clusters
+// are run by while they hold one over the hub, with the session's token,
 // on a connection that carries no client certificate, so the API server sees the role and not VelaUX. Every other
 // request goes on as before.
 type sessionRoundTripper struct {
@@ -47,15 +52,17 @@ func withSessions(base *rest.Config) func(http.RoundTripper) http.RoundTripper {
 }
 
 func (rt *sessionRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
-	if SessionToken == nil {
-		return rt.next.RoundTrip(req)
-	}
 	u, ok := request.UserFrom(req.Context())
-	ns := namespaceOf(req.URL.Path)
-	if !ok || u == nil || ns == "" {
+	if !ok || u == nil {
 		return rt.next.RoundTrip(req)
 	}
-	token, ok := SessionToken(u.GetName(), ns)
+	token, ok := "", false
+	if ns := namespaceOf(req.URL.Path); ns != "" && SessionToken != nil {
+		token, ok = SessionToken(u.GetName(), ns)
+	}
+	if !ok && HubSessionToken != nil && ofClusters(req.URL.Path) {
+		token, ok = HubSessionToken(u.GetName())
+	}
 	if !ok {
 		return rt.next.RoundTrip(req)
 	}
@@ -83,4 +90,27 @@ func namespaceOf(path string) string {
 		}
 	}
 	return ""
+}
+
+// clusterResources are what clusters are made of and run by, which the roles over the hub are for.
+var clusterResources = []string{"operations", "operationtemplates", "spokeclusters", "clusterplanes", "clusterplanerevisions", "clusterblueprints",
+	"clusterblueprintrevisions", "clusterpools", "clusterrollouts", "clusterrolloutstrategies", "sharedinfrastructures"}
+
+// ofClusters reports whether a request goes to a joined cluster, or is about clusterResources on the hub.
+func ofClusters(path string) bool {
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	if len(parts) < 4 || parts[0] != "apis" {
+		return false
+	}
+	switch parts[1] {
+	case "cluster.core.oam.dev":
+		return parts[3] == "clustergateways" && len(parts) > 5 && parts[5] == "proxy"
+	case "core.oam.dev":
+		resource := parts[3]
+		if resource == "namespaces" && len(parts) > 5 {
+			resource = parts[5]
+		}
+		return slices.Contains(clusterResources, resource)
+	}
+	return false
 }

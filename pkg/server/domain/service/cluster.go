@@ -271,7 +271,7 @@ func (c *clusterServiceImpl) createKubeCluster(ctx context.Context, req apis.Cre
 		if err != nil {
 			return nil, err
 		}
-		if err = grantUXOnCluster(ctx, c.ServerKubeClient, cluster.Name); err != nil {
+		if err = c.grantUXOnJoined(ctx, cluster.Name); err != nil {
 			c.rollbackJoinedKubeCluster(ctx, cluster)
 			return nil, errors.Wrapf(err, "failed to grant VelaUX access to cluster %s", cluster.Name)
 		}
@@ -353,7 +353,7 @@ func (c *clusterServiceImpl) ModifyKubeCluster(ctx context.Context, req apis.Cre
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed to join new cluster %s", newCluster.Name)
 		}
-		if err = grantUXOnCluster(ctx, c.ServerKubeClient, newCluster.Name); err != nil {
+		if err = c.grantUXOnJoined(ctx, newCluster.Name); err != nil {
 			return nil, errors.Wrapf(err, "failed to grant VelaUX access to cluster %s", newCluster.Name)
 		}
 		c.setClusterStatusAndResourceInfo(ctx, newCluster)

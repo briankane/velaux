@@ -828,6 +828,6 @@ func (s *restServer) withTenancy(ds datastore.DataStore, c client.Client, cfg *r
 		klog.Info("Projects, envs, targets and members are kept on Tenants and Projects")
 	}
 	sessions := &tenancy.Sessions{Config: cfg, Client: c}
-	clients.SessionToken = sessions.Token
+	clients.SessionToken, clients.HubSessionToken = sessions.Token, sessions.HubToken
 	return &tenancy.Store{DataStore: ds, Client: c, Asker: &tenancy.Asker{Config: cfg, Token: sessions.Token}, Sessions: sessions}, nil
 }

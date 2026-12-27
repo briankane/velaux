@@ -73,6 +73,37 @@ func TestAPersonsCallIntoTheirSessionsNamespaceCarriesItsToken(t *testing.T) {
 	require.Empty(t, auth)
 }
 
+// A role over the hub is for clusters and what runs on them; everything else stays the person's own.
+func TestASessionOverTheHubIsForClusters(t *testing.T) {
+	prev, prevHub := SessionToken, HubSessionToken
+	t.Cleanup(func() { SessionToken, HubSessionToken = prev, prevHub })
+	SessionToken = func(_, ns string) (string, bool) { return "project", ns == "shop" }
+	HubSessionToken = func(u string) (string, bool) { return "hub", u == "sam" }
+	var auth string
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { auth = r.Header.Get("Authorization") }))
+	defer srv.Close()
+	rt := withSessions(&rest.Config{Host: srv.URL})(http.DefaultTransport)
+	for path, want := range map[string]string{
+		"/apis/cluster.core.oam.dev/v1alpha1/clustergateways/eu/proxy/api/v1/namespaces/kube-system/pods": "Bearer hub",
+		"/apis/cluster.core.oam.dev/v1alpha1/clustergateways/eu":                                          "",
+		"/apis/core.oam.dev/v2alpha1/namespaces/vela-system/operations":                                   "Bearer hub",
+		"/apis/core.oam.dev/v2alpha1/namespaces/vela-system/operations/restart/status":                    "Bearer hub",
+		"/apis/core.oam.dev/v2alpha1/operations":                                                          "Bearer hub",
+		"/apis/core.oam.dev/v1beta1/namespaces/vela-system/spokeclusters/eu":                              "Bearer hub",
+		"/apis/core.oam.dev/v2alpha1/namespaces/shop/operations":                                          "Bearer project",
+		"/apis/core.oam.dev/v1beta1/namespaces/vela-system/applications":                                  "",
+		"/api/v1/namespaces/vela-system/configmaps":                                                       "",
+		"/apis/core.oam.dev/v1alpha1/tenants":                                                             "",
+	} {
+		auth = ""
+		req, _ := http.NewRequestWithContext(request.WithUser(context.Background(), &user.DefaultInfo{Name: "sam"}), http.MethodGet, srv.URL+path, nil)
+		res, err := rt.RoundTrip(req)
+		require.NoError(t, err)
+		res.Body.Close()
+		require.Equal(t, want, auth, path)
+	}
+}
+
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
