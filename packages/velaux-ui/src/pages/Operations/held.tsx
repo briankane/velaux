@@ -8,6 +8,7 @@ import type { Acts } from './actions';
 import { ActButton } from './actions';
 import {
   begun,
+  cutOff,
   duration,
   hasMoved,
   isOver,
@@ -233,7 +234,7 @@ const Suspended = ({ op, acts }: Props) => (
 );
 
 const Interrupted = ({ op, acts }: Props) => {
-  const at = op.status.starting || [];
+  const at = cutOff(op);
   return (
     <Card
       tone="failed"
@@ -428,7 +429,7 @@ export function holding(op: Operation): React.ComponentType<Props> | undefined {
   if (isOver(op)) {
     return undefined;
   }
-  if (s.starting?.length) {
+  if (cutOff(op).length) {
     return Interrupted;
   }
   if (s.phase === 'Suspended' && s.startsAt) {

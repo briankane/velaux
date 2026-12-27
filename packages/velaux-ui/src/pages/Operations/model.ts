@@ -21,12 +21,16 @@ import type {
   TemplateStep,
 } from './types';
 
+// cutOff are the steps KubeVela stopped during, so nobody knows whether they finished. While the run goes on, those it has
+// started are only running.
+export const cutOff = (op: Operation): StepRef[] => (op.status.phase === 'Suspended' && op.status.starting) || [];
+
 // state is how an Operation stands in the words the screens use: its phase, or what a held one waits for.
 export function state(op: Operation): { tone: Tone; label: string } {
   const s = op.status;
   switch (s.phase) {
     case 'Suspended':
-      if (s.starting?.length) {
+      if (cutOff(op).length) {
         return { tone: 'failed', label: 'Needs Checking' };
       }
       if (s.startsAt) {
@@ -227,17 +231,20 @@ export function itemState(item: Item): ItemState {
 }
 
 export const isHeld = (op: Operation, cluster: string, step: string) =>
-  !!op.status.approval?.waitingFor?.some((w) => w.cluster === cluster && w.step === step);
-const isUnsure = (op: Operation, cluster: string, step: string) =>
-  !!op.status.starting?.some((w) => w.cluster === cluster && w.step === step);
+  isIn(op.status.approval?.waitingFor, cluster, step);
+const isIn = (refs: StepRef[] | undefined, cluster: string, step: string) =>
+  !!refs?.some((w) => w.cluster === cluster && w.step === step);
 
 // badgeOf is a step's status, in the list and on the graph alike.
 export function badgeOf(op: Operation, cluster: string, step: { name: string; phase?: string }) {
   if (isHeld(op, cluster, step.name)) {
     return { tone: 'suspended' as Tone, label: 'Waiting for Approval' };
   }
-  if (isUnsure(op, cluster, step.name)) {
+  if (isIn(cutOff(op), cluster, step.name)) {
     return { tone: 'failed' as Tone, label: 'Needs Checking' };
+  }
+  if (isIn(op.status.starting, cluster, step.name)) {
+    return stepStatus({ ...step, phase: 'running' });
   }
   if (step.phase === 'suspending') {
     return { tone: 'suspended' as Tone, label: 'Suspended' };
@@ -311,7 +318,8 @@ export function workflowState(op: Operation, w: OperationWorkflow): { tone: Tone
   if (w.suspend || w.status === 'suspending') {
     return { tone: 'suspended', label: 'Suspended' };
   }
-  return w.status ? stepStatus({ phase: w.status }) : { tone: 'neutral', label: 'Not Started' };
+  const started = w.status || (op.status.starting?.some((s) => s.cluster === w.cluster) && 'running');
+  return started ? stepStatus({ phase: started }) : { tone: 'neutral', label: 'Not Started' };
 }
 
 // removeStep is the type of the step in which a removal lets its target go.

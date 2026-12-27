@@ -208,6 +208,19 @@ func TestTheOperationsOfferedOnClusters(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, detail.Clusters, 1, "only the clusters it fits")
 	assert.Equal(t, "web-1", detail.Clusters[0].Name)
+
+	detail, err = h.svc.DetailClusterOperationTemplate(atPlace(ClusterPlacePool, "web"), "vela-system.diagnose")
+	require.NoError(t, err)
+	assert.False(t, detail.Clusters[0].Disconnected)
+	down := &v1beta1.SpokeCluster{}
+	require.NoError(t, h.svc.KubeClient.Get(context.Background(), client.ObjectKey{Namespace: "vela-system", Name: "web-2"}, down))
+	down.Status.Connection = v1beta1.ConnectionStateDisconnected
+	require.NoError(t, h.svc.KubeClient.Update(context.Background(), down))
+	detail, err = h.svc.DetailClusterOperationTemplate(atPlace(ClusterPlacePool, "web"), "vela-system.diagnose")
+	require.NoError(t, err)
+	assert.False(t, detail.Clusters[0].Disconnected)
+	assert.True(t, detail.Clusters[1].Disconnected, "web-2 is known to be down")
+
 	detail, err = h.svc.DetailClusterOperationTemplate(atPlace(ClusterPlaceCluster, "eu"), "vela-system.diagnose")
 	require.NoError(t, err)
 	assert.Equal(t, "eu", detail.Clusters[0].Labels["region"])

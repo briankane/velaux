@@ -272,6 +272,8 @@ describe('Where a run goes', () => {
     const bare = where(detail({ clusters: [{ name: 'eu-1' }, { name: 'us-1', alias: 'Ohio' }] }));
     expect(bare).not.to.contain('Pick by Label');
     expect(bare).to.contain('eu-1').and.to.contain('Ohio');
+    expect(bare).not.to.contain('Disconnected');
+    expect(where(detail({ clusters: [{ name: 'eu-1', disconnected: true }] }))).to.contain('eu-1|Disconnected');
     const once = where(detail({ runOnce: true, clusters: [] }));
     expect(once).to.contain('Runs once, on the hub');
   });

@@ -215,6 +215,11 @@ export const Where = (props: {
             {clusters.map((c) => (
               <Checkbox key={c.name} value={c.name}>
                 <span title={c.alias ? c.name : undefined}>{c.alias || c.name}</span>
+                {c.disconnected && (
+                  <span className="op-where-down">
+                    <Translation>Disconnected</Translation>
+                  </span>
+                )}
               </Checkbox>
             ))}
           </Checkbox.Group>

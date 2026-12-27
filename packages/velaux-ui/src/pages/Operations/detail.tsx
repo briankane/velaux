@@ -34,7 +34,7 @@ import { account } from './offers';
 import { isPlaced, keyOf, placeOf, poolOf, triggerOf } from './place';
 import type { On } from './place';
 import { RestartDialog } from './restart';
-import { messageOf } from './restarts';
+import { clusterMessage, messageOf } from './restarts';
 import { SkipDialog } from './skip';
 import { lost, OutOfDate, Refused, Unavailable, Unread } from './state';
 import { StepList } from './steps';
@@ -232,6 +232,7 @@ const ClusterCard = ({
         </Radio>
       </Radio.Group>
     </div>
+    {clusterMessage(op, w) && <div className="op-cluster-message">{clusterMessage(op, w)}</div>}
     {graph ? <StepGraph op={op} w={w} /> : <StepList op={op} w={w} />}
   </div>
 );

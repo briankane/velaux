@@ -247,6 +247,8 @@ export interface OfferedCluster {
   alias?: string;
   // labels are only those the platform shows to projects: a cluster may have others.
   labels?: Record<string, string>;
+  // disconnected is set where KubeVela knows it is down, so a run on several clusters fails there at once.
+  disconnected?: boolean;
 }
 
 export interface OfferDetail extends Offer {

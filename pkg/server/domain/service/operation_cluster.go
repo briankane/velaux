@@ -329,10 +329,26 @@ func (o *operationServiceImpl) DetailClusterOperationTemplate(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
+	down := o.disconnected(ctx)
 	for _, name := range fits {
-		out.Clusters = append(out.Clusters, apisv1.OperationCluster{Name: name, Labels: ownLabels(clusters[name])})
+		out.Clusters = append(out.Clusters, apisv1.OperationCluster{Name: name, Labels: ownLabels(clusters[name]), Disconnected: down[name]})
 	}
 	return out, nil
+}
+
+// disconnected are the clusters KubeVela knows to be down. A run can be asked for without knowing, so failing to find out
+// stops nothing.
+func (o *operationServiceImpl) disconnected(ctx context.Context) map[string]bool {
+	var spokes v1beta1.SpokeClusterList
+	if err := o.KubeClient.List(utils.AsVelaUXAdmin(ctx), &spokes); err != nil {
+		klog.Warningf("failed to look for disconnected clusters: %s", err.Error())
+		return nil
+	}
+	down := map[string]bool{}
+	for i := range spokes.Items {
+		down[spokes.Items[i].Name] = spokes.Items[i].Status.Connection == v1beta1.ConnectionStateDisconnected
+	}
+	return down
 }
 
 // ownLabels are set without those KubeVela keeps for itself.

@@ -196,6 +196,8 @@ type OperationCluster struct {
 	Alias string `json:"alias,omitempty"`
 	// Labels are only those the platform shows to projects.
 	Labels map[string]string `json:"labels,omitempty"`
+	// Disconnected is set where KubeVela knows the cluster is down, so a run on several clusters fails there at once.
+	Disconnected bool `json:"disconnected,omitempty"`
 }
 
 // RunOperationRequest asks for an Operation on an application.
