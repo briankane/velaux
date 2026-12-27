@@ -2600,6 +2600,8 @@ type ControllerCapabilities struct {
 	ClusterInfrastructure bool `json:"clusterInfrastructure"`
 	// ApplicationTriggers is whether it runs an Application's spec.triggers.
 	ApplicationTriggers bool `json:"applicationTriggers"`
+	// ApplicationTemplates is whether it makes Applications from templates, and the hub says which a project may install.
+	ApplicationTemplates bool `json:"applicationTemplates"`
 }
 
 // ChartVersionListResponse contains helm chart versions info
