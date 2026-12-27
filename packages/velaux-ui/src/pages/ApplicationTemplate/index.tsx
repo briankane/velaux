@@ -1,12 +1,11 @@
 import { Button, Loading, Message, Select } from '@alifd/next';
-import type { ApplicationDetail } from '@velaux/data';
+import type { ApplicationDetail, LoginUserInfo } from '@velaux/data';
 import { connect } from 'dva';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import type { ApplicationTemplate, TemplateChange } from '../../api/appTemplate';
 import { changeApplicationTemplate, getApplicationTemplate, previewTemplateChange } from '../../api/appTemplate';
-import Permission from '../../components/Permission';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Translation } from '../../components/Translation';
 import UISchema from '../../components/UISchema';
@@ -15,6 +14,7 @@ import i18n from '../../i18n';
 import { locationService } from '../../services/LocationService';
 import { latestByKey } from '../../utils/latest';
 import { locale } from '../../utils/locale';
+import { checkPermission } from '../../utils/permission';
 import type { Failure } from '../../utils/polling';
 import { failureOf } from '../../utils/polling';
 import { configsNamed, sentence } from '../Library/library';
@@ -39,6 +39,7 @@ type Props = {
   match: { params: { appName: string } };
   location: { search?: string };
   applicationDetail?: ApplicationDetail;
+  userInfo?: LoginUserInfo;
 };
 
 // previewAfter is how long the form rests before the hub is asked what it would change.
@@ -112,6 +113,9 @@ const ApplicationTemplatePage = (props: Props) => {
   const { appName } = props.match.params;
   const { version, revision } = settingsAt(props.location.search);
   const project = props.applicationDetail?.project?.name || '';
+  const may = (action: string) =>
+    checkPermission({ resource: `project:${project}/application:${appName}`, action }, project, props.userInfo);
+  const canChange = may('update') && may('deploy');
   const [read, setRead] = useState<{ template?: ApplicationTemplate; failure?: Failure }>({});
   const [parameters, setParameters] = useState<Record<string, unknown>>({});
   const [checked, setChecked] = useState<{ of?: string; change?: TemplateChange; failure?: Failure }>({});
@@ -167,7 +171,7 @@ const ApplicationTemplatePage = (props: Props) => {
   if (failure) {
     return <Unread failure={failure} onRetry={() => setAgain((n) => n + 1)} />;
   }
-  if (!template) {
+  if (!template || !props.userInfo || !props.applicationDetail) {
     return <Loading visible style={{ width: '100%', minHeight: 240 }} />;
   }
   const current = checked.of === asked ? checked : {};
@@ -215,45 +219,46 @@ const ApplicationTemplatePage = (props: Props) => {
           <span className="template-version-label">
             <Translation>Version</Translation>
           </span>
-          <Select
-            value={template.version}
-            dataSource={versionOptions(template, i18n.t('Installed').toString())}
-            onChange={(v: string) => go({ version: v })}
-            locale={locale().Select}
-            aria-label={i18n.t('Version').toString()}
-          />
-          {template.update && template.update !== template.version && (
+          {canChange ? (
+            <Select
+              value={template.version}
+              dataSource={versionOptions(template, i18n.t('Installed').toString())}
+              onChange={(v: string) => go({ version: v })}
+              locale={locale().Select}
+              aria-label={i18n.t('Version').toString()}
+            />
+          ) : (
+            <span>{template.version}</span>
+          )}
+          {canChange && template.update && template.update !== template.version && (
             <Button text type="primary" onClick={() => go({ version: template.update })} data-action="update">
               {i18n.t('Update to {{version}}', { version: template.update }).toString()}
             </Button>
           )}
         </div>
-        <Permission
-          request={{ resource: `project:${project}/application:${appName}`, action: 'update' }}
-          project={project}
-        >
-          <Permission
-            request={{ resource: `project:${project}/application:${appName}`, action: 'deploy' }}
-            project={project}
-          >
-            <div className="template-version-actions">
-              {(asks || version || revision) && (
-                <Button
-                  onClick={() => {
-                    go({});
-                    setAgain((n) => n + 1);
-                  }}
-                >
-                  <Translation>Discard</Translation>
-                </Button>
-              )}
-              <Button type="primary" loading={saving} disabled={saving || !canSave} onClick={save} data-action="save">
-                <Translation>{saveLabel(template)}</Translation>
+        {canChange && (
+          <div className="template-version-actions">
+            {(asks || version || revision) && (
+              <Button
+                onClick={() => {
+                  go({});
+                  setAgain((n) => n + 1);
+                }}
+              >
+                <Translation>Discard</Translation>
               </Button>
-            </div>
-          </Permission>
-        </Permission>
+            )}
+            <Button type="primary" loading={saving} disabled={saving || !canSave} onClick={save} data-action="save">
+              <Translation>{saveLabel(template)}</Translation>
+            </Button>
+          </div>
+        )}
       </section>
+      {!canChange && (
+        <Message type="notice" className="template-notice">
+          <Translation>Read only. You do not have permission to change this application.</Translation>
+        </Message>
+      )}
       {template.withdrawn && (
         <Message type="warning" className="template-notice">
           {template.versions.length > 0
@@ -265,7 +270,7 @@ const ApplicationTemplatePage = (props: Props) => {
             : i18n.t('This template is no longer available to the project. The application keeps running.').toString()}
         </Message>
       )}
-      {revision && (
+      {canChange && revision && (
         <Message type="notice" className="template-notice">
           {i18n.t('These are the settings of revision {{revision}}. Save to go back to them.', { revision }).toString()}
         </Message>
@@ -286,22 +291,25 @@ const ApplicationTemplatePage = (props: Props) => {
             <Translation>Settings</Translation>
           </h2>
           {template.uiSchema?.length ? (
-            <UISchema
-              key={`${template.version}/${revision}/${template.generation}/${again}`}
-              ref={form}
-              mode="edit"
-              project={project}
-              submitted={submitted}
-              uiSchema={template.uiSchema}
-              value={template.parameters}
-              onChange={(v: any) => setParameters(v || {})}
-            />
+            // inert keeps the form from being used, by keyboard as well.
+            <div {...(canChange ? {} : { inert: '' })}>
+              <UISchema
+                key={`${template.version}/${revision}/${template.generation}/${again}`}
+                ref={form}
+                mode="edit"
+                project={project}
+                submitted={submitted}
+                uiSchema={template.uiSchema}
+                value={template.parameters}
+                onChange={(v: any) => setParameters(v || {})}
+              />
+            </div>
           ) : (
             <Translation>This version has no settings.</Translation>
           )}
         </section>
       )}
-      {!template.withdrawn && (
+      {canChange && !template.withdrawn && (
         <section className="library-panel" data-section="changes">
           <h2>
             <Translation>What Changes</Translation>
@@ -335,6 +343,7 @@ const ApplicationTemplatePage = (props: Props) => {
   );
 };
 
-export default connect((store: any) => ({ applicationDetail: store.application.applicationDetail }))(
-  ApplicationTemplatePage
-);
+export default connect((store: any) => ({
+  applicationDetail: store.application.applicationDetail,
+  userInfo: store.user.userInfo,
+}))(ApplicationTemplatePage);

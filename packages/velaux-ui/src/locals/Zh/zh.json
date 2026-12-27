@@ -2266,6 +2266,7 @@
   "What Changes": "将发生的更改",
   "What It Made": "已创建的内容",
   "Read only. This application is made from the template": "只读。此应用由模板创建",
+  "Read only. You do not have permission to change this application.": "只读。您没有权限更改此应用。",
   "Change it in Settings": "在设置中更改",
   "The workflow each environment deploys with.": "每个环境部署所使用的工作流。",
   "Change Version": "更换版本",
