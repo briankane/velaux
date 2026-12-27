@@ -150,11 +150,11 @@ func New(cfg config.Config) (a APIServer) {
 }
 
 func (s *restServer) buildIoCContainer() error {
-	connectors, err := hubidentity.Parse(s.cfg.HubIdentity)
+	known, err := hubidentity.Parse(s.cfg.HubIdentity)
 	if err != nil {
 		return fmt.Errorf("--hub-identity: %w", err)
 	}
-	hubidentity.Connectors = connectors
+	hubidentity.Connectors, hubidentity.RecordOnly = known.Connectors, known.RecordOnly
 	// infrastructure
 	if err := s.beanContainer.ProvideWithName("RestServer", s); err != nil {
 		return fmt.Errorf("fail to provides the RestServer bean to the container: %w", err)

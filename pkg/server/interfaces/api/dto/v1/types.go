@@ -2617,6 +2617,8 @@ type UserBase struct {
 	Email         string    `json:"email"`
 	Alias         string    `json:"alias,omitempty"`
 	Disabled      bool      `json:"disabled"`
+	// HubName is what the hub's API server calls the user, where --hub-identity says how.
+	HubName string `json:"hubName,omitempty"`
 	// Service is a service account, which acts only through service access keys.
 	Service bool `json:"service,omitempty"`
 	// FromPortal is a service account made for a Global Portal's account of the same name.

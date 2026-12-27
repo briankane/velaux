@@ -28,9 +28,9 @@ func listed(t *testing.T, raw string) {
 	t.Helper()
 	c, err := Parse(raw)
 	require.NoError(t, err)
-	was := Connectors
-	Connectors = c
-	t.Cleanup(func() { Connectors = was })
+	was, only := Connectors, RecordOnly
+	Connectors, RecordOnly = c.Connectors, c.RecordOnly
+	t.Cleanup(func() { Connectors, RecordOnly = was, only })
 }
 
 func TestTheNameTheHubKnows(t *testing.T) {
@@ -77,6 +77,16 @@ func TestOnlyASessionThroughTheConnectorIsTheHubsUser(t *testing.T) {
 	Connectors = nil
 	name, _ = Of(u, "corp")
 	require.Equal(t, "sso-1", name, "the setting was taken away")
+}
+
+func TestNamesMayBeKeptBeforeTheyAreUsed(t *testing.T) {
+	listed(t, `{"recordOnly":true,"connectors":{"corp":{"usernameClaim":"email"}}}`)
+	name, err := Name("corp", Claims{Email: "ann@acme.com", EmailVerified: true})
+	require.NoError(t, err)
+	require.Equal(t, "ann@acme.com", name)
+	name, _ = Of(&model.User{Name: "sso-1", HubName: name, HubNameVia: "corp"}, "corp")
+	require.Equal(t, "sso-1", name)
+	require.False(t, Active())
 }
 
 func TestParseRefusesWhatItWouldPassOver(t *testing.T) {

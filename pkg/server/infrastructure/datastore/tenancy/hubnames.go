@@ -33,7 +33,7 @@ type hubNames struct{ onHub, inVelaUX map[string]string }
 
 func (s *Store) hubNames(ctx context.Context) (hubNames, error) {
 	n := hubNames{onHub: map[string]string{}, inVelaUX: map[string]string{}}
-	if len(hubidentity.Connectors) == 0 {
+	if !hubidentity.Active() {
 		return n, nil
 	}
 	users, err := s.DataStore.List(ctx, &model.User{}, nil)

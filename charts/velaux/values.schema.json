@@ -92,6 +92,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "recordOnly": {"type": "boolean"},
         "connectors": {
           "type": "object",
           "additionalProperties": {

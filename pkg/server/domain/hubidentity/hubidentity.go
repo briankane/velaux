@@ -53,30 +53,40 @@ var reserved = []string{"system:", "kubevela:", "vela:"}
 // Connectors are the connectors whose people the API server knows, by ID; set once, at start.
 var Connectors map[string]Connector
 
-// Parse reads the --hub-identity flag: {"connectors": {"<id>": {"usernameClaim": "email", ...}}}.
-func Parse(raw string) (map[string]Connector, error) {
+// RecordOnly keeps the names at sign-in and acts under none of them, so that grants can be moved to them first.
+var RecordOnly bool
+
+// Active reports whether VelaUX acts under the hub's names.
+func Active() bool { return len(Connectors) > 0 && !RecordOnly }
+
+// Settings is the --hub-identity flag: {"recordOnly": false, "connectors": {"<id>": {"usernameClaim": "email", ...}}}.
+type Settings struct {
+	RecordOnly bool                 `json:"recordOnly,omitempty"`
+	Connectors map[string]Connector `json:"connectors"`
+}
+
+// Parse reads the --hub-identity flag.
+func Parse(raw string) (Settings, error) {
+	var in Settings
 	if strings.TrimSpace(raw) == "" {
-		return nil, nil
-	}
-	var in struct {
-		Connectors map[string]Connector `json:"connectors"`
+		return in, nil
 	}
 	d := json.NewDecoder(strings.NewReader(raw))
 	d.DisallowUnknownFields()
 	if err := d.Decode(&in); err != nil {
-		return nil, err
+		return in, err
 	}
 	for id, c := range in.Connectors {
 		switch c.UsernameClaim {
 		case "email", "preferred_username", "sub":
 		default:
-			return nil, fmt.Errorf("connector %s: usernameClaim is email, preferred_username or sub, not %q", id, c.UsernameClaim)
+			return in, fmt.Errorf("connector %s: usernameClaim is email, preferred_username or sub, not %q", id, c.UsernameClaim)
 		}
 		if id == "local" {
-			return nil, errors.New("connector local is Dex's own passwords, which the API server does not know")
+			return in, errors.New("connector local is Dex's own passwords, which the API server does not know")
 		}
 	}
-	return in.Connectors, nil
+	return in, nil
 }
 
 // Name is what the API server calls whoever signed in through connector, or "" where it knows nobody of theirs: the
@@ -113,7 +123,7 @@ func Name(connector string, claims Claims) (string, error) {
 // another way, "" for a password, is VelaUX's own user: it proves nothing to the identity provider the API server trusts.
 func Of(u *model.User, connector string) (string, []string) {
 	c, listed := Connectors[connector]
-	if !listed || u.HubName == "" || u.HubNameVia != connector {
+	if RecordOnly || !listed || u.HubName == "" || u.HubNameVia != connector {
 		return u.Name, u.Groups
 	}
 	groups := make([]string, 0, len(u.Groups))
