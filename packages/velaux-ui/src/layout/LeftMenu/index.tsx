@@ -93,7 +93,7 @@ const LeftMenuModule = (props: Props) => {
           return;
         }
         // Nor has one that makes no Applications from templates.
-        if (childrenItem.name === 'library' && !props.systemInfo?.capabilities?.applicationTemplates) {
+        if (['library', 'app-templates'].includes(childrenItem.name) && !props.systemInfo?.capabilities?.applicationTemplates) {
           return;
         }
         // Nor has one that sets no clusters up from blueprints.

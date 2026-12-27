@@ -11,6 +11,8 @@ import DefinitionFile from '../../pages/DefinitionFile';
 import DefKitModuleDetail from '../../pages/DefKitModuleDetail';
 import DefKitModules from '../../pages/DefKitModules';
 import PackageDetail from '../../pages/PackageDetail';
+import AppTemplates from '../../pages/AppTemplates';
+import AppTemplateDetail from '../../pages/AppTemplates/detail';
 import Library from '../../pages/Library';
 import ApplicationTemplate from '../../pages/ApplicationTemplate';
 import InstallTemplate from '../../pages/Library/install';
@@ -386,6 +388,8 @@ export default function Router() {
         }}
       />
       <Route exact path="/library" component={Library} />
+      <Route exact path="/app-templates" component={AppTemplates} />
+      <Route exact path="/app-templates/:name" component={AppTemplateDetail} />
       <Route exact path="/library/:name" component={InstallTemplate} />
       <Route exact path="/packages" component={Packages} />
       <Route exact path="/defkit" component={DefKitModules} />

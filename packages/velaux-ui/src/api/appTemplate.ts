@@ -165,3 +165,104 @@ export function previewTemplateChange(appName: string, request: ChangeRequest): 
 export function changeApplicationTemplate(appName: string, request: ChangeRequest): Promise<Installed> {
   return put(ofApplication(appName), request, true);
 }
+
+export interface NameAlias {
+  name: string;
+  alias?: string;
+}
+
+/** TemplateAccess is who may install a template. Projects are those given it by themselves. */
+export interface TemplateAccess {
+  /** role is the one that grants it. */
+  role: string;
+  everyone?: boolean;
+  tenants: NameAlias[];
+  projects: NameAlias[];
+}
+
+/** PublishedTemplate is a template on the hub, as the Platform sees it. With no version nothing is published yet. */
+export interface PublishedTemplate extends AppTemplate {
+  /** problem is why the version last sent to the hub is not published. */
+  problem?: string;
+  /** installs are absent for somebody who may not see every project's applications. */
+  installs?: { total: number; behind: number };
+  /** access is absent with Tenants off. */
+  access?: TemplateAccess;
+}
+
+export interface TemplateDefinition {
+  kind: string;
+  type: string;
+  version?: string;
+}
+
+export interface TemplateRelease {
+  version: string;
+  published: string;
+  installs: number;
+  definitions: TemplateDefinition[];
+}
+
+/** TemplateInstall is an application made from a template. */
+export interface TemplateInstall {
+  name: string;
+  namespace: string;
+  project?: string;
+  version: string;
+  behind?: boolean;
+}
+
+export interface PublishedTemplateDetail extends PublishedTemplate {
+  readme?: string;
+  releases: TemplateRelease[];
+  made: TemplateInstall[];
+}
+
+/** RegistryTemplate is a template in a registry. Versions are newest first, and published those the hub has. */
+export interface RegistryTemplate {
+  name: string;
+  versions: string[];
+  newest: string;
+  published: string[];
+}
+
+export interface PublishRequest {
+  registry: string;
+  name: string;
+  version: string;
+}
+
+/** PublishCheck is what publishing a version would do, and what there is to put right first. */
+export interface PublishCheck extends AppTemplate {
+  readme?: string;
+  published?: boolean;
+  problems: string[];
+  definitions: TemplateDefinition[];
+}
+
+const onHub = () => `${getDomain().APIBASE}/api/v1/app_templates`;
+const registries = () => `${getDomain().APIBASE}/api/v1/app_template_registries`;
+
+export function listPublishedTemplates(): Promise<{ templates: PublishedTemplate[] }> {
+  return get(`${onHub()}/`, { customError: true });
+}
+
+export function getPublishedTemplate(name: string): Promise<PublishedTemplateDetail> {
+  return get(`${onHub()}/${encodeURIComponent(name)}`, { customError: true });
+}
+
+export function listTemplateRegistries(): Promise<{ registries: string[] }> {
+  return get(`${registries()}/`, { customError: true });
+}
+
+export function listRegistryTemplates(registry: string): Promise<{ templates: RegistryTemplate[] }> {
+  return get(`${registries()}/${encodeURIComponent(registry)}`, { customError: true });
+}
+
+export function checkTemplate(request: PublishRequest): Promise<PublishCheck> {
+  return post(`${onHub()}/check`, request, true);
+}
+
+export function publishTemplate(request: PublishRequest): Promise<{ name: string; version: string; pending?: boolean }> {
+  return post(`${onHub()}/`, request, true);
+}
