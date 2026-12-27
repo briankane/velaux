@@ -19,19 +19,13 @@ package service
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/klog/v2"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -40,7 +34,6 @@ import (
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
 	"github.com/oam-dev/kubevela/pkg/oam/clusterrequires"
 	kvfleet "github.com/oam-dev/kubevela/pkg/oam/fleet"
-	"github.com/oam-dev/kubevela/pkg/oam/planeneeds"
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
@@ -164,50 +157,12 @@ func (s *clusterInfraServiceImpl) fleet(ctx context.Context) (*fleet, error) {
 	return &fleet{f}, nil
 }
 
-func (f *fleet) revisionOf(sc *v1beta1.SpokeCluster) *v1beta1.ClusterBlueprintRevision {
-	return f.Revisions[types.NamespacedName{Namespace: sc.Namespace, Name: kvfleet.On(sc)}]
-}
-
-// withoutRuns is planes without how each is deployed, which its own page has, and without what each was given, which can be a
-// password.
-func withoutRuns(planes []v1beta1.SpokeClusterPlane) []v1beta1.SpokeClusterPlane {
-	out := slices.Clone(planes)
-	for i := range out {
-		out[i].Run, out[i].Given = nil, nil
-	}
-	return out
-}
-
 // kindOf is what sc is where that is not a cluster.
 func kindOf(sc *v1beta1.SpokeCluster) string {
 	if clusterrequires.IsShared(sc) {
 		return v1beta1.SharedInfrastructureKind
 	}
 	return ""
-}
-
-// showSpec is spec without how to sign in to the cluster, and with only the names of what it sets.
-func showSpec(spec v1beta1.SpokeClusterSpec) apisv1.FleetClusterSpec {
-	out := apisv1.FleetClusterSpec{Mode: spec.Mode, BlueprintRef: spec.BlueprintRef, Shared: spec.Shared, Properties: propertyNames(spec.Properties)}
-	if spec.Provision != nil {
-		out.DeletionPolicy = spec.Provision.DeletionPolicy
-	}
-	return out
-}
-
-// propertyNames is the names of what properties sets on each plane that it sets anything on.
-func propertyNames(properties *runtime.RawExtension) map[string][]string {
-	if properties == nil {
-		return nil
-	}
-	out := map[string][]string{}
-	planes, _ := decoded(properties.Raw).(map[string]interface{})
-	for plane, set := range planes {
-		if names, _ := set.(map[string]interface{}); len(names) > 0 {
-			out[plane] = slices.Sorted(maps.Keys(names))
-		}
-	}
-	return out
 }
 
 // showPublished is a published blueprint without the values it sets.
@@ -228,49 +183,34 @@ func (f *fleet) showBlueprintPlane(namespace string, p v1beta1.ClusterBlueprintP
 	return out
 }
 
-// show is a cluster as the screens have it. What it leaves out of the SpokeCluster is left out on purpose: spec.credential,
-// where its API server is, and annotations.
+// show is a cluster as the screens have it.
 func (f *fleet) show(sc *v1beta1.SpokeCluster, alias string) *apisv1.FleetCluster {
-	st := sc.Status
+	out := f.clusterOf(f.ShowCluster(sc, alias))
+	out.Kind = kindOf(sc)
+	return out
+}
+
+// clusterOf is c with its blueprint as the screens have it.
+func (f *fleet) clusterOf(c *kvfleet.Cluster) *apisv1.FleetCluster {
+	st := c.Status
 	out := &apisv1.FleetCluster{
-		Kind:     kindOf(sc),
-		Metadata: apisv1.FleetMeta{Name: sc.Name, Namespace: sc.Namespace, CreationTimestamp: &sc.CreationTimestamp, Labels: sc.Labels, Deleting: sc.DeletionTimestamp != nil},
-		Spec:     showSpec(sc.Spec),
+		Metadata: apisv1.FleetMeta(c.Metadata), Spec: apisv1.FleetClusterSpec(c.Spec), Alias: c.Alias, Unmanaged: c.Unmanaged,
+		Pool: (*apisv1.FleetPool)(c.Pool), Newest: c.Newest, Rolling: c.Rolling,
 		Status: apisv1.FleetClusterStatus{
-			Connection: st.Connection, Conditions: st.Conditions, LastProbeTime: st.LastProbeTime, Cloud: st.Cloud,
-			AssignedBlueprint: st.AssignedBlueprint, DispatchedRevision: st.DispatchedRevision, Health: st.Health,
-			Planes: withoutRuns(st.Planes), Rollout: st.Rollout, Requirements: st.Requirements, Triggers: st.Triggers,
-			Shared: st.Shared, NeedsReplacement: st.NeedsReplacement,
+			Connection: st.Connection, Conditions: st.Conditions, ClusterInfo: (*apisv1.FleetClusterInfo)(st.ClusterInfo), LastProbeTime: st.LastProbeTime,
+			Cloud: st.Cloud, AssignedBlueprint: st.AssignedBlueprint, DispatchedRevision: st.DispatchedRevision, Health: st.Health, Planes: st.Planes,
+			Rollout: st.Rollout, Requirements: st.Requirements, Triggers: st.Triggers, Shared: st.Shared, NeedsReplacement: st.NeedsReplacement,
 		},
-		Alias: alias,
 	}
-	if i := st.ClusterInfo; i != nil {
-		out.Status.ClusterInfo = &apisv1.FleetClusterInfo{KubernetesVersion: i.KubernetesVersion, Platform: i.Platform, Region: i.Region, Nodes: i.Nodes}
-	}
-	// The pool's label could be put on anything, so its owner reference is what counts.
-	if by := metav1.GetControllerOf(sc); by != nil && by.Kind == clusterPoolKind {
-		if gv, err := schema.ParseGroupVersion(by.APIVersion); err == nil && gv.Group == v1beta1.Group {
-			out.Pool = &apisv1.FleetPool{Name: by.Name, Namespace: sc.Namespace}
-		}
-	}
-	if rev := f.revisionOf(sc); rev != nil {
-		out.Blueprint = f.showPublished(rev)
-	}
-	if ref := sc.Spec.BlueprintRef; ref != nil {
-		if b := f.Blueprints[types.NamespacedName{Namespace: sc.Namespace, Name: ref.Name}]; b != nil {
-			out.Newest = b.Status.LatestRevision
-		}
-	}
-	if st.Rollout != nil {
-		r := f.Rollouts[st.Rollout.UID]
-		out.Rolling = r != nil && !r.Over()
+	if c.Revision != nil {
+		out.Blueprint = f.showPublished(c.Revision)
 	}
 	return out
 }
 
 // joined is every cluster joined to the hub, whatever joined it. They are Secrets, which the person need not be able to
 // read, so VelaUX lists them, as it does for the clusters of the rest of its screens.
-func (s *clusterInfraServiceImpl) joined(ctx context.Context) ([]*apisv1.FleetCluster, error) {
+func (s *clusterInfraServiceImpl) joined(ctx context.Context) ([]kvfleet.Joined, error) {
 	list, err := prismclusterv1alpha1.NewClusterClient(s.KubeClient).List(utils.AsVelaUXAdmin(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("listing the clusters joined to the hub: %w", err)
@@ -285,12 +225,12 @@ func (s *clusterInfraServiceImpl) joined(ctx context.Context) ([]*apisv1.FleetCl
 			aliases[c.Name] = c.Alias
 		}
 	}
-	out := make([]*apisv1.FleetCluster, 0, len(list.Items))
+	out := make([]kvfleet.Joined, 0, len(list.Items))
 	for i := range list.Items {
 		c := &list.Items[i]
-		one := &apisv1.FleetCluster{Metadata: apisv1.FleetMeta{Name: c.Name}, Alias: cmp.Or(aliases[c.Name], c.Spec.Alias), Unmanaged: true}
+		one := kvfleet.Joined{Name: c.Name, Alias: cmp.Or(aliases[c.Name], c.Spec.Alias)}
 		if !c.CreationTimestamp.IsZero() {
-			one.Metadata.CreationTimestamp = &c.CreationTimestamp
+			one.Created = &c.CreationTimestamp
 		}
 		out = append(out, one)
 	}
@@ -307,28 +247,10 @@ func (s *clusterInfraServiceImpl) all(ctx context.Context) (*fleet, []*apisv1.Fl
 	if err != nil {
 		return nil, nil, err
 	}
-	aliases := map[string]string{}
-	for _, j := range joined {
-		aliases[j.Metadata.Name] = j.Alias
-	}
-	managed := map[string]bool{}
-	clusters := make([]*apisv1.FleetCluster, 0, len(joined))
-	for i := range f.Spokes {
-		sc := &f.Spokes[i]
-		if clusterrequires.IsShared(sc) {
-			continue
-		}
-		managed[sc.Name] = true
-		clusters = append(clusters, f.show(sc, aliases[sc.Name]))
-	}
-	for _, j := range joined {
-		switch {
-		case managed[j.Metadata.Name]:
-		case j.Metadata.Name == prismclusterv1alpha1.ClusterLocalName:
-			clusters = slices.Insert(clusters, 0, j)
-		default:
-			clusters = append(clusters, j)
-		}
+	all := f.Clusters(joined)
+	clusters := make([]*apisv1.FleetCluster, len(all))
+	for i, c := range all {
+		clusters[i] = f.clusterOf(c)
 	}
 	return f, clusters, nil
 }
@@ -392,7 +314,7 @@ func (s *clusterInfraServiceImpl) aliasOf(ctx context.Context, name string) stri
 		klog.Warningf("reading what the clusters are called: %v", err)
 	}
 	for _, j := range joined {
-		if j.Metadata.Name == name {
+		if j.Name == name {
 			return j.Alias
 		}
 	}
@@ -400,25 +322,18 @@ func (s *clusterInfraServiceImpl) aliasOf(ctx context.Context, name string) stri
 }
 
 // find is the SpokeCluster of a name, which KubeVela lets only one on the hub have.
-func (f *fleet) find(name string) (*v1beta1.SpokeCluster, error) {
-	return oneNamed(slices.DeleteFunc(slices.Clone(f.Spokes), func(sc v1beta1.SpokeCluster) bool { return clusterrequires.IsShared(&sc) }), name)
-}
+func (f *fleet) find(name string) (*v1beta1.SpokeCluster, error) { return oneNamed(f.Spokes, name) }
 
 func oneNamed(spokes []v1beta1.SpokeCluster, name string) (*v1beta1.SpokeCluster, error) {
-	var found *v1beta1.SpokeCluster
-	for i := range spokes {
-		if spokes[i].Name != name {
-			continue
-		}
-		if found != nil {
-			return nil, bcode.ErrSpokeClusterRefused.SetMessage(fmt.Sprintf("namespaces %s and %s both have a cluster named %s", found.Namespace, spokes[i].Namespace, name))
-		}
-		found = &spokes[i]
+	sc, err := kvfleet.FindCluster(spokes, name)
+	var both *kvfleet.AmbiguousError
+	if errors.As(err, &both) {
+		return nil, bcode.ErrSpokeClusterRefused.SetMessage(both.Error())
 	}
-	if found == nil {
+	if err != nil {
 		return nil, bcode.ErrSpokeClusterNotExist
 	}
-	return found, nil
+	return sc, nil
 }
 
 // spoke is one SpokeCluster, where nothing published for it is needed.
@@ -435,20 +350,18 @@ func (s *clusterInfraServiceImpl) DeleteProvisionedCluster(ctx context.Context, 
 	if err != nil {
 		return err
 	}
-	if sc.Spec.Mode != v1beta1.SpokeClusterModeProvision || metav1.GetControllerOf(sc) != nil {
+	if sc.Spec.Mode != v1beta1.SpokeClusterModeProvision {
 		return bcode.ErrSpokeClusterNotDeletable
 	}
-	if sc.TakesDown() && !clusterrequires.MayBreak(sc) {
-		// KubeVela waits for them too, so whoever may not read what Applications have is let through to that.
-		on, err := planeneeds.On(ctx, s.KubeClient, sc)
-		if err != nil && !apierrors.IsForbidden(err) {
-			return clusterInfraError(err)
-		}
-		if len(on) > 0 {
-			return bcode.ErrSpokeClusterOccupied
-		}
+	err = kvfleet.DeleteCluster(ctx, s.KubeClient, sc)
+	var occupied *kvfleet.OccupiedError
+	switch {
+	case errors.Is(err, kvfleet.ErrPoolMember):
+		return bcode.ErrSpokeClusterNotDeletable
+	case errors.As(err, &occupied):
+		return bcode.ErrSpokeClusterOccupied
 	}
-	return clusterInfraFailure(s.KubeClient.Delete(ctx, sc, client.Preconditions{UID: &sc.UID}))
+	return clusterInfraFailure(err)
 }
 
 func clusterInfraFailure(err error) error {
@@ -463,25 +376,18 @@ func (s *clusterInfraServiceImpl) ListBlueprintChoices(ctx context.Context, name
 	if err != nil {
 		return nil, err
 	}
-	var blueprints v1beta1.ClusterBlueprintList
-	var revisions v1beta1.ClusterBlueprintRevisionList
-	for _, l := range []client.ObjectList{&blueprints, &revisions} {
-		if err := s.KubeClient.List(ctx, l, client.InNamespace(sc.Namespace)); err != nil {
-			return nil, clusterInfraError(err)
-		}
+	choices, err := kvfleet.BlueprintChoices(ctx, s.KubeClient, sc.Namespace)
+	if err != nil {
+		return nil, clusterInfraError(err)
 	}
 	out := &apisv1.ListBlueprintChoicesResponse{Blueprints: []apisv1.BlueprintChoice{}}
-	for _, b := range blueprints.Items {
-		choice := apisv1.BlueprintChoice{Name: b.Name, Latest: b.Status.LatestRevision, Revisions: []apisv1.BlueprintRevisionChoice{}}
-		for i := range revisions.Items {
-			if r := &revisions.Items[i]; kvfleet.IsRevisionOf(r, b.Name) {
-				choice.Revisions = append(choice.Revisions, apisv1.BlueprintRevisionChoice{Name: r.Name, Version: r.Spec.Version})
-			}
+	for _, b := range choices {
+		choice := apisv1.BlueprintChoice{Name: b.Name, Latest: b.Latest, Revisions: []apisv1.BlueprintRevisionChoice{}}
+		for _, r := range b.Revisions {
+			choice.Revisions = append(choice.Revisions, apisv1.BlueprintRevisionChoice{Name: r.Name, Version: r.Spec.Version})
 		}
-		slices.SortFunc(choice.Revisions, func(a, b apisv1.BlueprintRevisionChoice) int { return kvfleet.CompareVersions(b.Version, a.Version) })
 		out.Blueprints = append(out.Blueprints, choice)
 	}
-	slices.SortFunc(out.Blueprints, func(a, b apisv1.BlueprintChoice) int { return strings.Compare(a.Name, b.Name) })
 	return out, nil
 }
 
@@ -490,46 +396,7 @@ func (s *clusterInfraServiceImpl) SetBlueprint(ctx context.Context, name string,
 	if err != nil {
 		return err
 	}
-	if ref != nil {
-		if err := s.canFollow(ctx, sc.Namespace, *ref); err != nil {
-			return err
-		}
-	}
-	patch, err := blueprintPatch(ref)
-	if err != nil {
-		return err
-	}
-	if err := s.KubeClient.Patch(ctx, sc, patch); err != nil {
-		return clusterInfraError(err)
-	}
-	return nil
-}
-
-// blueprintPatch changes spec.blueprintRef and nothing else.
-func blueprintPatch(ref *v1beta1.BlueprintReference) (client.Patch, error) {
-	// A merge patch keeps what it does not name, so a revision that is to go is null.
-	type to struct {
-		Name     string  `json:"name"`
-		Revision *string `json:"revision"`
-	}
-	var patch struct {
-		Spec struct {
-			BlueprintRef *to `json:"blueprintRef"`
-		} `json:"spec"`
-	}
-	if ref != nil {
-		patch.Spec.BlueprintRef = &to{Name: ref.Name}
-		if ref.Revision != "" {
-			patch.Spec.BlueprintRef.Revision = &ref.Revision
-		}
-	}
-	raw, err := json.Marshal(patch)
-	return client.RawPatch(types.MergePatchType, raw), err
-}
-
-// canFollow is whether a cluster in namespace can follow ref.
-func (s *clusterInfraServiceImpl) canFollow(ctx context.Context, namespace string, ref v1beta1.BlueprintReference) error {
-	if err := kvfleet.CanFollow(ctx, s.KubeClient, namespace, ref); err != nil {
+	if err := kvfleet.SetBlueprint(ctx, s.KubeClient, sc, ref); err != nil {
 		return fleetError(err, clusterInfraError)
 	}
 	return nil

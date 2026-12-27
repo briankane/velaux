@@ -177,15 +177,15 @@ type planeRevisions map[types.NamespacedName]*v1beta1.ClusterPlaneRevision
 // readsAcross is what the planes of r, a version of blueprint of, read of the blueprints it requires. given is the version of a
 // required one whose outputs stand for all of them, where a plane reads the requirement whole.
 func (published planeRevisions) readsAcross(of string, r *v1beta1.ClusterBlueprintRevision, given func(v1beta1.ClusterBlueprintRequirement) *v1beta1.ClusterBlueprintRevision) []apisv1.PlaneFlow {
-	var out flowList
+	var out kvfleet.PlaneFlows
 	for _, p := range r.Spec.Blueprint.Planes {
 		plane := published[types.NamespacedName{Namespace: r.Namespace, Name: p.Ref.Revision}]
 		if plane == nil {
 			continue
 		}
-		to := apisv1.PlaneFlowEnd{Of: of, Plane: p.Name}
-		for _, read := range readsOf(plane.Spec.Plane.Components) {
-			path, ok := strings.CutPrefix(read.path, requiresPath)
+		to := kvfleet.PlaneFlowEnd{Of: of, Plane: p.Name}
+		for _, read := range kvfleet.ReadsOf(plane.Spec.Plane.Components) {
+			path, ok := strings.CutPrefix(read.Path, kvfleet.RequiresPath)
 			if !ok {
 				continue
 			}
@@ -196,7 +196,7 @@ func (published planeRevisions) readsAcross(of string, r *v1beta1.ClusterBluepri
 			}
 			q := r.Spec.Blueprint.Requires[i]
 			if len(parts) > 3 {
-				out.add(apisv1.PlaneFlowEnd{Of: q.Blueprint, Plane: parts[2]}, to, apisv1.PlaneFlowItem{Read: path, Property: read.property})
+				out.Add(kvfleet.PlaneFlowEnd{Of: q.Blueprint, Plane: parts[2]}, to, kvfleet.PlaneFlowItem{Read: path, Property: read.Property})
 				continue
 			}
 			from := given(q)
@@ -209,12 +209,12 @@ func (published planeRevisions) readsAcross(of string, r *v1beta1.ClusterBluepri
 					continue
 				}
 				for _, output := range gives.Spec.Plane.Outputs {
-					out.add(apisv1.PlaneFlowEnd{Of: q.Blueprint, Plane: o.Name}, to, apisv1.PlaneFlowItem{Read: wholeRead(q.Name, q.Use, o.Name, output.Name), Property: read.property})
+					out.Add(kvfleet.PlaneFlowEnd{Of: q.Blueprint, Plane: o.Name}, to, kvfleet.PlaneFlowItem{Read: kvfleet.WholeRead(q.Name, q.Use, o.Name, output.Name), Property: read.Property})
 				}
 			}
 		}
 	}
-	return out
+	return flowsOf(out)
 }
 
 func (s *clusterInfraServiceImpl) ListClusterPlanes(ctx context.Context) (*apisv1.ListClusterPlanesResponse, error) {

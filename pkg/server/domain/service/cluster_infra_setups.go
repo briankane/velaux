@@ -36,6 +36,7 @@ import (
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	velatypes "github.com/oam-dev/kubevela/apis/types"
 	"github.com/oam-dev/kubevela/pkg/multicluster"
+	kvfleet "github.com/oam-dev/kubevela/pkg/oam/fleet"
 	"github.com/oam-dev/kubevela/pkg/spokecluster/credential"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 	uischema "github.com/oam-dev/kubevela/pkg/utils/schema"
@@ -174,9 +175,9 @@ func (f *fleet) readsOfShared(pool *v1beta1.ClusterPool, name string) []string {
 		return nil
 	}
 	found := map[string]bool{}
-	for _, p := range f.readingsOf(rev, spec.Properties, func(is v1beta1.ClusterPlaneSpec) bool { return is.StageOf() == v1beta1.ClusterPlaneProvision }) {
-		for _, r := range p.reads {
-			path, ok := strings.CutPrefix(r.path, sharedPath)
+	for _, p := range f.ReadingsOf(rev, spec.Properties, func(is v1beta1.ClusterPlaneSpec) bool { return is.StageOf() == v1beta1.ClusterPlaneProvision }) {
+		for _, r := range p.Reads {
+			path, ok := strings.CutPrefix(r.Path, kvfleet.SharedPath)
 			if alias, output, _ := strings.Cut(path, "."); ok && output != "" && spec.Shared[alias].Name == name {
 				found[output] = true
 			}

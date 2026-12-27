@@ -172,7 +172,7 @@ func ranDefinition(name string) string { return atRevision.ReplaceAllString(name
 
 // planeRevision is the revision of p that sc was sent or, before that, the one its blueprint has.
 func (f *fleet) planeRevision(sc *v1beta1.SpokeCluster, p *v1beta1.SpokeClusterPlane) string {
-	if rev := f.revisionOf(sc); p.Revision == "" && rev != nil {
+	if rev := f.RevisionOf(sc); p.Revision == "" && rev != nil {
 		for _, x := range rev.Spec.Blueprint.Planes {
 			if x.Name == p.Name {
 				return x.Ref.Revision
@@ -328,11 +328,11 @@ func (f *fleet) planeReads(sc *v1beta1.SpokeCluster, name string, written v1beta
 		outputs[p.Name] = p.Outputs
 	}
 	var out planeReadList
-	for _, r := range readsOf(written.Components) {
-		to, item := apisv1.PlaneReadEnd{Component: r.component}, apisv1.DataFlowItem{Property: r.within(), Trait: r.trait}
-		if path, ok := strings.CutPrefix(r.path, planesPath); ok {
+	for _, r := range kvfleet.ReadsOf(written.Components) {
+		to, item := apisv1.PlaneReadEnd{Component: r.Component}, apisv1.DataFlowItem{Property: r.Within(), Trait: r.Trait}
+		if path, ok := strings.CutPrefix(r.Path, kvfleet.PlanesPath); ok {
 			if parts := strings.Split(path, "."); len(parts) >= 2 {
-				item.Read = strings.TrimPrefix(r.path, "context.")
+				item.Read = strings.TrimPrefix(r.Path, "context.")
 				if v := outputs[parts[0]][parts[1]]; v != "" {
 					item.Value = v
 				}
@@ -340,9 +340,9 @@ func (f *fleet) planeReads(sc *v1beta1.SpokeCluster, name string, written v1beta
 			}
 			continue
 		}
-		if path, ok := strings.CutPrefix(r.path, sourcePath); ok {
+		if path, ok := strings.CutPrefix(r.Path, sourcePath); ok {
 			source, _, _ := strings.Cut(path, ".")
-			item.Read = r.path
+			item.Read = r.Path
 			out.add(apisv1.PlaneReadEnd{Source: source}, to, item)
 		}
 	}
@@ -350,7 +350,7 @@ func (f *fleet) planeReads(sc *v1beta1.SpokeCluster, name string, written v1beta
 	own := make([]common.ApplicationComponent, 0, len(written.Components))
 	for _, c := range written.Components {
 		if c.Properties != nil {
-			if raw, err := json.Marshal(forCluster(c, c.Properties.Raw)); err == nil {
+			if raw, err := json.Marshal(kvfleet.ForCluster(c, c.Properties.Raw)); err == nil {
 				c.Properties = &runtime.RawExtension{Raw: raw}
 			}
 		}
@@ -366,8 +366,8 @@ func (f *fleet) planeReads(sc *v1beta1.SpokeCluster, name string, written v1beta
 	for _, o := range written.Outputs {
 		from[o.Name] = o.ValueFrom.Component
 	}
-	for _, flow := range f.flows(sc) {
-		if flow.From != (apisv1.PlaneFlowEnd{Of: sc.Name, Plane: name}) || flow.To.Of != sc.Name || flow.To.Plane == name {
+	for _, flow := range f.Flows(sc) {
+		if flow.From != (kvfleet.PlaneFlowEnd{Of: sc.Name, Plane: name}) || flow.To.Of != sc.Name || flow.To.Plane == name {
 			continue
 		}
 		for _, item := range flow.Items {
@@ -375,7 +375,7 @@ func (f *fleet) planeReads(sc *v1beta1.SpokeCluster, name string, written v1beta
 			if item.Value != "" {
 				shown.Value = item.Value
 			}
-			output, _, _ := strings.Cut(strings.TrimPrefix(item.Read, planesPath+name+"."), ".")
+			output, _, _ := strings.Cut(strings.TrimPrefix(item.Read, kvfleet.PlanesPath+name+"."), ".")
 			if component := from[output]; component != "" {
 				out.add(apisv1.PlaneReadEnd{Component: component}, apisv1.PlaneReadEnd{Plane: flow.To.Plane}, shown)
 			}

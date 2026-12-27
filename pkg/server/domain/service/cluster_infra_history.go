@@ -30,7 +30,6 @@ import (
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 )
 
-// ClusterHistory finds a cluster in a rollout by its UID, which no other of its name has.
 func (s *clusterInfraServiceImpl) ClusterHistory(ctx context.Context, name string) (*apisv1.ClusterHistory, error) {
 	f, err := s.fleet(ctx)
 	if err != nil {
@@ -41,27 +40,9 @@ func (s *clusterInfraServiceImpl) ClusterHistory(ctx context.Context, name strin
 		return nil, err
 	}
 	out := &apisv1.ClusterHistory{Entries: []apisv1.ClusterHistoryEntry{}, Revisions: map[string]apisv1.ClusterBlueprintSpec{}}
-	for _, ro := range f.Rollouts {
-		if ro.Namespace != sc.Namespace {
-			continue
-		}
-		i := slices.IndexFunc(ro.Status.Clusters, func(c v1beta1.ClusterRolloutCluster) bool { return c.UID == sc.UID })
-		if i < 0 {
-			continue
-		}
-		e := apisv1.ClusterHistoryEntry{ClusterRolloutCluster: ro.Status.Clusters[i],
-			Rollout: apisv1.ClusterHistoryRollout{Name: ro.Name, Phase: ro.Status.Phase, StartTime: ro.Status.StartTime}}
-		if e.Rollout.StartTime == nil {
-			e.Rollout.StartTime = &ro.CreationTimestamp
-		}
-		if ro.Spec.Invoker != nil {
-			e.Rollout.By = ro.Spec.Invoker.User
-		}
-		out.Entries = append(out.Entries, e)
+	for _, e := range f.History(sc) {
+		out.Entries = append(out.Entries, apisv1.ClusterHistoryEntry{ClusterRolloutCluster: e.ClusterRolloutCluster, Rollout: apisv1.ClusterHistoryRollout(e.Rollout)})
 	}
-	slices.SortFunc(out.Entries, func(a, b apisv1.ClusterHistoryEntry) int {
-		return cmp.Or(cmp.Or(b.MovedAt, b.Rollout.StartTime).Compare(cmp.Or(a.MovedAt, a.Rollout.StartTime).Time), strings.Compare(a.Rollout.Name, b.Rollout.Name))
-	})
 	var named []*v1beta1.ClusterBlueprintRevision
 	for _, e := range out.Entries {
 		for _, name := range []string{e.From, e.To} {

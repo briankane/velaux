@@ -23,11 +23,9 @@ import (
 	"strings"
 
 	"k8s.io/apimachinery/pkg/types"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/oam-dev/kubevela/apis/core.oam.dev/common"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
-	"github.com/oam-dev/kubevela/pkg/multicluster"
+	kvfleet "github.com/oam-dev/kubevela/pkg/oam/fleet"
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
@@ -37,8 +35,8 @@ func (s *clusterInfraServiceImpl) ListClusterApplications(ctx context.Context, n
 	if _, err := s.spoke(ctx, name); err != nil {
 		return nil, err
 	}
-	var all v1beta1.ApplicationList
-	if err := s.KubeClient.List(ctx, &all); err != nil {
+	all, err := kvfleet.ApplicationsOn(ctx, s.KubeClient, name)
+	if err != nil {
 		return nil, clusterInfraError(err)
 	}
 	out := &apisv1.ListClusterApplicationsResponse{Applications: []apisv1.ClusterApplication{}}
@@ -46,20 +44,13 @@ func (s *clusterInfraServiceImpl) ListClusterApplications(ctx context.Context, n
 	if err != nil {
 		return nil, err
 	}
-	for i := range all.Items {
-		app := &all.Items[i]
-		if app.Labels[labelMadeByPlane] != "" {
-			continue
-		}
-		shown := onCluster(app, name)
-		if shown == nil {
-			continue
-		}
-		is, ok := known[client.ObjectKeyFromObject(app)]
+	for _, on := range all {
+		is, ok := known[types.NamespacedName{Namespace: on.Namespace, Name: on.Name}]
 		if !ok {
 			out.Hidden++
 			continue
 		}
+		shown := clusterApplicationOf(on)
 		shown.Name, shown.Alias, shown.Project, shown.Env = is.Name, is.Alias, is.Project, is.Env
 		out.Applications = append(out.Applications, *shown)
 	}
@@ -117,68 +108,19 @@ func (s *clusterInfraServiceImpl) applicationsSeen(ctx context.Context) (map[typ
 	return out, nil
 }
 
-// onCluster is what app has on cluster, or nil where that is nothing. Its health is that of its components there alone.
+// onCluster is what app has on cluster, or nil where that is nothing.
 func onCluster(app *v1beta1.Application, cluster string) *apisv1.ClusterApplication {
-	out := &apisv1.ClusterApplication{Health: apisv1.ClusterApplicationUnknown, Components: []apisv1.ClusterApplicationComponent{}, AlsoOn: []string{}}
-	here, healthy := false, true
-	at := func(name string) bool {
-		name = cmp.Or(name, multicluster.ClusterLocalName)
-		if name == cluster {
-			here = true
-			return true
-		}
-		if !slices.Contains(out.AlsoOn, name) {
-			out.AlsoOn = append(out.AlsoOn, name)
-		}
-		return false
-	}
-	for _, r := range app.Status.AppliedResources {
-		at(r.Cluster)
-	}
-	for _, c := range app.Status.Services {
-		if !at(c.Cluster) {
-			continue
-		}
-		shown := apisv1.ClusterApplicationComponent{Name: c.Name}
-		if !c.Healthy {
-			healthy = false
-			shown.Message = cmp.Or(c.Message, traitMessage(c.Traits))
-		}
-		out.Components = append(out.Components, shown)
-	}
-	if !here {
+	on := kvfleet.OnCluster(app, cluster)
+	if on == nil {
 		return nil
 	}
-	slices.Sort(out.AlsoOn)
-	switch {
-	case len(out.Components) > 0 && healthy:
-		out.Health = apisv1.ClusterApplicationHealthy
-	case beingDeployed(app.Status.Phase):
-		out.Health = apisv1.ClusterApplicationProgressing
-	case !healthy:
-		out.Health = apisv1.ClusterApplicationUnhealthy
-	}
-	out.DeployedAt = app.CreationTimestamp.DeepCopy()
-	if w := app.Status.Workflow; w != nil && !w.StartTime.IsZero() {
-		out.DeployedAt = w.StartTime.DeepCopy()
+	return clusterApplicationOf(*on)
+}
+
+func clusterApplicationOf(on kvfleet.ClusterApplication) *apisv1.ClusterApplication {
+	out := &apisv1.ClusterApplication{Health: apisv1.ClusterApplicationHealth(on.Health), Components: []apisv1.ClusterApplicationComponent{}, AlsoOn: on.AlsoOn, DeployedAt: on.DeployedAt}
+	for _, c := range on.Components {
+		out.Components = append(out.Components, apisv1.ClusterApplicationComponent(c))
 	}
 	return out
-}
-
-// traitMessage is what the first trait that is not healthy says.
-func traitMessage(traits []common.ApplicationTraitStatus) string {
-	for _, t := range traits {
-		if !t.Healthy {
-			return strings.TrimSuffix(t.Type+": "+t.Message, ": ")
-		}
-	}
-	return ""
-}
-
-func beingDeployed(phase common.ApplicationPhase) bool {
-	switch phase { //nolint:exhaustive // the rest have stopped, or wait for somebody
-	case "", common.ApplicationStarting, common.ApplicationRendering, common.ApplicationPolicyGenerating, common.ApplicationRunningWorkflow:
-		return true
-	}
-	return false
 }

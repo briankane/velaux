@@ -96,7 +96,7 @@ func (s *clusterInfraServiceImpl) ClusterPoolGraph(ctx context.Context, namespac
 			}
 		}
 		return func(o *v1beta1.SpokeCluster) bool {
-			return member(o) || o.Namespace == namespace && slices.ContainsFunc(members, func(m *v1beta1.SpokeCluster) bool { return uses(m, o) })
+			return member(o) || o.Namespace == namespace && slices.ContainsFunc(members, func(m *v1beta1.SpokeCluster) bool { return kvfleet.Uses(m, o) })
 		}, nil
 	})
 }
@@ -105,7 +105,7 @@ func (s *clusterInfraServiceImpl) ClusterPoolGraph(ctx context.Context, namespac
 func (f *fleet) showPool(p *v1beta1.ClusterPool) *apisv1.ClusterPool {
 	st := p.Status
 	out := &apisv1.ClusterPool{Metadata: metaOf(p),
-		Spec: apisv1.ClusterPoolSpec{Replicas: p.Spec.Replicas, UpdateStrategy: p.Spec.UpdateStrategy, Template: apisv1.ClusterPoolTemplate{Spec: showSpec(p.Spec.Template.Spec)}},
+		Spec: apisv1.ClusterPoolSpec{Replicas: p.Spec.Replicas, UpdateStrategy: p.Spec.UpdateStrategy, Template: apisv1.ClusterPoolTemplate{Spec: apisv1.FleetClusterSpec(kvfleet.ShowClusterSpec(p.Spec.Template.Spec))}},
 		Status: apisv1.ClusterPoolStatus{Replicas: st.Replicas, ReadyReplicas: st.ReadyReplicas, DesiredReplicas: st.DesiredReplicas, OutdatedReplicas: st.OutdatedReplicas,
 			Metrics: st.Metrics, LastScaleTime: st.LastScaleTime, Message: st.Message, Requirements: st.Requirements},
 		Shared: f.Requiring(p.Namespace).Uses(p.Spec.Template.Spec.Shared, nil),
@@ -161,17 +161,17 @@ func (f *fleet) making(pool *v1beta1.ClusterPool, spec v1beta1.SpokeClusterSpec)
 	revisions := []*v1beta1.ClusterBlueprintRevision{f.revisionFor(pool)}
 	for i := range f.Spokes {
 		if sc := &f.Spokes[i]; metav1.IsControlledBy(sc, pool) {
-			revisions = append(revisions, f.revisionOf(sc))
+			revisions = append(revisions, f.RevisionOf(sc))
 		}
 	}
 	out := map[string]interface{}{}
 	names := func(path string) {
 		alias, _, _ := strings.Cut(path, ".")
-		out[sharedPath+alias] = spec.Shared[alias].Name
+		out[kvfleet.SharedPath+alias] = spec.Shared[alias].Name
 	}
 	if raw, err := json.Marshal(spec.Credential); err == nil {
-		for _, r := range readsIn("", decoded(raw)) {
-			if path, ok := strings.CutPrefix(r.path, sharedPath); ok {
+		for _, r := range kvfleet.ReadsIn("", decoded(raw)) {
+			if path, ok := strings.CutPrefix(r.Path, kvfleet.SharedPath); ok {
 				names(path)
 			}
 		}
@@ -180,15 +180,15 @@ func (f *fleet) making(pool *v1beta1.ClusterPool, spec v1beta1.SpokeClusterSpec)
 		if rev == nil {
 			continue
 		}
-		for _, p := range f.readingsOf(rev, spec.Properties, func(is v1beta1.ClusterPlaneSpec) bool { return is.StageOf() == v1beta1.ClusterPlaneProvision }) {
-			for _, r := range p.reads {
-				if path, ok := strings.CutPrefix(r.path, sharedPath); ok {
+		for _, p := range f.ReadingsOf(rev, spec.Properties, func(is v1beta1.ClusterPlaneSpec) bool { return is.StageOf() == v1beta1.ClusterPlaneProvision }) {
+			for _, r := range p.Reads {
+				if path, ok := strings.CutPrefix(r.Path, kvfleet.SharedPath); ok {
 					names(path)
 				}
 			}
-			for name, value := range p.given {
-				if !slices.Contains(p.inPlace, name) {
-					out[rev.Name+"/"+p.name+"/"+name] = value
+			for name, value := range p.Given {
+				if !slices.Contains(p.InPlace, name) {
+					out[rev.Name+"/"+p.Name+"/"+name] = value
 				}
 			}
 		}
