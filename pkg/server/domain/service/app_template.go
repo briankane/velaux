@@ -70,6 +70,16 @@ type AppTemplateService interface {
 	// PreviewTemplateChange says what req would change, or why it is refused, and writes nothing.
 	PreviewTemplateChange(ctx context.Context, app *model.Application, req apisv1.ChangeApplicationTemplateRequest) (*apisv1.ApplicationTemplateChange, error)
 	ChangeApplicationTemplate(ctx context.Context, app *model.Application, req apisv1.ChangeApplicationTemplateRequest) (*apisv1.InstallAppTemplateResponse, error)
+
+	// ListPublishedAppTemplates are the hub's templates, who may install each and how many have been.
+	ListPublishedAppTemplates(ctx context.Context) ([]apisv1.PublishedAppTemplate, error)
+	DetailPublishedAppTemplate(ctx context.Context, name string) (*apisv1.PublishedAppTemplateDetail, error)
+	// ListAppTemplateRegistries names the registries set up for addons and for crates.
+	ListAppTemplateRegistries(ctx context.Context) ([]string, error)
+	ListRegistryAppTemplates(ctx context.Context, registry string) ([]apisv1.RegistryAppTemplate, error)
+	// CheckAppTemplatePublish says what publishing req would do, and writes nothing.
+	CheckAppTemplatePublish(ctx context.Context, req apisv1.PublishAppTemplateRequest) (*apisv1.AppTemplatePublishCheck, error)
+	PublishAppTemplate(ctx context.Context, req apisv1.PublishAppTemplateRequest) (*apisv1.PublishAppTemplateResponse, error)
 }
 
 type appTemplateServiceImpl struct {

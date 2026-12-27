@@ -32,4 +32,8 @@ var (
 	ErrAppNotFromTemplate = NewBcode(400, 35007, "this is not made from a template")
 	// ErrAppTemplateSecretLost means a secret left as it was cannot be found again
 	ErrAppTemplateSecretLost = NewBcode(400, 35008, "a hidden value could not be kept. Enter it again")
+	// ErrAppTemplateRegistry means the registry could not be read; the message says why
+	ErrAppTemplateRegistry = NewBcode(400, 35009, "the registry could not be read")
+	// ErrAppTemplateNotPublished means the hub did not publish the version; the message says why
+	ErrAppTemplateNotPublished = NewBcode(400, 35010, "this version cannot be published")
 )

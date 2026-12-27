@@ -51,6 +51,10 @@ hub GET /api/v1/addons/ addon:list
 hub GET /api/v1/addons/{addonName} addon:detail
 hub GET /api/v1/addons/{addonName}/config_templates addon:enable
 hub GET /api/v1/addons/{addonName}/status addon:status
+hub GET /api/v1/app_template_registries/ appTemplate:create
+hub GET /api/v1/app_template_registries/{registryName} appTemplate:create
+hub GET /api/v1/app_templates/ appTemplate:list
+hub GET /api/v1/app_templates/{appTemplateName} appTemplate:detail
 hub GET /api/v1/applications/ signed-in
 hub GET /api/v1/applications/{appName} application:detail
 hub GET /api/v1/applications/{appName}/app-triggers appTrigger:list
@@ -279,6 +283,8 @@ hub POST /api/v1/addons/{addonName}/disable addon:disable
 hub POST /api/v1/addons/{addonName}/enable addon:enable
 hub POST /api/v1/addons/{addonName}/plan addon:enable
 hub POST /api/v1/addons/{addonName}/upgrade/cancel addon:update
+hub POST /api/v1/app_templates/ appTemplate:create
+hub POST /api/v1/app_templates/check appTemplate:create
 hub POST /api/v1/applications/ application:create
 hub POST /api/v1/applications/{appName}/app-triggers appTrigger:create
 hub POST /api/v1/applications/{appName}/app_template/preview application:update application:deploy

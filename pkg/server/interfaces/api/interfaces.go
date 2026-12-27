@@ -118,6 +118,8 @@ func InitAPIBean(mode string) []interface{} {
 	RegisterAPI(NewReleaseInstall())
 	RegisterAPI(NewExpression())
 	RegisterAPI(NewPackage())
+	RegisterAPI(NewPublishedTemplates())
+	RegisterAPI(NewTemplateRegistries())
 	RegisterAPI(NewDefKit())
 	RegisterAPI(NewCustomisation())
 	RegisterAPI(NewAddon())
