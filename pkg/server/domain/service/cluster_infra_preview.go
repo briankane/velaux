@@ -25,7 +25,6 @@ import (
 
 	"k8s.io/apimachinery/pkg/types"
 
-	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	velatypes "github.com/oam-dev/kubevela/apis/types"
 	kvfleet "github.com/oam-dev/kubevela/pkg/oam/fleet"
 
@@ -73,19 +72,4 @@ func (s *clusterInfraServiceImpl) PreviewClusterRollout(ctx context.Context, req
 		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.Env, b.Env))
 	})
 	return out, nil
-}
-
-// revisionFor is the version of its blueprint that a cluster made by pool now starts on, or nil.
-func (f *fleet) revisionFor(pool *v1beta1.ClusterPool) *v1beta1.ClusterBlueprintRevision {
-	ref := pool.Spec.Template.Spec.BlueprintRef
-	if ref == nil {
-		return nil
-	}
-	if ref.Revision != "" {
-		return f.Revisions[types.NamespacedName{Namespace: pool.Namespace, Name: ref.Revision}]
-	}
-	if all := f.VersionsOf(pool.Namespace, ref.Name); len(all) > 0 {
-		return all[0]
-	}
-	return nil
 }

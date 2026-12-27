@@ -17,7 +17,6 @@ limitations under the License.
 package service
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -54,16 +53,6 @@ func (of ClusterSpecKind) kind() kvfleet.Kind {
 		return kvfleet.KindBlueprint
 	}
 	return ""
-}
-
-// strictly reads raw, and refuses a field that is not there, which would be dropped without a word.
-func strictly(raw json.RawMessage, into interface{}) error {
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.DisallowUnknownFields()
-	if err := d.Decode(into); err != nil {
-		return bcode.ErrClusterSpecRequest.SetMessage(bcode.ErrClusterSpecRequest.Message + ": " + err.Error())
-	}
-	return nil
 }
 
 // specAsked is the spec that request asks for.

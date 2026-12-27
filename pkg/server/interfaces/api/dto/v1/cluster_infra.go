@@ -687,6 +687,8 @@ type ClusterRolloutSpec struct {
 // ClusterRolloutInvoker is who started a rollout, without the groups they are in.
 type ClusterRolloutInvoker struct {
 	User string `json:"user"`
+	// Person is who was in the role that User is.
+	Person string `json:"person,omitempty"`
 }
 
 // ClusterRolloutWorkflow is the steps of a rollout.
