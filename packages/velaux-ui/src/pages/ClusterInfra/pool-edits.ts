@@ -15,6 +15,7 @@ import type {
   RequirementStatus,
   SpecChange,
   Stage,
+  WrittenMetric,
   WrittenPool,
   WrittenTemplate,
 } from './types';
@@ -218,6 +219,55 @@ export function atATime(spec: Pick<WrittenPool, 'updateStrategy'>): number | und
 }
 
 export const waits = (spec: Pick<WrittenPool, 'updateStrategy'>) => spec.updateStrategy?.type === 'OnDelete';
+
+export type Size = {
+  auto: boolean;
+  replicas: number;
+  min: number;
+  max: number;
+  targets: Record<'cpu' | 'memory', string>;
+  capacities: Record<'cpu' | 'memory', string>;
+};
+
+export const resources = ['cpu', 'memory'] as const;
+
+// sizeFrom is the size of spec as the form has it. desired is how many clusters there are to be now, for one that becomes fixed.
+export const sizeFrom = (spec?: Pick<WrittenPool, 'replicas' | 'autoscaling'>, desired?: number): Size => {
+  const auto = spec?.autoscaling;
+  const of = (r: 'cpu' | 'memory') => auto?.metrics?.find((m) => m.resource === r);
+  const each = (get: (m?: WrittenMetric) => string) => ({ cpu: get(of('cpu')), memory: get(of('memory')) });
+  return {
+    auto: !!auto,
+    replicas: spec?.replicas ?? desired ?? auto?.minReplicas ?? 1,
+    min: auto?.minReplicas ?? Math.max(1, spec?.replicas || 1),
+    max: auto?.maxReplicas ?? Math.max(3, spec?.replicas || 1),
+    targets: auto ? each((m) => (m ? String(m.target) : '')) : { cpu: '60', memory: '' },
+    capacities: each((m) => m?.memberCapacity || ''),
+  };
+};
+
+// sizeInto is spec with the size in place of its own, and what the form does not show of it kept.
+export function sizeInto(
+  spec: WrittenPool,
+  s: Size,
+  after?: { scaleUpAfter: string; scaleDownAfter: string },
+): WrittenPool {
+  const { replicas: _replicas, autoscaling: was, ...rest } = spec;
+  if (!s.auto) {
+    return { ...rest, replicas: s.replicas };
+  }
+  const metrics = resources
+    .filter((r) => s.targets[r])
+    .map((r): WrittenMetric => {
+      const { memberCapacity: _capacity, ...m } = was?.metrics?.find((x) => x.resource === r) || {
+        type: 'Utilization' as const,
+        resource: r,
+        target: 0,
+      };
+      return { ...m, target: Number(s.targets[r]), ...(s.capacities[r] && { memberCapacity: s.capacities[r].trim() }) };
+    });
+  return { ...rest, autoscaling: { ...was, ...after, minReplicas: s.min, maxReplicas: s.max, metrics } };
+}
 
 // shrinks is whether a pool with the size of next can have fewer clusters than it can now.
 export function shrinks(was: WrittenPool, next: WrittenPool, desired: number): boolean {

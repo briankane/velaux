@@ -2066,6 +2066,8 @@
   "A duration, such as 10m or 1h30m": "时长，例如 10m 或 1h30m",
   "A number, or a percentage such as 25%": "数量或百分比，例如 25%",
   "Remove Clusters After": "移除集群等待时间",
+  "Add Clusters After": "增加集群等待时间",
+  "How long the target has to be exceeded": "需要超过目标值多长时间",
   "Drain Timeout": "排空超时",
   "Deleted after this, even with Applications on it": "超过此时间后将被删除，即使仍有应用",
   "Updates": "更新",

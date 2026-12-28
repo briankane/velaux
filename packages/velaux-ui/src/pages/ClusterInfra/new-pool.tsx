@@ -13,8 +13,18 @@ import { EditDialog, Field, refusal, TextField } from './editing';
 import { namespaceOf, poolLink } from './model';
 import { aliasError, SharedSelect, useChoices } from './parts';
 import { Group, nameError, nameHelp, reading } from './plane-parts';
-import { copied, fromForm, partsForm, poolVariables, setOnly, toForm, unset } from './pool-edits';
-import { SizeDialog, sizeError, SizeFields, sizeFrom, sizeInto } from './pool-size';
+import {
+  copied,
+  fromForm,
+  partsForm,
+  poolVariables,
+  setOnly,
+  sizeFrom,
+  sizeInto,
+  toForm,
+  unset,
+} from './pool-edits';
+import { SizeDialog, sizeError, SizeFields } from './pool-size';
 import { Template } from './pool-template';
 import { asPerson, BlueprintFields, LeaveWarning, may, say } from './setup';
 import type { Person } from './setup';

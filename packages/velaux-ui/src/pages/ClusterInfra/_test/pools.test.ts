@@ -18,6 +18,8 @@ import {
   same,
   shortDuration,
   shrinks,
+  sizeFrom,
+  sizeInto,
   templateChanges,
   toForm,
   unset,
@@ -188,6 +190,17 @@ describe('the size of a pool', () => {
   const auto = (minReplicas: number, maxReplicas: number): WrittenPool => ({
     template,
     autoscaling: { minReplicas, maxReplicas, metrics: [] },
+  });
+  it('keeps how long autoscaling waits where a size does not say', () => {
+    const was: WrittenPool = {
+      ...pool,
+      replicas: undefined,
+      autoscaling: { minReplicas: 1, maxReplicas: 3, metrics: [], scaleUpAfter: '1m0s', scaleDownAfter: '5m0s' },
+    };
+    const size = { ...sizeFrom(was), max: 4 };
+    expect(sizeInto(was, size).autoscaling).to.eql({ ...was.autoscaling, maxReplicas: 4 });
+    const after = { scaleUpAfter: '0s', scaleDownAfter: '10m' };
+    expect(sizeInto(was, size, after).autoscaling).to.eql({ ...was.autoscaling, maxReplicas: 4, ...after });
   });
   it('shrinks where it can come to have fewer clusters', () => {
     expect(shrinks(pool, { ...pool, replicas: 2 }, 3)).to.equal(true);

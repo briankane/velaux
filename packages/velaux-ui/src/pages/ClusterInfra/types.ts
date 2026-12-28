@@ -728,7 +728,13 @@ export interface WrittenTemplate {
 
 export interface WrittenPool {
   replicas?: number;
-  autoscaling?: { minReplicas: number; maxReplicas: number; metrics: WrittenMetric[]; scaleDownAfter?: string };
+  autoscaling?: {
+    minReplicas: number;
+    maxReplicas: number;
+    metrics: WrittenMetric[];
+    scaleUpAfter?: string;
+    scaleDownAfter?: string;
+  };
   drainTimeout?: string;
   updateStrategy?: PoolUpdateStrategy;
   template: WrittenTemplate;

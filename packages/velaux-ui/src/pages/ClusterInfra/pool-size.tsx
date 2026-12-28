@@ -3,37 +3,23 @@ import React, { useState } from 'react';
 
 import { Translation } from '../../components/Translation';
 import { EditDialog, Field, TextField } from './editing';
-import { countOf, isDuration, isQuantity, shortDuration, shrinks, waits } from './pool-edits';
+import {
+  countOf,
+  isDuration,
+  isQuantity,
+  resources,
+  shortDuration,
+  shrinks,
+  sizeFrom,
+  sizeInto,
+  waits,
+} from './pool-edits';
+import type { Size } from './pool-edits';
 import { say } from './setup';
 import { t } from './shared';
-import type { WrittenMetric, WrittenPool } from './types';
+import type { WrittenPool } from './types';
 
-export type Size = {
-  auto: boolean;
-  replicas: number;
-  min: number;
-  max: number;
-  targets: Record<'cpu' | 'memory', string>;
-  capacities: Record<'cpu' | 'memory', string>;
-};
-
-const resources = ['cpu', 'memory'] as const;
 const names = { cpu: 'CPU', memory: 'Memory' };
-
-// sizeFrom is the size of spec as the form has it. desired is how many clusters there are to be now, for one that becomes fixed.
-export const sizeFrom = (spec?: Pick<WrittenPool, 'replicas' | 'autoscaling'>, desired?: number): Size => {
-  const auto = spec?.autoscaling;
-  const of = (r: 'cpu' | 'memory') => auto?.metrics?.find((m) => m.resource === r);
-  const each = (get: (m?: WrittenMetric) => string) => ({ cpu: get(of('cpu')), memory: get(of('memory')) });
-  return {
-    auto: !!auto,
-    replicas: spec?.replicas ?? desired ?? auto?.minReplicas ?? 1,
-    min: auto?.minReplicas ?? Math.max(1, spec?.replicas || 1),
-    max: auto?.maxReplicas ?? Math.max(3, spec?.replicas || 1),
-    targets: auto ? each((m) => (m ? String(m.target) : '')) : { cpu: '60', memory: '' },
-    capacities: each((m) => m?.memberCapacity || ''),
-  };
-};
 
 const targetError = (v: string) => !!v && (!/^\d+$/.test(v) || Number(v) < 1 || Number(v) > 100) && 'From 1 to 100';
 const capacityError = (v: string) => !!v && !isQuantity(v) && 'A quantity, such as 4 or 16Gi';
@@ -52,29 +38,6 @@ export const sizeError = (s: Size): string | undefined => {
     ? 'Check the highlighted fields'
     : undefined;
 };
-
-// sizeInto is spec with the size in place of its own, and what the form does not show of it kept.
-export function sizeInto(spec: WrittenPool, s: Size, scaleDownAfter?: string): WrittenPool {
-  const { replicas: _replicas, autoscaling: was, ...rest } = spec;
-  if (!s.auto) {
-    return { ...rest, replicas: s.replicas };
-  }
-  const metrics = resources
-    .filter((r) => s.targets[r])
-    .map((r): WrittenMetric => {
-      const { memberCapacity: _capacity, ...m } = was?.metrics?.find((x) => x.resource === r) || {
-        type: 'Utilization' as const,
-        resource: r,
-        target: 0,
-      };
-      return { ...m, target: Number(s.targets[r]), ...(s.capacities[r] && { memberCapacity: s.capacities[r].trim() }) };
-    });
-  const after = scaleDownAfter ?? was?.scaleDownAfter;
-  return {
-    ...rest,
-    autoscaling: { minReplicas: s.min, maxReplicas: s.max, metrics, ...(after && { scaleDownAfter: after }) },
-  };
-}
 
 const Percent = (props: { label: string; value: string; error?: string | false; onChange: (v: string) => void }) => (
   <Field label={props.label} error={props.error}>
@@ -165,13 +128,14 @@ export const SizeDialog = (props: {
 }) => {
   const { spec, now, mayDelete } = props;
   const [size, setSize] = useState(sizeFrom(spec, now?.desired));
+  const [upAfter, setUpAfter] = useState(shortDuration(spec.autoscaling?.scaleUpAfter) || '30s');
   const [after, setAfter] = useState(shortDuration(spec.autoscaling?.scaleDownAfter) || '10m');
   const [drain, setDrain] = useState(shortDuration(spec.drainTimeout) || '5m');
   const [replaces, setReplaces] = useState(!waits(spec));
   const [surge, setSurge] = useState(String(spec.updateStrategy?.maxSurge ?? 1));
   const [unavailable, setUnavailable] = useState(String(spec.updateStrategy?.maxUnavailable ?? 0));
   const next: WrittenPool = {
-    ...sizeInto(spec, size, after.trim()),
+    ...sizeInto(spec, size, { scaleUpAfter: upAfter.trim(), scaleDownAfter: after.trim() }),
     drainTimeout: drain.trim(),
     updateStrategy: {
       ...spec.updateStrategy,
@@ -182,7 +146,7 @@ export const SizeDialog = (props: {
   };
   const wrong =
     sizeError(size) ||
-    ((size.auto && durationError(after)) || durationError(drain) || countError(surge) || countError(unavailable)
+    ((size.auto && (durationError(upAfter) || durationError(after))) || durationError(drain) || countError(surge) || countError(unavailable)
       ? 'Check the highlighted fields'
       : undefined);
   const smaller = !!now && !wrong && shrinks(spec, next, now.desired);
@@ -199,7 +163,16 @@ export const SizeDialog = (props: {
     >
       <SizeFields full of={size} onChange={setSize} />
       {size.auto && (
-        <TextField label="Remove Clusters After" value={after} error={durationError(after)} onChange={setAfter} />
+        <>
+          <TextField
+            label="Add Clusters After"
+            value={upAfter}
+            error={durationError(upAfter)}
+            help={t('How long the target has to be exceeded')}
+            onChange={setUpAfter}
+          />
+          <TextField label="Remove Clusters After" value={after} error={durationError(after)} onChange={setAfter} />
+        </>
       )}
       <TextField
         label="Drain Timeout"
