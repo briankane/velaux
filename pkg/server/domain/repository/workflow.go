@@ -437,6 +437,59 @@ func SyncEnvPlacements(ctx context.Context, kubeClient client.Client, ds datasto
 	return errors.Join(errs...)
 }
 
+// PlaceEnvApps brings every app bound to env in line with its targets, each from those it was last placed on. One that
+// fails keeps its old record, so the next call tries it again. An env with no targets changes nothing, and is not
+// recorded: a cluster that is away for a moment is not a new one when it comes back.
+func PlaceEnvApps(ctx context.Context, kubeClient client.Client, ds datastore.DataStore, env *model.Env) error {
+	if len(env.Targets) == 0 {
+		return nil
+	}
+	bindings, err := ListEnvBindings(ctx, ds, EnvListOption{EnvName: env.Name})
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, b := range bindings {
+		if _, removed, added := utils.ThreeWaySliceCompare(b.PlacedTargets, env.Targets); len(removed) == 0 && len(added) == 0 {
+			continue
+		}
+		if err := placeApp(ctx, kubeClient, ds, env, b); err != nil {
+			errs = append(errs, fmt.Errorf("app %s: %w", b.AppPrimaryKey, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func placeApp(ctx context.Context, kubeClient client.Client, ds datastore.DataStore, env *model.Env, b *model.EnvBinding) error {
+	app := &model.Application{Name: b.AppPrimaryKey}
+	if err := ds.Get(ctx, app); err != nil {
+		if errors.Is(err, datastore.ErrRecordNotExist) {
+			return nil
+		}
+		return err
+	}
+	if app.FromCluster() {
+		return nil
+	}
+	previous := b.PlacedTargets
+	if len(previous) == 0 {
+		placed, err := ds.Count(ctx, &model.ApplicationPolicy{AppPrimaryKey: app.PrimaryKey(), EnvName: env.Name}, &datastore.FilterOptions{
+			In: []datastore.InQueryOption{{Key: "type", Values: []string{v1alpha1.TopologyPolicyType, v1alpha1.EnvBindingPolicyType}}}})
+		if err != nil {
+			return err
+		}
+		if placed > 0 {
+			// Its binding is older than the record, and a target it has no step for may be one somebody took out.
+			previous = env.Targets
+		}
+	}
+	if err := SyncEnvPlacement(ctx, kubeClient, ds, app, env, previous); err != nil {
+		return err
+	}
+	b.PlacedTargets = env.Targets
+	return ds.Put(ctx, b)
+}
+
 // updateEnvWorkflow keeps the workflow's own steps and brings its delivery target steps in line with env's targets.
 func updateEnvWorkflow(ctx context.Context, kubeClient client.Client, ds datastore.DataStore, app *model.Application, env *model.Env, workflow *model.Workflow, existPolicies []datastore.Entity) error {
 	envSteps, policies, err := GenEnvWorkflowStepsAndPolicies(ctx, kubeClient, ds, env, app)

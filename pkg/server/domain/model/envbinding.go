@@ -29,6 +29,8 @@ type EnvBinding struct {
 	AppDeployName   string           `json:"appDeployName"`
 	Name            string           `json:"name" gorm:"primaryKey"`
 	ComponentsPatch []ComponentPatch `json:"componentsPatchs" gorm:"serializer:json"`
+	// PlacedTargets are the env's targets when the app's workflow was last brought in line with them.
+	PlacedTargets []string `json:"placedTargets,omitempty" gorm:"serializer:json"`
 }
 
 // ComponentPatch Define differential patches for components in the environment.

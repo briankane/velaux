@@ -39,9 +39,10 @@ func InitEvent() []interface{} {
 	application := &sync.ApplicationSync{
 		Queue: workqueue.NewTypedRateLimitingQueue(workqueue.DefaultTypedControllerRateLimiter[*v1beta1.Application]()),
 	}
+	placement := &sync.PlacementSync{}
 	collect := &collect.InfoCalculateCronJob{}
-	workers = append(workers, application, collect)
-	return []interface{}{application, collect}
+	workers = append(workers, application, placement, collect)
+	return []interface{}{application, placement, collect}
 }
 
 // StartEventWorker start all event worker

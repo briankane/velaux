@@ -272,6 +272,10 @@ func (p *envServiceImpl) updateTenantEnv(ctx context.Context, env *model.Env, cl
 	if err := p.Store.Get(ctx, env); err != nil {
 		return nil, err
 	}
+	if err := repository.PlaceEnvApps(ctx, p.KubeClient, p.Store, env); err != nil {
+		// The env is written, and the watch on Projects tries these again.
+		klog.ErrorS(err, "Bringing apps in line with their environment's clusters", "env", env.Name)
+	}
 	targets, err := repository.ListTarget(ctx, p.Store, env.Project, nil)
 	if err != nil {
 		return nil, err
