@@ -952,7 +952,9 @@ func (w *workflowServiceImpl) ResumeWorkflow(ctx context.Context, appModel *mode
 		return err
 	}
 
-	return operation.ResumeWorkflow(ctx, w.KubeClient, oamApp, stepName)
+	return w.control(ctx, oamApp, operation.WorkflowResume, stepName, func() error {
+		return operation.ResumeWorkflow(ctx, w.KubeClient, oamApp, stepName)
+	})
 }
 
 // TerminateWorkflow ends the environment's run whatever it is doing, waiting
@@ -967,7 +969,9 @@ func (w *workflowServiceImpl) TerminateWorkflow(ctx context.Context, appModel *m
 	if status == nil || status.Terminated || status.Finished {
 		return bcode.ErrWorkflowNotTerminable
 	}
-	return operation.TerminateWorkflow(ctx, w.KubeClient, oamApp)
+	return w.control(ctx, oamApp, operation.WorkflowTerminate, "", func() error {
+		return operation.TerminateWorkflow(ctx, w.KubeClient, oamApp)
+	})
 }
 
 func (w *workflowServiceImpl) RollbackRecord(ctx context.Context, appModel *model.Application, workflow *model.Workflow, recordName, revisionVersion string) (*apisv1.WorkflowRecordBase, error) {
