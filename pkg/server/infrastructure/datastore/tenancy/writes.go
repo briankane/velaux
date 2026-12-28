@@ -104,6 +104,9 @@ func (s *Store) writer(ctx context.Context) (c client.Client, person bool, err e
 		return s.Client, false, nil
 	}
 	groups, _ := utils.OwnGroupsFrom(ctx)
+	if utils.ActsAsAdmin(ctx) {
+		groups = append(slices.Clone(groups), utils.UXAdminGroup)
+	}
 	c, err = s.person(user, groups)
 	return c, true, err
 }

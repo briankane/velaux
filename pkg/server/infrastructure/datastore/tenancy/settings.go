@@ -40,7 +40,7 @@ import (
 )
 
 // A Tenant is administered as the person: VelaUX reads it, asks the hub what the person may change, and writes as
-// them, so the hub's admission decides every change.
+// them, so the hub's admission decides every change. A platform admin's groups hold VelaUX's admin group.
 
 // ErrNotReached is a Tenant the person is in no part of.
 var ErrNotReached = errors.New("tenant not found")

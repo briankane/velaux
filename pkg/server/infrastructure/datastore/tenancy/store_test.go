@@ -405,6 +405,20 @@ func TestTheHubDecidesAsThePerson(t *testing.T) {
 	require.Equal(t, before.Spec.Environments, theProject(t, c, "shop").Spec.Environments)
 }
 
+func TestAPlatformAdminsProjectsAreWrittenInTheAdminGroup(t *testing.T) {
+	ctx, c, s := migrated(t)
+	var got []string
+	s.As = func(_ string, groups []string) (client.Client, error) {
+		got = groups
+		return c, nil
+	}
+	ctx = utils.WithOwnGroups(ctx, []string{"leads"})
+	require.NoError(t, s.Add(ctx, &model.Project{Name: "one"}))
+	require.Equal(t, []string{"leads"}, got)
+	require.NoError(t, s.Add(utils.WithUserRole(ctx, []string{model.RoleAdmin}), &model.Project{Name: "two"}))
+	require.Equal(t, []string{"leads", utils.UXAdminGroup}, got)
+}
+
 func TestNamesSharedByTenantsStayApart(t *testing.T) {
 	ctx, c, s := migrated(t)
 	later := metav1.Now()

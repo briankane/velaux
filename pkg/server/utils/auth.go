@@ -19,6 +19,7 @@ package utils
 import (
 	"context"
 	"net/http"
+	"slices"
 
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apiserver/pkg/authentication/user"
@@ -77,13 +78,9 @@ func ContextWithUserInfo(ctx context.Context) context.Context {
 	}
 	userInfo := &user.DefaultInfo{Name: username}
 	roles, _ := UserRoleFrom(ctx)
-	admin := false
-	for _, role := range roles {
-		admin = admin || role == model.RoleAdmin
-	}
 	project, _ := ProjectFrom(ctx)
 	switch {
-	case admin && (project == "" || features.APIServerFeatureGate.Enabled(features.APIServerEnableAdminImpersonation)):
+	case ActsAsAdmin(ctx):
 		userInfo.Groups = []string{UXAdminGroup}
 	case project != "":
 		if own, ok := OwnGroupsFrom(ctx); ok {
@@ -98,6 +95,15 @@ func ContextWithUserInfo(ctx context.Context) context.Context {
 		}
 	}
 	return request.WithUser(ctx, userInfo)
+}
+
+// ActsAsAdmin reports whether the call on ctx is made in UXAdminGroup: a platform admin's is, except in a project while
+// EnableAdminImpersonation is off.
+func ActsAsAdmin(ctx context.Context) bool {
+	roles, _ := UserRoleFrom(ctx)
+	project, _ := ProjectFrom(ctx)
+	return slices.Contains(roles, model.RoleAdmin) &&
+		(project == "" || features.APIServerFeatureGate.Enabled(features.APIServerEnableAdminImpersonation))
 }
 
 // SetUsernameAndProjectInRequestContext records the requesting user on the request context, as
