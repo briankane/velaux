@@ -45,6 +45,7 @@ import (
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/common"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/condition"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	velatypes "github.com/oam-dev/kubevela/apis/types"
 	"github.com/oam-dev/kubevela/pkg/appfile"
@@ -999,6 +1000,13 @@ func (c *applicationServiceImpl) Deploy(ctx context.Context, app *model.Applicat
 	if err != nil {
 		return nil, err
 	}
+	env, err := c.EnvService.GetEnv(ctx, workflow.EnvName)
+	if err != nil {
+		return nil, err
+	}
+	if len(env.Targets) == 0 && !placed(oamApp) {
+		return nil, bcode.ErrEnvNoTargets
+	}
 
 	// step2: check and create application revision
 	if !req.Force {
@@ -1264,6 +1272,17 @@ func (c *applicationServiceImpl) renderOAMApplication(ctx context.Context, appMo
 		application.Spec.Workflow = applicationWorkflowSpec(workflow)
 	}
 	return application, nil
+}
+
+// placed reports whether an Application says where it goes: KubeVela deploys one with no topology or env-binding
+// policy to the hub.
+func placed(app *v1beta1.Application) bool {
+	for _, p := range app.Spec.Policies {
+		if p.Type == v1alpha1.TopologyPolicyType || p.Type == v1alpha1.EnvBindingPolicyType {
+			return true
+		}
+	}
+	return false
 }
 
 // applicationWorkflowSpec is the workflow an Application runs: a ref to a
