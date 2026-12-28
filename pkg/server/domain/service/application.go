@@ -994,19 +994,32 @@ func (c *applicationServiceImpl) Deploy(ctx context.Context, app *model.Applicat
 	if err != nil {
 		return nil, err
 	}
-	configByte, _ := yaml.Marshal(oamApp)
-
 	workflow, err := c.WorkflowService.GetWorkflow(ctx, app, oamApp.Annotations[oam.AnnotationWorkflowName])
 	if err != nil {
 		return nil, err
 	}
-	env, err := c.EnvService.GetEnv(ctx, workflow.EnvName)
-	if err != nil {
-		return nil, err
+	// An app from the cluster deploys where its own spec says; any other goes to its env's targets, never to the hub
+	// by default.
+	if !app.FromCluster() && !placed(oamApp) {
+		env, err := c.EnvService.GetEnv(ctx, workflow.EnvName)
+		if err != nil {
+			return nil, err
+		}
+		if len(env.Targets) == 0 {
+			return nil, bcode.ErrEnvNoTargets
+		}
+		// The env's workflow was made before it had targets.
+		if err := repository.UpdateEnvWorkflow(ctx, c.KubeClient, c.Store, app, env); err != nil {
+			return nil, err
+		}
+		if oamApp, err = c.renderOAMApplication(ctx, app, req.WorkflowName, "", version); err != nil {
+			return nil, err
+		}
+		if !placed(oamApp) {
+			return nil, bcode.ErrAppNotPlaced
+		}
 	}
-	if len(env.Targets) == 0 && !placed(oamApp) {
-		return nil, bcode.ErrEnvNoTargets
-	}
+	configByte, _ := yaml.Marshal(oamApp)
 
 	// step2: check and create application revision
 	if !req.Force {

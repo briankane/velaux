@@ -198,7 +198,7 @@ var _ = Describe("Test application service function", Ordered, func() {
 		Expect(appService.DeleteApplication(ctx, appModel)).Should(BeNil())
 	})
 
-	It("Test deploying to an environment with no targets is refused, not sent to the hub", func() {
+	It("Test deploying to an environment with no targets is refused, not sent to the hub, and its targets are deployed to once it has some", func() {
 		ctx := context.TODO()
 		_, err := projectService.CreateProject(ctx, v1.CreateProjectRequest{Name: "no-targets"})
 		Expect(err).Should(BeNil())
@@ -219,8 +219,27 @@ var _ = Describe("Test application service function", Ordered, func() {
 		err = k8sClient.Get(ctx, ktypes.NamespacedName{Namespace: "no-targets-ns", Name: "nowhere-app"}, &app)
 		Expect(apierrors.IsNotFound(err)).Should(BeTrue(), "nothing is applied")
 
+		By("a target the env gains without its workflows being regenerated is deployed to")
+		_, err = targetService.CreateTarget(ctx, v1.CreateTargetRequest{
+			Name: "no-targets-target", Project: "no-targets", Cluster: &v1.ClusterTarget{ClusterName: "local", Namespace: namespace1}})
+		Expect(err).Should(BeNil())
+		env := &model.Env{Name: "no-targets-env"}
+		Expect(appService.Store.Get(ctx, env)).Should(BeNil())
+		env.Targets = []string{"no-targets-target"}
+		Expect(appService.Store.Put(ctx, env)).Should(BeNil())
+		_, err = appService.Deploy(ctx, appModel, v1.ApplicationDeployRequest{WorkflowName: repository.ConvertWorkflowName("no-targets-env")})
+		Expect(err).Should(BeNil())
+		Expect(k8sClient.Get(ctx, ktypes.NamespacedName{Namespace: "no-targets-ns", Name: "nowhere-app"}, &app)).Should(Succeed())
+		Expect(app.Spec.Policies).Should(ContainElement(HaveField("Name", "no-targets-target")))
+		Expect(app.Spec.Workflow.Steps).Should(ContainElement(HaveField("Name", "no-targets-target")))
+
+		Expect(k8sClient.Delete(ctx, &app)).Should(Succeed())
+		Eventually(func() bool {
+			return apierrors.IsNotFound(k8sClient.Get(ctx, ktypes.NamespacedName{Namespace: "no-targets-ns", Name: "nowhere-app"}, &app))
+		}).WithTimeout(10 * time.Second).Should(BeTrue())
 		Expect(appService.DeleteApplication(ctx, appModel)).Should(BeNil())
 		Expect(envService.DeleteEnv(ctx, "no-targets-env")).Should(BeNil())
+		Expect(targetService.DeleteTarget(ctx, "no-targets-target")).Should(BeNil())
 		Expect(projectService.DeleteProject(ctx, "no-targets")).Should(BeNil())
 	})
 
