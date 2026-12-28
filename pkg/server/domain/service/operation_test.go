@@ -40,6 +40,7 @@ import (
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/common"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
+	accesspeople "github.com/oam-dev/kubevela/pkg/access/people"
 	oamoperation "github.com/oam-dev/kubevela/pkg/oam/operation"
 	common2 "github.com/oam-dev/kubevela/pkg/utils/common"
 	workflowoperation "github.com/oam-dev/kubevela/pkg/workflow/operation"
@@ -171,6 +172,11 @@ func operationsHub(t *testing.T, rbac RBACService, projects []string, objs ...cl
 				made.By = who
 				if err := workflowoperation.Check(was, made, &oamoperation.Assessment{Repeatable: h.repeatable}); err != nil {
 					return denied("status.request: Forbidden: "+err.Error(), oamoperation.Causes(err)...)
+				}
+				if made.Action == v2alpha1.OperationActionApprove {
+					if err := workflowoperation.CheckApprover(was, made, accesspeople.Links{}); err != nil {
+						return denied("status.request: Forbidden: " + err.Error())
+					}
 				}
 				return c.SubResource(sub).Patch(ctx, obj, patch, opts...)
 			},
