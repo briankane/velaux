@@ -414,22 +414,27 @@ func SyncEnvPlacement(ctx context.Context, kubeClient client.Client, ds datastor
 	return updateEnvWorkflow(ctx, kubeClient, ds, app, &wanted, workflow, existPolicies)
 }
 
-// SyncEnvPlacements runs SyncEnvPlacement for every app bound to env.
+// SyncEnvPlacements runs SyncEnvPlacement for every app bound to env, carrying on past one that fails. A binding whose
+// app is gone is skipped.
 func SyncEnvPlacements(ctx context.Context, kubeClient client.Client, ds datastore.DataStore, env *model.Env, previous []string) error {
 	bindings, err := ds.List(ctx, &model.EnvBinding{Name: env.Name}, nil)
 	if err != nil {
 		return err
 	}
+	var errs []error
 	for _, b := range bindings {
 		app := &model.Application{Name: b.(*model.EnvBinding).AppPrimaryKey}
 		if err := ds.Get(ctx, app); err != nil {
-			return err
+			if !errors.Is(err, datastore.ErrRecordNotExist) {
+				errs = append(errs, fmt.Errorf("app %s: %w", app.Name, err))
+			}
+			continue
 		}
 		if err := SyncEnvPlacement(ctx, kubeClient, ds, app, env, previous); err != nil {
-			return fmt.Errorf("app %s: %w", app.Name, err)
+			errs = append(errs, fmt.Errorf("app %s: %w", app.Name, err))
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // updateEnvWorkflow keeps the workflow's own steps and brings its delivery target steps in line with env's targets.

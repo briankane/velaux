@@ -235,11 +235,12 @@ func (p *envServiceImpl) UpdateEnv(ctx context.Context, name string, req apisv1.
 		return p.updateTenantEnv(ctx, env, req.Clusters)
 	}
 
-	// create namespace at first
-	if err := p.Store.Put(ctx, env); err != nil {
+	// The apps' workflows follow the targets before they are stored, so an edit that fails here can be tried again.
+	if err := repository.SyncEnvPlacements(ctx, p.KubeClient, p.Store, env, previous); err != nil {
 		return nil, err
 	}
-	if err := repository.SyncEnvPlacements(ctx, p.KubeClient, p.Store, env, previous); err != nil {
+	// create namespace at first
+	if err := p.Store.Put(ctx, env); err != nil {
 		return nil, err
 	}
 

@@ -223,8 +223,13 @@ var _ = Describe("Test application service function", Ordered, func() {
 		wf.Steps = slices.DeleteFunc(wf.Steps, func(s model.WorkflowStep) bool { return s.Name == "grows-c" })
 		Expect(appService.Store.Put(ctx, wf)).Should(BeNil())
 
+		By("a binding left by an app that is gone does not stop the others")
+		orphan := &model.EnvBinding{AppPrimaryKey: "gone-app", Name: "grows-env"}
+		Expect(appService.Store.Add(ctx, orphan)).Should(BeNil())
+
 		_, err = envService.UpdateEnv(ctx, "grows-env", v1.UpdateEnvRequest{Targets: []string{"grows-a", "grows-c", "grows-b"}})
 		Expect(err).Should(BeNil())
+		Expect(appService.Store.Delete(ctx, orphan)).Should(BeNil())
 		app, err := appService.renderOAMApplication(ctx, appModel, "", "grows-env", "")
 		Expect(err).Should(BeNil())
 		Expect(app.Spec.Policies).Should(ContainElement(HaveField("Name", "grows-b")))
