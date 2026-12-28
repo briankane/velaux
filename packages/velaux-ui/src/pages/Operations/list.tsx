@@ -7,7 +7,7 @@ import { Translation } from '../../components/Translation';
 import i18n from '../../i18n';
 import { inside, keyOf, rowsOf } from './fold';
 import type { Folded, Inside } from './fold';
-import { ago, environmentOf, operationLink, person, state, targetName, took, workflowState } from './model';
+import { ago, asker, environmentOf, operationLink, state, targetName, took, workflowState } from './model';
 import type { Operation } from './types';
 import './index.less';
 
@@ -133,7 +133,7 @@ export const OperationList = (props: { rows: Folded[]; showApplication?: boolean
                 )}
               </span>
             </span>
-            <span>{person(op.spec.invoker?.user)}</span>
+            <span>{asker(op.spec.invoker)}</span>
           </div>
         </div>
       );

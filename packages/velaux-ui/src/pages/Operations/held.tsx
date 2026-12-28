@@ -66,6 +66,7 @@ export const whyNotApprove = (op: Operation): string | undefined => {
   }
   switch (op.you) {
     case op.spec.invoker?.user:
+    case op.spec.invoker?.person:
       return 'You started this, so somebody else must approve it.';
     case op.spec.migration?.changedBy:
       return 'You changed the type, so somebody else must approve it.';

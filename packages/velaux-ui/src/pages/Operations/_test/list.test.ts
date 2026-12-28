@@ -120,3 +120,15 @@ describe('the page of an Operation', () => {
     expect(failed({})).to.contain("VelaUX couldn't be reached.|Try Again");
   });
 });
+
+it('the history of an Operation names the people who acted in a role', () => {
+  const role = 'system:serviceaccount:vela-system:vela-role-clusters-full';
+  const op = operation({
+    spec: { invoker: { user: role, person: 'sam' } },
+    status: { attempts: [{ action: 'restart', by: role, person: 'kit', startTime: '2026-12-23T11:00:00Z' }] },
+  });
+  const said = text(markup(React.createElement(History, { op })));
+  expect(said).to.match(/kit in role clusters-full\W+restarted it/);
+  expect(said).to.match(/sam in role clusters-full\W+created it/);
+  expect(said).not.to.contain('KubeVela');
+});

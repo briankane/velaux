@@ -96,6 +96,8 @@ export interface OperationWorkflow {
 export interface OperationAttempt {
   action: OperationAction;
   by?: string;
+  // person is who was in the role that by is, where it is one.
+  person?: string;
   cluster?: string;
   step?: string;
   failedOnly?: boolean;
@@ -122,7 +124,8 @@ export interface Operation {
   spec: {
     template: string;
     target?: { kind: TargetKind; name: string; application?: string; tenant?: string };
-    invoker?: { user: string };
+    // person is who was in the role that user is, where it is one.
+    invoker?: { user: string; person?: string };
     clusters: string[];
     migration?: { from: string; to: string; revision: string; changedBy?: string };
     // removal is set where it removes its target.

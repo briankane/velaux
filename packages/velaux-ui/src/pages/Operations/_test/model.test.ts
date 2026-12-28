@@ -6,6 +6,7 @@ import {
   duration,
   going,
   operationLink,
+  asker,
   person,
   state,
   templateOf,
@@ -128,4 +129,14 @@ it("person reads KubeVela's own account as KubeVela", () => {
   expect(person('system:serviceaccount:vela-system:kubevela-vela-core')).to.equal('KubeVela');
   expect(person('niamh')).to.equal('niamh');
   expect(person(undefined)).to.equal('-');
+});
+
+it('asker names whoever is behind a role, and never takes a role for KubeVela', () => {
+  const role = 'system:serviceaccount:vela-system:vela-role-clusters-full';
+  expect(asker({ user: role, person: 'sam' })).to.equal('sam in role clusters-full');
+  expect(asker({ user: role })).to.equal('role clusters-full');
+  expect(asker({ user: 'system:serviceaccount:acme-api:vela-role-on-call', person: 'sam' })).to.equal('sam in role on-call');
+  expect(asker({ user: 'system:serviceaccount:vela-system:kubevela-vela-core' })).to.equal('KubeVela');
+  expect(asker({ user: 'niamh' })).to.equal('niamh');
+  expect(asker(undefined)).to.equal('-');
 });

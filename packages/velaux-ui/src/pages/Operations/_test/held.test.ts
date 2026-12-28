@@ -111,6 +111,9 @@ describe('why somebody may not approve', () => {
     );
   it('is in words to them where it is about them', () => {
     expect(refused({}, {}, 'niamh')).to.contain('You started this');
+    expect(refused({}, { invoker: { user: 'system:serviceaccount:payments:vela-role-on-call', person: 'oisin' } })).to.contain(
+      'You started this'
+    );
     expect(refused({}, {}, 'conor')).to.contain('You have approved this');
     expect(refused({ restartedBy: 'oisin' })).to.contain('You restarted this');
     expect(refused({}, { migration: { from: 'a', to: 'b', revision: 'r', changedBy: 'oisin' } })).to.contain(

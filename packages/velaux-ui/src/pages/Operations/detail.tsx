@@ -15,6 +15,7 @@ import { StepGraph } from './graph';
 import { holding } from './held';
 import {
   ago,
+  asker,
   attemptTitle,
   begun,
   environmentOf,
@@ -66,7 +67,7 @@ export const History = ({ op }: { op: Operation }) => {
       : []),
     ...[...(op.status.attempts || [])].reverse().map((a) => ({
       time: a.startTime,
-      who: person(a.by),
+      who: asker({ user: a.by, person: a.person }),
       what: a.refused ? `asked to ${a.action} it` : verbs[a.action],
       more: [
         a.step && `${a.only ? 'just' : 'from'} ${attemptTitle(op, a.step)}`,
@@ -80,7 +81,7 @@ export const History = ({ op }: { op: Operation }) => {
     })),
     {
       time: op.metadata.creationTimestamp,
-      who: person(op.spec.invoker?.user),
+      who: asker(op.spec.invoker),
       what: begun(op) ? 'started it' : 'created it',
       more: because(op),
       refused: undefined,
@@ -160,7 +161,7 @@ const Facts = ({ op }: { op: Operation }) => (
     )}
     <Fact label={begun(op) ? 'Started' : 'Created'}>
       {ago((begun(op) && op.status.startTime) || op.metadata.creationTimestamp)} <Translation>by</Translation>{' '}
-      {person(op.spec.invoker?.user)}
+      {asker(op.spec.invoker)}
     </Fact>
     {op.status.completionTime && <Fact label="Took">{took(op.status.startTime, op.status.completionTime)}</Fact>}
     {parentOf(op) && (
