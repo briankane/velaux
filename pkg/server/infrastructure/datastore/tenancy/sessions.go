@@ -297,8 +297,8 @@ func (s *Sessions) keep(user string, o Session) {
 }
 
 // Open are the person's sessions in the project's namespaces, open or waiting for approval, and one over the whole hub, which
-// counts wherever they are. One that was waiting is
-// read again: approved, its token is opened; denied or lapsed, it is dropped.
+// counts wherever they are. Each is read again, since it may be answered, ended or deleted elsewhere: one that was waiting
+// and is approved has its token opened; one no longer open or waiting is dropped.
 func (s *Sessions) Open(ctx context.Context, user, project string) ([]Session, error) {
 	nss, err := s.namespaces(ctx, project)
 	if err != nil {
@@ -315,34 +315,50 @@ func (s *Sessions) Open(ctx context.Context, user, project string) ([]Session, e
 		if !ok {
 			continue
 		}
-		if o.Phase == accessv1alpha1.SessionPending {
-			var sess accessv1alpha1.AccessSession
-			if err := s.Client.Get(ctx, client.ObjectKey{Namespace: ns, Name: o.Name}, &sess); err != nil {
-				return nil, client.IgnoreNotFound(err)
-			}
-			o.Phase, o.Message = sess.Status.Phase, sess.Status.Message
-			switch sess.Status.Phase {
-			case accessv1alpha1.SessionPending:
-			case accessv1alpha1.SessionOpen:
+		var sess accessv1alpha1.AccessSession
+		if err := s.Client.Get(ctx, client.ObjectKey{Namespace: ns, Name: o.Name}, &sess); client.IgnoreNotFound(err) != nil {
+			return nil, err
+		}
+		was := o.Phase
+		// One that is not found has no phase.
+		o.Phase, o.Message = sess.Status.Phase, sess.Status.Message
+		switch sess.Status.Phase {
+		case accessv1alpha1.SessionPending:
+		case accessv1alpha1.SessionOpen:
+			if was == accessv1alpha1.SessionPending {
 				if o.token, err = sessions.Open(o.public, o.private, sess.Status.SealedToken); err != nil {
 					return nil, err
 				}
 				o.ExpiresAt = sess.Status.ExpiresAt.Time
 				s.keep(user, o)
-			default:
-				s.drop(user, ns)
-				continue
 			}
+		default:
+			s.drop(user, o)
+			continue
 		}
 		out = append(out, o)
 	}
 	return out, nil
 }
 
-func (s *Sessions) drop(user, ns string) {
+// drop forgets o, and not a newer session in its place.
+func (s *Sessions) drop(user string, o Session) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.open[user], ns)
+	if s.open[user][o.Namespace].Name == o.Name {
+		delete(s.open[user], o.Namespace)
+	}
+}
+
+// Refused drops the person's session that holds token, which the hub no longer takes.
+func (s *Sessions) Refused(user, token string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for ns, o := range s.open[user] {
+		if o.token != "" && o.token == token {
+			delete(s.open[user], ns)
+		}
+	}
 }
 
 func (s *Sessions) session(user, ns string) (Session, bool) {
@@ -398,7 +414,7 @@ func (s *Sessions) End(ctx context.Context, user string, groups []string, projec
 		} else if client.IgnoreNotFound(err) != nil {
 			return err
 		}
-		s.drop(user, o.Namespace)
+		s.drop(user, o)
 	}
 	return nil
 }

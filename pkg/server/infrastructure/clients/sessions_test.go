@@ -18,8 +18,10 @@ package clients
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -101,6 +103,67 @@ func TestASessionOverTheHubIsForClusters(t *testing.T) {
 		require.NoError(t, err)
 		res.Body.Close()
 		require.Equal(t, want, auth, path)
+	}
+}
+
+// The hub revokes a session's token when it is ended, revoked or deleted, wherever that was done.
+func TestACallWhoseSessionIsGoneIsMadeAsThePerson(t *testing.T) {
+	prev, prevHub, prevRefused := SessionToken, HubSessionToken, SessionRefused
+	t.Cleanup(func() { SessionToken, HubSessionToken, SessionRefused = prev, prevHub, prevRefused })
+	const operations = "/apis/core.oam.dev/v2alpha1/namespaces/vela-system/operations"
+	const proxied = "/apis/cluster.core.oam.dev/v1alpha1/clustergateways/eu/proxy/api/v1/pods"
+	for name, tc := range map[string]struct {
+		path       string
+		revoked    bool
+		unreplayed bool
+		status     int
+		calls      []string
+		dropped    bool
+	}{
+		"on the hub":                       {path: operations, revoked: true, status: 200, calls: []string{"session {}", "sam {}"}, dropped: true},
+		"on a cluster":                     {path: proxied, revoked: true, status: 200, calls: []string{"session {}", "sam {}"}, dropped: true},
+		"the cluster refuses, not the hub": {path: proxied, status: 401, calls: []string{"session {}"}},
+		"a body that cannot be sent again": {path: operations, revoked: true, unreplayed: true, status: 401, calls: []string{"session {}"}, dropped: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var calls []string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				session := r.Header.Get("Authorization") == "Bearer hub"
+				if r.URL.Path == "/version" {
+					if session && tc.revoked {
+						w.WriteHeader(http.StatusUnauthorized)
+					}
+					return
+				}
+				body, _ := io.ReadAll(r.Body)
+				if session {
+					calls = append(calls, "session "+string(body))
+					w.WriteHeader(http.StatusUnauthorized)
+					return
+				}
+				calls = append(calls, r.Header.Get("Impersonate-User")+" "+string(body))
+			}))
+			defer srv.Close()
+			dropped := false
+			SessionToken = nil
+			HubSessionToken = func(string) (string, bool) { return "hub", !dropped }
+			SessionRefused = func(u, token string) { dropped = u == "sam" && token == "hub" }
+			rt := withSessions(&rest.Config{Host: srv.URL})(roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				r = r.Clone(r.Context())
+				r.Header.Set("Impersonate-User", "sam")
+				return http.DefaultTransport.RoundTrip(r)
+			}))
+			req, _ := http.NewRequestWithContext(request.WithUser(context.Background(), &user.DefaultInfo{Name: "sam"}), http.MethodPost, srv.URL+tc.path, strings.NewReader("{}"))
+			if tc.unreplayed {
+				req.GetBody = nil
+			}
+			res, err := rt.RoundTrip(req)
+			require.NoError(t, err)
+			res.Body.Close()
+			require.Equal(t, tc.status, res.StatusCode)
+			require.Equal(t, tc.calls, calls)
+			require.Equal(t, tc.dropped, dropped)
+		})
 	}
 }
 

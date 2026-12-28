@@ -24,6 +24,7 @@ import (
 	"time"
 
 	authorizationv1 "k8s.io/api/authorization/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
@@ -45,6 +46,8 @@ type Asker struct {
 	TTL time.Duration
 	// Token is the person's open session in a namespace, whose role's rules are theirs there.
 	Token func(user, namespace string) (string, bool)
+	// Refused drops the person's session whose token the hub no longer takes.
+	Refused func(user, token string)
 
 	mu    sync.Mutex
 	cache map[string]answer
@@ -59,14 +62,21 @@ func (a *Asker) rules(ctx context.Context, user string, groups []string, ns stri
 	if a.Rules != nil {
 		return a.Rules(ctx, user, groups, ns)
 	}
-	var cfg *rest.Config
 	if tok, ok := a.token(user, ns); ok {
-		cfg = AsToken(a.Config, tok)
-	} else {
-		cfg = rest.CopyConfig(a.Config)
-		cfg.WrapTransport = nil
-		cfg.Impersonate = rest.ImpersonationConfig{UserName: user, Groups: append(append([]string{}, groups...), "system:authenticated")}
+		rules, err := reviewRules(ctx, AsToken(a.Config, tok), ns)
+		if !apierrors.IsUnauthorized(err) || a.Refused == nil {
+			return rules, err
+		}
+		a.Refused(user, tok)
 	}
+	cfg := rest.CopyConfig(a.Config)
+	cfg.WrapTransport = nil
+	cfg.Impersonate = rest.ImpersonationConfig{UserName: user, Groups: append(append([]string{}, groups...), "system:authenticated")}
+	return reviewRules(ctx, cfg, ns)
+}
+
+// reviewRules is what whoever cfg signs in as may do in the namespace.
+func reviewRules(ctx context.Context, cfg *rest.Config, ns string) ([]authorizationv1.ResourceRule, error) {
 	cs, err := kubernetes.NewForConfig(cfg)
 	if err != nil {
 		return nil, err

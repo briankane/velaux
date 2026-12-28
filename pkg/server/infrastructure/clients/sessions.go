@@ -33,10 +33,13 @@ var SessionToken func(user, namespace string) (string, bool)
 // HubSessionToken is the person's open session token over the whole hub, for clusters and the operations on them.
 var HubSessionToken func(user string) (string, bool)
 
+// SessionRefused drops the person's session whose token the hub no longer takes.
+var SessionRefused func(user, token string)
+
 // sessionRoundTripper sends a person's request into a namespace they hold a session in, or to a cluster or what clusters
 // are run by while they hold one over the hub, with the session's token,
 // on a connection that carries no client certificate, so the API server sees the role and not VelaUX. Every other
-// request goes on as before.
+// request goes on as before, and so does one whose session the hub has revoked.
 type sessionRoundTripper struct {
 	next   http.RoundTripper
 	base   *rest.Config
@@ -75,9 +78,45 @@ func (rt *sessionRoundTripper) RoundTrip(req *http.Request) (*http.Response, err
 		klog.Errorf("cannot make the session transport: %v", rt.err)
 		return rt.next.RoundTrip(req)
 	}
+	res, err := rt.direct.RoundTrip(withToken(req, token))
+	if err != nil || res.StatusCode != http.StatusUnauthorized || !rt.revoked(req, token) {
+		return res, err
+	}
+	if SessionRefused != nil {
+		SessionRefused(u.GetName(), token)
+	}
+	again := req.Clone(req.Context())
+	if req.Body != nil && req.Body != http.NoBody {
+		if req.GetBody == nil {
+			return res, nil
+		}
+		if again.Body, err = req.GetBody(); err != nil {
+			return res, nil //nolint:nilerr // the refusal stands when the request cannot be sent again
+		}
+	}
+	_ = res.Body.Close()
+	return rt.next.RoundTrip(again)
+}
+
+func withToken(req *http.Request, token string) *http.Request {
 	req = req.Clone(req.Context())
 	req.Header.Set("Authorization", "Bearer "+token)
-	return rt.direct.RoundTrip(req)
+	return req
+}
+
+// revoked reports whether the hub itself no longer takes the token: a 401 through a cluster's proxy may be the
+// cluster's own.
+func (rt *sessionRoundTripper) revoked(req *http.Request, token string) bool {
+	ask, err := http.NewRequestWithContext(req.Context(), http.MethodGet, req.URL.Scheme+"://"+req.URL.Host+"/version", nil)
+	if err != nil {
+		return false
+	}
+	res, err := rt.direct.RoundTrip(withToken(ask, token))
+	if err != nil {
+		return false
+	}
+	_ = res.Body.Close()
+	return res.StatusCode == http.StatusUnauthorized
 }
 
 // namespaceOf is the namespace a request reads or writes objects in: /api/v1/namespaces/<ns>/<resource>... or
