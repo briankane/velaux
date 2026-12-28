@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 
-import { operationLink, person } from '../model';
+import { asker, operationLink, person } from '../model';
 import { starterOf, startersOf } from '../listed';
 import { isPlaced, keyOf, nameOf, placeOf, poolOf, triggerOf } from '../place';
 import type { Operation } from '../types';
@@ -60,5 +60,22 @@ describe('What started an Operation on clusters', () => {
   it('has the pool it was run on', () => {
     expect(poolOf(run({ 'cluster.oam.dev/pool': 'web' }))).eq('web');
     expect(poolOf(run({}))).eq(undefined);
+  });
+});
+
+describe('who asked, from a role', () => {
+  const role = 'system:serviceaccount:vela-system:vela-role-clusters-full';
+  it('is the person and the role', () => {
+    expect(asker({ user: role, person: 'sam' })).eq('sam in role clusters-full');
+    expect(asker({ user: role })).eq('role clusters-full');
+  });
+  it('is the person or KubeVela where there is no role', () => {
+    expect(asker({ user: 'sam' })).eq('sam');
+    expect(asker({ user: 'system:serviceaccount:vela-system:vela-core' })).eq('KubeVela');
+    expect(asker()).eq('-');
+  });
+  it('is what the filter offers', () => {
+    const o = { metadata: { name: 'x' }, spec: { invoker: { user: role, person: 'sam' } }, status: {} };
+    expect(starterOf(o as unknown as Operation)).eq('sam in role clusters-full');
   });
 });

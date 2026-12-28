@@ -8,7 +8,7 @@ import { Translation } from '../../components/Translation';
 import i18n from '../../i18n';
 import { inside, keyOf, rowsOf } from './fold';
 import type { Folded, Inside } from './fold';
-import { ago, environmentOf, operationLink, person, state, targetName, took, workflowState } from './model';
+import { ago, asker, environmentOf, operationLink, state, targetName, took, workflowState } from './model';
 import { triggerOf } from './place';
 import type { StartedBy as By } from './place';
 import type { Operation } from './types';
@@ -47,7 +47,7 @@ const StartedBy = ({ op }: { op: Operation }) => {
       <span className="row-list-type">{i18n.t('Trigger, {{plane}} plane', { plane: by.plane })}</span>
     </span>
   ) : (
-    <span>{person(op.spec.invoker?.user)}</span>
+    <span>{asker(op.spec.invoker)}</span>
   );
 };
 
@@ -176,7 +176,7 @@ export const OperationList = (props: { rows: Folded[]; showApplication?: boolean
                   )}
                 </span>
               </span>
-              {!on && <span>{person(op.spec.invoker?.user)}</span>}
+              {!on && <span>{asker(op.spec.invoker)}</span>}
             </div>
           </div>
         );

@@ -12,7 +12,7 @@ import PipelineGraph from '../../components/PipelineGraph';
 import { stepStatus } from '../../components/PipelineGraph/status';
 import { Translation } from '../../components/Translation';
 import { locale } from '../../utils/locale';
-import { ago, person, took, when } from '../Operations/model';
+import { ago, asker, took, when } from '../Operations/model';
 import {
   blueprintLink,
   isOver,
@@ -142,7 +142,7 @@ const RolloutRow = ({ r }: { r: Rollout }) => {
         <Progress counts={r.status.counts} more={more(r)} />
         <span>{strategyOf(r)}</span>
         <Ago from={r.status.startTime || creationTimestamp} to={r.status.completionTime} />
-        <span>{person(r.spec.invoker?.user)}</span>
+        <span>{asker(r.spec.invoker)}</span>
       </div>
     </div>
   );
@@ -483,7 +483,7 @@ const RolloutView = ({ r, reload }: { r: Rollout; reload: () => void }) => {
           <Fact label="Strategy">{strategyOf(r)}</Fact>
           <Fact label="Started">
             {ago(status.startTime || metadata.creationTimestamp)} <Translation>by</Translation>{' '}
-            {person(spec.invoker?.user)}
+            {asker(spec.invoker)}
           </Fact>
           {status.completionTime && <Fact label="Took">{took(status.startTime, status.completionTime)}</Fact>}
         </dl>
@@ -548,7 +548,7 @@ const RolloutView = ({ r, reload }: { r: Rollout; reload: () => void }) => {
             <div key={i}>
               <span className="row-list-muted">{when(q.time)}</span>
               <span>
-                <strong>{person(q.by)}</strong>{' '}
+                <strong>{asker({ user: q.by })}</strong>{' '}
                 <Translation>
                   {q.action === 'Resume' ? (q.step ? 'approved' : 'resumed it') : 'terminated it'}
                 </Translation>{' '}
@@ -559,7 +559,7 @@ const RolloutView = ({ r, reload }: { r: Rollout; reload: () => void }) => {
           <div>
             <span className="row-list-muted">{when(metadata.creationTimestamp)}</span>
             <span>
-              <strong>{person(spec.invoker?.user)}</strong> <Translation>started it</Translation>
+              <strong>{asker(spec.invoker)}</strong> <Translation>started it</Translation>
             </span>
           </div>
         </div>

@@ -3,7 +3,7 @@ import React from 'react';
 
 import { getHistory } from '../../api/clusterInfra';
 import { Translation } from '../../components/Translation';
-import { person, when } from '../Operations/model';
+import { asker, when } from '../Operations/model';
 import { isOver, namespaceOf, planeChanges, rolloutClusterState, rolloutLink, versionOf } from './model';
 import { Moves } from './planes';
 import { Badge, Loaded, t } from './shared';
@@ -30,7 +30,7 @@ const Entry = ({ e, h, namespace }: { e: HistoryEntry; h: History; namespace: st
           {!changes?.length && !error && <span className="row-list-muted">-</span>}
         </span>
         <Link to={rolloutLink(rollout.name, namespace)}>{rollout.name}</Link>
-        <span>{person(rollout.by)}</span>
+        <span>{asker({ user: rollout.by })}</span>
       </div>
     </div>
   );

@@ -7,7 +7,7 @@ import { Translation } from '../../components/Translation';
 import i18n from '../../i18n';
 import { matching } from './fold';
 import { OperationList } from './list';
-import { isOver, person, state } from './model';
+import { asker, isOver, state } from './model';
 import { triggerOf } from './place';
 import type { ListedOperations, Operation } from './types';
 
@@ -20,7 +20,7 @@ const named = (value: string) => ({ value, label: i18n.t(value) });
 const anyone = 'Started by Anyone';
 
 // starterOf is who or which trigger started o, as the filter names them.
-export const starterOf = (o: Operation) => triggerOf(o)?.name || person(o.spec.invoker?.user);
+export const starterOf = (o: Operation) => triggerOf(o)?.name || asker(o.spec.invoker);
 
 export const startersOf = (operations: Operation[]) => Array.from(new Set(operations.map(starterOf))).sort();
 

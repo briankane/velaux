@@ -667,7 +667,8 @@ export interface Rollout {
     // workflow is set where the steps are the rollout's own.
     workflow?: { steps: TemplateStep[] };
     paused?: boolean;
-    invoker?: { user: string };
+    // person is who was in the role that user is.
+    invoker?: { user: string; person?: string };
   };
   status: {
     phase?: RolloutPhase;

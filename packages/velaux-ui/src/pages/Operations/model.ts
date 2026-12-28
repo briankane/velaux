@@ -294,6 +294,12 @@ export const when = (t?: string, now = Date.now()) =>
 export const person = (user?: string) =>
   !user ? '-' : user.startsWith('system:serviceaccount:vela-system:') ? 'KubeVela' : user;
 
+// asker is who asked for something: where they were in a role, whose account asks for them, the person and the role.
+export const asker = (who?: { user?: string; person?: string }) => {
+  const role = who?.user?.match(/^system:serviceaccount:[^:]+:vela-role-(.+)$/)?.[1];
+  return role ? `${who?.person ? `${who.person} in ` : ''}role ${role}` : person(who?.user);
+};
+
 // operationLink is an Operation's page, under its application where it has one, or what else it is on.
 export const operationLink = (op: Pick<Operation, 'appName' | 'env' | 'on'>, name: string) =>
   op.on

@@ -124,7 +124,7 @@ export interface Operation {
   spec: {
     template: string;
     target?: { kind: TargetKind; name: string; application?: string; tenant?: string };
-    invoker?: { user: string };
+    invoker?: { user: string; person?: string };
     clusters: string[];
     migration?: { from: string; to: string; revision: string; changedBy?: string };
     // removal is set where it removes its target.
