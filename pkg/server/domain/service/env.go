@@ -195,6 +195,7 @@ func (p *envServiceImpl) UpdateEnv(ctx context.Context, name string, req apisv1.
 		env.Description = req.Description
 	}
 
+	previous := env.Targets
 	pass, err := p.checkEnvTarget(ctx, env.Project, env.Name, req.Targets)
 	if err != nil || !pass {
 		return nil, bcode.ErrEnvTargetConflict
@@ -236,6 +237,9 @@ func (p *envServiceImpl) UpdateEnv(ctx context.Context, name string, req apisv1.
 
 	// create namespace at first
 	if err := p.Store.Put(ctx, env); err != nil {
+		return nil, err
+	}
+	if err := repository.SyncEnvPlacements(ctx, p.KubeClient, p.Store, env, previous); err != nil {
 		return nil, err
 	}
 
