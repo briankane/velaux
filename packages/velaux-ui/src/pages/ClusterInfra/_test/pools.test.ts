@@ -12,6 +12,7 @@ import {
   fieldChanges,
   fromForm,
   isDuration,
+  keeping,
   labelsError,
   partsForm,
   partsOf,
@@ -24,7 +25,8 @@ import {
   toForm,
   unset,
 } from '../pool-edits';
-import type { Plane, SpecChange, WrittenPool, WrittenTemplate } from '../types';
+import { lostWith } from '../data';
+import type { Plane, PreviewChange, SpecChange, WrittenPool, WrittenTemplate } from '../types';
 
 const t = (s: string) => s;
 const template: WrittenTemplate = {
@@ -41,6 +43,30 @@ const template: WrittenTemplate = {
   },
 };
 const pool: WrittenPool = { replicas: 3, template };
+
+describe('what becomes of clusters with data', () => {
+  it('is written only where it is not what KubeVela does by itself', () => {
+    const set = { ...pool, deleteData: true, maxHeldReplicas: 2 };
+    expect(keeping(set, false, '')).to.eql(pool);
+    expect(keeping(pool, true, ' 0 ')).to.eql({ ...pool, deleteData: true, maxHeldReplicas: 0 });
+  });
+  it('is said of the clusters that a rollout replaces', () => {
+    const change = (
+      clusters: number,
+      deletesData?: boolean,
+      what: PreviewChange['what'] = 'replaced'
+    ): PreviewChange => ({
+      name: 'web',
+      blueprint: 'edge',
+      clusters,
+      what,
+      deletesData,
+    });
+    expect(lostWith([change(2), change(1, false, 'updated')])).to.equal(undefined);
+    expect(lostWith([change(2, true), change(1, false, 'updated')])).to.equal('Data on them will be lost.');
+    expect(lostWith([change(2, true), change(1)])).to.equal('Data on those whose pool deletes it will be lost.');
+  });
+});
 
 describe("what changed in a pool's template", () => {
   it('is nothing where only what KubeVela sets by itself is written out', () => {

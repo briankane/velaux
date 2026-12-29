@@ -3,7 +3,7 @@ import React from 'react';
 import type { TargetCluster } from '@velaux/data';
 
 import { getClusterList } from '../../api/cluster';
-import { getApplicationDetails, getApplicationEnvbinding } from '../../api/application';
+import { getApplicationComponents, getApplicationDetails, getApplicationEnvbinding } from '../../api/application';
 import {
   applyProjectConfigDistribution,
   getConfigs,
@@ -21,6 +21,7 @@ import {
   targetNamespaces,
 } from '../../utils/configDistribution';
 import { configList, configScope, configTemplates, mergeConfigs, ownConfigs } from '../../utils/configSource';
+import { UISchemaContext } from '../../context';
 import i18n from '../../i18n';
 import { locale } from '../../utils/locale';
 import Permission from '../../components/Permission';
@@ -35,7 +36,8 @@ type Props = {
   placeholder?: string;
   // source names where the choices come from:
   // configs:<template>[,<template>...][;scope=<scope>], clusters, envs, or
-  // chart:<repoURL>/<chart> for a chart's versions.
+  // chart:<repoURL>/<chart> for a chart's versions, or components for those of
+  // the application.
   source: string;
   // appName is the application the form edits, whose project a configs
   // source reads.
@@ -59,7 +61,7 @@ type Named = { name: string; alias?: string };
 type ChartVersions = { versions?: Array<{ version: string }> };
 
 // optionsSources are the sources an optionsFrom hint may name.
-export const optionsSources = ['configs:', 'clusters', 'envs', chartPrefix];
+export const optionsSources = ['configs:', 'clusters', 'envs', 'components', chartPrefix];
 
 export function isOptionsSource(source?: string): boolean {
   return !!source && optionsSources.some((s) => (s.endsWith(':') ? source.startsWith(s) : source === s));
@@ -98,6 +100,10 @@ class OptionsFromSelect extends React.Component<Props, State> {
       } else if (source === 'envs') {
         const res: any = await getEnvs({});
         items = res?.envs || [];
+      } else if (source === 'components') {
+        const appName = this.props.appName || this.context.appName;
+        const res: any = appName && (await getApplicationComponents({ appName }));
+        items = (res?.components || []).map((c: Named) => ({ name: c.name }));
       }
     } finally {
       this.setState({
@@ -272,5 +278,7 @@ class OptionsFromSelect extends React.Component<Props, State> {
     );
   }
 }
+
+OptionsFromSelect.contextType = UISchemaContext;
 
 export default OptionsFromSelect;

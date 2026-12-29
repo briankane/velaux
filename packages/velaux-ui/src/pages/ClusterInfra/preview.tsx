@@ -3,6 +3,8 @@ import React, { useEffect, useState } from 'react';
 
 import { previewRollout } from '../../api/clusterInfra';
 import type { Tone } from '../../components/StatusBadge';
+import { countOf, lostWith } from './data';
+import { DataList } from './data-list';
 import { clusterLink, poolLink, rolloutLink, rolloutState } from './model';
 import { say } from './setup';
 import { Badge, Heads, t } from './shared';
@@ -15,9 +17,6 @@ const states: Record<PreviewChange['what'], { tone: Tone; label: string }> = {
   waiting: { tone: 'suspended', label: 'Waiting' },
   failed: { tone: 'failed', label: 'Not Supported' },
 };
-
-export const countOf = (changes: PreviewChange[], ...what: Array<PreviewChange['what']>) =>
-  changes.filter((c) => what.includes(c.what)).reduce((n, c) => n + c.clusters, 0);
 
 // usePreview is what a rollout to targets does to each cluster, or nothing until that is known.
 export function usePreview(namespace: string | undefined, targets: BlueprintRef[]) {
@@ -41,7 +40,7 @@ export function usePreview(namespace: string | undefined, targets: BlueprintRef[
 
 // Preview is how many clusters a rollout replaces, updates and leaves, and which.
 export const Preview = (props: { of: ReturnType<typeof usePreview>; namespace?: string }) => {
-  const { changes, failure, lossesUnknown, waitsFor = [] } = props.of || {};
+  const { changes, failure, lossesUnknown, data = [], waitsFor = [] } = props.of || {};
   if (failure) {
     return <div className="op-notice ci-notice tone-failed">{failure}</div>;
   }
@@ -49,6 +48,7 @@ export const Preview = (props: { of: ReturnType<typeof usePreview>; namespace?: 
     return <div className="ci-none">{t('Loading')}</div>;
   }
   const replaced = countOf(changes, 'replaced');
+  const lost = lostWith(changes);
   const box = (n: number, label: string) => (
     <div data-count={label}>
       <strong>{n}</strong>
@@ -120,9 +120,10 @@ export const Preview = (props: { of: ReturnType<typeof usePreview>; namespace?: 
               ? t('1 cluster will be replaced.')
               : say('{{count}} clusters will be replaced.', { count: replaced })}
           </strong>{' '}
-          {t('Data on them will be lost.')}
+          {lost && t(lost)} {!!data.length && t('Those with data stay until it is moved or deleted.')}
         </div>
       )}
+      {!!data.length && <DataList of={data} />}
       {lossesUnknown && (
         <div className="op-line tone-suspended ci-in-dialog" data-unknown="losses">
           <strong>{t('Could not check which applications would lose a plane they need.')}</strong>{' '}

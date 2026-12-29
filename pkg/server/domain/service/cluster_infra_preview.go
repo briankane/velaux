@@ -45,13 +45,13 @@ func (s *clusterInfraServiceImpl) PreviewClusterRollout(ctx context.Context, req
 	if err != nil {
 		return nil, clusterInfraError(err)
 	}
-	out := &apisv1.ClusterRolloutPreview{Changes: make([]apisv1.ClusterRolloutPreviewChange, 0, len(does.Changes)), LossesUnknown: does.LossesUnknown}
+	out := &apisv1.ClusterRolloutPreview{Changes: make([]apisv1.ClusterRolloutPreviewChange, 0, len(does.Changes)), LossesUnknown: does.LossesUnknown, Data: clusterData(does.Data)}
 	for _, b := range does.Breaks {
 		out.Breaks = append(out.Breaks, apisv1.ClusterRolloutPreviewBreak(b))
 	}
 	for _, c := range does.Changes {
 		out.Changes = append(out.Changes, apisv1.ClusterRolloutPreviewChange{Name: c.Name, Kind: c.Kind, Blueprint: c.Blueprint, Clusters: c.Clusters,
-			From: c.From, What: apisv1.ClusterRolloutPreviewAction(c.What), Why: c.Why})
+			From: c.From, What: apisv1.ClusterRolloutPreviewAction(c.What), Why: c.Why, DeletesData: c.DeletesData})
 	}
 	for _, a := range does.WaitsFor {
 		out.WaitsFor = append(out.WaitsFor, apisv1.ClusterRolloutPreviewAhead(a))

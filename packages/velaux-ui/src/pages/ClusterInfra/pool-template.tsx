@@ -632,7 +632,13 @@ export const ApplyDialog = (props: {
         </Field>
       )}
       <div className={`ci-wide op-line tone-${of.replaces ? 'suspended' : 'progressing'} ci-in-dialog`}>
-        {!of.replaces ? effect(of) : t('Replaced clusters and everything on them will be deleted.')}
+        {!of.replaces
+          ? effect(of)
+          : t(
+              pool.spec.deleteData
+                ? 'Replaced clusters and everything on them will be deleted.'
+                : 'Replaced clusters will be deleted. Those with data stay.'
+            )}
       </div>
       {refused && (
         <div className="ci-wide op-notice tone-neutral">

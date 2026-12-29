@@ -2,6 +2,7 @@ import { Loading, Message } from '@alifd/next';
 import type { DefinitionFormContext, DefinitionKind } from '@velaux/data';
 import React, { Component } from 'react';
 
+import { UISchemaContext } from '../../context';
 import { getPluginSrv } from '../../services/PluginService';
 import { definitionKind, pluginValidation } from '../../utils/definitionPlugin';
 import type { DefinitionPluginLookup, PropertiesValidator } from '../../utils/definitionPlugin';
@@ -26,6 +27,7 @@ type State = {
 // generated UISchema form. The coding mode always uses the UISchema editor, and
 // a plugin that fails to load or render falls back to it with a notice.
 class DefinitionPropertiesForm extends Component<Props, State> implements PropertiesValidator {
+  static contextType = UISchemaContext;
   uiSchemaRef: React.RefObject<UISchema>;
 
   constructor(props: Props) {
@@ -93,7 +95,9 @@ class DefinitionPropertiesForm extends Component<Props, State> implements Proper
             {notice}
           </Message>
         )}
-        <UISchema {...rest} ref={this.uiSchemaRef} />
+        <UISchemaContext.Provider value={{ ...this.context, ...(context?.appName && { appName: context.appName }) }}>
+          <UISchema {...rest} ref={this.uiSchemaRef} />
+        </UISchemaContext.Provider>
       </div>
     );
   }

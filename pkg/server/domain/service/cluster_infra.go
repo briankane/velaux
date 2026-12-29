@@ -32,6 +32,8 @@ import (
 	prismclusterv1alpha1 "github.com/kubevela/prism/pkg/apis/cluster/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
+	"github.com/oam-dev/kubevela/pkg/oam/clusterdata"
+	"github.com/oam-dev/kubevela/pkg/oam/clusterpool"
 	"github.com/oam-dev/kubevela/pkg/oam/clusterrequires"
 	kvfleet "github.com/oam-dev/kubevela/pkg/oam/fleet"
 
@@ -77,8 +79,13 @@ type ClusterInfraService interface {
 	ListBlueprintChoices(ctx context.Context, name string) (*apisv1.ListBlueprintChoicesResponse, error)
 	// SetBlueprint has a cluster follow ref, or no blueprint, which takes everything its blueprint set up out of it.
 	SetBlueprint(ctx context.Context, name string, ref *v1beta1.BlueprintReference) error
-	// DeleteProvisionedCluster deletes a cluster that its blueprint made and that is in no pool.
-	DeleteProvisionedCluster(ctx context.Context, name string) error
+	// ClusterData is what would be deleted with a cluster. It is empty for one that keeps running.
+	ClusterData(ctx context.Context, name string) (*apisv1.ClusterDataResponse, error)
+	// ClusterPoolData is what would be deleted with a pool.
+	ClusterPoolData(ctx context.Context, namespace, name string) (*apisv1.ClusterDataResponse, error)
+	// DeleteProvisionedCluster deletes a cluster that its blueprint made and that is in no pool. One with data on it goes only
+	// with deleteData.
+	DeleteProvisionedCluster(ctx context.Context, name string, deleteData bool) error
 
 	// ListClusterBlueprints is every blueprint, without what its planes read of others.
 	ListClusterBlueprints(ctx context.Context) (*apisv1.ListClusterBlueprintsResponse, error)
@@ -106,8 +113,9 @@ type ClusterInfraService interface {
 	CreateClusterSetup(ctx context.Context, of ClusterSetupKind, request apisv1.CreateClusterSetupRequest) (*apisv1.ClusterInfraRef, error)
 	// EditClusterSetup is applied at once. A change that can delete a pool's clusters takes the right to delete them.
 	EditClusterSetup(ctx context.Context, of ClusterSetupKind, namespace, name string, request apisv1.EditClusterSetupRequest) (*apisv1.ClusterSpecVersion, error)
-	// DeleteClusterSetup deletes a pool with its clusters, or shared infrastructure that nothing requires.
-	DeleteClusterSetup(ctx context.Context, of ClusterSetupKind, namespace, name string) error
+	// DeleteClusterSetup deletes a pool with its clusters, or shared infrastructure that nothing requires. A pool with data on its
+	// clusters goes only with deleteData.
+	DeleteClusterSetup(ctx context.Context, of ClusterSetupKind, namespace, name string, deleteData bool) error
 	// ListClusterCredentialProviders is what a pool can have KubeVela sign in to its clusters by. It is empty for somebody who may
 	// not see where they are registered.
 	ListClusterCredentialProviders(ctx context.Context) (*apisv1.ListClusterCredentialProvidersResponse, error)
@@ -345,7 +353,20 @@ func (s *clusterInfraServiceImpl) spoke(ctx context.Context, name string) (*v1be
 	return oneNamed(spokes.Items, name)
 }
 
-func (s *clusterInfraServiceImpl) DeleteProvisionedCluster(ctx context.Context, name string) error {
+func (s *clusterInfraServiceImpl) ClusterData(ctx context.Context, name string) (*apisv1.ClusterDataResponse, error) {
+	sc, err := s.spoke(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	out := &apisv1.ClusterDataResponse{Data: []apisv1.ClusterData{}}
+	var holds *kvfleet.DataError
+	if errors.As(kvfleet.CanDelete(ctx, s.KubeClient, sc), &holds) {
+		out.Data = clusterData(kvfleet.ShowData([]*clusterdata.Data{holds.Data}))
+	}
+	return out, nil
+}
+
+func (s *clusterInfraServiceImpl) DeleteProvisionedCluster(ctx context.Context, name string, deleteData bool) error {
 	sc, err := s.spoke(ctx, name)
 	if err != nil {
 		return err
@@ -353,9 +374,18 @@ func (s *clusterInfraServiceImpl) DeleteProvisionedCluster(ctx context.Context, 
 	if sc.Spec.Mode != v1beta1.SpokeClusterModeProvision {
 		return bcode.ErrSpokeClusterNotDeletable
 	}
-	err = kvfleet.DeleteCluster(ctx, s.KubeClient, sc)
+	err = kvfleet.CanDelete(ctx, s.KubeClient, sc)
 	var occupied *kvfleet.OccupiedError
+	var holds *kvfleet.DataError
+	if errors.As(err, &holds) && deleteData {
+		err = clusterpool.Annotate(ctx, s.KubeClient, sc, v1beta1.AnnotationDeleteData, "true")
+	}
+	if err == nil {
+		err = kvfleet.DeleteCluster(ctx, s.KubeClient, sc)
+	}
 	switch {
+	case errors.As(err, &holds):
+		return dataError(clusterData(kvfleet.ShowData([]*clusterdata.Data{holds.Data})))
 	case errors.Is(err, kvfleet.ErrPoolMember):
 		return bcode.ErrSpokeClusterNotDeletable
 	case errors.As(err, &occupied):

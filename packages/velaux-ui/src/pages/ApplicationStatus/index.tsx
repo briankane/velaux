@@ -34,6 +34,7 @@ import Header from '../ApplicationInstanceList/components/Header';
 
 import './index.less';
 import ApplicationGraph from './components/ApplicationGraph';
+import PlacementList from './components/PlacementList';
 import SourceStatusList from './components/SourceStatusList';
 import Reconciliation from './components/Reconciliation';
 import { AiOutlineQuestionCircle } from 'react-icons/ai';
@@ -512,6 +513,21 @@ class ApplicationStatusPage extends React.Component<Props, State> {
                     </div>
                   </section>
                 </If>
+                {!!applicationStatus?.placements?.length && (
+                  <section className="status-section">
+                    <div className="status-section-title">
+                      <Translation>Placement</Translation>
+                    </div>
+                    <PlacementList
+                      placements={applicationStatus.placements}
+                      link={checkPermission(
+                        { resource: 'cluster:*', action: 'list' },
+                        applicationDetail?.project?.name,
+                        userInfo
+                      )}
+                    />
+                  </section>
+                )}
                 <If condition={applicationStatus?.sources?.length}>
                   <section className="status-section">
                     <div className="status-section-title">

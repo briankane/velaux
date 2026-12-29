@@ -9,7 +9,8 @@ import { locale } from '../../utils/locale';
 import { lostBy, namespaceOf, refusedFor, rolloutLink, versionOf } from './model';
 import { t, unread } from './shared';
 import { PlaneMoves } from './planes';
-import { countOf, Preview, usePreview } from './preview';
+import { countOf } from './data';
+import { Preview, usePreview } from './preview';
 import type { Blueprint, RolloutDraft, Strategy } from './types';
 
 // losesAny is whether a rollout takes planes away from applications that need them.

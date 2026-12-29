@@ -367,6 +367,10 @@ const View = asPerson(
                         ...updates.bounds.map((b) => `${t('at most')} ${b.value} ${t(b.label)}`),
                       ].join(', ')}
                 </Fact>
+                <Fact label="Clusters with Data">{t(spec.deleteData ? 'Deleted' : 'Kept')}</Fact>
+                {spec.maxHeldReplicas !== undefined && (
+                  <Fact label="Maximum Held Clusters">{spec.maxHeldReplicas}</Fact>
+                )}
                 {(status.requirements || []).map((r) => (
                   <Fact key={`${r.revision}/${r.name}`} label="Requires">
                     <Requires pool={pool} r={r} />

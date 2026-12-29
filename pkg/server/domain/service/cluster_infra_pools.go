@@ -20,10 +20,12 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	kvfleet "github.com/oam-dev/kubevela/pkg/oam/fleet"
@@ -91,11 +93,55 @@ func (s *clusterInfraServiceImpl) ClusterPoolGraph(ctx context.Context, namespac
 	})
 }
 
+// ClusterPoolData is what would be deleted with a pool.
+func (s *clusterInfraServiceImpl) ClusterPoolData(ctx context.Context, namespace, name string) (*apisv1.ClusterDataResponse, error) {
+	f, err := s.fleet(ctx)
+	if err != nil {
+		return nil, err
+	}
+	pool, err := f.findPool(namespace, name)
+	if err != nil {
+		return nil, err
+	}
+	return &apisv1.ClusterDataResponse{Data: append([]apisv1.ClusterData{}, clusterData(kvfleet.ShowData(f.DataOf(ctx, s.KubeClient, pool)))...)}, nil
+}
+
+func clusterData(all []kvfleet.ClusterData) []apisv1.ClusterData {
+	var out []apisv1.ClusterData
+	for _, d := range all {
+		out = append(out, apisv1.ClusterData(d))
+	}
+	return out
+}
+
+// dataError is ErrClusterHasData with where the data is.
+func dataError(all []apisv1.ClusterData) error {
+	on := make([]string, len(all))
+	for i, d := range all {
+		on[i] = d.Cluster
+	}
+	return bcode.ErrClusterHasData.SetMessage(bcode.ErrClusterHasData.Message + ": " + strings.Join(on, ", "))
+}
+
+// deletesData has the clusters of a pool go with it though there is data on them.
+func (s *clusterInfraServiceImpl) deletesData(ctx context.Context, namespace, name string) error {
+	pool, err := s.pool(ctx, namespace, name)
+	if err != nil || pool.Spec.DeleteData {
+		return err
+	}
+	was := pool.DeepCopy()
+	pool.Spec.DeleteData = true
+	if err := s.KubeClient.Patch(ctx, pool, client.MergeFrom(was)); err != nil {
+		return clusterPoolError(err)
+	}
+	return nil
+}
+
 // poolOf is p as the screens have it.
 func (f *fleet) poolOf(p *kvfleet.Pool) *apisv1.ClusterPool {
 	st := p.Status
 	out := &apisv1.ClusterPool{Metadata: apisv1.FleetMeta(p.Metadata),
-		Spec: apisv1.ClusterPoolSpec{Replicas: p.Spec.Replicas, UpdateStrategy: p.Spec.UpdateStrategy, Template: apisv1.ClusterPoolTemplate{Spec: apisv1.FleetClusterSpec(p.Spec.Template.Spec)}},
+		Spec: apisv1.ClusterPoolSpec{Replicas: p.Spec.Replicas, UpdateStrategy: p.Spec.UpdateStrategy, DeleteData: p.Spec.DeleteData, MaxHeldReplicas: p.Spec.MaxHeldReplicas, Template: apisv1.ClusterPoolTemplate{Spec: apisv1.FleetClusterSpec(p.Spec.Template.Spec)}},
 		Status: apisv1.ClusterPoolStatus{Replicas: st.Replicas, ReadyReplicas: st.ReadyReplicas, DesiredReplicas: st.DesiredReplicas, OutdatedReplicas: st.OutdatedReplicas,
 			Metrics: st.Metrics, LastScaleTime: st.LastScaleTime, Message: st.Message, Requirements: st.Requirements},
 		Shared: p.Shared,

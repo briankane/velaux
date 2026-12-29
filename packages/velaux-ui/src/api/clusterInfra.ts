@@ -3,6 +3,7 @@ import type {
   Blueprint,
   BlueprintChoice,
   BlueprintRef,
+  ClusterData,
   ClusterApplication,
   ClusterMap,
   CredentialProvider,
@@ -35,8 +36,14 @@ export const getFleetCluster = (name: string): Promise<FleetCluster> => get(`${b
 // setClusterBlueprint has a cluster follow ref, or no blueprint, which removes all that its blueprint set up there.
 export const setClusterBlueprint = (name: string, ref?: BlueprintRef) =>
   put(`${base}/clusters/${name}/blueprint`, { ref: ref || null }, true);
-// deleteFleetCluster deletes a cluster that its blueprint made and that is in no pool.
-export const deleteFleetCluster = (name: string) => rdelete(`${base}/clusters/${name}`, {}, true);
+const withData = (deleteData?: boolean) => (deleteData ? { params: { deleteData: true } } : {});
+// deleteFleetCluster deletes a cluster that its blueprint made and that is in no pool. One with data goes only with deleteData.
+export const deleteFleetCluster = (name: string, deleteData?: boolean) =>
+  rdelete(`${base}/clusters/${name}`, withData(deleteData), true);
+// getClusterData and getPoolData are what would be deleted with one, for whoever may delete it.
+export const getClusterData = (name: string): Promise<{ data: ClusterData[] }> =>
+  get(`${base}/clusters/${name}/data`, own);
+export const getPoolData = (m: Meta): Promise<{ data: ClusterData[] }> => get(`${setupOf('pools', m)}/data`, own);
 // listBlueprintChoices is the blueprints a cluster can follow, for whoever may change which it does.
 export const listBlueprintChoices = (name: string): Promise<{ blueprints: BlueprintChoice[] }> =>
   get(`${base}/clusters/${name}/blueprint`, own);
@@ -101,7 +108,8 @@ export const editSetup = (
   m: Meta,
   to: { spec: unknown; labels?: Record<string, string>; version: string }
 ): Promise<{ version: string }> => put(`${setupOf(of, m)}/spec`, to, true);
-export const deleteSetup = (of: SetupKind, m: Meta) => rdelete(setupOf(of, m), {}, true);
+export const deleteSetup = (of: SetupKind, m: Meta, deleteData?: boolean) =>
+  rdelete(setupOf(of, m), withData(deleteData), true);
 // listCredentialProviders is what can give KubeVela access to clusters. It is empty for whoever may not see which there are.
 export const listCredentialProviders = (): Promise<{ providers: CredentialProvider[] }> =>
   get(`${base}/credential_providers`, own);
