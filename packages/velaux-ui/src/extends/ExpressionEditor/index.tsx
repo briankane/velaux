@@ -7,10 +7,21 @@ import { v4 as uuid } from 'uuid';
 import type { ExpressionStep } from '@velaux/data';
 
 import { checkDraftExpression, checkExpression } from '../../api/application';
+import i18n from '../../i18n';
 import type { ExpressionEnv, ExpressionFix, Suggested } from './completion';
-import { blockingIssue, expressionSpans, fixesFor, hoverAt, suggest } from './completion';
+import {
+  blockingIssue,
+  examplePath,
+  expressionSpans,
+  fixesFor,
+  hoverAt,
+  notFilled,
+  suggest,
+  suggestFilled,
+} from './completion';
 import './index.less';
 import { completions } from './provider';
+import { translated } from './translated';
 
 export type { ExpressionEnv, ExpressionVariable } from './completion';
 
@@ -101,7 +112,10 @@ function register() {
   });
   monaco.languages.registerCompletionItemProvider(
     language,
-    completions(['.', '(', '$'], (before, uri) => suggest(before, envs.get(uri)))
+    completions(['.', '(', '$'], (before, uri) => {
+      const env = envs.get(uri);
+      return env?.paths ? translated(suggestFilled(before, env.variables || [])) : suggest(before, env);
+    })
   );
   monaco.languages.register({ id: cueLanguage });
   monaco.languages.setMonarchTokensProvider(cueLanguage, {
@@ -328,9 +342,23 @@ class ExpressionEditor extends React.Component<Props, State> {
     this.timer = setTimeout(this.check, 350);
   };
 
+  // pathIssues warns of what a plane does not fill in. It may be meant as text, such as $(POD_NAME), so it never blocks.
+  pathIssues = (value: string) =>
+    notFilled(value).map(([start, end]) => ({
+      start,
+      end,
+      warning: true,
+      message: i18n
+        .t('Only a path is filled in here, such as {{example}}', {
+          example: examplePath(this.props.env?.variables),
+        })
+        .toString(),
+    }));
+
   check = async () => {
     const value = this.model?.getValue() || '';
-    if (!this.model || this.props.unchecked || value === this.checked) {
+    const paths = this.props.env?.paths;
+    if (!this.model || (this.props.unchecked && !paths) || value === this.checked) {
       return;
     }
     this.checked = value;
@@ -345,7 +373,9 @@ class ExpressionEditor extends React.Component<Props, State> {
     const { appName, surface, source, component, kind, draft, step, required } = this.props;
     let res: any;
     try {
-      res = draft
+      res = paths
+        ? { issues: this.pathIssues(value) }
+        : draft
         ? await checkDraftExpression({ surface, value, kind })
         : await checkExpression(appName, { surface, value, kind, source, component, required, ...step });
     } catch (e) {

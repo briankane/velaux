@@ -48,12 +48,13 @@ import type {
   WrittenTrigger,
 } from './types';
 
-// reading is the expressions a form offers, over what they can read. The server has no check for those of a plane.
-export const reading = (surface: string, variables: ExpressionVariable[]): ExpressionContext => ({
+// reading is the expressions a form offers, over what they can read, which the server has no check for. paths is for those
+// of a plane, which are only looked up, where a pool's are CEL.
+export const reading = (surface: string, variables: ExpressionVariable[], paths?: boolean): ExpressionContext => ({
   appName: '',
   surface,
   unchecked: true,
-  env: { enabled: true, optedIn: true, surface, variables },
+  env: { enabled: true, optedIn: true, surface, variables, paths },
   onOptIn: () => Promise.resolve(true),
 });
 
@@ -216,7 +217,7 @@ const Properties = ({ of, reads }: { of: TypedState; reads: ExpressionVariable[]
             mode={of.isNew ? 'new' : 'edit'}
             // Nothing runs from what is not published, so nothing in it is fixed yet.
             deployed={false}
-            expressions={reading(of.kind, reads)}
+            expressions={reading(of.kind, reads, true)}
           />
         )}
       </Loading>

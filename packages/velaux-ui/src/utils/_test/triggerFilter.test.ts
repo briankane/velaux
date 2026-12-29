@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 
-import { suggestFilled } from '../../extends/ExpressionEditor/completion';
+import { examplePath, notFilled, suggestFilled } from '../../extends/ExpressionEditor/completion';
 import { variable } from '../../pages/ClusterInfra/edits';
 import { eventVariables, suggestFilter } from '../../pages/ClusterInfra/filter';
 
@@ -54,5 +54,40 @@ describe('suggestFilled', () => {
     expect(suggestFilled('queue: $$', vars).items).deep.equal([]);
     expect(suggestFilled('queue: ', vars).items).deep.equal([]);
     expect(suggestFilled('queue: $(context.cluster.name)-', vars).items).deep.equal([]);
+  });
+});
+
+describe('notFilled', () => {
+  const found = (text: string) => notFilled(text).map(([start, end]) => text.substring(start, end));
+  it('passes the paths that a plane fills in', () => {
+    expect(found('$(context.cluster.name)-$(parameter.size) $(source.registry.data.with-hyphen)')).deep.equal([]);
+    expect(found('plain')).deep.equal([]);
+  });
+  it('finds what is no path, and only that', () => {
+    expect(found('$(context.cluster.name) $(size(context.cluster.name))')).deep.equal([
+      '$(size(context.cluster.name))',
+    ]);
+    [
+      '$( context.cluster.name )',
+      '$(context.a["b"])',
+      '$(POD_NAME)',
+      '$(context)',
+      "$(has(source.a.b) ? 'y' : 'n')",
+    ].forEach((text) => expect(found(text)).deep.equal([text]));
+  });
+  it('says nothing of one still being written, or of $$( )', () => {
+    expect(found('$(context.')).deep.equal([]);
+    expect(found('$(size(context.cluster.name)')).deep.equal([]);
+    expect(found('$$(POD_NAME)')).deep.equal([]);
+  });
+});
+
+describe('examplePath', () => {
+  const named = (of: string) => [
+    variable('context', 'object', undefined, [variable(of, 'object', undefined, [variable('name', 'string')])]),
+  ];
+  it('is one that can be read', () => {
+    expect(examplePath(named('infrastructure'))).equal('$(context.infrastructure.name)');
+    expect(examplePath(named('cluster'))).equal('$(context.cluster.name)');
   });
 });

@@ -2096,6 +2096,7 @@
   "Add Label": "添加标签",
   "Placement Labels": "部署标签",
   "Such as": "例如",
+  "Only a path is filled in here, such as {{example}}": "此处只会填入路径，例如 {{example}}",
   "No components yet": "暂无组件",
   "When Removed": "移除时",
   "Not Set": "未设置",

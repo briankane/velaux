@@ -437,7 +437,7 @@ export const PlaneStepsStudio = connect()(
         steps={from.steps || []}
         mode={from.spec.workflow?.mode}
         stepTypes={stepTypes}
-        expressions={reading('workflowstep', planeVariables(from.spec, from.parameters || [], false))}
+        expressions={reading('workflowstep', planeVariables(from.spec, from.parameters || [], false), true)}
         optional
         more={() => props.more}
         action="Save"

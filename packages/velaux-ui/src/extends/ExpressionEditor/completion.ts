@@ -15,6 +15,8 @@ export type ExpressionEnv = {
   optedIn: boolean;
   surface: string;
   variables?: ExpressionVariable[];
+  // paths is where KubeVela only looks a $( ) up, so it takes a path and no function.
+  paths?: boolean;
 };
 
 export type Suggestion = {
@@ -306,6 +308,25 @@ export function suggest(before: string, env?: ExpressionEnv): Suggested {
   }
   const kind = parent.type.startsWith('list') ? 'list' : parent.type;
   return { items: [...fields, ...(methods[kind] || [])], replace: partial.length };
+}
+
+// filledPath is a $( ) that KubeVela looks up in a plane, wherever it stands in a text.
+const filledPath = /\$\((?:context|parameter|source)(?:\.[A-Za-z0-9_-]+)+\)/;
+
+// notFilled finds each $( ) of a value that is no path, so that a plane does not fill it in. One still being written is
+// not among them.
+export function notFilled(text: string): Array<[number, number]> {
+  const open = openExpression(text);
+  return expressionSpans(text).filter(
+    ([start, end]) => start + 2 !== open && !filledPath.test(text.substring(start, end))
+  );
+}
+
+// examplePath is a path that can be read of variables, to show what one looks like.
+export function examplePath(variables: ExpressionVariable[] = []): string {
+  const context = find(variables, ['context']);
+  const of = context?.children?.find((v) => v.children?.some((c) => c.name === 'name'));
+  return `$(context.${of?.name || 'cluster'}.name)`;
 }
 
 // expressionSpans finds each $( ) expression in a value, as [start, end)
