@@ -203,6 +203,26 @@ export interface ApplicationStatus {
   changedOutsideVelaux?: boolean;
   // redirects are the types the Application names that KubeVela renders with the definition replacing them.
   redirects?: TypeRedirect[];
+  // removal is how its removal stands, once somebody has recycled it.
+  removal?: ApplicationRemoval;
+  // removalHook is what would run before it is recycled. It is told of one environment at a time.
+  removalHook?: ApplicationRemovalHook;
+}
+
+// ApplicationRemoval is how the removal of an application somebody recycled stands. Until it is Going, all it runs is there.
+export interface ApplicationRemoval {
+  state: 'Going' | 'Waiting' | 'Running' | 'Failed';
+  deleted: string;
+  // reason is what it waits for, where that is no Operation.
+  reason?: string;
+  operation?: string;
+  canOpen?: boolean;
+}
+
+// ApplicationRemovalHook is the OperationTemplate that runs before an application is removed, and the step in which it goes.
+export interface ApplicationRemovalHook {
+  template: string;
+  step: string;
 }
 
 // TypeRedirect is a type an Application names that KubeVela redirected to the definition declaring it replaces it.

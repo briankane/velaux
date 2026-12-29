@@ -34,6 +34,7 @@ import { locale } from '../../../../utils/locale';
 import { getLink } from '../../../../utils/utils';
 import { checkPermission } from '../../../../utils/permission';
 import { LoginUserInfo } from '@velaux/data';
+import { RecycleApplication } from '../../../ApplicationStatus/removal';
 import { endpointQueryKey } from './endpoints';
 
 export type GatewayIP = {
@@ -222,17 +223,12 @@ class Header extends Component<Props, State> {
   };
 
   recycleEnv = async () => {
-    const { applicationDetail, envName, refresh, dispatch } = this.props;
-    const sourceOfTrust = applicationDetail?.labels && applicationDetail?.labels['app.oam.dev/source-of-truth'];
-
-    let content = 'Are you sure you want to recycle the application form this environment?';
-    if (sourceOfTrust === 'from-k8s-resource') {
-      content =
-        'This application is synchronizing from cluster, recycling from this environment means this application will be deleted.';
-    }
+    const { applicationDetail, applicationStatus, appName, envName, refresh, dispatch } = this.props;
+    const fromCluster = applicationDetail?.labels?.['app.oam.dev/source-of-truth'] === 'from-k8s-resource';
+    const hook = applicationStatus?.removalHook;
     Dialog.confirm({
       needWrapper: true,
-      content: <span>{i18n.t(content)}</span>,
+      content: <RecycleApplication name={applicationDetail?.alias || appName} fromCluster={fromCluster} hook={hook} />,
       onOk: () => {
         if (applicationDetail) {
           recycleApplicationEnvbinding({
@@ -240,8 +236,10 @@ class Header extends Component<Props, State> {
             envName: envName,
           }).then((re) => {
             if (re) {
-              Message.success(i18n.t('Recycle application environment success'));
-              if (sourceOfTrust === 'from-k8s-resource') {
+              Message.success(
+                i18n.t(hook ? 'It goes once its Operation lets it' : 'Recycle application environment success')
+              );
+              if (fromCluster && !hook) {
                 dispatch(routerRedux.push(`/applications`));
               } else {
                 refresh();

@@ -129,7 +129,7 @@ export interface Operation {
     clusters: string[];
     migration?: { from: string; to: string; revision: string; changedBy?: string };
     // removal is set where it removes its target.
-    removal?: { uid: string };
+    removal?: { uid: string; application?: { clusters?: string[] } };
     // upgrade is set where it upgrades its target, an addon.
     upgrade?: { uid: string; from: string; to: string };
   };

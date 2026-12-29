@@ -61,6 +61,7 @@ import (
 	"github.com/kubevela/velaux/pkg/server/event/sync/convert"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/clients"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
 	assembler "github.com/kubevela/velaux/pkg/server/interfaces/api/assembler/v1"
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils"
@@ -349,11 +350,24 @@ func (c *applicationServiceImpl) GetApplicationStatus(ctx context.Context, appmo
 	if err != nil {
 		return nil, err
 	}
-	status, err := c.applicationStatus(ctx, env.Namespace, envBinding.AppDeployName)
+	obj, err := c.readApplication(ctx, env.Namespace, envBinding.AppDeployName)
 	if apierrors.IsNotFound(err) {
 		return nil, nil
 	}
-	return status, err
+	if err != nil {
+		return nil, err
+	}
+	status, err := applicationStatusFrom(obj)
+	if err != nil || status.Removal != nil {
+		return status, err
+	}
+	deployed := &v1beta1.Application{}
+	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(obj.Object, deployed); err != nil {
+		klog.Warningf("failed to read application %s/%s for what runs before its removal: %s", obj.GetNamespace(), obj.GetName(), err.Error())
+		return status, nil
+	}
+	status.RemovalHook = (*apisv1.RemovalHook)(tenancy.ApplicationRemovalHook(ctx, c.KubeClient, deployed))
+	return status, nil
 }
 
 // GetAppliedResources is what an env's Application applied; none where it is not deployed.
@@ -396,12 +410,17 @@ func (c *applicationServiceImpl) recordDeployedGeneration(ctx context.Context, a
 
 // applicationStatus reads an Application's status from the cluster.
 func (c *applicationServiceImpl) applicationStatus(ctx context.Context, namespace, name string) (*apisv1.ApplicationStatus, error) {
-	obj := &unstructured.Unstructured{}
-	obj.SetGroupVersionKind(v1beta1.ApplicationKindVersionKind)
-	if err := c.KubeClient.Get(ctx, types.NamespacedName{Namespace: namespace, Name: name}, obj); err != nil {
+	obj, err := c.readApplication(ctx, namespace, name)
+	if err != nil {
 		return nil, err
 	}
 	return applicationStatusFrom(obj)
+}
+
+func (c *applicationServiceImpl) readApplication(ctx context.Context, namespace, name string) (*unstructured.Unstructured, error) {
+	obj := &unstructured.Unstructured{}
+	obj.SetGroupVersionKind(v1beta1.ApplicationKindVersionKind)
+	return obj, c.KubeClient.Get(ctx, types.NamespacedName{Namespace: namespace, Name: name}, obj)
 }
 
 // applicationStatusFrom decodes an Application's status: KubeVela's fields into
@@ -438,6 +457,10 @@ func applicationStatusFrom(obj *unstructured.Unstructured) (*apisv1.ApplicationS
 	}
 	if obj.GetDeletionTimestamp() != nil {
 		status.Phase = common.ApplicationDeleting
+		going := &v1beta1.Application{Status: common.AppStatus{ConditionedStatus: status.ConditionedStatus}}
+		going.Name, going.Namespace, going.UID, going.DeletionTimestamp = obj.GetName(), obj.GetNamespace(), obj.GetUID(), obj.GetDeletionTimestamp()
+		going.Labels = obj.GetLabels()
+		status.Removal = RemovalOf(tenancy.ApplicationRemoval(going))
 	}
 	return status, nil
 }

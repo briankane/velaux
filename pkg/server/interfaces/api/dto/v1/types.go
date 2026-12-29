@@ -733,6 +733,10 @@ type ApplicationStatus struct {
 	// Redirects are the types the Application names that KubeVela renders with
 	// the definition replacing them, from its Redirected condition.
 	Redirects []TypeRedirect `json:"redirects,omitempty"`
+	// Removal is how its removal stands, once somebody has recycled it, and RemovalHook what would run before one. The
+	// hook is told of one environment at a time.
+	Removal     *Removal     `json:"removal,omitempty"`
+	RemovalHook *RemovalHook `json:"removalHook,omitempty"`
 }
 
 // TypeRedirect is a type an Application names that KubeVela redirected to the
@@ -2425,7 +2429,7 @@ type TenantChild struct {
 	Removal             *Removal                           `json:"removal,omitempty"`
 }
 
-// Removal is how the removal of a Tenant, a Project or an addon that somebody deleted stands. Until it is Going, all of it is as it was.
+// Removal is how the removal of a Tenant, a Project, an addon or an Application that somebody deleted stands. Until it is Going, all of it is as it was.
 type Removal struct {
 	// State is Going, Waiting, Running or Failed.
 	State   string    `json:"state"`
@@ -2440,7 +2444,7 @@ type Removal struct {
 	RestartRefused bool `json:"restartRefused,omitempty"`
 }
 
-// RemovalHook is an OperationTemplate that runs before a Tenant, a Project or an addon is removed, with the step in which that goes.
+// RemovalHook is an OperationTemplate that runs before a Tenant, a Project, an addon or an Application is removed, with the step in which that goes.
 type RemovalHook struct {
 	Template string `json:"template"`
 	Step     string `json:"step"`

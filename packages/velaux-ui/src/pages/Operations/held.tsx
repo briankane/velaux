@@ -308,7 +308,13 @@ const Unremoved = ({ op, acts, onRestart, onSkip }: Props) => {
           <Translation>It goes once this Operation succeeds or is skipped.</Translation>
         </p>
       )}
-      {!went && op.spec.target?.kind !== 'Addon' && (
+      {!went && op.spec.target?.kind === 'Application' && (
+        <p>
+          <Translation>Everything it runs is still up.</Translation>{' '}
+          <Translation>It goes once this Operation succeeds or is skipped.</Translation>
+        </p>
+      )}
+      {!went && !['Addon', 'Application'].includes(op.spec.target?.kind || '') && (
         <p>
           <Translation>Nothing of</Translation> {name} <Translation>has been taken down.</Translation>{' '}
           <Translation>People can still use it until this Operation succeeds or is skipped.</Translation>

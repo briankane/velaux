@@ -10,8 +10,18 @@ const notExist = 33001;
 
 const forbidden = 403;
 
+// noApplication is the server's code for an application that is not there.
+const noApplication = 10012;
+
 // lost is whether a failure means the person has nothing to see here, whatever they saw before.
 export const lost = (f: Failure) => f.code === notExist || f.code === forbidden;
+
+// movedTo is where to look for an Operation that is not under its application, or whose application has gone: the removal of
+// one outlives it.
+export const movedTo = (at: { appName?: string; operationEnv: string; operationName: string }, f?: Failure) =>
+  at.appName && (f?.code === noApplication || f?.code === notExist)
+    ? `/operations/${at.operationEnv}/${at.operationName}`
+    : undefined;
 
 export const Unavailable = () => (
   <Empty

@@ -1,5 +1,5 @@
 import { Loading, Radio } from '@alifd/next';
-import { Link } from 'dva/router';
+import { Link, Redirect } from 'dva/router';
 import React, { useState } from 'react';
 import { AiOutlineArrowLeft } from 'react-icons/ai';
 
@@ -20,6 +20,7 @@ import {
   begun,
   environmentOf,
   going,
+  inNoEnvironment,
   operationLink,
   parentOf,
   person,
@@ -33,7 +34,7 @@ import { account } from './offers';
 import { RestartDialog } from './restart';
 import { messageOf } from './restarts';
 import { SkipDialog } from './skip';
-import { lost, OutOfDate, Refused, Unavailable, Unread } from './state';
+import { lost, movedTo, OutOfDate, Refused, Unavailable, Unread } from './state';
 import { StepList } from './steps';
 import type { Operation, OperationWorkflow } from './types';
 import './index.less';
@@ -144,7 +145,7 @@ const Facts = ({ op }: { op: Operation }) => (
     <Fact label={op.spec.removal || op.spec.upgrade ? op.spec.target?.kind || 'Target' : 'Target'}>
       {targetName(op) || '-'}
     </Fact>
-    {op.spec.removal || op.spec.upgrade ? (
+    {inNoEnvironment(op) ? (
       op.spec.target?.tenant && <Fact label="Tenant">{op.spec.target.tenant}</Fact>
     ) : (
       <Fact label="Environment">{environmentOf(op)}</Fact>
@@ -324,6 +325,10 @@ const Polling = (props: DetailProps) => {
   });
   if (operations === false) {
     return <Unavailable />;
+  }
+  const moved = movedTo(props.match.params, failure);
+  if (moved) {
+    return <Redirect to={moved} />;
   }
   if (!data) {
     return failure ? <Unread failure={failure} onRetry={reload} /> : <Loading visible className="op-loading" />;

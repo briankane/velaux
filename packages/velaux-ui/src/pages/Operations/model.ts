@@ -299,6 +299,10 @@ export const operationLink = (op: Pick<Operation, 'appName' | 'env'>, name: stri
 export const parentOf = (op: Operation) =>
   op.metadata.ownerReferences?.find((o) => o.controller && o.kind === 'Operation');
 
+// inNoEnvironment is whether op removes or upgrades what is in none: only an application is in one.
+export const inNoEnvironment = ({ spec }: Pick<Operation, 'spec'>) =>
+  !!spec.upgrade || (!!spec.removal && spec.target?.kind !== 'Application');
+
 // environmentOf is the environment an Operation is for, where that is known.
 export const environmentOf = (op: Operation) => (op.sharedNamespace || !op.env ? '-' : op.env);
 

@@ -7,7 +7,17 @@ import { Translation } from '../../components/Translation';
 import i18n from '../../i18n';
 import { inside, keyOf, rowsOf } from './fold';
 import type { Folded, Inside } from './fold';
-import { ago, asker, environmentOf, operationLink, state, targetName, took, workflowState } from './model';
+import {
+  ago,
+  asker,
+  environmentOf,
+  inNoEnvironment,
+  operationLink,
+  state,
+  targetName,
+  took,
+  workflowState,
+} from './model';
 import type { Operation } from './types';
 import './index.less';
 
@@ -63,81 +73,93 @@ export const OperationList = (props: { rows: Folded[]; showApplication?: boolean
     setOpen(next);
   };
   return (
-  <div className={`row-list operation-list ${props.showApplication ? 'with-app' : ''}`}>
-    <div className="row-list-head">
-      <span />
-      {[
-        'Operation',
-        ...(props.showApplication ? ['Application'] : []),
-        'Target',
-        'Environment',
-        'Clusters',
-        'Status',
-        'Created',
-        'By',
-      ].map((h) => (
-        <span key={h}>
-          <Translation>{h}</Translation>
-        </span>
-      ))}
-    </div>
-    {rowsOf(props.rows, open).map((row) => {
-      const { op, depth } = row;
-      const key = keyOf(op);
-      const all = inside(row);
-      const s = state(op);
-      const t = op.spec.target;
-      return (
-        <div key={key} className={`row-list-row ${depth ? 'op-under' : ''}`} data-op={op.metadata.name}>
-          <div className="row-list-main">
-            {all ? (
-              <button type="button" className="row-list-chevron op-fold" onClick={() => toggle(key)}
-                aria-expanded={open.has(key)} aria-label={i18n.t('Runs Inside')}>
-                {open.has(key) ? <AiOutlineDown /> : <AiOutlineRight />}
-              </button>
-            ) : (
-              <span />
-            )}
-            <span className="row-list-name" style={{ paddingLeft: depth * 20 }}>
-              <span>
-                <Link className="row-list-title" to={operationLink(op, op.metadata.name)}>
-                  {op.spec.template}
-                </Link>
-                <span className="row-list-type op-name" title={op.metadata.name}>
-                  {op.metadata.name}
-                </span>
-                {all && <span className={`op-inside tone-${all.tone}`}><span className="status-dot" />{insideOf(all)}</span>}
-              </span>
-            </span>
-            {props.showApplication && <span>{op.appName || t?.application || (op.spec.removal || op.spec.upgrade ? '-' : t?.name) || '-'}</span>}
-            <TargetName op={op} />
-            <span title={op.sharedNamespace ? 'Several environments share its namespace' : undefined}>
-              {environmentOf(op)}
-            </span>
-            <ClusterChips op={op} />
-            <span>
-              <StatusBadge tone={s.tone} label={s.label} title={op.status.message} />
-              {op.status.skipped && (
-                <span className="row-list-type op-hook-skipped">
-                  <Translation>Hook Skipped</Translation>
-                </span>
+    <div className={`row-list operation-list ${props.showApplication ? 'with-app' : ''}`}>
+      <div className="row-list-head">
+        <span />
+        {[
+          'Operation',
+          ...(props.showApplication ? ['Application'] : []),
+          'Target',
+          'Environment',
+          'Clusters',
+          'Status',
+          'Created',
+          'By',
+        ].map((h) => (
+          <span key={h}>
+            <Translation>{h}</Translation>
+          </span>
+        ))}
+      </div>
+      {rowsOf(props.rows, open).map((row) => {
+        const { op, depth } = row;
+        const key = keyOf(op);
+        const all = inside(row);
+        const s = state(op);
+        const t = op.spec.target;
+        return (
+          <div key={key} className={`row-list-row ${depth ? 'op-under' : ''}`} data-op={op.metadata.name}>
+            <div className="row-list-main">
+              {all ? (
+                <button
+                  type="button"
+                  className="row-list-chevron op-fold"
+                  onClick={() => toggle(key)}
+                  aria-expanded={open.has(key)}
+                  aria-label={i18n.t('Runs Inside')}
+                >
+                  {open.has(key) ? <AiOutlineDown /> : <AiOutlineRight />}
+                </button>
+              ) : (
+                <span />
               )}
-            </span>
-            <span className="op-time">
-              <span>{ago(op.metadata.creationTimestamp)}</span>
-              <span className="row-list-type">
-                {op.status.completionTime && (
-                  <>
-                    <Translation>Took</Translation> {took(op.status.startTime, op.status.completionTime)}
-                  </>
+              <span className="row-list-name" style={{ paddingLeft: depth * 20 }}>
+                <span>
+                  <Link className="row-list-title" to={operationLink(op, op.metadata.name)}>
+                    {op.spec.template}
+                  </Link>
+                  <span className="row-list-type op-name" title={op.metadata.name}>
+                    {op.metadata.name}
+                  </span>
+                  {all && (
+                    <span className={`op-inside tone-${all.tone}`}>
+                      <span className="status-dot" />
+                      {insideOf(all)}
+                    </span>
+                  )}
+                </span>
+              </span>
+              {props.showApplication && (
+                <span>{op.appName || t?.application || (inNoEnvironment(op) ? '-' : t?.name) || '-'}</span>
+              )}
+              <TargetName op={op} />
+              <span title={op.sharedNamespace ? 'Several environments share its namespace' : undefined}>
+                {environmentOf(op)}
+              </span>
+              <ClusterChips op={op} />
+              <span>
+                <StatusBadge tone={s.tone} label={s.label} title={op.status.message} />
+                {op.status.skipped && (
+                  <span className="row-list-type op-hook-skipped">
+                    <Translation>Hook Skipped</Translation>
+                  </span>
                 )}
               </span>
-            </span>
-            <span>{asker(op.spec.invoker)}</span>
+              <span className="op-time">
+                <span>{ago(op.metadata.creationTimestamp)}</span>
+                <span className="row-list-type">
+                  {op.status.completionTime && (
+                    <>
+                      <Translation>Took</Translation> {took(op.status.startTime, op.status.completionTime)}
+                    </>
+                  )}
+                </span>
+              </span>
+              <span>{asker(op.spec.invoker)}</span>
+            </div>
           </div>
-        </div>
-      );
-    })}
-  </div>
-);
+        );
+      })}
+    </div>
+  );
 };

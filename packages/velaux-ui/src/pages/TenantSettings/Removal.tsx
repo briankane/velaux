@@ -14,18 +14,22 @@ import '../Operations/index.less';
 export const removing = (s: TenantSettings) =>
   !!s.removal || s.children.some((c) => c.removal) || Object.keys(s.projectRemovals || {}).length > 0;
 
-// OpenOperation leads to the Operation a removal waits for, for whoever may read it.
+// OpenOperation leads to the Operation a removal waits for, for whoever may read it. That of an application is in env.
 export const OpenOperation = ({
   removal,
+  appName,
+  env,
   button,
 }: {
   removal: Pick<Removal, 'operation' | 'canOpen'>;
+  appName?: string;
+  env?: string;
   button?: boolean;
 }) =>
   removal.operation && removal.canOpen ? (
     <Link
       className={button ? 'next-btn next-medium next-btn-primary' : undefined}
-      to={operationLink({ env: '' }, removal.operation)}
+      to={operationLink({ appName, env: env || '' }, removal.operation)}
     >
       <Translation>Open Operation</Translation>
     </Link>

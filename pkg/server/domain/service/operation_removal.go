@@ -112,9 +112,10 @@ func (by removalAccess) acting(ctx context.Context, op *v2alpha1.Operation) cont
 	return context.WithValue(ctx, addonOperationKey{}, by)
 }
 
-// inNoEnvironment is whether op is the kind this file is about.
+// inNoEnvironment is whether op is the kind this file is about. One that removes an Application is in the Application's
+// environment, like any other that runs on it.
 func inNoEnvironment(op *v2alpha1.Operation) bool {
-	return op.Spec.Removal != nil || op.Spec.Upgrade != nil
+	return op.Spec.Removal != nil && op.Spec.Removal.Application == nil || op.Spec.Upgrade != nil
 }
 
 func actsOnAddon(op *v2alpha1.Operation) bool {
@@ -279,7 +280,7 @@ func targetWent(op *v2alpha1.Operation) bool {
 // upgradeDropped is whether the addon that op, which stopped short, upgrades no longer waits for it.
 func (o *operationServiceImpl) upgradeDropped(ctx context.Context, op *v2alpha1.Operation) bool {
 	app := &v1beta1.Application{}
-	if err := o.KubeClient.Get(ctx, oamoperation.TargetKey(op.Spec.Target), app); err != nil {
+	if err := o.KubeClient.Get(ctx, oamoperation.TargetKey(op.Namespace, op.Spec.Target), app); err != nil {
 		if !apierrors.IsNotFound(err) {
 			klog.Warningf("failed to read the addon that the operation %s upgrades: %s", op.Name, err.Error())
 		}
@@ -304,7 +305,7 @@ func (o *operationServiceImpl) RestartRemoval(ctx context.Context, target v2alph
 	if err != nil {
 		return err
 	}
-	key := oamoperation.TargetKey(&target)
+	key := oamoperation.TargetKey("", &target)
 	var object client.Object = &v1alpha1.Tenant{}
 	resource := "tenants"
 	if target.Kind == v2alpha1.OperationTargetProject {
