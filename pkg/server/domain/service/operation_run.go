@@ -147,7 +147,8 @@ func operationTemplateOf(item unstructured.Unstructured) (*views.OperationTempla
 // target is not about an application.
 func templateBase(view *views.OperationTemplate, attach *v2alpha1.OperationAttach, envName string, app *v1beta1.Application) *apisv1.OperationTemplateBase {
 	base := &apisv1.OperationTemplateBase{ID: view.Name, Env: envName, Name: view.Spec.Name, Description: view.Spec.Description,
-		Impact: view.Spec.Impact, StartSuspended: view.Spec.StartSuspended, StartDelay: view.Spec.StartDelay, RunOnce: attach.RunOnce}
+		Impact: view.Spec.Impact, StartSuspended: view.Spec.StartSuspended, StartDelay: view.Spec.StartDelay,
+		SuspendTargetReconciliation: view.Spec.SuspendTargetReconciliation, RunOnce: attach.RunOnce}
 	if attach.Hook != nil {
 		return base
 	}

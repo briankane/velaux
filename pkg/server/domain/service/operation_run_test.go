@@ -219,7 +219,7 @@ var paymentsApp = &model.Application{Name: "payments", Project: "shop"}
 func TestListOperationTemplates(t *testing.T) {
 	h := runnableHub(t, deployedPayments("shop"), deployedPayments("shop-dev"))
 	two := offeredTemplate(t, "failover", v2alpha1.OperationAttach{Scope: "Application"})
-	two.Spec.Impact, two.Spec.StartDelay = "irreversible", "1m30s"
+	two.Spec.Impact, two.Spec.StartDelay, two.Spec.SuspendTargetReconciliation = "irreversible", "1m30s", true
 	two.Spec.Approval = rawOf(t, v2alpha1.OperationApproval{Count: ptr.To[int32](2), Before: "promote"})
 	h.templates["shop"] = []views.OperationTemplate{
 		offeredTemplate(t, "rotate", v2alpha1.OperationAttach{Scope: "Component", AllowedComponentTypes: []string{"postgres"}}),
@@ -249,6 +249,7 @@ func TestListOperationTemplates(t *testing.T) {
 			assert.Equal(t, "vela-system.failover", o.ID)
 			assert.Equal(t, int32(2), *o.Approval.Count)
 			assert.Equal(t, "1m30s", o.StartDelay)
+			assert.True(t, o.SuspendTargetReconciliation)
 		}
 	}
 }

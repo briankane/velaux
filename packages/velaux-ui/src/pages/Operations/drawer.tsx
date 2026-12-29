@@ -14,7 +14,7 @@ import { SetUpAccess } from './access';
 import { operationLink } from './model';
 import type { Choice, Filled } from './offers';
 import { defaultsOf, keeping, mayRun, requestOf, unfilled, unsaid } from './offers';
-import { Advanced, Irreversible, Picker, Plan, Stops, Waits, Where } from './run';
+import { Advanced, Irreversible, Leaves, Picker, Plan, Stops, Waits, Where } from './run';
 import { Refused, Unread } from './state';
 import type { ListedOffers, OfferDetail, RunCheck } from './types';
 
@@ -196,6 +196,7 @@ const RunDrawer = (props: { appName: string; choice: Choice; onClose: () => void
             {(!check?.refused || check.onlyParameters) && (
               <Waits appName={appName} env={filled.env} offer={detail} check={check} />
             )}
+            <Leaves offer={detail} component={choice.component} />
             <Irreversible detail={detail} />
             <Advanced filled={filled} onChange={change} />
           </>

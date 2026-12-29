@@ -36,6 +36,7 @@ import './index.less';
 import ApplicationGraph from './components/ApplicationGraph';
 import SourceStatusList from './components/SourceStatusList';
 import Reconciliation from './components/Reconciliation';
+import { Paused } from '../Operations/pauses';
 import { AiOutlineQuestionCircle } from 'react-icons/ai';
 
 type Props = {
@@ -394,6 +395,7 @@ class ApplicationStatusPage extends React.Component<Props, State> {
             {withdrawn.message}
           </Message>
         )}
+        <Paused appName={appName} env={envName} conditions={applicationStatus?.conditions} />
         {mode === 'overview' && (
           <>
             <Loading visible={loading && resourceLoading} style={{ width: '100%' }}>

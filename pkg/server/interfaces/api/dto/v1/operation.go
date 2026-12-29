@@ -142,6 +142,8 @@ type OperationTemplateBase struct {
 	StartSuspended bool `json:"startSuspended,omitempty"`
 	// StartDelay is how long a run waits before its first step, such as 30s.
 	StartDelay string `json:"startDelay,omitempty"`
+	// SuspendTargetReconciliation is whether KubeVela leaves the target as the steps make it until a run is over.
+	SuspendTargetReconciliation bool `json:"suspendTargetReconciliation,omitempty"`
 	// RunOnce is whether it runs once, on the hub, whichever clusters the application is in.
 	RunOnce bool `json:"runOnce,omitempty"`
 	// Targets are what of the application it may be run on.

@@ -231,6 +231,8 @@ export interface Offer {
   approval?: OfferedApproval;
   startSuspended?: boolean;
   startDelay?: string;
+  // suspendTargetReconciliation is whether KubeVela leaves the target as the steps make it until a run is over.
+  suspendTargetReconciliation?: boolean;
   // runOnce is whether it runs once, on the hub, whichever clusters the application is in.
   runOnce?: boolean;
   // targets are the components it may be run on, or the whole application where one names none.

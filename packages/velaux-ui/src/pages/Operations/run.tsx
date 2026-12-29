@@ -382,6 +382,16 @@ export const Waits = (props: { appName: string; env: string; offer: Offer; check
   );
 };
 
+// Leaves says that KubeVela doesn't undo what the steps do to the target while they run.
+export const Leaves = ({ offer, component }: { offer: Offer; component?: string }) =>
+  offer.suspendTargetReconciliation ? (
+    <div className="op-notice tone-suspended">
+      <Translation>Until it is over, KubeVela leaves</Translation>{' '}
+      {component || <Translation>the whole application</Translation>} <Translation>as it is</Translation>.{' '}
+      <Translation>What differs from the application is put back then.</Translation>
+    </div>
+  ) : null;
+
 // Irreversible warns of the steps that can't be undone.
 export const Irreversible = ({ detail }: { detail: OfferDetail }) => {
   if (detail.impact !== 'Irreversible') {
