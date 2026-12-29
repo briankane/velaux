@@ -29,6 +29,9 @@ export type Suggestion = {
   replaceBefore?: number;
 };
 
+// Suggested is what may come next, and how many characters before the cursor it replaces.
+export type Suggested = { items: Suggestion[]; replace: number };
+
 // globals are the functions an expression may call at its top level.
 const globals: Suggestion[] = [
   {
@@ -197,6 +200,32 @@ function fieldSuggestion(v: ExpressionVariable): Suggestion {
   return s;
 }
 
+// suggestFilled is what may come next in a text whose $( ) KubeVela only looks up, which takes a path and no function.
+export function suggestFilled(before: string, variables: ExpressionVariable[]): Suggested {
+  const start = openExpression(before);
+  if (start === undefined) {
+    return before.endsWith('$') && !before.endsWith('$$')
+      ? { items: [{ label: '$( )', kind: 'snippet', insertText: '\\$(${1})', snippet: true }], replace: 1 }
+      : { items: [], replace: 0 };
+  }
+  const path = before.substring(start).split('.');
+  const partial = path.pop() || '';
+  const level = path.reduce<ExpressionVariable[] | undefined>(
+    (vars, name) => vars?.find((v) => v.name === name)?.children,
+    variables
+  );
+  return {
+    items: (level || []).map((v) => ({
+      label: v.name,
+      kind: 'field',
+      detail: v.type,
+      documentation: v.description,
+      insertText: v.name,
+    })),
+    replace: partial.length,
+  };
+}
+
 // chainTokens reads a chain of names into its names and the placement calls in
 // it: a.b, a["b"] and a.b.cluster("c") each read a then b.
 const chainToken = /\.(cluster|namespace)\([^)]*\)|\["([^"]*)"\]|\.?([A-Za-z_]\w*)/g;
@@ -219,7 +248,7 @@ function chainTokens(chain: string): { names: string[]; calls: string[]; endsWit
 
 // suggest lists what may follow the text before the cursor, and how many
 // characters of it the suggestions replace.
-export function suggest(before: string, env?: ExpressionEnv): { items: Suggestion[]; replace: number } {
+export function suggest(before: string, env?: ExpressionEnv): Suggested {
   const start = openExpression(before);
   if (start === undefined) {
     // Outside an expression, a typed $ is the only cue to start one, and the

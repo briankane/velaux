@@ -113,6 +113,7 @@ const PartDialog = (props: {
       return (
         <TriggerDialog
           {...close}
+          reads={reads}
           trigger={spec.triggers?.find((x) => x.name === open.name)}
           onSave={(x) => save((s) => ({ ...s, triggers: putNamed(s.triggers, x) }))}
         />

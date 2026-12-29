@@ -392,6 +392,7 @@ const View = asPerson(
             <LifecycleOperations
               of={spec.operations}
               written={setup && (setup.edit.spec.operations || [])}
+              labels={setup?.edit.spec.template.labels}
               onSave={setup && ((operations) => setup.save({ ...setup.edit.spec, operations }))}
             />
           </>

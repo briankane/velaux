@@ -2281,5 +2281,16 @@
   "Why it is in its phase": "处于当前阶段的原因",
   "Runs whatever happened before it": "无论之前发生什么都会运行",
   "How the steps that can run before this one went": "可在此步骤之前运行的步骤的结果",
-  "A value filled in for each cluster": "为每个集群填入的值"
+  "A value filled in for each cluster": "为每个集群填入的值",
+  "The event": "事件",
+  "The resource": "资源",
+  "The fields that changed. Only for an update": "已更改的字段。仅适用于更新",
+  "The resource before the change. Only for an update": "更改前的资源。仅适用于更新",
+  "create, update or delete": "create、update 或 delete",
+  "The schedule, and when it fired": "计划及其触发时间",
+  "Only where one is set": "仅在已设置时",
+  "Only while it is being deleted": "仅在删除过程中",
+  "Goes up each time its spec changes": "每次 spec 更改时递增",
+  "A CEL expression that is true or false": "结果为 true 或 false 的 CEL 表达式",
+  "Number of the cluster in the pool, from 0": "集群在集群池中的编号，从 0 开始"
 }

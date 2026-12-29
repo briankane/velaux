@@ -1,5 +1,5 @@
 import { Button, Checkbox, Form, Input, Loading, Select } from '@alifd/next';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BiCodeBlock, BiLaptop } from 'react-icons/bi';
 
 import type { DefinitionBase, DefinitionDetail, UIParam } from '@velaux/data';
@@ -19,7 +19,10 @@ import { RedirectedNotice } from '../../components/RedirectedNotice';
 import { pickerAddons } from '../../components/RequiresAddon';
 import type { ExpressionContext } from '../../components/UISchema';
 import { VersionSelect } from '../../components/VersionSelect';
+import ExpressionEditor from '../../extends/ExpressionEditor';
 import type { ExpressionVariable } from '../../extends/ExpressionEditor/completion';
+import { suggestFilled } from '../../extends/ExpressionEditor/completion';
+import { translated } from '../../extends/ExpressionEditor/translated';
 import { checkName } from '../../utils/common';
 import { typeShortName } from '../../utils/definitionType';
 import { joinType, splitType } from '../../utils/definitionVersion';
@@ -30,6 +33,7 @@ import { isUsable } from '../../utils/restrictions';
 import { sourceBindingName, sourceNamePattern } from '../../utils/source';
 import { asYAML, CodeField, EditDialog, Field, fromYAML, RowEdit, TextField } from './editing';
 import { blank, canFollow, parameterDefault } from './edits';
+import { eventVariables, suggestFilter } from './filter';
 import { stageLabel } from './model';
 import { t } from './shared';
 import type {
@@ -506,6 +510,7 @@ const labelsOf = (all: string[]) =>
 
 export const TriggerDialog = (props: {
   spec: WrittenPlane;
+  reads: ExpressionVariable[];
   trigger?: WrittenTrigger;
   onSave: (x: WrittenTrigger) => Promise<unknown>;
   onClose: () => void;
@@ -530,6 +535,10 @@ export const TriggerDialog = (props: {
   const needs = (v?: string) => tried && !v?.trim() && 'This field is required.';
   const badLabel = labels.some((x) => !/^[^=\s]+=[^=\s]*$/.test(x));
   const given = fromYAML(parameters);
+  const event = useMemo(() => eventVariables(type, on.kind), [type, on.kind]);
+  const filtering = useMemo(() => ({ suggest: (before: string) => translated(suggestFilter(before, event)) }), [event]);
+  // An Operation keeps its parameters as they are, so KubeVela refuses a source in them.
+  const reads = props.reads.filter((v) => v.name !== 'source');
   return (
     <EditDialog
       title={was ? 'Edit Trigger' : 'New Trigger'}
@@ -649,15 +658,35 @@ export const TriggerDialog = (props: {
         error={needs(account)}
         help={t("In the plane's namespace")}
       />
-      <TextField
+      <Field
         label="Filter"
-        value={filter}
-        onChange={setFilter}
-        placeholder='context.data.status.phase == "Ready"'
-      />
+        help={
+          !scheduled && (
+            <>
+              {t('Such as')} <code>context.event.type == &quot;update&quot;</code>
+            </>
+          )
+        }
+      >
+        <ExpressionEditor appName="" surface="" label="Filter" cue={filtering} value={filter} onChange={setFilter} />
+      </Field>
       <TextField label="Cooldown" value={cooldown} onChange={setCooldown} placeholder="10m" />
-      <Field label="Operation Parameters" wide error={!given && 'This is not valid YAML'}>
-        <CodeField language="yaml" value={parameters} onChange={setParameters} />
+      <Field
+        label="Operation Parameters"
+        wide
+        error={!given && 'This is not valid YAML'}
+        help={
+          <>
+            {t('Such as')} <code>$(context.cluster.name)</code>
+          </>
+        }
+      >
+        <CodeField
+          language="yaml"
+          value={parameters}
+          onChange={setParameters}
+          suggest={(before) => translated(suggestFilled(before, reads))}
+        />
       </Field>
     </EditDialog>
   );

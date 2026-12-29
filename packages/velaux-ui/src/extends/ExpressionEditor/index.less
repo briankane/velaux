@@ -11,6 +11,12 @@
     &.disabled {
       background: #f7f8fa;
     }
+    // Monaco keeps one theme for the page, so a code editor in use would give this input its background.
+    .monaco-editor,
+    .monaco-editor .monaco-editor-background,
+    .monaco-editor .margin {
+      background-color: transparent;
+    }
   }
   .expression-editor-mark {
     position: absolute;

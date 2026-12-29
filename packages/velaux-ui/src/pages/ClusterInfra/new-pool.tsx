@@ -315,6 +315,7 @@ const Page = ({ start, dispatch }: { start: Start; dispatch: any }) => {
       />
       <LifecycleOperations
         written={spec.operations || []}
+        labels={spec.template.labels}
         onSave={async (operations) => setSpec({ ...spec, operations })}
       />
       {sizing && <SizeDialog spec={spec} mayDelete onSave={async (s) => setSpec(s)} onClose={() => setSizing(false)} />}

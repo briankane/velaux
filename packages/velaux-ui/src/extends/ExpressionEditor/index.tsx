@@ -7,9 +7,10 @@ import { v4 as uuid } from 'uuid';
 import type { ExpressionStep } from '@velaux/data';
 
 import { checkDraftExpression, checkExpression } from '../../api/application';
-import type { ExpressionEnv, ExpressionFix, Suggestion } from './completion';
+import type { ExpressionEnv, ExpressionFix, Suggested } from './completion';
 import { blockingIssue, expressionSpans, fixesFor, hoverAt, suggest } from './completion';
 import './index.less';
+import { completions } from './provider';
 
 export type { ExpressionEnv, ExpressionVariable } from './completion';
 
@@ -36,52 +37,6 @@ const fixes = new Map<string, ExpressionFix[]>();
 
 // fixRange is where a fix applies in the editor's single line.
 const fixRange = (fix: ExpressionFix) => new monaco.Range(1, fix.start + 1, 1, fix.end + 1);
-
-type Suggested = { items: Suggestion[]; replace: number };
-
-// completions offers what suggested gives for the text before the cursor.
-const completions = (
-  triggerCharacters: string[],
-  suggested: (before: string, uri: string) => Suggested
-): monaco.languages.CompletionItemProvider => ({
-  triggerCharacters,
-  provideCompletionItems: (model, position) => {
-    const before = model.getValueInRange({
-      startLineNumber: position.lineNumber,
-      startColumn: 1,
-      endLineNumber: position.lineNumber,
-      endColumn: position.column,
-    });
-    const { items, replace } = suggested(before, model.uri.toString());
-    const range = {
-      startLineNumber: position.lineNumber,
-      endLineNumber: position.lineNumber,
-      startColumn: position.column - replace,
-      endColumn: position.column,
-    };
-    const kinds = {
-      field: monaco.languages.CompletionItemKind.Field,
-      function: monaco.languages.CompletionItemKind.Function,
-      method: monaco.languages.CompletionItemKind.Method,
-      snippet: monaco.languages.CompletionItemKind.Snippet,
-    };
-    return {
-      suggestions: items.map((item, i) => ({
-        label: item.label,
-        kind: kinds[item.kind],
-        detail: item.detail,
-        documentation: item.documentation,
-        insertText: item.insertText,
-        insertTextRules: item.snippet ? monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet : undefined,
-        sortText: String(i).padStart(3, '0'),
-        // An item that also replaces the dot before it is matched against
-        // the dot as well, or Monaco would filter it out.
-        filterText: item.replaceBefore ? `.${item.label}` : undefined,
-        range: item.replaceBefore ? { ...range, startColumn: range.startColumn - item.replaceBefore } : range,
-      })),
-    };
-  },
-});
 
 let registered = false;
 
@@ -169,7 +124,7 @@ function register() {
 export type CueText = {
   suggest: (before: string) => Suggested;
   // check says what is wrong with the value, if anything is.
-  check: (value: string) => Promise<string | undefined>;
+  check?: (value: string) => Promise<string | undefined>;
 };
 
 type Props = {
@@ -199,6 +154,8 @@ type Props = {
   cue?: CueText;
   // onIssue hears what is wrong with a value of cue, or nothing once it is right.
   onIssue?: (message?: string) => void;
+  // label is what the editor is called to a screen reader.
+  label?: string;
   // reserve is room at the right of the input kept for the parent's own
   // control, such as the form's ƒx toggle; the status mark sits left of it.
   reserve?: number;
@@ -248,6 +205,7 @@ class ExpressionEditor extends React.Component<Props, State> {
       model: this.model,
       theme,
       readOnly: this.props.disabled,
+      ariaLabel: this.props.label,
       minimap: { enabled: false },
       lineNumbers: 'off',
       glyphMargin: false,
@@ -377,7 +335,7 @@ class ExpressionEditor extends React.Component<Props, State> {
     }
     this.checked = value;
     if (this.props.cue) {
-      const message = await this.props.cue.check(value).catch(() => undefined);
+      const message = await this.props.cue.check?.(value).catch(() => undefined);
       if (this.model && this.model.getValue() === value) {
         this.setState({ status: message ? { text: message, kind: 'error' } : undefined });
         this.props.onIssue?.(message);

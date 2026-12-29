@@ -5,6 +5,7 @@ import React, { useState } from 'react';
 import type { Placed } from '../../api/clusterInfra';
 import { getOperation } from '../../api/operation';
 import { Translation } from '../../components/Translation';
+import { translated } from '../../extends/ExpressionEditor/translated';
 import { usePolled } from '../../utils/polling';
 import { ActButton, useActs } from '../Operations/actions';
 import { operationLink, points, state } from '../Operations/model';
@@ -14,7 +15,7 @@ import { SkipDialog } from '../Operations/skip';
 import { lost, Refused } from '../Operations/state';
 import type { Operation, Point } from '../Operations/types';
 import { askDelete, asYAML, CodeField, EditDialog, Field, fromYAML, RowEdit, TextField } from './editing';
-import { blank } from './edits';
+import { blank, suggestParameters } from './edits';
 import { waitedFor } from './model';
 import { isDuration, shortDuration } from './pool-edits';
 import { Badge, Heads, Section, t } from './shared';
@@ -22,6 +23,7 @@ import type { PoolOperation, PoolRun, WrittenPoolOperation } from './types';
 
 const OperationDialog = (props: {
   operation?: WrittenPoolOperation;
+  labels?: Record<string, string>;
   onSave: (o: WrittenPoolOperation) => Promise<unknown>;
   onClose: () => void;
 }) => {
@@ -95,7 +97,12 @@ const OperationDialog = (props: {
           </>
         }
       >
-        <CodeField language="yaml" value={parameters} onChange={setParameters} />
+        <CodeField
+          language="yaml"
+          value={parameters}
+          onChange={setParameters}
+          suggest={(before) => translated(suggestParameters(before, props.labels))}
+        />
       </Field>
     </EditDialog>
   );
@@ -114,6 +121,8 @@ const shown = (o: WrittenPoolOperation): PoolOperation => ({
 export const LifecycleOperations = (props: {
   of?: PoolOperation[];
   written?: WrittenPoolOperation[];
+  // labels are those that the pool gives its clusters.
+  labels?: Record<string, string>;
   onSave?: (all: WrittenPoolOperation[]) => Promise<unknown>;
 }) => {
   const { written, onSave } = props;
@@ -171,6 +180,7 @@ export const LifecycleOperations = (props: {
       {edits && open !== undefined && (
         <OperationDialog
           operation={written![open]}
+          labels={props.labels}
           onSave={(o) => onSave!([...written!.slice(0, open), o, ...written!.slice(open + 1)])}
           onClose={() => setOpen(undefined)}
         />

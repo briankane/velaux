@@ -6,6 +6,7 @@ import type { ExpressionStep, WorkflowStep } from '@velaux/data';
 import { WorkflowContext, WorkflowEditContext } from '../../context';
 import ExpressionEditor from '../../extends/ExpressionEditor';
 import type { ExpressionEnv } from '../../extends/ExpressionEditor';
+import { translated } from '../../extends/ExpressionEditor/translated';
 import i18n from '../../i18n';
 import type { ConditionMode } from './condition';
 import {
@@ -37,17 +38,8 @@ const CheckedCondition = (props: { value?: string; onChange: (value: string) => 
   const mode = workflow?.mode;
   const cue = useMemo(
     () => ({
-      suggest: (before: string) => {
-        const { items, replace } = suggestCondition(
-          before,
-          readableSteps(steps || [], stepName, mode),
-          conditions?.filled
-        );
-        return {
-          items: items.map((s) => ({ ...s, documentation: s.documentation && i18n.t(s.documentation).toString() })),
-          replace,
-        };
-      },
+      suggest: (before: string) =>
+        translated(suggestCondition(before, readableSteps(steps || [], stepName, mode), conditions?.filled)),
       check: async (value: string) =>
         value.trim() && !unfinished(value)
           ? problemOf(

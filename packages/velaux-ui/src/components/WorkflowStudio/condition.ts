@@ -3,7 +3,7 @@
 // a "$(" inside a CUE string included.
 
 import type { ExpressionVariable, Suggestion } from '../../extends/ExpressionEditor/completion';
-import { expressionSpans, openExpression } from '../../extends/ExpressionEditor/completion';
+import { expressionSpans, openExpression, suggestFilled } from '../../extends/ExpressionEditor/completion';
 
 export type ConditionMode = 'cue' | 'expression';
 
@@ -145,14 +145,8 @@ export function suggestCondition(
   if (start !== undefined && !filled) {
     return { items: [], replace: 0 };
   }
-  if (start !== undefined) {
-    const path = before.substring(start).split('.');
-    const partial = path.pop() || '';
-    const level = path.reduce<ExpressionVariable[] | undefined>(
-      (vars, name) => vars?.find((v) => v.name === name)?.children,
-      filled
-    );
-    return { items: (level || []).map((v) => field(v.name, v.type, v.description)), replace: partial.length };
+  if (start !== undefined && filled) {
+    return suggestFilled(before, filled);
   }
   const phase = /\.phase\s*[=!]=\s*"(\w*)$/.exec(before);
   if (phase) {
