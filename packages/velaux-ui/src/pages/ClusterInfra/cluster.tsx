@@ -27,9 +27,11 @@ import {
   unmet,
   unready,
   versionOf,
+  waitedFor,
 } from './model';
 import { PlanesOf, PlanesSummary } from './cluster-planes';
 import { DeleteCluster } from './delete-cluster';
+import { WaitsFor } from './pool-operations';
 import { asPerson, Deleting, may } from './setup';
 import type { Person } from './setup';
 import { Badge, Fact, Loaded, Section, t, Tag } from './shared';
@@ -165,6 +167,11 @@ const View = asPerson((props: Shown & { c: FleetCluster; reload: () => Promise<v
       {c.status.needsReplacement && (
         <div className="op-line tone-suspended">
           {t('Needs a new cluster:')} {c.status.needsReplacement}
+        </div>
+      )}
+      {waitedFor(c.status.poolOperations) && (
+        <div className="op-line tone-suspended">
+          <WaitsFor on={placed(c)} runs={c.status.poolOperations} reload={reload} />
         </div>
       )}
       {lost(c).map((r) => (

@@ -25,6 +25,7 @@ import (
 	workflowv1alpha1 "github.com/kubevela/workflow/api/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
+	kvfleet "github.com/oam-dev/kubevela/pkg/oam/fleet"
 	"github.com/oam-dev/kubevela/pkg/utils/schema"
 	querytypes "github.com/oam-dev/kubevela/pkg/utils/types"
 )
@@ -112,6 +113,8 @@ type FleetClusterStatus struct {
 	Shared             []v1beta1.SharedInfrastructureUse `json:"shared,omitempty"`
 	// NeedsReplacement is why it takes a new cluster to have what it is set to.
 	NeedsReplacement string `json:"needsReplacement,omitempty"`
+	// PoolOperations are what its pool ran on it, for the last change of each kind.
+	PoolOperations []kvfleet.PoolRun `json:"poolOperations,omitempty"`
 	// Operations are the phases of the Operations that the triggers started, by name, of those that are still kept. A list
 	// leaves them out.
 	Operations map[string]v2alpha1.OperationPhase `json:"operations,omitempty"`
@@ -622,8 +625,10 @@ type ClusterPoolSpec struct {
 	// DeleteData is that clusters are deleted though there is data on them. Those with data stay otherwise.
 	DeleteData bool `json:"deleteData,omitempty"`
 	// MaxHeldReplicas is how many clusters are kept at most for the least that applications need. There is no limit without it.
-	MaxHeldReplicas *int32              `json:"maxHeldReplicas,omitempty"`
-	Template        ClusterPoolTemplate `json:"template"`
+	MaxHeldReplicas *int32 `json:"maxHeldReplicas,omitempty"`
+	// Operations run on each cluster at points in its life, which waits for them. They have no parameter's value.
+	Operations []kvfleet.PoolOperation `json:"operations,omitempty"`
+	Template   ClusterPoolTemplate     `json:"template"`
 }
 
 // ClusterData is what is on a cluster that would be deleted with it.
@@ -672,6 +677,8 @@ type ClusterPoolMember struct {
 	v1beta1.ClusterPoolMember
 
 	Revision string `json:"revision,omitempty"`
+	// Operations are what the pool ran on it, for the last change of each kind.
+	Operations []kvfleet.PoolRun `json:"operations,omitempty"`
 }
 
 // ListClusterPoolsResponse is every ClusterPool.

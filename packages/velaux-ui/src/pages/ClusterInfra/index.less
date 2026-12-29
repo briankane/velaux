@@ -145,6 +145,31 @@
 .ci-pool {
   --row-columns: minmax(160px, 1fr) 80px 130px minmax(120px, 0.8fr) minmax(220px, 2fr);
 }
+.ci-pool-operations {
+  --row-columns: minmax(130px, 0.8fr) minmax(170px, 1.2fr) minmax(150px, 1fr) 90px minmax(160px, 1.2fr);
+  &.editable {
+    --row-columns: minmax(130px, 0.8fr) minmax(170px, 1.2fr) minmax(150px, 1fr) 90px minmax(160px, 1.2fr) 80px;
+  }
+}
+.ci-waits {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 32px;
+}
+.ci-pool .ci-waits {
+  padding: 8px 16px;
+  background: #f8fafc;
+  border-top: 1px solid #eef2f6;
+}
+.ci-waits-message {
+  flex: 1;
+  min-width: 0;
+}
+.ci-waits-actions {
+  display: flex;
+  gap: 8px;
+}
 .ci-history {
   --row-columns: 120px 150px 130px minmax(280px, 2.4fr) minmax(150px, 1.2fr) 100px;
 }

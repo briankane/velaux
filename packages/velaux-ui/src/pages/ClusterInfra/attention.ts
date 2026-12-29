@@ -1,5 +1,5 @@
 import type { Tone } from '../../components/StatusBadge';
-import { clusterState, lost, placeLink, poolLink, rolloutLink, rolloutState, unmet, unready } from './model';
+import { clusterState, lost, placeLink, poolLink, rolloutLink, rolloutState, unmet, unready, waitedFor } from './model';
 import type { FleetCluster, Pool, Rollout } from './types';
 
 export interface Issue {
@@ -78,16 +78,23 @@ const ofCluster = (c: FleetCluster): Issue[] => {
 };
 
 const ofPool = (p: Pool): Issue[] =>
-  (p.status.members || [])
-    .filter((m) => m.phase === 'NotReady')
-    .map((m) => ({
-      tone: 'unhealthy',
-      label: 'Not Ready',
-      type: 'Pool',
-      name: p.metadata.name,
-      to: poolLink(p.metadata.name, p.metadata.namespace),
-      message: `${m.name}: ${m.message || ''}`,
-    }));
+  (p.status.members || []).flatMap((m) => {
+    const at = { type: 'Pool', name: p.metadata.name, to: poolLink(p.metadata.name, p.metadata.namespace) };
+    const run = waitedFor(m.operations);
+    const out: Issue[] = [];
+    if (m.phase === 'NotReady') {
+      out.push({ ...at, tone: 'unhealthy', label: 'Not Ready', message: `${m.name}: ${m.message || ''}` });
+    }
+    if (run?.result === 'Failed' || run?.result === 'Refused') {
+      out.push({
+        ...at,
+        tone: 'failed',
+        label: 'Operation Failed',
+        message: `${m.name}: ${[run.template, run.message].filter(Boolean).join(': ')}`,
+      });
+    }
+    return out;
+  });
 
 const ofRollout = (r: Rollout): Issue[] => {
   const state = rolloutState(r.status.phase);

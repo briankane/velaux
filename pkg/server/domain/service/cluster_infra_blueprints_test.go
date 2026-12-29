@@ -34,6 +34,7 @@ import (
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/common"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
+	kvfleet "github.com/oam-dev/kubevela/pkg/oam/fleet"
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
@@ -95,6 +96,7 @@ func published() []client.Object {
 	stores := pool("stores", v1beta1.ClusterPoolSpec{UpdateStrategy: replacing, Autoscaling: &v1beta1.ClusterPoolAutoscaling{MinReplicas: 1, MaxReplicas: 3, ScaleDownAfter: &metav1.Duration{Duration: 10 * time.Minute},
 		Metrics: []v1beta1.ClusterPoolMetric{{Type: "Utilization", Resource: "cpu", Target: 60}}}})
 	stores.Status = v1beta1.ClusterPoolStatus{Replicas: 1, ReadyReplicas: 1, DesiredReplicas: 2, OutdatedReplicas: 1, Members: []v1beta1.ClusterPoolMember{{Name: "data-eu", Index: ptr.To(int32(0)), Phase: v1beta1.PoolMemberReady, Outdated: true}}}
+	stores.Spec.Operations = []v1beta1.ClusterPoolOperation{{When: v1beta1.PoolJoin, Template: "smoke-test", ServiceAccountName: "ops", Timeout: &metav1.Duration{Duration: time.Minute}, Parameters: raw(`{"token":"` + neverShown + `"}`)}}
 	return append(aFleet(), pinned, down, arriving,
 		&v1beta1.ClusterBlueprint{ObjectMeta: fleetMeta("workload")}, &v1beta1.ClusterBlueprint{ObjectMeta: fleetMeta("draft")},
 		blueprintRevision("persistence", "1.9.0", nil, setTo(planeAt("postgres", "15.0.0"), `{"password":"`+neverShown+`","size":{"a":1,"b":2}}`)),
@@ -302,7 +304,18 @@ func TestAPublishedPlaneWithAWorkflowOfItsOwn(t *testing.T) {
 }
 
 func TestClusterPools(t *testing.T) {
-	got, err := aFleetHub(t, published()...).svc.ListClusterPools(visiting("niamh"))
+	joining := []kvfleet.PoolRun{{SpokeClusterPoolOperation: v1beta1.SpokeClusterPoolOperation{Operation: "stores-0-join", When: v1beta1.PoolJoin, For: "join", Template: "smoke-test", Result: v1beta1.PoolOperationFailed, Message: "no answer"}, Waits: true}}
+	objs := published()
+	for _, o := range objs {
+		if sc, ok := o.(*v1beta1.SpokeCluster); ok && sc.Name == "data-eu" {
+			sc.Status.PoolOperations = []v1beta1.SpokeClusterPoolOperation{joining[0].SpokeClusterPoolOperation}
+		}
+	}
+	h := aFleetHub(t, objs...)
+	cluster, err := h.svc.DetailCluster(visiting("niamh"), "data-eu")
+	require.NoError(t, err)
+	assert.Equal(t, joining, cluster.Status.PoolOperations)
+	got, err := h.svc.ListClusterPools(visiting("niamh"))
 	require.NoError(t, err)
 	require.Len(t, got.Pools, 2)
 	stores, web := got.Pools[0], got.Pools[1]
@@ -311,6 +324,8 @@ func TestClusterPools(t *testing.T) {
 	assert.Equal(t, int32(2), stores.Status.DesiredReplicas)
 	assert.Equal(t, "data-eu", stores.Status.Members[0].Name)
 	assert.NotEmpty(t, stores.Status.Members[0].Revision)
+	assert.Equal(t, []kvfleet.PoolOperation{{When: v1beta1.PoolJoin, Template: "smoke-test", ServiceAccount: "ops", Timeout: &metav1.Duration{Duration: time.Minute}, Sets: []string{"token"}}}, stores.Spec.Operations)
+	assert.Equal(t, joining, stores.Status.Members[0].Operations)
 	assert.Equal(t, int32(1), stores.Status.OutdatedReplicas)
 	assert.True(t, stores.Status.Members[0].Outdated)
 	assert.Equal(t, &v1beta1.ClusterPoolUpdateStrategy{Type: v1beta1.PoolRollingUpdate, MaxSurge: ptr.To(intstr.FromInt32(2)), MaxUnavailable: ptr.To(intstr.FromString("25%"))}, web.Spec.UpdateStrategy)

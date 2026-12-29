@@ -15,6 +15,7 @@ import type {
   Operation,
   OperationPhase,
   OperationWorkflow,
+  Point,
   StepMode,
   StepRef,
   StepStatus,
@@ -305,6 +306,17 @@ export const operationLink = (op: Pick<Operation, 'appName' | 'env' | 'on'>, nam
   op.on
     ? `${placeOf(op.on)}/operations/${name}`
     : `${op.appName ? `/applications/${op.appName}` : ''}/operations/${op.env || noEnvironment}/${name}`;
+
+// points are what the screens call each point in a cluster's life.
+export const points: Record<Point, string> = {
+  join: 'When It Joins',
+  beforeUpdate: 'Before an Update',
+  afterUpdate: 'After an Update',
+  beforeRemove: 'Before Removal',
+};
+
+// skippedLabel is what marks a run that was skipped.
+export const skippedLabel = (op: Operation) => (op.spec.pool ? 'Skipped' : 'Hook Skipped');
 
 // parentOf is the Operation a step of which started op, if one did.
 export const parentOf = (op: Operation) =>

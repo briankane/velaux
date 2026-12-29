@@ -34,6 +34,7 @@ import (
 	workflowv1alpha1 "github.com/kubevela/workflow/api/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
+	"github.com/oam-dev/kubevela/pkg/oam/clusterpool"
 	oamoperation "github.com/oam-dev/kubevela/pkg/oam/operation"
 	workflowoperation "github.com/oam-dev/kubevela/pkg/workflow/operation"
 
@@ -166,10 +167,13 @@ func (o *operationServiceImpl) DetailOperation(ctx context.Context, appName, env
 	return base, nil
 }
 
-// dropped is whether op is a migration that stopped short and that its Application no longer waits for. KubeVela names the
-// Operation in the Application's status for as long as it does.
+// dropped is whether op stopped short of what an Application's migration or a pool's cluster waited for, and is no longer waited
+// for. KubeVela names the Operation in the Application's or the cluster's status for as long as it is.
 func (o *operationServiceImpl) dropped(ctx context.Context, op *v2alpha1.Operation) bool {
 	stopped := op.Status.Phase == v2alpha1.OperationPhaseFailed || op.Status.Phase == v2alpha1.OperationPhaseCancelled
+	if stopped && op.Spec.Pool != nil {
+		return o.droppedByPool(ctx, op)
+	}
 	if op.Spec.Migration == nil || op.Spec.Target == nil || !stopped {
 		return false
 	}
@@ -186,6 +190,19 @@ func (o *operationServiceImpl) dropped(ctx context.Context, op *v2alpha1.Operati
 		}
 	}
 	return true
+}
+
+// droppedByPool is whether the cluster of a pool that waited for op is gone, or waits for it no more.
+func (o *operationServiceImpl) droppedByPool(ctx context.Context, op *v2alpha1.Operation) bool {
+	sc := &v1beta1.SpokeCluster{}
+	if err := o.KubeClient.Get(ctx, types.NamespacedName{Namespace: op.Namespace, Name: op.Spec.Pool.Cluster}, sc); err != nil {
+		if !apierrors.IsNotFound(err) {
+			klog.Warningf("failed to read the cluster that waits for the operation %s: %s", op.Name, err.Error())
+		}
+		return apierrors.IsNotFound(err)
+	}
+	waits := clusterpool.WaitsFor(sc)
+	return waits == nil || waits.Operation != op.Name
 }
 
 // ActOnOperation asks KubeVela, as the person, to do what request says, and is the Operation as it then stands. KubeVela may

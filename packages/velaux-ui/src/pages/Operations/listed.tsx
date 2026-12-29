@@ -19,8 +19,8 @@ const named = (value: string) => ({ value, label: i18n.t(value) });
 
 const anyone = 'Started by Anyone';
 
-// starterOf is who or which trigger started o, as the filter names them.
-export const starterOf = (o: Operation) => triggerOf(o)?.name || asker(o.spec.invoker);
+// starterOf is who, or which trigger or pool, started o, as the filter names them.
+export const starterOf = (o: Operation) => o.spec.pool?.name || triggerOf(o)?.name || asker(o.spec.invoker);
 
 export const startersOf = (operations: Operation[]) => Array.from(new Set(operations.map(starterOf))).sort();
 

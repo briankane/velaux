@@ -7,7 +7,8 @@ import { markup, text } from '../../../utils/_test/render';
 import type { Acts } from '../actions';
 import { HeaderActions } from '../actions';
 import { holding, whyNotApprove } from '../held';
-import type { Operation, OperationAction } from '../types';
+import { Skipping } from '../skip';
+import type { Operation, OperationAction, OperationPhase, Point } from '../types';
 import { operation } from './operation';
 
 const never = { ask: async () => true };
@@ -105,6 +106,42 @@ describe('what an Operation needs from somebody', () => {
     const left = card({ ...op, dropped: true, may: [] });
     expect(text(left)).to.contain('nothing waits for this').and.not.contain('still runs as');
     expect(left).not.to.contain('/revisions');
+  });
+});
+
+describe('an Operation that a cluster of a pool waits for', () => {
+  const of = (when: Point, phase: OperationPhase, rest: Partial<Operation> = {}, status = {}) =>
+    held({ phase, message: 'no answer', ...status }, {
+      may: ['restart', 'skip'],
+      ...rest,
+      spec: { pool: { name: 'web', cluster: 'web-1', when } },
+    } as any);
+  it('says what waits, whether it failed or was ended', () => {
+    const says: Record<Point, string> = {
+      join: 'web-1 waits for this before applications are placed on it',
+      beforeUpdate: 'web-1 waits for this before it is updated',
+      afterUpdate: 'The pool waits for this after updating web-1',
+      beforeRemove: 'web-1 waits for this before it is removed',
+    };
+    (Object.keys(says) as Point[]).forEach((when) =>
+      (['Failed', 'Cancelled'] as const).forEach((phase) => expect(text(card(of(when, phase)))).to.contain(says[when]))
+    );
+  });
+  it('says so where nothing waits any more', () => {
+    const left = text(card(of('beforeRemove', 'Failed', { dropped: true, may: [] })));
+    expect(left).to.contain('web-1 no longer waits for this.').and.not.contain('before it is removed');
+    expect(card(of('beforeRemove', 'Cancelled', { dropped: true }))).to.equal('');
+  });
+  it('was skipped by somebody', () => {
+    const skipped = of('beforeRemove', 'Cancelled', {}, { skipped: { by: 'aoife', time: soon } });
+    expect(text(card(skipped))).to.contain('web-1|went on without this Operation.');
+  });
+  it('says what skipping it comes to', () => {
+    const asks = (when: Point) =>
+      text(markup(React.createElement(Skipping, { op: of(when, 'Failed'), sure: false, onSure: none })));
+    expect(asks('beforeRemove')).to.contain('web-1 no longer waits for this before it is removed');
+    expect(asks('beforeRemove')).to.contain('Continue Without Them').and.contain('left for you to do');
+    expect(asks('afterUpdate')).to.contain('The pool no longer waits for this after updating web-1');
   });
 });
 

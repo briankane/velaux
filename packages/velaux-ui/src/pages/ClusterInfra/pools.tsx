@@ -31,6 +31,7 @@ import {
 import { Badge, Fact, Heads, Loaded, Section, t, Tag } from './shared';
 import { NewPool } from './new-pool';
 import { useChoices } from './parts';
+import { LifecycleOperations, WaitsFor } from './pool-operations';
 import { SizeDialog } from './pool-size';
 import { ApplyDialog, askDiscard, draftOf, leaving, Pending, Template } from './pool-template';
 import { asPerson, Deleting, DeleteSetup, LeaveWarning, may, say, useSetup } from './setup';
@@ -219,7 +220,7 @@ const SharedOf = ({ pool }: { pool: Pool }) =>
     </Section>
   ) : null;
 
-const Members = ({ pool }: { pool: Pool }) => (
+const Members = ({ pool, reload }: { pool: Pool; reload: () => Promise<void> }) => (
   <Section title="Clusters">
     {pool.status.members?.length ? (
       <div className="row-list ci-pool">
@@ -238,6 +239,11 @@ const Members = ({ pool }: { pool: Pool }) => (
               <span className="row-list-type">{versionOf(m.revision) || '-'}</span>
               <span className="row-list-type">{m.message}</span>
             </div>
+            <WaitsFor
+              on={{ of: 'pools', name: pool.metadata.name, namespace: namespaceOf(pool.metadata) }}
+              runs={m.operations}
+              reload={reload}
+            />
           </div>
         ))}
       </div>
@@ -382,7 +388,12 @@ const View = asPerson(
             </div>
             <Steps pool={pool} />
             <SharedOf pool={pool} />
-            <Members pool={pool} />
+            <Members pool={pool} reload={reload} />
+            <LifecycleOperations
+              of={spec.operations}
+              written={setup && (setup.edit.spec.operations || [])}
+              onSave={setup && ((operations) => setup.save({ ...setup.edit.spec, operations }))}
+            />
           </>
         )}
         {open === 'size' && setup && (

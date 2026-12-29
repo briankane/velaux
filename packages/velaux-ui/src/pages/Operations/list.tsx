@@ -8,7 +8,18 @@ import { Translation } from '../../components/Translation';
 import i18n from '../../i18n';
 import { inside, keyOf, rowsOf } from './fold';
 import type { Folded, Inside } from './fold';
-import { ago, asker, environmentOf, operationLink, state, targetName, took, workflowState } from './model';
+import {
+  ago,
+  asker,
+  environmentOf,
+  operationLink,
+  points,
+  skippedLabel,
+  state,
+  targetName,
+  took,
+  workflowState,
+} from './model';
 import { triggerOf } from './place';
 import type { StartedBy as By } from './place';
 import type { Operation } from './types';
@@ -36,9 +47,20 @@ export const TargetName = (props: { op: Operation }) => {
 // TriggerLink is a trigger's name, linked to the triggers of what its plane is on.
 export const TriggerLink = ({ by }: { by: By }) => <Link to={`${by.place}/triggers`}>{by.name}</Link>;
 
-// StartedBy is the person or the trigger that started an Operation on clusters.
+// StartedBy is the person, the trigger or the pool that started an Operation on clusters.
 const StartedBy = ({ op }: { op: Operation }) => {
   const by = triggerOf(op);
+  const { pool } = op.spec;
+  if (pool) {
+    return (
+      <span className="op-target">
+        <span>{pool.name}</span>
+        <span className="row-list-type">
+          {i18n.t('Pool')}, {i18n.t(points[pool.when])}
+        </span>
+      </span>
+    );
+  }
   return by ? (
     <span className="op-target">
       <span>
@@ -162,7 +184,7 @@ export const OperationList = (props: { rows: Folded[]; showApplication?: boolean
                 <StatusBadge tone={s.tone} label={s.label} title={op.status.message} />
                 {op.status.skipped && (
                   <span className="row-list-type op-hook-skipped">
-                    <Translation>Hook Skipped</Translation>
+                    <Translation>{skippedLabel(op)}</Translation>
                   </span>
                 )}
               </span>

@@ -208,6 +208,7 @@ func (f *fleet) clusterOf(c *kvfleet.Cluster) *apisv1.FleetCluster {
 			Connection: st.Connection, Conditions: st.Conditions, ClusterInfo: (*apisv1.FleetClusterInfo)(st.ClusterInfo), LastProbeTime: st.LastProbeTime,
 			Cloud: st.Cloud, AssignedBlueprint: st.AssignedBlueprint, DispatchedRevision: st.DispatchedRevision, Health: st.Health, Planes: st.Planes,
 			Rollout: st.Rollout, Requirements: st.Requirements, Triggers: st.Triggers, Shared: st.Shared, NeedsReplacement: st.NeedsReplacement,
+			PoolOperations: st.PoolOperations,
 		},
 	}
 	if c.Revision != nil {
