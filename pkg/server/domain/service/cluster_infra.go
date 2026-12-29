@@ -360,8 +360,14 @@ func (s *clusterInfraServiceImpl) ClusterData(ctx context.Context, name string) 
 	}
 	out := &apisv1.ClusterDataResponse{Data: []apisv1.ClusterData{}}
 	var holds *kvfleet.DataError
-	if errors.As(kvfleet.CanDelete(ctx, s.KubeClient, sc), &holds) {
+	var occupied *kvfleet.OccupiedError
+	switch err := kvfleet.CanDelete(ctx, dataClient{Client: s.KubeClient}, sc); {
+	case errors.As(err, &holds):
 		out.Data = clusterData(kvfleet.ShowData([]*clusterdata.Data{holds.Data}))
+	case errors.Is(err, kvfleet.ErrPoolMember):
+		return nil, bcode.ErrSpokeClusterNotDeletable
+	case err != nil && !errors.As(err, &occupied):
+		return nil, clusterInfraError(err)
 	}
 	return out, nil
 }
@@ -374,14 +380,15 @@ func (s *clusterInfraServiceImpl) DeleteProvisionedCluster(ctx context.Context, 
 	if sc.Spec.Mode != v1beta1.SpokeClusterModeProvision {
 		return bcode.ErrSpokeClusterNotDeletable
 	}
-	err = kvfleet.CanDelete(ctx, s.KubeClient, sc)
+	cli := dataClient{Client: s.KubeClient}
+	err = kvfleet.CanDelete(ctx, cli, sc)
 	var occupied *kvfleet.OccupiedError
 	var holds *kvfleet.DataError
 	if errors.As(err, &holds) && deleteData {
 		err = clusterpool.Annotate(ctx, s.KubeClient, sc, v1beta1.AnnotationDeleteData, "true")
 	}
 	if err == nil {
-		err = kvfleet.DeleteCluster(ctx, s.KubeClient, sc)
+		err = kvfleet.DeleteCluster(ctx, cli, sc)
 	}
 	switch {
 	case errors.As(err, &holds):

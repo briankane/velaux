@@ -227,6 +227,7 @@ func TestDataHoldsACluster(t *testing.T) {
 		return sc
 	}
 	h := aFleetHub(t, made("db", v1beta1.ProvisionDeletionPolicyDelete), made("stays", v1beta1.ProvisionDeletionPolicyOrphan), boundClaim("pg-1"))
+	h.refuse = claimsRefused
 	data := func(name string) []apisv1.ClusterData {
 		on, err := h.svc.ClusterData(visiting("niamh"), name)
 		require.NoError(t, err)

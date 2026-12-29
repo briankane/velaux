@@ -22,6 +22,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 
 	"k8s.io/apimachinery/pkg/types"
 
@@ -37,7 +38,7 @@ func (s *clusterInfraServiceImpl) PreviewClusterRollout(ctx context.Context, req
 	if err != nil {
 		return nil, err
 	}
-	does, err := f.Preview(ctx, s.KubeClient, cmp.Or(request.Namespace, velatypes.DefaultKubeVelaNS), request.Targets)
+	does, err := f.Preview(ctx, dataClient{Client: s.KubeClient, may: sync.OnceValue(func() bool { return s.mayUpdate(ctx) })}, cmp.Or(request.Namespace, velatypes.DefaultKubeVelaNS), request.Targets)
 	var gone *kvfleet.NotFoundError
 	if errors.As(err, &gone) {
 		return nil, bcode.ErrClusterBlueprintNotExist
