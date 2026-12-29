@@ -118,8 +118,8 @@ type DefinitionQueryOption struct {
 	Scope         string `json:"scope"`
 	// Namespaces are the namespaces to report each definition's usability in.
 	Namespaces []string `json:"namespaces"`
-	// Project adds the project's own definitions, from its namespace, to the
-	// global ones; empty lists the global ones alone.
+	// Project adds the project's own definitions, from its namespace, and its
+	// Tenants' to the global ones; empty lists the global ones alone.
 	Project string `json:"project"`
 }
 
@@ -225,16 +225,28 @@ func (d *definitionServiceImpl) listDefinitions(ctx context.Context, list *unstr
 		if err != nil {
 			return nil, err
 		}
-		if may != nil {
-			told := global[:0]
-			for _, def := range global {
-				if may(types.DefaultKubeVelaNS, def.Name) {
+		places, err := d.tenantPlaces(ctx, namespace)
+		if err != nil {
+			return nil, err
+		}
+		var inherited [][]*apisv1.DefinitionBase
+		for _, place := range append(places, d.systemPlace()) {
+			defs := global
+			if place.scope == definitionScopeTenant {
+				if defs, err = d.listIn(ctx, d.ServerKubeClient, list.DeepCopy(), kind, place.namespace, selector, ops); err != nil {
+					return nil, err
+				}
+			}
+			var told []*apisv1.DefinitionBase
+			for _, def := range defs {
+				if may == nil || may(place.namespace, def.Name) {
+					def.Namespace, def.Scope = place.namespace, place.scope
 					told = append(told, def)
 				}
 			}
-			global = told
+			inherited = append(inherited, told)
 		}
-		defs = withProjectDefinitions(project, global, namespace, ops.Namespaces, ops.QueryAll)
+		defs = withProjectDefinitions(project, inherited, namespace, ops.Namespaces, ops.QueryAll)
 	}
 	if len(ops.Namespaces) > 0 {
 		rest := ops.Namespaces
@@ -604,7 +616,7 @@ func (d *definitionServiceImpl) detailDefinitionAt(ctx context.Context, name, de
 		return nil, err
 	}
 	base.OwnerAddon = newOwnerAddons(ctx, d.ServerKubeClient).of(*def)
-	base.Namespace, base.Scope = place.namespace, scopeOfNamespace(place.namespace)
+	base.Namespace, base.Scope = place.namespace, place.scope
 	schemaName := fmt.Sprintf("%s-schema-%s", defType, name)
 	if version != "" {
 		schemaName = fmt.Sprintf("%s-%s", schemaName, version)
@@ -1035,14 +1047,6 @@ func (d *definitionServiceImpl) ListDefinitionRevisions(ctx context.Context, nam
 	}
 	sort.Slice(revisions, func(i, j int) bool { return revisions[i].Revision > revisions[j].Revision })
 	return revisions, nil
-}
-
-// scopeOfNamespace is the scope a definition in namespace has.
-func scopeOfNamespace(namespace string) string {
-	if namespace == types.DefaultKubeVelaNS {
-		return definitionScopeGlobal
-	}
-	return definitionScopeProject
 }
 
 // componentGateOn reports whether the KubeVela feature gate the system

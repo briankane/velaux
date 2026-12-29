@@ -7,7 +7,7 @@ import { PageHeader } from '../../components/PageHeader';
 import { PageTab, PageTabs } from '../../components/PageTabs';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Translation } from '../../components/Translation';
-import { definitionPlaceFrom, definitionPlaceQuery } from '../../utils/definitionPlace';
+import { definitionPlaceFrom, definitionPlaceQuery, whereLabel } from '../../utils/definitionPlace';
 import type { DefinitionBase, DefinitionMenuType, LoginUserInfo } from '@velaux/data';
 
 type Props = {
@@ -108,12 +108,7 @@ class DefinitionDetailsLayout extends Component<Props, State> {
             </span>
           )}
           {typeName && <StatusBadge tone="neutral" label={typeName} />}
-          {where && (
-            <StatusBadge
-              tone={where === 'project' ? 'progressing' : 'neutral'}
-              label={where === 'project' ? 'Project' : 'Global'}
-            />
-          )}
+          {where && <StatusBadge tone={where === 'project' ? 'progressing' : 'neutral'} label={whereLabel(where)} />}
           {definition?.status && (
             <StatusBadge
               tone={definition.status === 'enable' ? 'healthy' : 'neutral'}

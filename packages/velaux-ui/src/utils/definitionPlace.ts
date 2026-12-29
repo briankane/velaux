@@ -1,7 +1,7 @@
 import type { DefinitionWhere } from '../api/definitions';
 
 // DefinitionPlace is where a definition page's definition is: the project it
-// is shown for, and whether it is that project's own or the global one. No
+// is shown for, and whether it is that project's own, its Tenant's or the global one. No
 // project is the global one.
 export type DefinitionPlace = { project: string; where?: DefinitionWhere };
 
@@ -11,7 +11,7 @@ export function definitionPlaceFrom(search: string): DefinitionPlace {
   const where = query.get('where');
   return {
     project: query.get('project') || '',
-    where: where === 'project' || where === 'global' ? where : undefined,
+    where: where === 'project' || where === 'tenant' || where === 'global' ? where : undefined,
   };
 }
 
@@ -29,7 +29,11 @@ export function definitionPlaceQuery(place: DefinitionPlace): string {
 }
 
 // definitionResource is the permission resource behind changing a definition:
-// a project's own under the project, a global one under the platform.
+// a project's own under the project, any other under the platform.
 export function definitionResource(place: DefinitionPlace, name: string): string {
   return place.where === 'project' ? `project:${place.project}/definition:${name}` : `definition:${name}`;
 }
+
+// whereLabel names a place.
+export const whereLabel = (where?: string) =>
+  where === 'project' ? 'Project' : where === 'tenant' ? 'Tenant' : 'Global';

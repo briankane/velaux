@@ -1270,11 +1270,12 @@ type DefinitionBase struct {
 	// for a crate's.
 	Type string `json:"type"`
 	// Namespace is where the definition is; Scope says whether that is its
-	// project's ("project") or the system namespace ("global").
+	// project's ("project"), a Tenant's above it ("tenant") or the system
+	// namespace ("global").
 	Namespace string `json:"namespace,omitempty"`
 	Scope     string `json:"scope,omitempty"`
-	// Overridden marks a global definition the project has one of its own name
-	// for, which KubeVela runs in the project's namespace in its place.
+	// Overridden marks a definition with another of its name nearer the project,
+	// which KubeVela runs in the project's namespace in its place.
 	Overridden  bool              `json:"overridden,omitempty"`
 	Alias       string            `json:"alias"`
 	Description string            `json:"description"`
