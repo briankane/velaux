@@ -46,6 +46,7 @@ import (
 	pkgaddon "github.com/oam-dev/kubevela/pkg/addon"
 	pkgconfig "github.com/oam-dev/kubevela/pkg/config"
 	"github.com/oam-dev/kubevela/pkg/cue/cuex/providers/guardedhttp"
+	"github.com/oam-dev/kubevela/pkg/cue/cuex/providers/velaconfig"
 	velaconfigreader "github.com/oam-dev/kubevela/pkg/cue/cuex/providers/velaconfig/reader"
 	"github.com/oam-dev/kubevela/pkg/registry"
 
@@ -274,7 +275,8 @@ func (s *restServer) Run(ctx context.Context, errChan chan error) error {
 		klog.ErrorS(err, "Failed to read the KubeVela feature gates")
 	}
 	go gates.Run(ctx, time.Minute)
-	// A dry-run plans compositions, whose reads name a Config for their credentials.
+	// A dry-run previews compositions, whose reads name a Config, or one for their credentials.
+	registry.RegisterAs[velaconfig.Reader](velaconfigreader.Config{Client: kubeClient})
 	registry.RegisterAs[guardedhttp.CredentialResolver](velaconfigreader.Credentials{Client: kubeClient})
 
 	// init database
