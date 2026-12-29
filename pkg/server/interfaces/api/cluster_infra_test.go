@@ -18,6 +18,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -123,6 +124,7 @@ func TestClusterInfraRoutesAskForTheirAction(t *testing.T) {
 		{http.MethodPut, "/strategies/platform/s", "cluster:update"},
 		{http.MethodDelete, "/strategies/platform/s", "cluster:update"},
 		{http.MethodGet, "/step_types", "cluster:list"},
+		{http.MethodPost, "/steps/check", "cluster:update"},
 	} {
 		assert.Equal(t, c.want, permOf(t, ws, c.method, "/api/v1/cluster_infra"+c.path), "%s %s", c.method, c.path)
 	}
@@ -426,5 +428,39 @@ func TestTheResourceAskedForIsInTheQuery(t *testing.T) {
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 		assert.Equal(t, map[string]apisv1.PlaneResourceRef{where: {APIVersion: "apps/v1", Kind: "Deployment", Namespace: "llm", Name: "api"}}, svc.asked)
 		assert.JSONEq(t, `{"resource":{"kind":"Deployment"}}`, rec.Body.String())
+	}
+}
+
+func TestAnIfIsCheckedAsKubeVelaWould(t *testing.T) {
+	withSessions(t, parsingSessions{})
+	container := restful.NewContainer()
+	container.Add((&clusterInfra{RbacService: passes{}}).GetWebServiceRoute())
+	const steps = `"steps":[{"name":"canary","type":"roll-clusters"},{"name":"undo","type":"undo-rollout","if":%q},{"name":"after","type":"x","properties":{"component":"web"}}]`
+	for _, c := range []struct{ of, cond, says string }{
+		{"", "status.canary.failed", ""},
+		{"", "status.web.failed", ""},
+		{"", "failure()", `reference "failure" not found: write status.canary.failed for whether that step failed, or always`},
+		{"", "status.after.failed", "no step called after runs before it"},
+		{"", "$(steps.canary.failed)", ""},
+		{"", "$(status.canary.failed)", "status"},
+		{`"plane":true,`, `"$(context.cluster.name)" == "eu"`, ""},
+		{`"plane":true,`, "status.after.failed", "no step called after runs before it"},
+		{`"plane":true,"mode":"DAG",`, "status.after.failed", ""},
+	} {
+		req := httptest.NewRequest(http.MethodPost, versionPrefix+"/cluster_infra/steps/check", strings.NewReader("{"+c.of+fmt.Sprintf(steps, c.cond)+"}"))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+accessToken(t, "admin", time.Now().Add(time.Hour)))
+		res := httptest.NewRecorder()
+		container.ServeHTTP(res, req)
+		require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+		var got apisv1.CheckStepsResponse
+		require.NoError(t, json.Unmarshal(res.Body.Bytes(), &got))
+		if c.says == "" {
+			require.Empty(t, got.Problems, c.cond)
+			continue
+		}
+		require.Len(t, got.Problems, 1, c.cond)
+		require.Equal(t, "undo", got.Problems[0].Step)
+		require.Contains(t, got.Problems[0].Message, c.says)
 	}
 }

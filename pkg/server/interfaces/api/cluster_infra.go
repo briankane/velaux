@@ -22,8 +22,12 @@ import (
 
 	restfulspec "github.com/emicklei/go-restful-openapi/v2"
 	"github.com/emicklei/go-restful/v3"
+	"k8s.io/apimachinery/pkg/util/validation/field"
+
+	wfv1alpha1 "github.com/kubevela/pkg/apis/oam/v1alpha1"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
+	"github.com/oam-dev/kubevela/pkg/oam/stepif"
 
 	"github.com/kubevela/velaux/pkg/server/domain/service"
 	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
@@ -608,6 +612,12 @@ func (c *clusterInfra) strategyRoutes(ws *restful.WebService, list, named func(*
 		Returns(200, "OK", apis.EmptyResponse{}).
 		Returns(409, "a rollout has still to start by it", bcode.Bcode{}).
 		Writes(apis.EmptyResponse{}).Do(named))
+	ws.Route(ws.POST("/steps/check").To(c.checkSteps).
+		Doc("say which ifs of the steps of a rollout, a strategy or a plane KubeVela would refuse").
+		Filter(c.RbacService.CheckPerm("cluster", "update")).
+		Reads(apis.CheckStepsRequest{}).
+		Returns(200, "OK", apis.CheckStepsResponse{}).
+		Writes(apis.CheckStepsResponse{}).Do(list))
 	ws.Route(ws.GET("/step_types").To(answering(func(ctx context.Context, _ string) (interface{}, error) {
 		return c.ClusterInfraService.ListClusterRolloutStepTypes(ctx)
 	})).
@@ -666,6 +676,45 @@ func (c *clusterInfra) updateStrategy(req *restful.Request, res *restful.Respons
 	}
 	left, err := c.ClusterInfraService.UpdateClusterRolloutStrategy(req.Request.Context(), req.PathParameter("namespace"), req.PathParameter("name"), request)
 	answer(req, res, left, err)
+}
+
+// checkSteps says which ifs KubeVela would refuse. It reads nothing but the request.
+func (c *clusterInfra) checkSteps(req *restful.Request, res *restful.Response) {
+	var request apis.CheckStepsRequest
+	if err := req.ReadEntity(&request); err != nil {
+		bcode.ReturnError(req, res, bcode.ErrClusterRolloutRequest)
+		return
+	}
+	answer(req, res, stepProblems(request), nil)
+}
+
+func stepProblems(request apis.CheckStepsRequest) apis.CheckStepsResponse {
+	at := field.NewPath("steps")
+	var errs field.ErrorList
+	if request.Plane {
+		errs = stepif.CheckFilled(nil, &v1beta1.Workflow{Mode: &wfv1alpha1.WorkflowExecuteMode{Steps: request.Mode}, Steps: request.Steps})
+	} else {
+		errs = stepif.Check(at, request.Steps)
+	}
+	says := map[string]string{}
+	for _, err := range errs {
+		if says[err.Field] == "" {
+			says[err.Field] = err.Detail
+		}
+	}
+	out := apis.CheckStepsResponse{Problems: []apis.StepProblem{}}
+	add := func(at *field.Path, name string) {
+		if why := says[at.Child("if").String()]; why != "" {
+			out.Problems = append(out.Problems, apis.StepProblem{Step: name, Message: why})
+		}
+	}
+	for i, step := range request.Steps {
+		add(at.Index(i), step.Name)
+		for j, sub := range step.SubSteps {
+			add(at.Index(i).Child("subSteps").Index(j), sub.Name)
+		}
+	}
+	return out
 }
 
 // answering answers a call with what get reads for the cluster in its path.

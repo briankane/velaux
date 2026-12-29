@@ -2,11 +2,12 @@ import { Button, Dialog, Form, Message, Select } from '@alifd/next';
 import { connect } from 'dva';
 import { Link, Redirect, routerRedux } from 'dva/router';
 import _ from 'lodash';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch } from 'redux';
 
 import type { DefinitionBase, WorkflowMode, WorkflowStep } from '@velaux/data';
 import {
+  checkSteps,
   createStrategy,
   deleteStrategy,
   getStrategy,
@@ -24,6 +25,8 @@ import { Translation } from '../../components/Translation';
 import type { ExpressionContext } from '../../components/UISchema';
 import { WorkflowPrompt } from '../../components/WorkflowPrompt';
 import WorkflowStudio from '../../components/WorkflowStudio';
+import type { StepProblem } from '../../components/WorkflowStudio/condition';
+import { stepsToCheck } from '../../components/WorkflowStudio/condition';
 import { confirmOrderedSave } from '../../components/WorkflowStudio/confirm';
 import { WorkflowYAML } from '../../components/WorkflowYAML';
 import { WorkflowContext } from '../../context';
@@ -157,6 +160,18 @@ export const ClusterStrategies = () => {
   );
 };
 
+// SkippedSteps names the steps that would always be skipped, each with what is wrong with its if.
+const SkippedSteps = (props: { problems: StepProblem[] }) =>
+  props.problems.length ? (
+    <Message type="error" title={t('These steps would always be skipped')} className="ci-skipped-steps">
+      {props.problems.map((p) => (
+        <div key={p.step} data-skipped={p.step}>
+          <b>{p.step}</b>: {p.message}
+        </div>
+      ))}
+    </Message>
+  ) : null;
+
 // StepsStudio edits the steps of a rollout with the workflow editor: those of a strategy, or of one rollout alone.
 export const StepsStudio = (props: {
   name: string;
@@ -198,6 +213,34 @@ export const StepsStudio = (props: {
       .then((r) => setDefinitions(r?.definitions || []))
       .catch(unread);
   }, [listTypes]);
+  const plane = !!props.expressions;
+  const filled = props.expressions?.env?.variables;
+  const conditions = useMemo(
+    () => ({
+      filled,
+      check: (of: WorkflowStep[]) => checkSteps({ plane, mode, steps: of }).then((r) => r?.problems || []),
+    }),
+    // What a page can read is made again each time it draws, and changes only with the page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [plane, mode, JSON.stringify(filled)]
+  );
+  const [problems, setProblems] = useState<StepProblem[]>([]);
+  useEffect(() => {
+    if (props.readOnly) {
+      return;
+    }
+    let left = false;
+    const timer = setTimeout(() => {
+      conditions
+        .check(stepsToCheck(steps || []) as WorkflowStep[])
+        .then((found) => !left && setProblems(found))
+        .catch(() => !left && setProblems([]));
+    }, 350);
+    return () => {
+      left = true;
+      clearTimeout(timer);
+    };
+  }, [steps, conditions, props.readOnly]);
   const changed = !props.readOnly && (fresh || !_.isEqual(steps, saved));
   const save = () => {
     setSaving(true);
@@ -265,6 +308,7 @@ export const StepsStudio = (props: {
         {props.readOnly && <Tag>{t('Read-only')}</Tag>}
       </PageHeader>
       {props.notice}
+      <SkippedSteps problems={problems} />
       <div className="run-layout ci-studio">
         {yaml ? (
           <WorkflowYAML name={props.name} steps={_.cloneDeep(steps)} onChange={(s) => setSteps(s || [])} />
@@ -274,6 +318,7 @@ export const StepsStudio = (props: {
               projectName: '',
               workflow: { name: props.name, steps, mode, subMode },
               expressions: props.expressions,
+              conditions,
             }}
           >
             <WorkflowStudio

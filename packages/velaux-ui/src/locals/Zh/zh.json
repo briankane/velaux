@@ -2268,5 +2268,18 @@
   "{{cluster}} waits for this before it is updated": "{{cluster}} 需等待此操作完成后才会更新",
   "The pool waits for this after updating {{cluster}}": "更新 {{cluster}} 后，集群池等待此操作完成",
   "{{cluster}} waits for this before it is removed": "{{cluster}} 需等待此操作完成后才会移除",
-  "These steps have not succeeded:": "以下步骤尚未成功："
+  "These steps have not succeeded:": "以下步骤尚未成功：",
+  "These steps would always be skipped": "以下步骤将始终被跳过",
+  "Whether it failed": "是否失败",
+  "Whether it succeeded": "是否成功",
+  "Whether it was skipped": "是否被跳过",
+  "Whether it ran out of time": "是否超时",
+  "Whether it failed every time it was tried": "是否每次重试都失败",
+  "Whether somebody terminated it": "是否被人为终止",
+  "Such as \"succeeded\" or \"failed\"": "例如 \"succeeded\" 或 \"failed\"",
+  "What it said": "它给出的消息",
+  "Why it is in its phase": "处于当前阶段的原因",
+  "Runs whatever happened before it": "无论之前发生什么都会运行",
+  "How the steps that can run before this one went": "可在此步骤之前运行的步骤的结果",
+  "A value filled in for each cluster": "为每个集群填入的值"
 }

@@ -2,6 +2,8 @@ import React from 'react';
 
 import type { WorkflowMode, WorkflowStep } from '@velaux/data';
 import type { ExpressionContext } from '../components/UISchema';
+import type { StepProblem } from '../components/WorkflowStudio/condition';
+import type { ExpressionVariable } from '../extends/ExpressionEditor/completion';
 
 export interface UISchemaContextState {
   appName?: string;
@@ -28,6 +30,12 @@ type workflowContext = {
   workflow?: WorkflowData;
   // expressions is what the steps can read where no application says.
   expressions?: ExpressionContext;
+  // conditions is how the ifs of the steps are suggested and checked, where they are. filled is what $( ) reads where KubeVela
+  // fills it in before the steps run.
+  conditions?: {
+    filled?: ExpressionVariable[];
+    check: (steps: WorkflowStep[]) => Promise<StepProblem[]>;
+  };
 };
 
 export const WorkflowContext = React.createContext<workflowContext>({});

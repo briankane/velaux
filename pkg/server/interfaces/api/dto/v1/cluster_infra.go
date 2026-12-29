@@ -939,6 +939,25 @@ type UpdateClusterRolloutStrategyRequest struct {
 	Version     string         `json:"version"`
 }
 
+// CheckStepsRequest is the steps of a rollout, or of a plane, as they are being written. Of a step's properties only the name
+// and component are looked at.
+type CheckStepsRequest struct {
+	Plane bool                           `json:"plane,omitempty" optional:"true"`
+	Mode  wfTypesv1alpha1.WorkflowMode   `json:"mode,omitempty" optional:"true"`
+	Steps []wfTypesv1alpha1.WorkflowStep `json:"steps"`
+}
+
+// CheckStepsResponse has the steps that KubeVela would refuse.
+type CheckStepsResponse struct {
+	Problems []StepProblem `json:"problems"`
+}
+
+// StepProblem is what is wrong with the if of a step.
+type StepProblem struct {
+	Step    string `json:"step"`
+	Message string `json:"message"`
+}
+
 // ClusterRolloutStrategyVersion is a strategy's as it was left by a change, which the next change to it names.
 type ClusterRolloutStrategyVersion struct {
 	Version string `json:"version"`
