@@ -33,6 +33,7 @@ import (
 	"github.com/oam-dev/kubevela/apis/types"
 	oamoperation "github.com/oam-dev/kubevela/pkg/oam/operation"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
+	"github.com/oam-dev/kubevela/pkg/workflow/providers/multicluster"
 
 	"github.com/kubevela/velaux/pkg/server/utils"
 )
@@ -70,6 +71,15 @@ type RemovalHook struct {
 	Template string
 	// Step is the title of the step in which the target goes.
 	Step string
+}
+
+// LeavingComponent is a component that leaves a cluster, and Namespace the one it leaves where it stays in another there.
+type LeavingComponent struct {
+	Component, Type, Cluster, Namespace string
+	// RemovalHook is what runs before it goes, or empty.
+	RemovalHook
+	// Refused is why KubeVela can't tell which template to run, which has the component wait where it is.
+	Refused string
 }
 
 // removal is how the removal of target, which is o, stands for the person c acts as, or nil if nobody has deleted it.
@@ -196,6 +206,28 @@ func removalHook(ctx context.Context, cli client.Client, target v2alpha1.Operati
 func ApplicationRemovalHook(ctx context.Context, cli client.Client, app *v1beta1.Application) *RemovalHook {
 	tmpl, err := oamoperation.FindApplicationRemoval(utils.AsVelaUXAdmin(ctx), cli, app)
 	return hookOf(tmpl, err, v2alpha1.OperationTargetApplication, app.Namespace+"/"+app.Name)
+}
+
+// Leaving are the components of was that leave a cluster once it is now, or once it is deleted where now is nil, with what runs
+// first. It is read as VelaUX, as removalHook is.
+func Leaving(ctx context.Context, cli client.Client, was, now *v1beta1.Application) ([]LeavingComponent, error) {
+	leavers, err := multicluster.Leavers(utils.AsVelaUXAdmin(ctx), cli, was, now)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]LeavingComponent, 0, len(leavers))
+	for _, l := range leavers {
+		c := LeavingComponent{Component: l.Component, Type: l.Type, Cluster: l.Cluster, Namespace: l.Namespace}
+		// KubeVela runs nothing before a component of its own Applications goes.
+		if was.Namespace != types.DefaultKubeVelaNS {
+			c.Refused = l.Refused
+			if l.Template != nil {
+				c.RemovalHook = RemovalHook{Template: l.Template.Name, Step: stepTitle(l.Template, oamoperation.RemoveStepType)}
+			}
+		}
+		out = append(out, c)
+	}
+	return out, nil
 }
 
 func hookOf(tmpl *v2alpha1.OperationTemplate, err error, kind v2alpha1.OperationTargetKind, name string) *RemovalHook {

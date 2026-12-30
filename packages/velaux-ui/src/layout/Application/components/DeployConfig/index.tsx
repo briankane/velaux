@@ -24,6 +24,7 @@ import { DeployModes } from '@velaux/data';
 import { showAlias } from '../../../../utils/common';
 import { createWorkflow } from '../../../../api/workflows';
 import Permission from '../../../../components/Permission';
+import { WhatLeaves } from '../../../../pages/ApplicationStatus/leaving';
 
 const { Group: RadioGroup } = Radio;
 
@@ -302,6 +303,7 @@ class DeployConfigDialog extends Component<Props, State> {
                 );
               })}
             </RadioGroup>
+            {workflowName && <WhatLeaves appName={this.props.appName} env={env} workflow={workflowName} />}
             <If condition={dryRunResultState == 'success'}>
               <Message type="success">
                 <Translation>Dry run successfully</Translation>

@@ -2450,6 +2450,25 @@ type RemovalHook struct {
 	Step     string `json:"step"`
 }
 
+// LeavingComponent is a component that a deployment, or a recycling, takes out of a cluster.
+type LeavingComponent struct {
+	Component string `json:"component"`
+	Type      string `json:"type"`
+	Cluster   string `json:"cluster"`
+	// Namespace is the one it leaves, where it stays in another of the cluster.
+	Namespace string `json:"namespace,omitempty"`
+	// Template is the OperationTemplate that runs before it goes, and Step the step in which it does.
+	Template string `json:"template,omitempty"`
+	Step     string `json:"step,omitempty"`
+	// Refused is why KubeVela can't tell which template to run, which has the component wait where it is.
+	Refused string `json:"refused,omitempty"`
+}
+
+// ListLeavingComponentsResponse is what a deployment, or a recycling, takes out of which cluster.
+type ListLeavingComponentsResponse struct {
+	Components []LeavingComponent `json:"components"`
+}
+
 // TenantCan is what the person may change: People and what sits below are the Tenant's admins', Policies the level above's.
 type TenantCan struct {
 	People   bool `json:"people"`

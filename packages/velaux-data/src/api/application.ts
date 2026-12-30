@@ -207,6 +207,34 @@ export interface ApplicationStatus {
   removal?: ApplicationRemoval;
   // removalHook is what would run before it is recycled. It is told of one environment at a time.
   removalHook?: ApplicationRemovalHook;
+  // leaving are the components a cluster still has only because an Operation has yet to let them go.
+  leaving?: ComponentLeaving[];
+}
+
+// ComponentLeaving is a component that is in a cluster until an Operation lets it go.
+export interface ComponentLeaving {
+  component: string;
+  type: string;
+  cluster: string;
+  namespace?: string;
+  operation?: string;
+  state: 'Waiting' | 'Failed' | 'Refused';
+  // message is what it waits for.
+  message?: string;
+}
+
+// LeavingComponent is a component that a deployment, or a recycling, would take out of a cluster.
+export interface LeavingComponent {
+  component: string;
+  type: string;
+  cluster: string;
+  // namespace is the one it leaves, where it stays in another of the cluster.
+  namespace?: string;
+  // template is the OperationTemplate that runs before it goes, and step the one in which it does.
+  template?: string;
+  step?: string;
+  // refused is why KubeVela can't tell which template to run, which has it wait where it is.
+  refused?: string;
 }
 
 // ApplicationRemoval is how the removal of an application somebody recycled stands. Until it is Going, all it runs is there.

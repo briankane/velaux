@@ -9,7 +9,13 @@ import { sentence } from '../Operations/restarts';
 import { HookFirst, OpenOperation } from '../TenantSettings/Removal';
 
 // RecycleApplication is what recycling an application takes with it, and what runs first.
-export const RecycleApplication = (props: { name: string; fromCluster: boolean; hook?: ApplicationRemovalHook }) => (
+export const RecycleApplication = (props: {
+  name: string;
+  fromCluster: boolean;
+  hook?: ApplicationRemovalHook;
+  // children is what is said of its components.
+  children?: React.ReactNode;
+}) => (
   <div className="tenant-delete">
     <p>
       <Translation>
@@ -19,6 +25,7 @@ export const RecycleApplication = (props: { name: string; fromCluster: boolean; 
       </Translation>
     </p>
     <HookFirst name={props.name} hook={props.hook} stays="keeps running." />
+    {props.children}
   </div>
 );
 

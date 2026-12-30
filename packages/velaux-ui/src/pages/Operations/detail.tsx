@@ -9,8 +9,9 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { Translation } from '../../components/Translation';
 import { usePolled } from '../../utils/polling';
 import { useCapabilities } from '../../utils/useCapabilities';
+import { useActing } from './acting';
 import type { Acts } from './actions';
-import { HeaderActions, useActs } from './actions';
+import { HeaderActions } from './actions';
 import { StepGraph } from './graph';
 import { holding } from './held';
 import {
@@ -31,9 +32,7 @@ import {
   workflowState,
 } from './model';
 import { account } from './offers';
-import { RestartDialog } from './restart';
 import { messageOf } from './restarts';
-import { SkipDialog } from './skip';
 import { lost, movedTo, OutOfDate, Refused, Unavailable, Unread } from './state';
 import { StepList } from './steps';
 import type { Operation, OperationWorkflow } from './types';
@@ -124,6 +123,9 @@ const because = (op: Operation) => {
   }
   if (upgrade) {
     return `because the addon was upgraded from ${upgrade.from} to ${upgrade.to}`;
+  }
+  if (removal && target?.kind === 'Component') {
+    return `because the component left ${op.spec.clusters.join(', ')}`;
   }
   if (removal) {
     return target?.kind === 'Addon' ? 'because the addon was disabled' : `because the ${target?.kind} was deleted`;
@@ -285,29 +287,12 @@ export const OperationView = (props: {
 };
 
 const Acting = ({ op, appName, reload }: { op: Operation; appName?: string; reload: () => Promise<void> }) => {
-  const { failure, ...acts } = useActs(op, reload);
-  const [asking, setAsking] = useState<'restart' | 'skip'>();
-  const close = () => setAsking(undefined);
+  const { acts, failure, onRestart, onSkip, dialogs } = useActing(op, reload);
   return (
     <>
-      <Refused failure={asking ? undefined : failure} />
-      <OperationView
-        op={op}
-        appName={appName}
-        acts={acts}
-        onRestart={() => setAsking('restart')}
-        onSkip={() => setAsking('skip')}
-        onDue={reload}
-      />
-      {asking === 'skip' && <SkipDialog op={op} failure={failure} onSkip={() => acts.ask('skip')} onClose={close} />}
-      {asking === 'restart' && (
-        <RestartDialog
-          op={op}
-          failure={failure}
-          onRestart={(request) => acts.ask('restart', request)}
-          onClose={close}
-        />
-      )}
+      <Refused failure={failure} />
+      <OperationView op={op} appName={appName} acts={acts} onRestart={onRestart} onSkip={onSkip} onDue={reload} />
+      {dialogs}
     </>
   );
 };

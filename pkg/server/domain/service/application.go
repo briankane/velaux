@@ -125,6 +125,7 @@ type ApplicationService interface {
 	ListRecords(ctx context.Context, appName string) (*apisv1.ListWorkflowRecordsResponse, error)
 	CompareApp(ctx context.Context, app *model.Application, compareReq apisv1.AppCompareReq) (*apisv1.AppCompareResponse, error)
 	ResetAppToLatestRevision(ctx context.Context, appName string) (*apisv1.AppResetResponse, error)
+	ListLeavingComponents(ctx context.Context, app *model.Application, envName, workflowName string) (*apisv1.ListLeavingComponentsResponse, error)
 	DryRunAppOrRevision(ctx context.Context, app *model.Application, dryRunReq apisv1.AppDryRunReq) (*apisv1.AppDryRunResponse, error)
 	CreateApplicationTrigger(ctx context.Context, app *model.Application, req apisv1.CreateApplicationTriggerRequest) (*apisv1.ApplicationTriggerBase, error)
 	ListApplicationTriggers(ctx context.Context, app *model.Application) ([]*apisv1.ApplicationTriggerBase, error)
@@ -370,6 +371,34 @@ func (c *applicationServiceImpl) GetApplicationStatus(ctx context.Context, appmo
 	return status, nil
 }
 
+// ListLeavingComponents are the components that deploying app with a workflow takes out of a cluster, or recycling it from the
+// env where no workflow is named, and what runs first.
+func (c *applicationServiceImpl) ListLeavingComponents(ctx context.Context, app *model.Application, envName, workflowName string) (*apisv1.ListLeavingComponentsResponse, error) {
+	out := &apisv1.ListLeavingComponentsResponse{Components: []apisv1.LeavingComponent{}}
+	was, err := c.GetApplicationCRInEnv(ctx, app, envName)
+	if err != nil {
+		return nil, err
+	}
+	if was == nil || was.DeletionTimestamp != nil {
+		return out, nil
+	}
+	var now *v1beta1.Application
+	if workflowName != "" {
+		if now, err = c.renderOAMApplication(ctx, app, workflowName, envName, ""); err != nil {
+			return nil, err
+		}
+	}
+	leaving, err := tenancy.Leaving(ctx, c.KubeClient, was, now)
+	if err != nil {
+		return nil, bcode.ErrLeavingUnknown.SetMessage(err.Error())
+	}
+	for _, l := range leaving {
+		out.Components = append(out.Components, apisv1.LeavingComponent{Component: l.Component, Type: l.Type, Cluster: l.Cluster,
+			Namespace: l.Namespace, Template: l.Template, Step: l.Step, Refused: l.Refused})
+	}
+	return out, nil
+}
+
 // GetAppliedResources is what an env's Application applied; none where it is not deployed.
 func (c *applicationServiceImpl) GetAppliedResources(ctx context.Context, app *model.Application, envName string) ([]apisv1.AppliedResource, error) {
 	status, err := c.GetApplicationStatus(ctx, app, envName)
@@ -449,7 +478,7 @@ func applicationStatusFrom(obj *unstructured.Unstructured) (*apisv1.ApplicationS
 	status.ReconcileInterval = annotations[oam.AnnotationReconcileInterval]
 	status.RestartWorkflow = annotations[oam.AnnotationWorkflowRestart]
 	status.AutoUpdate = annotations[oam.AnnotationAutoUpdate] == True
-	if deployed, ok := annotations[model.AnnotationDeployedGeneration]; ok {
+	if deployed, ok := annotations[model.AnnotationDeployedGeneration]; ok && obj.GetDeletionTimestamp() == nil {
 		status.ChangedOutsideVelaUX = deployed != strconv.FormatInt(obj.GetGeneration(), 10)
 	}
 	if obj.GetGeneration() > status.ObservedGeneration {

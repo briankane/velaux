@@ -76,6 +76,7 @@ func TestAnApplicationsStatusSaysWhatRunsBeforeItsRemovalAndHowThatStands(t *tes
 		t.Run(name, func(t *testing.T) {
 			app := &v1beta1.Application{ObjectMeta: metav1.ObjectMeta{Namespace: "shop", Name: "store", UID: "uid-1"}}
 			app.Spec.Components = []common.ApplicationComponent{{Name: "db", Type: tc.component}}
+			app.Generation, app.Annotations = 2, map[string]string{model.AnnotationDeployedGeneration: "1"}
 			if tc.deleted {
 				app.Finalizers, app.DeletionTimestamp = []string{"test/held"}, &metav1.Time{Time: metav1.Now().Rfc3339Copy().Time}
 			}
@@ -86,6 +87,7 @@ func TestAnApplicationsStatusSaysWhatRunsBeforeItsRemovalAndHowThatStands(t *tes
 			got, err := svc.GetApplicationStatus(context.Background(), &model.Application{Name: "store"}, "prod")
 			require.NoError(t, err)
 			assert.Equal(t, tc.hook, got.RemovalHook)
+			assert.Equal(t, !tc.deleted, got.ChangedOutsideVelaUX, "its deletion is no change to deploy")
 			if tc.want == nil {
 				require.Nil(t, got.Removal)
 				return
@@ -108,6 +110,11 @@ func TestTheOperationThatRemovesAnApplicationIsInItsEnvironment(t *testing.T) {
 	places := &operationPlaces{envs: []*model.Env{{Name: "prod", Namespace: "shop", Project: "team"}}, apps: map[string]map[string]string{"prod": {"store": "store"}}}
 	got := places.place(removal(v2alpha1.OperationTargetApplication, v2alpha1.OperationRemoved{UID: "u", Application: &v2alpha1.OperationRemovedApplication{}}), "team", "")
 	require.NotNil(t, got)
+	assert.Equal(t, []string{"prod", "store"}, []string{got.Env, got.AppName})
+	leaves := removal(v2alpha1.OperationTargetComponent, v2alpha1.OperationRemoved{UID: "u"})
+	leaves.Spec.Target.Application, leaves.Spec.Target.Name = "store", "db"
+	got = places.place(leaves, "team", "")
+	require.NotNil(t, got, "a component's is with its application")
 	assert.Equal(t, []string{"prod", "store"}, []string{got.Env, got.AppName})
 	assert.Nil(t, places.place(removal(v2alpha1.OperationTargetAddon, v2alpha1.OperationRemoved{UID: "u", Addon: &v2alpha1.OperationRemovedAddon{}}), "team", ""))
 }

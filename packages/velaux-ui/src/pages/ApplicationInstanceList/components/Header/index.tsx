@@ -34,6 +34,7 @@ import { locale } from '../../../../utils/locale';
 import { getLink } from '../../../../utils/utils';
 import { checkPermission } from '../../../../utils/permission';
 import { LoginUserInfo } from '@velaux/data';
+import { WhatLeaves } from '../../../ApplicationStatus/leaving';
 import { RecycleApplication } from '../../../ApplicationStatus/removal';
 import { endpointQueryKey } from './endpoints';
 
@@ -226,9 +227,14 @@ class Header extends Component<Props, State> {
     const { applicationDetail, applicationStatus, appName, envName, refresh, dispatch } = this.props;
     const fromCluster = applicationDetail?.labels?.['app.oam.dev/source-of-truth'] === 'from-k8s-resource';
     const hook = applicationStatus?.removalHook;
+    let waits = !!hook;
     Dialog.confirm({
       needWrapper: true,
-      content: <RecycleApplication name={applicationDetail?.alias || appName} fromCluster={fromCluster} hook={hook} />,
+      content: (
+        <RecycleApplication name={applicationDetail?.alias || appName} fromCluster={fromCluster} hook={hook}>
+          <WhatLeaves appName={applicationDetail?.name || appName} env={envName} onWaits={() => (waits = true)} />
+        </RecycleApplication>
+      ),
       onOk: () => {
         if (applicationDetail) {
           recycleApplicationEnvbinding({
@@ -237,9 +243,9 @@ class Header extends Component<Props, State> {
           }).then((re) => {
             if (re) {
               Message.success(
-                i18n.t(hook ? 'It goes once its Operation lets it' : 'Recycle application environment success')
+                i18n.t(waits ? 'It goes once its Operation lets it' : 'Recycle application environment success')
               );
-              if (fromCluster && !hook) {
+              if (fromCluster && !waits) {
                 dispatch(routerRedux.push(`/applications`));
               } else {
                 refresh();

@@ -112,10 +112,10 @@ func (by removalAccess) acting(ctx context.Context, op *v2alpha1.Operation) cont
 	return context.WithValue(ctx, addonOperationKey{}, by)
 }
 
-// inNoEnvironment is whether op is the kind this file is about. One that removes an Application is in the Application's
-// environment, like any other that runs on it.
+// inNoEnvironment is whether op is the kind this file is about. One that removes an Application, or a component, is in the
+// Application's environment, like any other that runs on it.
 func inNoEnvironment(op *v2alpha1.Operation) bool {
-	return op.Spec.Removal != nil && op.Spec.Removal.Application == nil || op.Spec.Upgrade != nil
+	return op.Spec.Removal != nil && !op.Spec.Target.OfApplication() || op.Spec.Upgrade != nil
 }
 
 func actsOnAddon(op *v2alpha1.Operation) bool {

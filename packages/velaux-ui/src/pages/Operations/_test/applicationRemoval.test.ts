@@ -59,7 +59,7 @@ describe('an application that is being recycled', () => {
 });
 
 describe('the Operation that removes an application', () => {
-  const op = (kind: 'Application' | 'Addon' | 'Tenant'): Operation => {
+  const op = (kind: 'Application' | 'Component' | 'Addon' | 'Tenant'): Operation => {
     const one = operation({
       template: [{ name: 'remove', type: 'remove-target' }],
       steps: [{ name: 'remove', type: 'remove-target', phase: 'pending' }],
@@ -71,11 +71,9 @@ describe('the Operation that removes an application', () => {
   };
 
   it('is in its environment, and an addon or a Tenant is in none', () => {
-    expect((['Application', 'Addon', 'Tenant'] as const).map((k) => inNoEnvironment(op(k)))).to.deep.equal([
-      false,
-      true,
-      true,
-    ]);
+    expect((['Application', 'Component', 'Addon', 'Tenant'] as const).map((k) => inNoEnvironment(op(k)))).to.deep.equal(
+      [false, false, true, true]
+    );
   });
 
   it('stays readable once its application has gone', () => {
