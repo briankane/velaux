@@ -101,7 +101,7 @@ var ErrApplicationPolicyIsBeingUsed = NewBcode(400, 10026, "the policy is being 
 var ErrApplicationDryRunFailed = NewBcode(400, 10027, "The application dry run failed")
 
 // ErrLeavingUnknown means that what a deployment takes out of a cluster can't be told
-var ErrLeavingUnknown = NewBcode(400, 10036, "what this takes out of a cluster is not known")
+var ErrLeavingUnknown = NewBcode(400, 10041, "what this takes out of a cluster is not known")
 
 // ErrApplicationRevisionConflict -
 var ErrApplicationRevisionConflict = NewBcode(400, 10028, "The current revision of the application is equal to the requested revision")
