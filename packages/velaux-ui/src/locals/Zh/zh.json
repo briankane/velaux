@@ -1302,6 +1302,7 @@
   "Needs a Hub Admin": "需要中心集群管理员",
   "None": "无",
   "Tenant": "租户",
+  "Missing Access": "缺少权限",
   "Set by Hub Admins": "由中心集群管理员设置",
   "Lower case letters, numbers and hyphens": "小写字母、数字和连字符",
   "Applications in No Project": "不属于任何项目的应用",

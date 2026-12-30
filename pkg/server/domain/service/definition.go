@@ -504,6 +504,7 @@ func convertDefinitionBase(def unstructured.Unstructured, kind string) (*apisv1.
 		Labels:        def.GetLabels(),
 		Category:      def.GetAnnotations()[AnnoDefinitionCategory],
 		RequiresAddon: strings.TrimSpace(def.GetAnnotations()[AnnoDefinitionRequiresAddon]),
+		MissingAccess: missingAccess(def),
 		Status: func() string {
 			if _, exist := def.GetLabels()[types.LabelDefinitionHidden]; exist {
 				return "disable"
@@ -1071,4 +1072,17 @@ func usableInScope(def *apisv1.DefinitionBase, kind, scope string) bool {
 	}
 	t, ok := utils.ParseDefinitionType(def.Type)
 	return !ok || t.Crate == ""
+}
+
+// missingAccess is what a definition's AccessGranted condition says its project or Tenant may not use, or "". A hub that
+// only audits access refuses nothing yet.
+func missingAccess(def unstructured.Unstructured) string {
+	conditions, _, _ := unstructured.NestedSlice(def.Object, "status", "conditions")
+	for _, c := range conditions {
+		if m, ok := c.(map[string]interface{}); ok && m["type"] == "AccessGranted" && m["status"] == "False" && m["reason"] != "WouldBeRefused" {
+			message, _ := m["message"].(string)
+			return message
+		}
+	}
+	return ""
 }

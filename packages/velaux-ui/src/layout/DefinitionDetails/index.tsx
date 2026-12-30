@@ -1,3 +1,4 @@
+import { Message } from '@alifd/next';
 import { connect } from 'dva';
 import _ from 'lodash';
 import React, { Component, Fragment } from 'react';
@@ -7,6 +8,7 @@ import { PageHeader } from '../../components/PageHeader';
 import { PageTab, PageTabs } from '../../components/PageTabs';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Translation } from '../../components/Translation';
+import i18n from '../../i18n';
 import { definitionPlaceFrom, definitionPlaceQuery, whereLabel } from '../../utils/definitionPlace';
 import type { DefinitionBase, DefinitionMenuType, LoginUserInfo } from '@velaux/data';
 
@@ -116,6 +118,11 @@ class DefinitionDetailsLayout extends Component<Props, State> {
             />
           )}
         </PageHeader>
+        {definition?.missingAccess && (
+          <Message type="error" title={i18n.t('Missing Access')}>
+            {definition.missingAccess}
+          </Message>
+        )}
         <PageTabs>
           {this.getNavList().map((item) => (
             <PageTab key={item.id} label={item.name} to={item.to} active={this.props.activeId === item.id} />

@@ -284,7 +284,10 @@ class Definitions extends Component<Props, State> {
         key: 'status',
         title: <Translation>Status</Translation>,
         dataIndex: 'status',
-        cell: (v: string) => {
+        cell: (v: string, i: number, record: DefinitionBase) => {
+          if (record.missingAccess) {
+            return <StatusBadge tone="unhealthy" label="Missing Access" title={record.missingAccess} />;
+          }
           const enumStatusList = [
             { name: 'enable', color: 'enableStatus', status: 'Enabled' },
             { name: 'disable', color: 'disableStatus', status: 'Disabled' },

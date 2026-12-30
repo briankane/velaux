@@ -1276,13 +1276,16 @@ type DefinitionBase struct {
 	Scope     string `json:"scope,omitempty"`
 	// Overridden marks a definition with another of its name nearer the project,
 	// which KubeVela runs in the project's namespace in its place.
-	Overridden  bool              `json:"overridden,omitempty"`
-	Alias       string            `json:"alias"`
-	Description string            `json:"description"`
-	Icon        string            `json:"icon"`
-	Status      string            `json:"status"`
-	Labels      map[string]string `json:"labels"`
-	Category    string            `json:"category"`
+	Overridden bool `json:"overridden,omitempty"`
+	// MissingAccess says which package functions the definition names that its
+	// project or Tenant may not use, which KubeVela refuses when it renders.
+	MissingAccess string            `json:"missingAccess,omitempty"`
+	Alias         string            `json:"alias"`
+	Description   string            `json:"description"`
+	Icon          string            `json:"icon"`
+	Status        string            `json:"status"`
+	Labels        map[string]string `json:"labels"`
+	Category      string            `json:"category"`
 	// RequiresAddon names the addon the definition only works with, from its
 	// custom.definition.oam.dev/ui-requires-addon annotation.
 	RequiresAddon string `json:"requiresAddon,omitempty"`

@@ -14,6 +14,9 @@ export interface DefinitionBase {
   scope?: 'project' | 'tenant' | 'global';
   // overridden: another of its name is nearer the project.
   overridden?: boolean;
+  // missingAccess says which functions it uses that its project or Tenant may
+  // not, so Applications using it fail.
+  missingAccess?: string;
   // name is the definition object's; type is how an Application names it, its
   // name or crate/line/name for a crate's.
   name: string;
