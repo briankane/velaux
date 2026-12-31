@@ -30,6 +30,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apiserver/pkg/endpoints/request"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -38,6 +39,7 @@ import (
 	workflowv1alpha1 "github.com/kubevela/workflow/api/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/common"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
 	oamoperation "github.com/oam-dev/kubevela/pkg/oam/operation"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
@@ -434,6 +436,89 @@ func TestAnAdministratorWhoReadsATenantsRemovalMayNotRestartIt(t *testing.T) {
 	got, err = h.svc.DetailOperation(una, "", "", addon.Name)
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []v2alpha1.OperationAction{restart, skip}, got.May)
+}
+
+// euGone is an Operation that removes cluster eu, as phase has it.
+func euGone(phase v2alpha1.OperationPhase) *v2alpha1.Operation {
+	op := oamoperation.NewRemoval("drain-cluster", v2alpha1.OperationTarget{Kind: v2alpha1.OperationTargetCluster, Name: "eu"}, v2alpha1.OperationRemoved{UID: "uid-3", Namespace: "vela-system"})
+	op.Status = v2alpha1.OperationStatus{Phase: phase, Template: &v2alpha1.OperationTemplateSnapshot{Name: "drain-cluster", Namespace: "vela-system"},
+		Workflows: []v2alpha1.OperationWorkflowStatus{{Cluster: "eu"}}}
+	return op
+}
+
+func TestAnAdministratorReadsTheRemovalOfAClusterThatHasGone(t *testing.T) {
+	cluster := func(uid types.UID) *v1beta1.SpokeCluster {
+		return &v1beta1.SpokeCluster{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-system", Name: "eu", UID: uid}}
+	}
+	for name, tc := range map[string]struct {
+		cluster *v1beta1.SpokeCluster
+		reads   bool
+	}{
+		"it has gone":                         {nil, true},
+		"another has its name since":          {cluster("uid-4"), true},
+		"it is there, and has it on its page": {cluster("uid-3"), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			op := euGone(v2alpha1.OperationPhaseSucceeded)
+			objs := []client.Object{op}
+			if tc.cluster != nil {
+				objs = append(objs, tc.cluster)
+			}
+			h := removalsHub(t, objs...)
+			maeve := signedInAs("maeve", "")
+			got, err := h.svc.DetailOperation(maeve, "", "", op.Name)
+			listed, listErr := h.svc.ListOperations(maeve, apisv1.ListOperationOptions{})
+			require.NoError(t, listErr)
+			if !tc.reads {
+				require.ErrorIs(t, err, bcode.ErrOperationNotExist)
+				assert.Empty(t, listed.Operations)
+				return
+			}
+			require.NoError(t, err)
+			assert.Empty(t, got.May)
+			assert.Equal(t, []string{op.Name}, operationNames(listed.Operations))
+
+			for how, ctx := range map[string]context.Context{"no Administrator": signedInAs("conor", ""), "a disabled one": signedInAs("retired", ""),
+				"a key": WithKeyLimit(maeve, nil, nil), "the Global Portal, at less than their role": WithPortalCeiling(maeve, PortalCeilingView)} {
+				_, err := h.svc.DetailOperation(ctx, "", "", op.Name)
+				require.Error(t, err, how)
+				listed, err := h.svc.ListOperations(ctx, apisv1.ListOperationOptions{})
+				require.NoError(t, err, how)
+				assert.Empty(t, listed.Operations, how)
+			}
+		})
+	}
+}
+
+// A step after the cluster has gone can fail or wait for somebody. That is for whoever the hub lets, Administrator or not.
+func TestAnAdministratorOnlyReadsTheRemovalOfACluster(t *testing.T) {
+	const restart, skip, approve, terminate = v2alpha1.OperationActionRestart, v2alpha1.OperationActionSkip, v2alpha1.OperationActionApprove, v2alpha1.OperationActionTerminate
+	for name, op := range map[string]*v2alpha1.Operation{
+		"it failed":             euGone(v2alpha1.OperationPhaseFailed),
+		"it waits for approval": awaitingApproval(euGone(v2alpha1.OperationPhaseSuspended)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := removalsHub(t, op)
+			maeve := signedInAs("maeve", "")
+			got, err := h.svc.DetailOperation(maeve, "", "", op.Name)
+			require.NoError(t, err)
+			assert.Empty(t, got.May)
+			listed, err := h.svc.ListOperations(maeve, apisv1.ListOperationOptions{})
+			require.NoError(t, err)
+			require.Len(t, listed.Operations, 1)
+			assert.Empty(t, listed.Operations[0].May)
+			for _, action := range []v2alpha1.OperationAction{restart, skip, approve, terminate} {
+				_, err := h.svc.ActOnOperation(maeve, "", "", op.Name, v2alpha1.OperationRequest{Action: action})
+				var refused *bcode.Bcode
+				require.ErrorAs(t, err, &refused, action)
+				assert.Equal(t, bcode.ErrOperationRefused.BusinessCode, refused.BusinessCode, action)
+			}
+			assert.Empty(t, h.asked)
+			got, err = h.svc.DetailOperation(signedInAs("niamh", ""), "", "", op.Name)
+			require.NoError(t, err)
+			assert.NotEmpty(t, got.May, "the hub lets them")
+		})
+	}
 }
 
 // asUpgrade is acme on 1.0.0 of its blueprint, and the Operation that takes it to 2.0.0 as phase has it.

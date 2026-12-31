@@ -595,8 +595,8 @@ func (o *operationServiceImpl) allows(ctx context.Context, base *apisv1.Operatio
 
 // ask puts request to KubeVela as whoever ctx acts as. KubeVela's webhook writes who asked, and when.
 func (o *operationServiceImpl) ask(ctx context.Context, op *v2alpha1.Operation, request v2alpha1.OperationRequest, opts ...client.SubResourcePatchOption) error {
-	if by, ok := ctx.Value(addonOperationKey{}).(removalAccess); ok {
-		return o.askOfAddonOperation(by, op, request, opts...)
+	if by, ok := ctx.Value(lentKey{}).(removalAccess); ok {
+		return o.askLent(by, op, request, opts...)
 	}
 	return workflowoperation.Ask(ctx, o.KubeClient, op.DeepCopy(), request, opts...)
 }
