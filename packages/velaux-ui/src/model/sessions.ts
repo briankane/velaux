@@ -1,8 +1,8 @@
-import { assumeRole, decide, endSessions, loadApprovals, loadSessions } from '../api/sessions';
+import { assumeRole, decide, endSessions, hubRoles, loadApprovals, loadSessions } from '../api/sessions';
 import type { ApprovalRequest, Sessions } from '../api/sessions';
 import { allProjects } from '../utils/currentProject';
 
-// sessions is what the person may assume in the current project, the sessions they hold or wait on there, and the
+// sessions is what the person may assume in the current project, or over the hub when every project is picked, the sessions they hold or wait on there, and the
 // assumptions waiting for their approval anywhere.
 const sessions: any = {
   namespace: 'sessions',
@@ -22,20 +22,18 @@ const sessions: any = {
   },
   effects: {
     *load({ payload }: { payload: string }, { call, put, select }: { call: any; put: any; select: any }) {
-      if (!payload || payload === allProjects) {
-        yield put({ type: 'set', payload: { project: '', sessions: undefined } });
-        return;
-      }
+      // Across every project, it is the hub's own roles that may be assumed.
+      const project = !payload || payload === allProjects ? hubRoles : payload;
       const before: { project: string; sessions?: Sessions; changed: number } = yield select((s: any) => s.sessions);
-      if (before.project !== payload) {
-        yield put({ type: 'set', payload: { project: payload, sessions: undefined } });
+      if (before.project !== project) {
+        yield put({ type: 'set', payload: { project, sessions: undefined } });
       }
       try {
-        const result: Sessions = yield call(loadSessions, payload);
+        const result: Sessions = yield call(loadSessions, project);
         const wasOpen = (before.sessions?.open || []).some((o: any) => o.phase === 'Open');
         const isOpen = (result?.open || []).some((o: any) => o.phase === 'Open');
         yield put({ type: 'set', payload: { sessions: result } });
-        if (before.project === payload && wasOpen !== isOpen) {
+        if (before.project === project && wasOpen !== isOpen) {
           // An approval came through, or the session ended: what the person may do changed.
           yield put({ type: 'set', payload: { changed: before.changed + 1 } });
           yield put({ type: 'user/getLoginUserInfo' });

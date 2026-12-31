@@ -18,7 +18,6 @@ package tenancy
 
 import (
 	"context"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -32,6 +31,7 @@ import (
 	"github.com/oam-dev/kubevela/pkg/access"
 	"github.com/oam-dev/kubevela/pkg/access/roles"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
+	"github.com/oam-dev/kubevela/pkg/tenancy/grants"
 )
 
 const (
@@ -120,11 +120,11 @@ func tenantOf(t *testing.T, ctx context.Context, s *Store, name string) *v1alpha
 func TestTheAccessTree(t *testing.T) {
 	ctx, s := generated(t, roles.FreshInstall())
 	a, by := accessAt(t, ctx, s, "retail", ScopeTenant, "")
-	require.Equal(t, Node{Level: Level{Tree: TreeDefinitions, Module: "aws", Type: "components", Groups: []string{"database"}, Set: "standard", Version: "v1", Name: "aws/v1/rds"}, Role: rds}, by[rds])
-	require.Equal(t, Level{Tree: TreeDefinitions, Module: "aws"}, by[aws].Level)
-	require.Equal(t, Level{Tree: TreeDefinitions, Type: "components", Module: "aws", Groups: []string{"database"}}, by["vela:definitions:components:module:aws:category:database"].Level)
-	require.Equal(t, Node{Level: Level{Tree: TreePackages, Module: "vela/kube", Type: "write", Groups: []string{"objects"}, Set: setCatalog, Name: "#Apply"}, Role: apply}, by[apply])
-	require.Equal(t, Level{Tree: TreePackages, Type: "read", Set: setCatalog}, by["vela:packages:read"].Level)
+	require.Equal(t, Node{Level: Level{Tree: grants.TreeDefinitions, Module: "aws", Type: "components", Groups: []string{"database"}, Set: "standard", Version: "v1", Name: "aws/v1/rds"}, Role: rds}, by[rds])
+	require.Equal(t, Level{Tree: grants.TreeDefinitions, Module: "aws"}, by[aws].Level)
+	require.Equal(t, Level{Tree: grants.TreeDefinitions, Type: "components", Module: "aws", Groups: []string{"database"}}, by["vela:definitions:components:module:aws:category:database"].Level)
+	require.Equal(t, Node{Level: Level{Tree: grants.TreePackages, Module: "vela/kube", Type: "write", Groups: []string{"objects"}, Set: grants.SetCatalog, Name: "#Apply"}, Role: apply}, by[apply])
+	require.Equal(t, Level{Tree: grants.TreePackages, Type: "read", Set: grants.SetCatalog}, by["vela:packages:read"].Level)
 	require.Equal(t, "Use vela/kube", by["vela:packages:op-4975a450:all"].Deprecated)
 	require.Equal(t, "true", by["vela:definitions:components:vela-system.raw"].Deprecated)
 	for role := range by {
@@ -132,9 +132,9 @@ func TestTheAccessTree(t *testing.T) {
 		require.NotContains(t, role, "mine", "another project's own definition is not to be told of")
 		require.NotContains(t, role, "vela:clusters")
 	}
-	require.Equal(t, []Source{{Level: Level{Tree: TreeDefinitions, Set: "standard"}, From: "the hub"}}, a.Above)
+	require.Equal(t, []Source{{Level: Level{Tree: grants.TreeDefinitions, Set: "standard"}, From: "the hub"}}, a.Above)
 
-	covers := func(a, b string) bool { return by[a].covers(by[b].Level) }
+	covers := func(a, b string) bool { return by[a].Covers(by[b].Level) }
 	require.True(t, covers(aws, rds))
 	require.True(t, covers(aws, "vela:definitions:components:module:aws"))
 	require.True(t, covers(databases, rds))
@@ -146,10 +146,10 @@ func TestTheAccessTree(t *testing.T) {
 	require.False(t, covers("vela:packages:read", pager+"read"), "a level across packages is the hub's catalogue alone")
 	for a, x := range by {
 		for b, y := range by {
-			if x.covers(y.Level) {
-				c, err := s.catalogue(ctx)
+			if x.Covers(y.Level) {
+				c, err := grants.Load(ctx, s.Client)
 				require.NoError(t, err)
-				require.True(t, c.holds([]string{a}, b), "%s is drawn over %s, so its role must hold it", a, b)
+				require.True(t, c.Holds([]string{a}, b), "%s is drawn over %s, so its role must hold it", a, b)
 			}
 		}
 	}
@@ -162,7 +162,7 @@ func TestTicksAreWrittenAsTheyAre(t *testing.T) {
 	require.ErrorIs(t, tick(ctx, s, "retail", ScopeTenant, "", nil, databases), ErrAccessChanged, "from what was there before")
 
 	a, _ := accessAt(t, ctx, s, "retail", ScopeProject, "store")
-	require.Contains(t, a.Above, Source{Level: Level{Tree: TreeDefinitions, Module: "aws"}, From: "Retail"})
+	require.Contains(t, a.Above, Source{Level: Level{Tree: grants.TreeDefinitions, Module: "aws"}, From: "Retail"})
 	require.NoError(t, tick(ctx, s, "retail", ScopeProject, "store", nil, objects, del))
 	p := &v1alpha1.Project{}
 	require.NoError(t, s.Client.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-retail", Name: "store"}, p))
@@ -261,37 +261,12 @@ func TestWhatATenantsProjectsRead(t *testing.T) {
 	require.Error(t, s.SetPrivate(ctx, "eve", nil, "retail", KindConfig, "shared", true), "acme's is acme's to change")
 }
 
-func TestAModuleIsTickedByVersionAndApartFromItsPrereleases(t *testing.T) {
-	v1 := Level{Tree: TreeDefinitions, Module: "aws", Type: "components", Version: "v1", Name: "aws/v1/s3"}
-	alpha := Level{Tree: TreeDefinitions, Module: "aws", Type: "components", Version: "v2alpha1", Prerelease: true, Name: "aws/v2alpha1/s3"}
-	for name, want := range map[string]struct{ v1, alpha bool }{
-		"module:aws": {true, false}, "components:module:aws": {true, false}, "module:aws:v1": {true, false},
-		"module:aws:v2alpha1": {false, true}, "module:aws:prerelease": {false, true}, "traits:module:aws:prerelease": {false, false},
-		"all": {true, true}, "components:standard": {false, false},
-	} {
-		l, ok := definitionLevel(strings.Split(name, ":"))
-		require.True(t, ok, name)
-		require.Equal(t, want.v1, l.covers(v1), name)
-		require.Equal(t, want.alpha, l.covers(alpha), name)
-	}
-	level := func(name string) Level { l, _ := definitionLevel(strings.Split(name, ":")); return l }
-	require.True(t, level("module:aws").covers(level("module:aws:v1")))
-	require.False(t, level("module:aws").covers(level("module:aws:v2alpha1")))
-	require.False(t, level("module:aws").covers(level("module:aws:prerelease")))
-	require.True(t, level("module:aws:prerelease").covers(level("module:aws:v2alpha1")))
-	require.True(t, level("all").covers(level("module:aws:prerelease")))
-	require.False(t, level("module:aws:v1").covers(level("module:aws")))
-	require.False(t, level("module:aws").covers(level("module:aws")))
-	_, ok := definitionLevel([]string{"module", "aws", "s3"})
-	require.False(t, ok)
-}
-
 func TestTemplatesAreATreeOfTheirOwn(t *testing.T) {
 	const redis, small, data = "vela:templates:vela-system.redis", "vela:templates:vela-system.redis-small", "vela:templates:category:database"
 	ctx, s := generated(t, roles.FreshInstall())
 	_, by := accessAt(t, ctx, s, "retail", ScopeTenant, "")
 	require.NotContains(t, by, roles.RoleTemplatesAll, "a hub with no templates is not asked about them")
-	require.NoError(t, tick(ctx, s, "retail", ScopeLimit, "", widest(mustNodes(t, ctx, s)), aws))
+	require.NoError(t, tick(ctx, s, "retail", ScopeLimit, "", grants.Widest(mustNodes(t, ctx, s)), aws))
 	require.Contains(t, tenantOf(t, ctx, s, "retail").Spec.Ceiling, roles.RoleTemplatesAll, "a first limit leaves what the page does not show")
 
 	templates = []roles.ApplicationTemplate{{Namespace: "vela-system", Name: "redis", Category: "Database"}, {Namespace: "vela-system", Name: "redis-small", Category: "database"},
@@ -299,11 +274,11 @@ func TestTemplatesAreATreeOfTheirOwn(t *testing.T) {
 	defer func() { templates = nil }()
 	ctx, s = generated(t, roles.FreshInstall())
 	a, by := accessAt(t, ctx, s, "retail", ScopeTenant, "")
-	require.Equal(t, Node{Level: Level{Tree: TreeTemplates, Groups: []string{"database"}, Name: "redis"}, Role: redis}, by[redis])
-	require.Equal(t, Level{Tree: TreeTemplates}, by[roles.RoleTemplatesAll].Level)
-	require.Equal(t, Level{Tree: TreeTemplates, Groups: []string{"database"}}, by[data].Level)
-	require.True(t, by[data].covers(by[small].Level))
-	require.False(t, by[databases].covers(by[small].Level), "a category of definitions is another thing")
+	require.Equal(t, Node{Level: Level{Tree: grants.TreeTemplates, Groups: []string{"database"}, Name: "redis"}, Role: redis}, by[redis])
+	require.Equal(t, Level{Tree: grants.TreeTemplates}, by[roles.RoleTemplatesAll].Level)
+	require.Equal(t, Level{Tree: grants.TreeTemplates, Groups: []string{"database"}}, by[data].Level)
+	require.True(t, by[data].Covers(by[small].Level))
+	require.False(t, by[databases].Covers(by[small].Level), "a category of definitions is another thing")
 	for role := range by {
 		require.NotContains(t, role, "secret-plan")
 	}

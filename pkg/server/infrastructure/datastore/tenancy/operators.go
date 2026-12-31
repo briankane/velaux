@@ -19,31 +19,20 @@ package tenancy
 import (
 	"context"
 	"slices"
-	"strings"
 
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	configv1alpha1 "github.com/oam-dev/kubevela/apis/config.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/pkg/access/roles"
-	"github.com/oam-dev/kubevela/pkg/multicluster"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
+	"github.com/oam-dev/kubevela/pkg/tenancy/grants"
 )
 
-// operatingRoles are the project roles that run operations, as they are listed.
-var operatingRoles = []v1alpha1.ProjectRole{v1alpha1.ProjectRoleAdmin, v1alpha1.ProjectRoleDeveloper, v1alpha1.ProjectRoleOperator}
-
-// OperatingRole is what a project role runs and approves, by impact.
-type OperatingRole struct {
-	Role         string
-	Run, Approve []string
-}
-
-// OperatedCluster is a cluster a project deploys to and the project roles that run operations there.
-type OperatedCluster struct {
-	Name  string
-	Roles []string
-}
+// OperatingRole and OperatedCluster are KubeVela's, which the CLI shows too.
+type (
+	OperatingRole   = kvtenancy.Operator
+	OperatedCluster = kvtenancy.OperatedCluster
+)
 
 // Operators are who runs and approves the operations a Tenant's projects are given, and for one project, where.
 type Operators struct {
@@ -54,67 +43,7 @@ type Operators struct {
 }
 
 // accessRoles is the access-roles Config, or what holds with none.
-func (s *Store) accessRoles(ctx context.Context) roles.Config {
-	cfg := &configv1alpha1.Config{}
-	if err := s.Client.Get(ctx, client.ObjectKey{Namespace: kvtenancy.PlatformTenant(), Name: roles.ConfigName}, cfg); err != nil {
-		return roles.Parity()
-	}
-	var raw []byte
-	if cfg.Spec.Properties != nil {
-		raw = cfg.Spec.Properties.Raw
-	}
-	out, err := roles.ParseConfig(raw)
-	if err != nil {
-		return roles.Parity()
-	}
-	return out
-}
-
-func impacts(of []v1alpha1.OperationImpact) []string {
-	out := []string{}
-	for _, i := range roles.Impacts {
-		if slices.Contains(of, i) {
-			out = append(out, string(i))
-		}
-	}
-	return out
-}
-
-func operating(level []*v1alpha1.Tenant, cfg roles.Config) []OperatingRole {
-	out := make([]OperatingRole, 0, len(operatingRoles))
-	for _, r := range operatingRoles {
-		out = append(out, OperatingRole{Role: string(r), Run: impacts(kvtenancy.RoleImpacts(r, level, cfg)), Approve: impacts(kvtenancy.RoleApprovals(r, level, cfg))})
-	}
-	return out
-}
-
-// operated are the clusters p deploys to, the hub first, where its Applications are.
-func operated(p *v1alpha1.Project) []OperatedCluster {
-	names := []string{}
-	for _, d := range p.Status.Destinations {
-		if c, _, _ := strings.Cut(d, "/"); c != multicluster.ClusterLocalName && !slices.Contains(names, c) {
-			names = append(names, c)
-		}
-	}
-	slices.Sort(names)
-	out := []OperatedCluster{}
-	for _, c := range append([]string{multicluster.ClusterLocalName}, names...) {
-		var only []string
-		for _, r := range operatingRoles {
-			if slices.Contains(p.Spec.OperateClusters[r], c) {
-				only = append(only, string(r))
-			}
-		}
-		if only == nil {
-			// One no role is named for is every role's.
-			for _, r := range operatingRoles {
-				only = append(only, string(r))
-			}
-		}
-		out = append(out, OperatedCluster{Name: c, Roles: only})
-	}
-	return out
-}
+func (s *Store) accessRoles(ctx context.Context) roles.Config { return grants.Config(ctx, s.Client) }
 
 // Operators reads who runs and approves operations in a Tenant the person reaches, and with project named, where in it.
 func (s *Store) Operators(ctx context.Context, user string, groups []string, platformAdmin bool, tenant, project string) (*Operators, error) {
@@ -126,13 +55,13 @@ func (s *Store) Operators(ctx context.Context, user string, groups []string, pla
 	if err != nil {
 		return nil, err
 	}
-	out := &Operators{Roles: operating(h.rootFirst(tenant), s.accessRoles(ctx)), CanRoles: set.Can.Policies && !set.Platform, CanClusters: set.Can.People && !set.Platform}
+	out := &Operators{Roles: kvtenancy.Operators(h.rootFirst(tenant), s.accessRoles(ctx)), CanRoles: set.Can.Policies && !set.Platform, CanClusters: set.Can.People && !set.Platform}
 	if project != "" {
 		p := h.inTenant(tenant, project)
 		if p == nil {
 			return nil, ErrNotReached
 		}
-		out.Clusters = operated(p)
+		out.Clusters = kvtenancy.OperatedClusters(p)
 	}
 	return out, nil
 }
@@ -148,9 +77,9 @@ func (s *Store) SetOperatingRoles(ctx context.Context, user string, groups []str
 		return ErrNotReached
 	}
 	cfg, level := s.accessRoles(ctx), h.rootFirst(tenant)
-	above := operating(level[:len(level)-1], cfg)
+	above := kvtenancy.Operators(level[:len(level)-1], cfg)
 	return s.changeIf(ctx, user, groups, tenant, func(t *v1alpha1.Tenant) error {
-		if !sameRoles(operating(append(slices.Clone(level[:len(level)-1]), t), cfg), was) {
+		if !sameRoles(kvtenancy.Operators(append(slices.Clone(level[:len(level)-1]), t), cfg), was) {
 			return ErrAccessChanged
 		}
 		for _, r := range now {
@@ -209,7 +138,7 @@ func (s *Store) SetOperatedClusters(ctx context.Context, user string, groups []s
 	if err := s.Client.Get(ctx, client.ObjectKeyFromObject(p), at); err != nil {
 		return err
 	}
-	there := operated(at)
+	there := kvtenancy.OperatedClusters(at)
 	if len(there) != len(was) || slices.ContainsFunc(there, func(x OperatedCluster) bool {
 		return !slices.ContainsFunc(was, func(y OperatedCluster) bool { return x.Name == y.Name && sameSet(x.Roles, y.Roles) })
 	}) {
@@ -223,10 +152,10 @@ func (s *Store) SetOperatedClusters(ctx context.Context, user string, groups []s
 		case len(c.Roles) == 0:
 			// A cluster no role is named for is every role's.
 			return notAllowed("leave at least one role on %s", c.Name)
-		case len(c.Roles) == len(operatingRoles):
+		case len(c.Roles) == len(kvtenancy.OperatorRoles):
 			continue
 		}
-		for _, r := range operatingRoles {
+		for _, r := range kvtenancy.OperatorRoles {
 			if slices.Contains(c.Roles, string(r)) {
 				next[r] = append(next[r], c.Name)
 			}

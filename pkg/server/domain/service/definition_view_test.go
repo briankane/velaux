@@ -22,6 +22,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -32,6 +33,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
@@ -162,4 +164,64 @@ func TestAReportIsNotToldOfDefinitionsItsProjectMayNotUse(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, defs, 1)
 	require.Equal(t, "webservice", defs[0].Name)
+}
+
+// tenantShop is limitedShop with definitions of its Tenant's, one of them over the hub's worker and one privileged, which
+// the hub's view leaves out.
+func tenantShop(t *testing.T) *definitionServiceImpl {
+	t.Helper()
+	d := limitedShop(t, nil)
+	ctx := context.Background()
+	c := d.Store.(*tenancy.Store).Client
+	require.NoError(t, c.Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "shop"}}))
+	for _, name := range []string{"worker", "ledger", "raw", "webservice"} {
+		require.NoError(t, c.Create(ctx, &v1beta1.ComponentDefinition{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-tenant-retail", Name: name}}))
+	}
+	seen := func(home, name string) unstructured.Unstructured {
+		return unstructured.Unstructured{Object: map[string]interface{}{"spec": map[string]interface{}{"home": home, "name": name, "kind": "component"}}}
+	}
+	viewed := interceptor.NewClient(c.(client.WithWatch), interceptor.Funcs{List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+		if l, ok := list.(*unstructured.UnstructuredList); ok && l.GroupVersionKind().Group == "vela.oam.dev" {
+			l.Items = []unstructured.Unstructured{seen("shop", "webservice"), seen("vela-system", "worker"), seen("vela-system", "webservice"),
+				seen("vela-tenant-retail", "worker"), seen("vela-tenant-retail", "ledger"), seen("vela-tenant-retail", "webservice")}
+			return nil
+		}
+		return c.List(ctx, list, opts...)
+	}})
+	d.KubeClient, d.ServerKubeClient = viewed, viewed
+	return d
+}
+
+func TestAProjectIsToldOfItsTenantsDefinitions(t *testing.T) {
+	d, ctx := tenantShop(t), context.Background()
+	defs, err := d.ListDefinitions(ctx, DefinitionQueryOption{Type: "component", QueryAll: true, Project: "shop"})
+	require.NoError(t, err)
+	got := byPlace(defs)
+	require.ElementsMatch(t, []string{"shop/webservice", "vela-tenant-retail/worker", "vela-tenant-retail/ledger", "vela-tenant-retail/webservice",
+		"vela-system/webservice", "vela-system/worker"}, keys(got), "all but the privileged one nobody granted")
+	require.Equal(t, "tenant", got["vela-tenant-retail/ledger"].Scope)
+	require.False(t, got["vela-tenant-retail/worker"].Overridden)
+	require.True(t, got["vela-tenant-retail/webservice"].Overridden, "by the project's")
+	require.True(t, got["vela-system/worker"].Overridden, "by the Tenant's")
+
+	defs, err = d.ListDefinitions(ctx, DefinitionQueryOption{Type: "component", Project: "shop", Namespaces: []string{"shop"}})
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"shop/webservice", "vela-tenant-retail/worker", "vela-tenant-retail/ledger"}, keys(byPlace(defs)),
+		"a picker offers one of each name, the nearest, as KubeVela finds it")
+	for _, def := range defs {
+		require.Empty(t, def.UnusableIn, def.Name)
+	}
+
+	for where, want := range map[string]string{"": "vela-tenant-retail", "tenant": "vela-tenant-retail", "global": "vela-system"} {
+		detail, err := d.DetailDefinition(WithDefinitionScope(ctx, DefinitionScope{Project: "shop", Scope: where}), "worker", "component")
+		require.NoError(t, err)
+		require.Equal(t, want, detail.Namespace, "where=%s", where)
+	}
+	detail, err := d.DetailDefinition(WithDefinitionScope(ctx, DefinitionScope{Project: "shop"}), "ledger", "component")
+	require.NoError(t, err)
+	require.Equal(t, "tenant", detail.Scope)
+	for _, where := range []string{"", "tenant"} {
+		_, err = d.DetailDefinition(WithDefinitionScope(ctx, DefinitionScope{Project: "shop", Scope: where}), "raw", "component")
+		require.ErrorIs(t, err, bcode.ErrDefinitionNotFound)
+	}
 }

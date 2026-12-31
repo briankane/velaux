@@ -25,6 +25,7 @@ import (
 
 	accessv1alpha1 "github.com/oam-dev/kubevela/apis/access.oam.dev/v1alpha1"
 
+	"github.com/kubevela/velaux/pkg/server/domain/hubidentity"
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/domain/service"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
@@ -52,20 +53,20 @@ func (s *session) GetWebServiceRoute() *restful.WebService {
 	ws.Route(ws.GET("/{projectName}").To(s.list).
 		Doc("the roles the person may assume in the project, and their open sessions").
 		Metadata(restfulspec.KeyOpenAPITags, tags).
-		Param(ws.PathParameter("projectName", "the project").DataType("string")).
+		Param(ws.PathParameter("projectName", "the project, or "+tenancy.HubRoles+" for the roles over the whole hub").DataType("string")).
 		Returns(200, "OK", apis.SessionsResponse{}).
 		Writes(apis.SessionsResponse{}))
 	ws.Route(ws.POST("/{projectName}").To(s.assume).
 		Doc("assume a role in the project: a session in each of its namespaces the role is in").
 		Metadata(restfulspec.KeyOpenAPITags, tags).
-		Param(ws.PathParameter("projectName", "the project").DataType("string")).
+		Param(ws.PathParameter("projectName", "the project, or "+tenancy.HubRoles+" for the roles over the whole hub").DataType("string")).
 		Reads(apis.AssumeRequest{}).
 		Returns(200, "OK", apis.SessionsResponse{}).
 		Writes(apis.SessionsResponse{}))
 	ws.Route(ws.DELETE("/{projectName}").To(s.end).
 		Doc("end the person's sessions in the project").
 		Metadata(restfulspec.KeyOpenAPITags, tags).
-		Param(ws.PathParameter("projectName", "the project").DataType("string")).
+		Param(ws.PathParameter("projectName", "the project, or "+tenancy.HubRoles+" for the roles over the whole hub").DataType("string")).
 		Returns(200, "OK", apis.SessionsResponse{}).
 		Writes(apis.SessionsResponse{}))
 	ws.Filter(authCheckFilter)
@@ -165,7 +166,14 @@ func (s *session) who(req *restful.Request) (*tenancy.Sessions, *model.User, err
 	if err := s.Store.Get(req.Request.Context(), u); err != nil {
 		return nil, nil, bcode.ErrUnauthorized
 	}
-	return ts.Sessions, u, nil
+	return ts.Sessions, onHub(req, u), nil
+}
+
+// onHub is u under the name and groups the hub knows them by, for asking it what they may do. It is never saved.
+func onHub(req *restful.Request, u *model.User) *model.User {
+	known := *u
+	known.Name, known.Groups = hubidentity.Of(u, service.SignInConnectorFrom(req.Request.Context()))
+	return &known
 }
 
 // forget drops the person's cached roles, which their sessions change.
@@ -293,6 +301,7 @@ func (t *tenants) list(req *restful.Request, res *restful.Response) {
 		bcode.ReturnError(req, res, bcode.ErrUnauthorized)
 		return
 	}
+	u = onHub(req, u)
 	found, err := ts.Tenants(req.Request.Context(), u.Name, u.Groups, slices.Contains(u.UserRoles, service.AdminRole))
 	for _, f := range found {
 		out.Tenants = append(out.Tenants, apis.TenantBase{Name: f.Name, Alias: f.Alias, Path: f.Path, Projects: f.Projects, Platform: f.Platform,

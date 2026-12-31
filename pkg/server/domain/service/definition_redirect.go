@@ -74,8 +74,8 @@ func (d *definitionServiceImpl) definitionReplacing(ctx context.Context, kind, o
 		default:
 			names := make([]string, 0, len(claimers))
 			for _, c := range claimers {
-				if p.namespace == types.DefaultKubeVelaNS {
-					if err := d.toldOf(ctx, p.scope.Project, kind, c.GetName()); errors.Is(err, bcode.ErrDefinitionNotFound) {
+				if p.scope.Scope != definitionScopeProject {
+					if err := d.toldOf(ctx, p.scope.Project, p.namespace, kind, c.GetName()); errors.Is(err, bcode.ErrDefinitionNotFound) {
 						continue
 					} else if err != nil {
 						return "", DefinitionScope{}, false, err
@@ -109,12 +109,12 @@ func (d *definitionServiceImpl) searchPlaces(ctx context.Context) ([]searchPlace
 	switch scope.Scope {
 	case definitionScopeGlobal:
 		return []searchPlace{global}, nil
-	case definitionScopeProject, "":
+	case definitionScopeProject, definitionScopeTenant, "":
 	default:
 		return nil, bcode.ErrDefinitionScope
 	}
 	if scope.Project == "" {
-		if scope.Scope == definitionScopeProject {
+		if scope.Scope != "" {
 			return nil, bcode.ErrProjectIsNotExist
 		}
 		return []searchPlace{global}, nil
@@ -124,11 +124,22 @@ func (d *definitionServiceImpl) searchPlaces(ctx context.Context) ([]searchPlace
 		return nil, err
 	}
 	project := searchPlace{
-		definitionPlace: definitionPlace{namespace: namespace, read: d.ServerKubeClient, write: d.ServerKubeClient},
+		definitionPlace: definitionPlace{namespace: namespace, scope: definitionScopeProject, read: d.ServerKubeClient, write: d.ServerKubeClient},
 		scope:           DefinitionScope{Project: scope.Project, Scope: definitionScopeProject},
 	}
 	if scope.Scope == definitionScopeProject {
 		return []searchPlace{project}, nil
 	}
-	return []searchPlace{project, global}, nil
+	tenants, err := d.tenantPlaces(ctx, namespace)
+	if err != nil {
+		return nil, err
+	}
+	var above []searchPlace
+	for _, place := range tenants {
+		above = append(above, searchPlace{definitionPlace: place, scope: DefinitionScope{Project: scope.Project, Scope: definitionScopeTenant}})
+	}
+	if scope.Scope == definitionScopeTenant {
+		return above, nil
+	}
+	return append(append([]searchPlace{project}, above...), global), nil
 }

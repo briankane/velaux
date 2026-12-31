@@ -119,3 +119,20 @@ func command(r rendered, name string) []string {
 	}
 	return out
 }
+
+func TestTheHubsNamesReachVelaUX(t *testing.T) {
+	args := func(values map[string]any) string {
+		r, err := render(values, "vela-system")
+		require.NoError(t, err)
+		b, err := yaml.Marshal(r)
+		require.NoError(t, err)
+		return string(b)
+	}
+	corp := map[string]any{"corp": map[string]any{"usernameClaim": "email", "usernamePrefix": "oidc:"}}
+	require.Contains(t, args(map[string]any{"hubIdentity": map[string]any{"connectors": corp}}), `--hub-identity={"connectors":{"corp":{"usernameClaim":"email","usernamePrefix":"oidc:"}}}`)
+	require.NotContains(t, args(nil), "--hub-identity")
+	for _, bad := range []map[string]any{{"connector": corp}, {"connectors": map[string]any{"corp": map[string]any{"usernameClaim": "name"}}}} {
+		_, err := render(map[string]any{"hubIdentity": bad}, "vela-system")
+		require.Error(t, err)
+	}
+}

@@ -382,9 +382,13 @@ func (s *Store) records(ctx context.Context, table string) ([]datastore.Entity, 
 			}
 		}
 	case (&model.ProjectUser{}).TableName():
+		who, err := s.hubNames(ctx)
+		if err != nil {
+			return nil, err
+		}
 		for i := range h.projects {
 			if h.inScope(ctx, &h.projects[i]) {
-				for _, u := range h.membersOf(&h.projects[i]) {
+				for _, u := range who.members(h.membersOf(&h.projects[i])) {
 					out = append(out, u)
 				}
 			}

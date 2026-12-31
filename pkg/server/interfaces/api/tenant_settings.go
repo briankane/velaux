@@ -37,11 +37,12 @@ import (
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
 	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
+	"github.com/kubevela/velaux/pkg/server/utils"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
 
 // tenantSettings administers Tenants. Any signed-in person may call it: it shows only Tenants they are in, and every
-// change is written as them, so the hub's RBAC and admission decide it.
+// change is written as them, a platform admin in VelaUX's admin group, so the hub's RBAC and admission decide it.
 type tenantSettings struct {
 	Store            datastore.DataStore      `inject:"datastore"`
 	OperationService service.OperationService `inject:""`
@@ -180,6 +181,8 @@ func (t *tenantSettings) setUp(req *restful.Request, res *restful.Response) {
 	write(req, res, out, err)
 }
 
+// who is the person asking, under the name and groups Tenants are read and written in: a platform admin's are VelaUX's
+// admin group as well, unless a portal's ceiling holds the call below their platform roles.
 func (t *tenantSettings) who(req *restful.Request) (*tenancy.Store, *model.User, error) {
 	ts, ok := t.Store.(*tenancy.Store)
 	if !ok {
@@ -190,7 +193,11 @@ func (t *tenantSettings) who(req *restful.Request) (*tenancy.Store, *model.User,
 	if err := t.Store.Get(req.Request.Context(), u); err != nil {
 		return nil, nil, bcode.ErrUnauthorized
 	}
-	return ts, u, nil
+	known := onHub(req, u)
+	if slices.Contains(u.UserRoles, service.AdminRole) && service.PortalCeilingFrom(req.Request.Context()) == "" {
+		known.Groups = append(slices.Clone(known.Groups), utils.UXAdminGroup)
+	}
+	return ts, known, nil
 }
 
 // settings answers with the Tenant as it now stands, or the hub's refusal in its own words.

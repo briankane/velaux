@@ -118,6 +118,7 @@ func (e *envBindingServiceImpl) CreateEnvBinding(ctx context.Context, app *model
 	if err := e.reuseOrCreateEnvWorkflow(ctx, app, env); err != nil {
 		return nil, err
 	}
+	envBindingModel.PlacedTargets = env.Targets
 	if err := e.Store.Add(ctx, &envBindingModel); err != nil {
 		return nil, err
 	}
@@ -136,6 +137,7 @@ func (e *envBindingServiceImpl) BatchCreateEnvBinding(ctx context.Context, app *
 		if envBindingModel.AppDeployName, err = e.deployName(ctx, app, env); err != nil {
 			return err
 		}
+		envBindingModel.PlacedTargets = env.Targets
 		if err := e.Store.Add(ctx, envBindingModel); err != nil {
 			klog.Errorf("add envbinding %s failure %s", pkgUtils.Sanitize(envBindingModel.Name), err.Error())
 			continue

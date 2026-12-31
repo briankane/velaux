@@ -1336,18 +1336,22 @@ type DefinitionBase struct {
 	// for a crate's.
 	Type string `json:"type"`
 	// Namespace is where the definition is; Scope says whether that is its
-	// project's ("project") or the system namespace ("global").
+	// project's ("project"), a Tenant's above it ("tenant") or the system
+	// namespace ("global").
 	Namespace string `json:"namespace,omitempty"`
 	Scope     string `json:"scope,omitempty"`
-	// Overridden marks a global definition the project has one of its own name
-	// for, which KubeVela runs in the project's namespace in its place.
-	Overridden  bool              `json:"overridden,omitempty"`
-	Alias       string            `json:"alias"`
-	Description string            `json:"description"`
-	Icon        string            `json:"icon"`
-	Status      string            `json:"status"`
-	Labels      map[string]string `json:"labels"`
-	Category    string            `json:"category"`
+	// Overridden marks a definition with another of its name nearer the project,
+	// which KubeVela runs in the project's namespace in its place.
+	Overridden bool `json:"overridden,omitempty"`
+	// MissingAccess says which package functions the definition names that its
+	// project or Tenant may not use, which KubeVela refuses when it renders.
+	MissingAccess string            `json:"missingAccess,omitempty"`
+	Alias         string            `json:"alias"`
+	Description   string            `json:"description"`
+	Icon          string            `json:"icon"`
+	Status        string            `json:"status"`
+	Labels        map[string]string `json:"labels"`
+	Category      string            `json:"category"`
 	// RequiresAddon names the addon the definition only works with, from its
 	// custom.definition.oam.dev/ui-requires-addon annotation.
 	RequiresAddon string `json:"requiresAddon,omitempty"`
@@ -2734,6 +2738,8 @@ type UserBase struct {
 	Email         string    `json:"email"`
 	Alias         string    `json:"alias,omitempty"`
 	Disabled      bool      `json:"disabled"`
+	// HubName is what the hub's API server calls the user, where --hub-identity says how.
+	HubName string `json:"hubName,omitempty"`
 	// Service is a service account, which acts only through service access keys.
 	Service bool `json:"service,omitempty"`
 	// FromPortal is a service account made for a Global Portal's account of the same name.

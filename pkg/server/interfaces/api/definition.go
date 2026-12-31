@@ -36,6 +36,8 @@ import (
 // whereProject asks for a project's own definitions.
 const (
 	whereProject = "project"
+	// whereTenant asks for those of the Tenants above it.
+	whereTenant = "tenant"
 )
 
 type definition struct {
@@ -52,7 +54,7 @@ func (d *definition) GetWebServiceRoute() *restful.WebService {
 
 	tags := []string{"definition"}
 	project := ws.QueryParameter("project", "the project whose own definitions, in its namespace, are offered with the global ones").DataType("string")
-	where := ws.QueryParameter("where", "project or global; empty finds the project's, else the global one. A change needs it to reach the project's").DataType("string")
+	where := ws.QueryParameter("where", "project, tenant or global; empty finds the project's, else its nearest Tenant's, else the global one. A change needs it to reach any but the global one").DataType("string")
 
 	ws.Route(ws.GET("/").To(d.listDefinitions).
 		Doc("list all definitions").
@@ -369,11 +371,12 @@ func scoped(req *restful.Request) context.Context {
 }
 
 // scopedWrite is the request's context for a change: the project's own
-// definition with where=project, else the global one.
+// definition with where=project, its Tenant's with where=tenant, else the global
+// one.
 func scopedWrite(req *restful.Request) context.Context {
 	scope := service.DefinitionScope{Scope: "global"}
-	if req.QueryParameter("where") == whereProject {
-		scope = service.DefinitionScope{Project: req.QueryParameter("project"), Scope: "project"}
+	if where := req.QueryParameter("where"); where == whereProject || where == whereTenant {
+		scope = service.DefinitionScope{Project: req.QueryParameter("project"), Scope: where}
 	}
 	return service.WithDefinitionScope(req.Request.Context(), scope)
 }

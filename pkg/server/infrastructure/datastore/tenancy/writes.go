@@ -23,6 +23,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -98,11 +99,14 @@ func hubError(err error) error {
 // writer is who a Project is written as: the person whose request it is, so that the hub's own rules decide, or
 // VelaUX itself where no one asked, as when signing in sets the roles a person's groups give them.
 func (s *Store) writer(ctx context.Context) (c client.Client, person bool, err error) {
-	user, _ := utils.UsernameFrom(ctx)
+	user, _ := utils.HubNameFrom(ctx)
 	if user == "" {
 		return s.Client, false, nil
 	}
 	groups, _ := utils.OwnGroupsFrom(ctx)
+	if utils.ActsAsAdmin(ctx) {
+		groups = append(slices.Clone(groups), utils.UXAdminGroup)
+	}
 	c, err = s.person(user, groups)
 	return c, true, err
 }
@@ -780,6 +784,10 @@ func (s *Store) removeTarget(ctx context.Context, r *model.Target) error {
 // writeMember sets a user's roles in the project: built-in roles as members, others for VelaUX alone. What they have
 // from a Tenant comes with it, so written back with their record it is no membership.
 func (s *Store) writeMember(ctx context.Context, u *model.ProjectUser) error {
+	u, err := s.memberOnHub(ctx, u)
+	if err != nil {
+		return err
+	}
 	h, err := s.read(ctx)
 	if err != nil {
 		return err
@@ -798,6 +806,10 @@ func (s *Store) writeMember(ctx context.Context, u *model.ProjectUser) error {
 }
 
 func (s *Store) removeMember(ctx context.Context, u *model.ProjectUser) error {
+	u, err := s.memberOnHub(ctx, u)
+	if err != nil {
+		return err
+	}
 	h, err := s.read(ctx)
 	if err != nil {
 		return err
@@ -819,26 +831,17 @@ func (s *Store) removeMember(ctx context.Context, u *model.ProjectUser) error {
 }
 
 func setMember(p *v1alpha1.Project, user string, roles, groupRoles []string) {
-	var members []v1alpha1.Member
-	for _, m := range p.Spec.Members {
-		if m.Subject.Kind == rbacv1.UserKind && m.Subject.Name == user && velauxRole(m.Role) != "" {
-			if len(m.Assume) > 0 {
-				members = append(members, v1alpha1.Member{Subject: m.Subject, Assume: m.Assume})
-			}
-			continue
-		}
-		members = append(members, m)
-	}
+	var held []v1alpha1.ProjectRole
 	var custom []string
 	for _, r := range roles {
-		role, ok := builtInRoles[r]
-		if !ok {
+		if role, ok := builtInRoles[r]; ok {
+			held = append(held, role)
+		} else {
 			custom = append(custom, r)
-			continue
 		}
-		members = append(members, v1alpha1.Member{Role: role, Subject: rbacv1.Subject{APIGroup: rbacv1.GroupName, Kind: rbacv1.UserKind, Name: user}})
 	}
-	p.Spec.Members = members
+	p.Spec.Members = kvtenancy.SetHeld(p.Spec.Members, rbacv1.Subject{APIGroup: rbacv1.GroupName, Kind: rbacv1.UserKind, Name: user},
+		slices.Collect(maps.Values(builtInRoles)), held)
 	setUserRoles(p, kvtenancy.AnnotationVelaUXMemberRoles, user, custom)
 	setUserRoles(p, annotationGroupRoles, user, groupRoles)
 }

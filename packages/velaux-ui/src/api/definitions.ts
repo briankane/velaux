@@ -12,7 +12,7 @@ const base = baseURLOject.APIBASE;
 // offered beside the global ones; '' is the global ones alone. A call about one
 // definition finds the project's, else the global one, unless where names one;
 // a change reaches the project's only with where 'project'.
-export type DefinitionWhere = 'project' | 'global';
+export type DefinitionWhere = 'project' | 'tenant' | 'global';
 
 const inProject = (project: string, where?: DefinitionWhere) => ({
   ...(project ? { project } : {}),

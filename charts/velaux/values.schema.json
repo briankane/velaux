@@ -88,6 +88,26 @@
     "dexConfigSecret": {"type": "string"},
     "disablePasswordLogin": {"$ref": "#/definitions/optionalBool"},
     "publicURL": {"type": "string"},
+    "hubIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "recordOnly": {"type": "boolean"},
+        "connectors": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["usernameClaim"],
+            "additionalProperties": false,
+            "properties": {
+              "usernameClaim": {"enum": ["email", "preferred_username", "sub"]},
+              "usernamePrefix": {"type": "string"},
+              "groupsPrefix": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
     "initAdminSecret": {"type": "string"},
     "platformRoles": {"type": "object", "additionalProperties": {"$ref": "#/definitions/strings"}},
     "tokenIntegrations": {

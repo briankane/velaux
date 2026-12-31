@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/kubevela/velaux/pkg/server/utils"
@@ -354,20 +355,22 @@ func missingTargets(names []string, found []datastore.Entity) []string {
 
 // UpdateEnvWorkflow will update env workflow internally
 func UpdateEnvWorkflow(ctx context.Context, kubeClient client.Client, ds datastore.DataStore, app *model.Application, env *model.Env) error {
-	// The existing step configuration should be maintained and the delivery target steps should be automatically updated.
-	envSteps, policies, err := GenEnvWorkflowStepsAndPolicies(ctx, kubeClient, ds, env, app)
-	if err != nil {
+	workflow, existPolicies, err := envWorkflowAndPolicies(ctx, ds, app, env)
+	if err != nil || workflow == nil {
 		return err
 	}
+	return updateEnvWorkflow(ctx, kubeClient, ds, app, env, workflow, existPolicies)
+}
+
+// envWorkflowAndPolicies are the app's workflow for env, nil if it has none, and its placement policies.
+func envWorkflowAndPolicies(ctx context.Context, ds datastore.DataStore, app *model.Application, env *model.Env) (*model.Workflow, []datastore.Entity, error) {
 	workflow, err := GetWorkflowForApp(ctx, ds, app, ConvertWorkflowName(env.Name))
 	if err != nil {
-		// no workflow exist mean no need to update
 		if errors.Is(err, bcode.ErrWorkflowNotExist) {
-			return nil
+			return nil, nil, nil
 		}
-		return err
+		return nil, nil, err
 	}
-
 	existPolicies, err := ds.List(ctx, &model.ApplicationPolicy{AppPrimaryKey: app.PrimaryKey()}, &datastore.ListOptions{
 		FilterOptions: datastore.FilterOptions{
 			In: []datastore.InQueryOption{{
@@ -376,6 +379,120 @@ func UpdateEnvWorkflow(ctx context.Context, kubeClient client.Client, ds datasto
 			}},
 		},
 	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return workflow, existPolicies, nil
+}
+
+// SyncEnvPlacement brings the app's workflow for env in line with the env's targets, which were previous: steps and
+// policies are added for the targets it gained and removed for those it lost. A target the workflow no longer deploys
+// to stays out, as a step a user removed. An env left with no targets keeps its workflow, which Deploy then refuses.
+func SyncEnvPlacement(ctx context.Context, kubeClient client.Client, ds datastore.DataStore, app *model.Application, env *model.Env, previous []string) error {
+	if app.FromCluster() || len(env.Targets) == 0 {
+		return nil
+	}
+	_, removed, added := utils.ThreeWaySliceCompare(previous, env.Targets)
+	if len(removed) == 0 && len(added) == 0 {
+		return nil
+	}
+	workflow, existPolicies, err := envWorkflowAndPolicies(ctx, ds, app, env)
+	if err != nil || workflow == nil {
+		return err
+	}
+	deployed := map[string]bool{}
+	for _, s := range workflow.Steps {
+		deployed[strings.TrimSuffix(s.Name, "-cloud-resource")] = true
+	}
+	wanted := *env
+	wanted.Targets = nil
+	for _, t := range env.Targets {
+		if deployed[t] || slices.Contains(added, t) {
+			wanted.Targets = append(wanted.Targets, t)
+		}
+	}
+	return updateEnvWorkflow(ctx, kubeClient, ds, app, &wanted, workflow, existPolicies)
+}
+
+// SyncEnvPlacements runs SyncEnvPlacement for every app bound to env, carrying on past one that fails. A binding whose
+// app is gone is skipped.
+func SyncEnvPlacements(ctx context.Context, kubeClient client.Client, ds datastore.DataStore, env *model.Env, previous []string) error {
+	bindings, err := ds.List(ctx, &model.EnvBinding{Name: env.Name}, nil)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, b := range bindings {
+		app := &model.Application{Name: b.(*model.EnvBinding).AppPrimaryKey}
+		if err := ds.Get(ctx, app); err != nil {
+			if !errors.Is(err, datastore.ErrRecordNotExist) {
+				errs = append(errs, fmt.Errorf("app %s: %w", app.Name, err))
+			}
+			continue
+		}
+		if err := SyncEnvPlacement(ctx, kubeClient, ds, app, env, previous); err != nil {
+			errs = append(errs, fmt.Errorf("app %s: %w", app.Name, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// PlaceEnvApps brings every app bound to env in line with its targets, each from those it was last placed on. One that
+// fails keeps its old record, so the next call tries it again. An env with no targets changes nothing, and is not
+// recorded: a cluster that is away for a moment is not a new one when it comes back.
+func PlaceEnvApps(ctx context.Context, kubeClient client.Client, ds datastore.DataStore, env *model.Env) error {
+	if len(env.Targets) == 0 {
+		return nil
+	}
+	bindings, err := ListEnvBindings(ctx, ds, EnvListOption{EnvName: env.Name})
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, b := range bindings {
+		if _, removed, added := utils.ThreeWaySliceCompare(b.PlacedTargets, env.Targets); len(removed) == 0 && len(added) == 0 {
+			continue
+		}
+		if err := placeApp(ctx, kubeClient, ds, env, b); err != nil {
+			errs = append(errs, fmt.Errorf("app %s: %w", b.AppPrimaryKey, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func placeApp(ctx context.Context, kubeClient client.Client, ds datastore.DataStore, env *model.Env, b *model.EnvBinding) error {
+	app := &model.Application{Name: b.AppPrimaryKey}
+	if err := ds.Get(ctx, app); err != nil {
+		if errors.Is(err, datastore.ErrRecordNotExist) {
+			return nil
+		}
+		return err
+	}
+	if app.FromCluster() {
+		return nil
+	}
+	previous := b.PlacedTargets
+	if len(previous) == 0 {
+		placed, err := ds.Count(ctx, &model.ApplicationPolicy{AppPrimaryKey: app.PrimaryKey(), EnvName: env.Name}, &datastore.FilterOptions{
+			In: []datastore.InQueryOption{{Key: "type", Values: []string{v1alpha1.TopologyPolicyType, v1alpha1.EnvBindingPolicyType}}}})
+		if err != nil {
+			return err
+		}
+		if placed > 0 {
+			// Its binding is older than the record, and a target it has no step for may be one somebody took out.
+			previous = env.Targets
+		}
+	}
+	if err := SyncEnvPlacement(ctx, kubeClient, ds, app, env, previous); err != nil {
+		return err
+	}
+	b.PlacedTargets = env.Targets
+	return ds.Put(ctx, b)
+}
+
+// updateEnvWorkflow keeps the workflow's own steps and brings its delivery target steps in line with env's targets.
+func updateEnvWorkflow(ctx context.Context, kubeClient client.Client, ds datastore.DataStore, app *model.Application, env *model.Env, workflow *model.Workflow, existPolicies []datastore.Entity) error {
+	envSteps, policies, err := GenEnvWorkflowStepsAndPolicies(ctx, kubeClient, ds, env, app)
 	if err != nil {
 		return err
 	}

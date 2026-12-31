@@ -175,6 +175,20 @@ func TestAnAdminOutsideAProjectIsAnAdminWhateverTheGate(t *testing.T) {
 	}
 }
 
+func TestActsAsAdminIsTheSameRuleForAPersonActingAsThemselves(t *testing.T) {
+	admin := WithUserRole(WithUsername(context.Background(), "alice"), []string{model.RoleAdmin})
+	in := WithProject(admin, "shop")
+	gapGates(t, "EnableImpersonation=true,EnableAdminImpersonation=true")
+	assert.True(t, ActsAsAdmin(admin))
+	assert.True(t, ActsAsAdmin(in))
+	assert.False(t, ActsAsAdmin(WithUserRole(admin, []string{"cluster-viewer"})))
+	assert.False(t, ActsAsAdmin(context.Background()))
+
+	gapGates(t, "EnableImpersonation=true,EnableAdminImpersonation=false")
+	assert.True(t, ActsAsAdmin(admin))
+	assert.False(t, ActsAsAdmin(in), "with the gate off, an admin is held to the project")
+}
+
 func TestTheAuthClientPassesOnGetOptions(t *testing.T) {
 	gapGates(t, "EnableImpersonation=true")
 	var got int

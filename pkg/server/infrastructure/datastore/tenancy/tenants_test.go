@@ -26,6 +26,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
+	configv1alpha1 "github.com/oam-dev/kubevela/apis/config.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 	"github.com/oam-dev/kubevela/pkg/utils/common"
@@ -183,4 +184,48 @@ func TestATenantsAdminsAreAdminsOfItsProjects(t *testing.T) {
 	require.Len(t, members(), 1, "a role given in the project is the project's; those from the Tenant stay the Tenant's")
 	require.NoError(t, s.Delete(ctx, &model.ProjectUser{ProjectName: "web", Username: "cat"}))
 	require.Empty(t, members())
+}
+
+func TestATenantsPeopleReachThoseBelowIt(t *testing.T) {
+	ctx := context.Background()
+	c := fake.NewClientBuilder().WithScheme(common.Scheme).WithObjects(
+		&v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "acme"}},
+		&v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "shop"}, Spec: v1alpha1.TenantSpec{Parent: "acme", Admins: []v1alpha1.TenantAdmin{{Subject: user("cat").Subject, Assume: true}}}},
+		&v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "till"}, Spec: v1alpha1.TenantSpec{Parent: "shop"}},
+		&v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "blog"}, Spec: v1alpha1.TenantSpec{Parent: "acme"}},
+	).Build()
+	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, c)
+	require.NoError(t, err)
+	ts, err := (&Store{DataStore: ds, Client: c}).Tenants(ctx, "cat", nil, false)
+	require.NoError(t, err)
+	got := make([]string, 0, len(ts))
+	for _, x := range ts {
+		got = append(got, x.Name)
+	}
+	require.Equal(t, []string{"acme", "shop", "till"}, got)
+}
+
+func TestTemplatesAreShownToHubAdminsAloneAndSettingsToNobody(t *testing.T) {
+	ctx := context.Background()
+	c := fake.NewClientBuilder().WithScheme(common.Scheme).WithObjects(
+		&v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "shop"}, Spec: v1alpha1.TenantSpec{Admins: []v1alpha1.TenantAdmin{{Subject: user("cat").Subject}}}},
+		&configv1alpha1.Config{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-tenant-shop", Name: "keys"}},
+		&configv1alpha1.ConfigTemplate{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-tenant-shop", Name: "registry"}},
+		&v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "vela-system"}},
+		&configv1alpha1.Config{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-system", Name: "tenancy"}},
+	).Build()
+	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, c)
+	require.NoError(t, err)
+	s := &Store{DataStore: ds, Client: c, As: func(string, []string) (client.Client, error) { return c, nil }, Allowed: func(string, string, string) bool { return true }}
+	kinds := func(who string, admin bool) []string {
+		items, _, err := s.Readables(ctx, who, nil, admin, "shop", "")
+		require.NoError(t, err)
+		var out []string
+		for _, x := range items {
+			out = append(out, x.Kind)
+		}
+		return out
+	}
+	require.Equal(t, []string{KindConfig}, kinds("cat", false))
+	require.Equal(t, []string{KindConfig, KindTemplate}, kinds("eve", true))
 }

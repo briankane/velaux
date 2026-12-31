@@ -134,6 +134,7 @@ app.oam.dev/component: {{ include "velaux.name" . }}
 {{- end -}}
 {{- if not (kindIs "invalid" $v.sso) }}{{ $c = append $c (printf "--sso=%t" $v.sso) }}{{ end -}}
 {{- if not (kindIs "invalid" $v.disablePasswordLogin) }}{{ $c = append $c (printf "--disable-password-login=%t" $v.disablePasswordLogin) }}{{ end -}}
+{{- with (get $v "hubIdentity") }}{{ if .connectors }}{{ $c = append $c (printf "--hub-identity=%s" (toJson .)) }}{{ end }}{{ end -}}
 {{- with $v.publicURL }}{{ $c = append $c (printf "--public-url=%s" .) }}{{ end -}}
 {{- with $v.dexServer }}{{ $c = append $c (printf "--dex-server=%s" .) }}{{ end -}}
 {{- if or $portal $v.dexConfigSecret }}{{ $c = append $c (printf "--dex-config-secret=%s" (include "velaux.dexConfigSecret" .)) }}{{ end -}}

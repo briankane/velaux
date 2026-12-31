@@ -25,6 +25,7 @@ import (
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/pkg/access/roles"
+	"github.com/oam-dev/kubevela/pkg/tenancy/grants"
 )
 
 func TestOperationsAreATreeOfTheirOwn(t *testing.T) {
@@ -35,15 +36,15 @@ func TestOperationsAreATreeOfTheirOwn(t *testing.T) {
 	defer func() { operations = nil }()
 	ctx, s := generated(t, roles.FreshInstall())
 	a, by := accessAt(t, ctx, s, "retail", ScopeTenant, "")
-	require.Equal(t, Node{Level: Level{Tree: TreeOperations, Module: "postgres", Type: "safe", Groups: []string{"database"}, Name: "pg-backup"}, Role: backup}, by[backup])
-	require.Equal(t, Level{Tree: TreeOperations, Module: "postgres"}, by[postgres].Level)
-	require.Equal(t, Level{Tree: TreeOperations}, by[roles.RoleOperationsAll].Level)
-	require.True(t, by[data].covers(by[backup].Level))
+	require.Equal(t, Node{Level: Level{Tree: grants.TreeOperations, Module: "postgres", Type: "safe", Groups: []string{"database"}, Name: "pg-backup"}, Role: backup}, by[backup])
+	require.Equal(t, Level{Tree: grants.TreeOperations, Module: "postgres"}, by[postgres].Level)
+	require.Equal(t, Level{Tree: grants.TreeOperations}, by[roles.RoleOperationsAll].Level)
+	require.True(t, by[data].Covers(by[backup].Level))
 	for role := range by {
 		require.NotContains(t, role, "impact", "project roles are bound to those, and nobody ticks them")
 		require.NotContains(t, role, "shop-web")
 	}
-	require.Contains(t, a.Above, Source{Level: Level{Tree: TreeOperations}, From: "the hub"}, "no access-roles Config is everything")
+	require.Contains(t, a.Above, Source{Level: Level{Tree: grants.TreeOperations}, From: "the hub"}, "no access-roles Config is everything")
 
 	require.NoError(t, tick(ctx, s, "retail", ScopeTenant, "", a.Ticked, append(a.Ticked, web, postgres, backup)...))
 	tn := tenantOf(t, ctx, s, "retail")
@@ -51,7 +52,7 @@ func TestOperationsAreATreeOfTheirOwn(t *testing.T) {
 	require.Contains(t, tn.Spec.Grants, web)
 	require.NotContains(t, tn.Spec.Grants, postgres)
 	p, _ := accessAt(t, ctx, s, "retail", ScopeProject, "store")
-	require.Contains(t, p.Above, Source{Level: Level{Tree: TreeOperations, Module: "postgres"}, From: "Retail"})
+	require.Contains(t, p.Above, Source{Level: Level{Tree: grants.TreeOperations, Module: "postgres"}, From: "Retail"})
 	require.NoError(t, tick(ctx, s, "retail", ScopeProject, "store", p.Ticked, append(p.Ticked, data)...))
 	require.Equal(t, []string{data}, projectOf(t, s, "retail", "store").Spec.Operations)
 
@@ -69,7 +70,7 @@ func TestWhatRunsInNoProjectIsNotListed(t *testing.T) {
 	for name, scope := range map[string]string{"offboard": "Tenant", "to-gcp": "Component"} {
 		r := &rbacv1.ClusterRole{}
 		require.NoError(t, s.Client.Get(ctx, client.ObjectKey{Name: "vela:operations:vela-system." + name}, r))
-		r.Labels[labelOperationScope] = scope
+		r.Labels[grants.LabelOperationScope] = scope
 		require.NoError(t, s.Client.Update(ctx, r))
 	}
 	_, by := accessAt(t, ctx, s, "retail", ScopeTenant, "")
@@ -94,8 +95,8 @@ func TestWhoOperates(t *testing.T) {
 	}
 	all := []string{"safe", "disruptive", "irreversible"}
 	was := read("retail", "").Roles
-	require.Equal(t, []OperatingRole{{"admin", all, all}, {"developer", all[:2], []string{}}, {"operator", all[:2], []string{}}}, was)
-	now := []OperatingRole{{"admin", all, []string{}}, {"developer", all[:2], []string{}}, {"operator", all[:2], all[:1]}}
+	require.Equal(t, []OperatingRole{{Role: "admin", Run: all, Approve: all}, {Role: "developer", Run: all[:2], Approve: []string{}}, {Role: "operator", Run: all[:2], Approve: []string{}}}, was)
+	now := []OperatingRole{{Role: "admin", Run: all, Approve: []string{}}, {Role: "developer", Run: all[:2], Approve: []string{}}, {Role: "operator", Run: all[:2], Approve: all[:1]}}
 	require.NoError(t, s.SetOperatingRoles(ctx, "eve", nil, "retail", was, now))
 	pr := tenantOf(t, ctx, s, "retail").Spec.ProjectRoles
 	require.Equal(t, v1alpha1.ProjectRoleSettings{ApproveImpact: []v1alpha1.OperationImpact{}}, pr["admin"], "none, and what admins run is not written")
@@ -111,18 +112,18 @@ func TestWhoOperates(t *testing.T) {
 	p.Status.Destinations = []string{"prod/retail-store", "dev/retail-store"}
 	require.NoError(t, s.Client.Update(ctx, p))
 	every := []string{"admin", "developer", "operator"}
-	there := []OperatedCluster{{"local", every}, {"dev", every}, {"prod", every}}
+	there := []OperatedCluster{{Name: "local", Roles: every}, {Name: "dev", Roles: every}, {Name: "prod", Roles: every}}
 	require.Equal(t, there, read("retail", "store").Clusters)
 	set := func(was, now []OperatedCluster) error {
 		return s.SetOperatedClusters(ctx, "eve", nil, "retail", "store", was, now)
 	}
-	narrowed := []OperatedCluster{{"local", every}, {"dev", every}, {"prod", every[:1]}}
+	narrowed := []OperatedCluster{{Name: "local", Roles: every}, {Name: "dev", Roles: every}, {Name: "prod", Roles: every[:1]}}
 	require.NoError(t, set(there, narrowed))
 	require.Equal(t, map[v1alpha1.ProjectRole][]string{"admin": {"prod"}}, projectOf(t, s, "retail", "store").Spec.OperateClusters)
 	require.Equal(t, narrowed, read("retail", "store").Clusters)
 	require.ErrorIs(t, set(there, there), ErrAccessChanged)
-	require.ErrorIs(t, set(narrowed, []OperatedCluster{{"prod", nil}}), ErrNotAllowed, "none named is everybody")
-	require.ErrorIs(t, set(narrowed, []OperatedCluster{{"elsewhere", every[:1]}}), ErrNotAllowed)
+	require.ErrorIs(t, set(narrowed, []OperatedCluster{{Name: "prod", Roles: nil}}), ErrNotAllowed, "none named is everybody")
+	require.ErrorIs(t, set(narrowed, []OperatedCluster{{Name: "elsewhere", Roles: every[:1]}}), ErrNotAllowed)
 	require.NoError(t, set(narrowed, there))
 	require.Empty(t, projectOf(t, s, "retail", "store").Spec.OperateClusters)
 	_, err := s.Operators(ctx, "eve", nil, true, "retail", "nosuch")

@@ -39,6 +39,7 @@ import (
 
 	"github.com/kubevela/velaux/pkg/plugin/router"
 	plugintypes "github.com/kubevela/velaux/pkg/plugin/types"
+	"github.com/kubevela/velaux/pkg/server/domain/hubidentity"
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/domain/repository"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
@@ -1274,7 +1275,8 @@ func (p *rbacServiceImpl) GetUserPermissions(ctx context.Context, user *model.Us
 		var roles []string
 		if ts, ok := p.Store.(*tenancy.Store); ok && ts.Asker != nil {
 			// KEP-2.37: the project role is what Kubernetes lets the person do in the Tenant's namespaces.
-			asked, err := ts.ProjectRoles(ctx, user.Name, user.Groups, projectName)
+			name, groups := hubidentity.Of(user, SignInConnectorFrom(ctx))
+			asked, err := ts.ProjectRoles(ctx, name, groups, projectName)
 			if err != nil {
 				return nil, err
 			}
@@ -1473,7 +1475,8 @@ func (p *rbacServiceImpl) CheckPerm(resource string, actions ...string) func(req
 // actingIn is ctx acting on KubeVela as user in project, holding roles.
 func (p *rbacServiceImpl) actingIn(ctx context.Context, user *model.User, project string, roles []string) context.Context {
 	if _, ok := p.Store.(*tenancy.Store); ok {
-		ctx = apiserverutils.WithOwnGroups(ctx, user.Groups)
+		_, groups := hubidentity.Of(user, SignInConnectorFrom(ctx))
+		ctx = apiserverutils.WithOwnGroups(ctx, groups)
 	}
 	return apiserverutils.WithUserInProject(ctx, user.Name, project, roles)
 }
@@ -1868,7 +1871,8 @@ func (p *rbacServiceImpl) CheckPluginRequestPerm(httpParams httprouter.Params, r
 			return false
 		}
 		if _, ok := p.Store.(*tenancy.Store); ok {
-			*req = *req.WithContext(apiserverutils.WithOwnGroups(req.Context(), user.Groups))
+			_, groups := hubidentity.Of(user, SignInConnectorFrom(req.Context()))
+			*req = *req.WithContext(apiserverutils.WithOwnGroups(req.Context(), groups))
 		}
 		apiserverutils.SetUsernameAndProjectInRequestContext(req, userName, projectName, roles)
 		return true

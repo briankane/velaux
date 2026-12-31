@@ -36,6 +36,7 @@ import (
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 
 	"github.com/kubevela/velaux/pkg/features"
+	"github.com/kubevela/velaux/pkg/server/domain/hubidentity"
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
@@ -73,7 +74,8 @@ func (o *operationServiceImpl) themselves(ctx context.Context) (context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return utils.AsThemselves(ctx, user.Name, user.Groups), nil
+	name, groups := hubidentity.Of(user, SignInConnectorFrom(ctx))
+	return utils.AsThemselves(ctx, name, groups), nil
 }
 
 // removalAccess is how the person signed in gets at removals: as themselves, and as an Administrator, each nil where they can't.

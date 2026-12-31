@@ -1,12 +1,19 @@
 import { expect } from 'chai';
 
-import { definitionPlaceFrom, definitionPlaceQuery, definitionResource } from '../definitionPlace';
+import { definitionPlaceFrom, definitionPlaceQuery, definitionResource, whereLabel } from '../definitionPlace';
 
 describe('definition place', () => {
   it('reads and writes the query', () => {
     const place = definitionPlaceFrom('?project=shop&where=project');
     expect(place).to.deep.equal({ project: 'shop', where: 'project' });
     expect(definitionPlaceQuery(place)).to.equal('?project=shop&where=project');
+  });
+
+  it("keeps a Tenant's, which is changed under the platform", () => {
+    const place = definitionPlaceFrom('?project=shop&where=tenant');
+    expect(definitionPlaceQuery(place)).to.equal('?project=shop&where=tenant');
+    expect(definitionResource(place, 'web')).to.equal('definition:web');
+    expect(['project', 'tenant', 'global'].map(whereLabel)).to.deep.equal(['Project', 'Tenant', 'Global']);
   });
 
   it('is the global one with no query, and ignores an unknown where', () => {

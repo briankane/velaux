@@ -27,7 +27,7 @@ import './index.less';
 import { checkPermission } from '../../utils/permission';
 import { projectChanged } from '../../utils/currentProject';
 import type { DefinitionPlace } from '../../utils/definitionPlace';
-import { definitionPlaceQuery, definitionResource } from '../../utils/definitionPlace';
+import { definitionPlaceQuery, definitionResource, whereLabel } from '../../utils/definitionPlace';
 import { lifecycleOf } from '../../utils/definitionLifecycle';
 
 type Props = {
@@ -125,7 +125,7 @@ class Definitions extends Component<Props, State> {
   // place is where a listed definition is.
   place = (record: DefinitionBase): DefinitionPlace => ({
     project: this.project(),
-    where: record.scope === 'project' ? 'project' : 'global',
+    where: record.scope === 'project' || record.scope === 'tenant' ? record.scope : 'global',
   });
 
   lisDefinitions(userInfo = this.props.userInfo, currentProject = this.props.currentProject) {
@@ -267,13 +267,14 @@ class Definitions extends Component<Props, State> {
         dataIndex: 'scope',
         cell: (v: string, i: number, record: DefinitionBase) => (
           <span>
-            <StatusBadge
-              tone={v === 'project' ? 'progressing' : 'neutral'}
-              label={v === 'project' ? 'Project' : 'Global'}
-            />
+            <StatusBadge tone={v === 'project' ? 'progressing' : 'neutral'} label={whereLabel(v)} />
             {record.overridden && (
               <span className="definition-overridden">
-                <Translation>{"overridden by the project's"}</Translation>
+                <Translation>
+                  {this.state.list.some((d) => d.scope === 'project' && d.name === record.name)
+                    ? "overridden by the project's"
+                    : "overridden by the Tenant's"}
+                </Translation>
               </span>
             )}
           </span>
@@ -283,7 +284,10 @@ class Definitions extends Component<Props, State> {
         key: 'status',
         title: <Translation>Status</Translation>,
         dataIndex: 'status',
-        cell: (v: string) => {
+        cell: (v: string, i: number, record: DefinitionBase) => {
+          if (record.missingAccess) {
+            return <StatusBadge tone="unhealthy" label="Missing Access" title={record.missingAccess} />;
+          }
           const enumStatusList = [
             { name: 'enable', color: 'enableStatus', status: 'Enabled' },
             { name: 'disable', color: 'disableStatus', status: 'Disabled' },

@@ -18,6 +18,7 @@ package tenancy
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 
@@ -154,8 +155,8 @@ func memberSubjects(ms []v1alpha1.Member) []rbacv1.Subject {
 	return out
 }
 
-// reached are the Tenants a person is in, as an admin or a member, or above one they are in, or a Project of; a
-// platform admin reaches every one.
+// reached are the Tenants a person is in, as an admin or a member of it or of one above it, and those above one they are
+// in, or a Project of; a platform admin reaches every one.
 func (h *hub) reached(user string, groups []string, platformAdmin bool) map[string]bool {
 	out := map[string]bool{}
 	reach := func(tenant string) {
@@ -165,7 +166,9 @@ func (h *hub) reached(user string, groups []string, platformAdmin bool) map[stri
 	}
 	for i := range h.tenants {
 		t := &h.tenants[i]
-		if platformAdmin || holds(adminSubjects(t.Spec.Admins), user, groups) || holds(memberSubjects(t.Spec.Members), user, groups) {
+		if platformAdmin || slices.ContainsFunc(h.level(t.Name), func(above *v1alpha1.Tenant) bool {
+			return holds(adminSubjects(above.Spec.Admins), user, groups) || holds(memberSubjects(above.Spec.Members), user, groups)
+		}) {
 			reach(t.Name)
 		}
 	}
@@ -177,8 +180,8 @@ func (h *hub) reached(user string, groups []string, platformAdmin bool) map[stri
 	return out
 }
 
-// Tenants are the tenants a person is offered: those where they are an admin or a member of the tenant, of a tenant
-// below it, or of a Project of either. A platform admin is offered every tenant.
+// Tenants are the tenants a person is offered: those where they are an admin or a member of the tenant, of one above or
+// below it, or of a Project of it or of one below. A platform admin is offered every tenant.
 func (s *Store) Tenants(ctx context.Context, user string, groups []string, platformAdmin bool) ([]Tenant, error) {
 	h, err := s.read(ctx)
 	if err != nil {

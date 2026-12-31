@@ -52,6 +52,7 @@ import type { APIError } from '../../utils/errors';
 import { handleError } from '../../utils/errors';
 import { locale } from '../../utils/locale';
 import { renamedPolicy, renamedSource, renamedTrait } from '../../utils/redirects';
+import { withdrawnEnvs } from '../../utils/withdrawn';
 import EditAppDialog from '../ApplicationList/components/EditAppDialog';
 
 import ComponentDialog from './components/ComponentDialog';
@@ -665,10 +666,21 @@ class ApplicationConfig extends Component<Props, State> {
     const description = isDefaultDescription(applicationDetail?.description) ? '' : applicationDetail?.description;
     const sync = syncInfo(applicationDetail?.labels);
     const labelKeys = visibleLabels(applicationDetail?.labels);
+    const withdrawn = withdrawnEnvs(this.props.applicationAllStatus, envbinding);
     return (
       <div>
         {!section && (
           <div className="app-overview">
+            {withdrawn.length > 0 && (
+              <Message type="warning" title={i18n.t('Access Withdrawn').toString()}>
+                {withdrawn.map((env) => (
+                  <div key={env.name}>
+                    <Link to={`/applications/${appName}/envbinding/${env.name}/status`}>{env.title}</Link>:{' '}
+                    {env.message}
+                  </div>
+                ))}
+              </Message>
+            )}
             <div className="app-overview-about">
               <div className="app-overview-head">
                 <span className="app-overview-title">

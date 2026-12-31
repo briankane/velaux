@@ -41,7 +41,7 @@ import (
 )
 
 // A Tenant is administered as the person: VelaUX reads it, asks the hub what the person may change, and writes as
-// them, so the hub's admission decides every change.
+// them, so the hub's admission decides every change. A platform admin's groups hold VelaUX's admin group.
 
 // ErrNotReached is a Tenant the person is in no part of.
 var ErrNotReached = errors.New("tenant not found")
@@ -290,6 +290,16 @@ func (s *Store) changeIf(ctx context.Context, user string, groups []string, name
 
 // SetPeople writes a Tenant's admins and members.
 func (s *Store) SetPeople(ctx context.Context, user string, groups []string, name string, admins []v1alpha1.TenantAdmin, members []v1alpha1.Member) error {
+	who, err := s.hubNames(ctx)
+	if err != nil {
+		return err
+	}
+	for i := range admins {
+		who.subject(&admins[i].Subject)
+	}
+	for i := range members {
+		who.subject(&members[i].Subject)
+	}
 	return s.change(ctx, user, groups, name, func(t *v1alpha1.Tenant) {
 		t.Spec.Admins, t.Spec.Members = admins, members
 	})

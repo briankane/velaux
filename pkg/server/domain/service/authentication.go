@@ -46,6 +46,7 @@ import (
 	velatypes "github.com/oam-dev/kubevela/apis/types"
 	"github.com/oam-dev/kubevela/pkg/oam"
 
+	"github.com/kubevela/velaux/pkg/server/domain/hubidentity"
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
@@ -110,6 +111,8 @@ type authHandler interface {
 	login(ctx context.Context) (*apisv1.UserBase, error)
 	// via is how the user signed in, model.SignInPassword or model.SignInSSO.
 	via() string
+	// connector is the Dex connector the user signed in through, "" for a password.
+	connector() string
 }
 
 // dexClaims are what VelaUX reads from a Dex ID token.
@@ -121,6 +124,9 @@ type dexClaims struct {
 	Sub string `json:"sub"`
 	// Groups are the OIDC groups the user belongs to, typically provided by Dex.
 	Groups []string `json:"groups"`
+	// EmailVerified and PreferredUsername are for the name the hub knows the user by.
+	EmailVerified     bool   `json:"email_verified"`
+	PreferredUsername string `json:"preferred_username"`
 }
 
 // dexPasswordConnector is the connector Dex names its own password database.
@@ -130,6 +136,10 @@ const dexPasswordConnector = "local"
 // read. Dex's subject is a base64 protobuf: field 1 the user's ID at the
 // connector, field 2 the connector's ID.
 func dexConnector(sub string) string {
+	return dexSubjectField(sub, 2)
+}
+
+func dexSubjectField(sub string, want protowire.Number) string {
 	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(sub, "="))
 	if err != nil {
 		return ""
@@ -144,7 +154,7 @@ func dexConnector(sub string) string {
 		if n < 0 {
 			return ""
 		}
-		if field == 2 {
+		if field == want {
 			return string(value)
 		}
 		raw = raw[n:]
@@ -288,7 +298,7 @@ func (a *authenticationServiceImpl) Login(ctx context.Context, loginReq apisv1.L
 	if err != nil {
 		return nil, err
 	}
-	accessToken, refreshToken, err := a.issueTokens(user, session{via: handler.via(), signedInAt: time.Now().Unix()})
+	accessToken, refreshToken, err := a.issueTokens(user, session{via: handler.via(), connector: handler.connector(), signedInAt: time.Now().Unix()})
 	if err != nil {
 		return nil, err
 	}
@@ -312,6 +322,8 @@ func (a *authenticationServiceImpl) SessionAllowed(ctx context.Context, claims *
 
 // session is how and when a session signed in, carried by each of its tokens.
 type session struct {
+	// connector is the Dex connector it signed in through, "" for a password.
+	connector  string
 	via        string
 	signedInAt int64
 }
@@ -344,6 +356,7 @@ func (a *authenticationServiceImpl) generateJWTToken(user *model.User, grantType
 		Username:   user.Name,
 		GrantType:  grantType,
 		Via:        s.via,
+		Connector:  s.connector,
 		SignedInAt: s.signedInAt,
 		Generation: user.TokenGeneration,
 	}
@@ -393,7 +406,7 @@ func (a *authenticationServiceImpl) RefreshToken(ctx context.Context, refreshTok
 	if err := a.SessionAllowed(ctx, claim); err != nil {
 		return nil, err
 	}
-	accessToken, newRefreshToken, err := a.issueTokens(user, session{via: claim.SignedInVia(), signedInAt: claim.SignInTime()})
+	accessToken, newRefreshToken, err := a.issueTokens(user, session{via: claim.SignedInVia(), connector: claim.Connector, signedInAt: claim.SignInTime()})
 	if err != nil {
 		return nil, err
 	}
@@ -697,6 +710,34 @@ func (a *authenticationServiceImpl) GetLoginType(ctx context.Context) (*apisv1.G
 	}, nil
 }
 
+// nameOnHub keeps on u what the hub's API server calls whoever signed in.
+func (d *dexHandlerImpl) nameOnHub(ctx context.Context, u *model.User) error {
+	connector := dexConnector(d.claims.Sub)
+	if _, listed := hubidentity.Connectors[connector]; !listed {
+		return nil
+	}
+	name, err := hubidentity.Name(connector, hubidentity.Claims{Email: d.claims.Email, EmailVerified: d.claims.EmailVerified,
+		PreferredUsername: d.claims.PreferredUsername, UserID: dexSubjectField(d.claims.Sub, 1)})
+	if err != nil {
+		klog.Errorf("refused the sign-in of %s: %s", u.Name, err.Error())
+		return bcode.ErrHubNameReserved
+	}
+	if name != "" {
+		all, err := d.Store.List(ctx, &model.User{}, nil)
+		if err != nil {
+			return err
+		}
+		for _, e := range all {
+			if o := e.(*model.User); o.HubName == name && o.Name != u.Name {
+				klog.Errorf("refused the sign-in of %s: %s is %s on the hub", u.Name, o.Name, name)
+				return bcode.ErrHubNameTaken
+			}
+		}
+	}
+	u.HubName, u.HubNameVia = name, connector
+	return nil
+}
+
 func getUserName(sub string) string {
 	username := strings.ToLower(sub)
 	if len(sub) > datastore.PrimaryKeyMaxLength {
@@ -751,6 +792,9 @@ func (d *dexHandlerImpl) login(ctx context.Context) (*apisv1.UserBase, error) {
 		if groupRolesMapped {
 			syncGroupPlatformRoles(u, groupRoles)
 		}
+		if err := d.nameOnHub(ctx, u); err != nil {
+			return nil, err
+		}
 		if err := d.Store.Put(ctx, u); err != nil {
 			return nil, err
 		}
@@ -774,6 +818,9 @@ func (d *dexHandlerImpl) login(ctx context.Context) (*apisv1.UserBase, error) {
 		}
 		if groupRolesMapped {
 			syncGroupPlatformRoles(user, groupRoles)
+		}
+		if err := d.nameOnHub(ctx, user); err != nil {
+			return nil, err
 		}
 		if err := d.Store.Add(ctx, user); err != nil {
 			klog.Errorf("failed to save the user from the dex: %s", err.Error())
@@ -865,6 +912,15 @@ var InitTestAdmin = func(us UserService) (bool, error) {
 	})
 	return initResp.Success, err
 }
+
+func (d *dexHandlerImpl) connector() string {
+	if d.via() == model.SignInPassword {
+		return ""
+	}
+	return dexConnector(d.claims.Sub)
+}
+
+func (l *localHandlerImpl) connector() string { return "" }
 
 func (d *dexHandlerImpl) via() string {
 	if signInFrom(dexConnector(d.claims.Sub)) == model.SignInPassword {

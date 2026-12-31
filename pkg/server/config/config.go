@@ -27,6 +27,7 @@ import (
 	"github.com/kubevela/pkg/util/profiling"
 	"github.com/spf13/pflag"
 
+	"github.com/kubevela/velaux/pkg/server/domain/hubidentity"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
 )
 
@@ -137,6 +138,10 @@ type Config struct {
 	// InitAdminSecret is the namespace/name of a Secret, with the keys
 	// username, password and email, the first admin is made from.
 	InitAdminSecret string
+
+	// HubIdentity is how the hub's API server names the people of each sign-in connector, as JSON; empty has VelaUX
+	// act under its own user names.
+	HubIdentity string
 
 	// SSO is sign-in through Dex, set by the install and applied at every
 	// start. Unset leaves the login mode to Platform settings.
@@ -296,6 +301,9 @@ func (s *Config) Validate() []error {
 	if s.Tenancy != "auto" && s.Tenancy != "on" && s.Tenancy != "off" {
 		errs = append(errs, fmt.Errorf("--tenancy is on, off or auto, not %s", s.Tenancy))
 	}
+	if _, err := hubidentity.Parse(s.HubIdentity); err != nil {
+		errs = append(errs, fmt.Errorf("--hub-identity: %w", err))
+	}
 	if s.Datastore.Type != "mongodb" && s.Datastore.Type != "kubeapi" && s.Datastore.Type != "postgres" {
 		errs = append(errs, fmt.Errorf("not support datastore type %s", s.Datastore.Type))
 	}
@@ -352,6 +360,7 @@ func (s *Config) AddFlags(fs *pflag.FlagSet, c *Config) {
 	fs.Lookup("sso").NoOptDefVal = "true"
 	fs.Var(&s.DisablePasswordLogin, "disable-password-login", "With --sso, no password sign-in anywhere: Dex holds no passwords and the setup page is never offered.")
 	fs.Lookup("disable-password-login").NoOptDefVal = "true"
+	fs.StringVar(&s.HubIdentity, "hub-identity", c.HubIdentity, `How the hub's API server names people, by sign-in connector, so that VelaUX acts as the same user their kubeconfig does: {"connectors":{"corp":{"usernameClaim":"email","usernamePrefix":"oidc:","groupsPrefix":"oidc:"}}}. List only a connector whose identity provider the API server trusts too: it can name anybody. Unset has VelaUX act under its own user names.`)
 	fs.StringVar(&s.PublicURL, "public-url", c.PublicURL, "The address users reach VelaUX at, such as https://velaux.example.com; needed with --sso.")
 	fs.StringVar(&s.Tenancy, "tenancy", c.Tenancy, "Keep projects, envs, targets and members on KubeVela's Tenants and Projects: on, off, or auto, on wherever the hub serves Tenants and VelaUX's projects are on them (see --tenancy-migrate).")
 	fs.BoolVar(&s.TenancyMigrate, "tenancy-migrate", c.TenancyMigrate, "Move the projects, envs and targets VelaUX made onto Tenants and Projects at start, once. Namespaces VelaUX only synced from Applications are left to vela access migrate.")
