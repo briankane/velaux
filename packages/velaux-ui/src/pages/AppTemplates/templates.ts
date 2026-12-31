@@ -47,8 +47,10 @@ const kinds: Record<string, string> = {
   component: 'Component',
   trait: 'Trait',
   policy: 'Policy',
-  'workflow-step': 'Workflow Step',
+  workflowstep: 'Workflow Step',
   source: 'Source',
+  trigger: 'Trigger',
+  action: 'Action',
 };
 
 // kindOf names a definition's kind.

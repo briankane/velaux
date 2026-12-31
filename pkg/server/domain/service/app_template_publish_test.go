@@ -155,9 +155,9 @@ func (h *platformHub) service() *appTemplateServiceImpl {
 }
 
 func quickly(t *testing.T) {
-	was := []time.Duration{publishWait, publishSettle, publishPoll}
-	publishWait, publishSettle, publishPoll = 300*time.Millisecond, 0, 10*time.Millisecond
-	t.Cleanup(func() { publishWait, publishSettle, publishPoll = was[0], was[1], was[2] })
+	was := publishWait
+	publishWait = 3 * time.Second
+	t.Cleanup(func() { publishWait = was })
 }
 
 func webRequest(version string) apisv1.PublishAppTemplateRequest {

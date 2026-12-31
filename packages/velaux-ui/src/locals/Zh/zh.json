@@ -789,6 +789,7 @@
   "Payload": "负载类型",
   "The workflow each environment deploys with. Open one to edit its steps.": "每个环境部署所用的工作流，打开即可编辑其步骤。",
   "Trigger": "触发",
+  "Action": "动作",
   "Where the application deploys, and what it overrides there.": "应用部署到哪里，以及在那里覆盖了什么。",
   "Latest": "最新",
   "Zoom in": "放大",

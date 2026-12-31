@@ -28,7 +28,6 @@ import (
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
-	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/klog/v2"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -40,9 +39,6 @@ import (
 	"github.com/oam-dev/kubevela/pkg/crate"
 	"github.com/oam-dev/kubevela/pkg/oam"
 	oamutil "github.com/oam-dev/kubevela/pkg/oam/util"
-	paramschema "github.com/oam-dev/kubevela/pkg/schema"
-	"github.com/oam-dev/kubevela/pkg/tenancy"
-	"github.com/oam-dev/kubevela/pkg/utils/schema"
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	velauxtenancy "github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
@@ -51,20 +47,10 @@ import (
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
 
-const (
-	// publishedCondition is how the hub answers for the version a template asks to publish.
-	publishedCondition = "Published"
-	readmeFile         = "README.md"
-)
+const readmeFile = "README.md"
 
-var (
-	// publishWait is how long the hub is given to publish a version while somebody waits.
-	publishWait = 20 * time.Second
-	// publishSettle is how long an answer may still be about the version before: a new version of the same content leaves the
-	// generation as it was.
-	publishSettle = 2 * time.Second
-	publishPoll   = 500 * time.Millisecond
-)
+// publishWait is how long the hub is given to publish a version while somebody waits.
+var publishWait = 20 * time.Second
 
 // hubTemplates are the hub's templates, each with its versions, newest first.
 type hubTemplates struct {
@@ -119,7 +105,7 @@ func (h *hubTemplates) describe(t *v1alpha1.ApplicationTemplate) (apisv1.Publish
 		spec = h.revisions[t.Name][i].Spec.Template
 	}
 	out := apisv1.PublishedAppTemplate{AppTemplate: describedTemplate(t.Name, newest, versions, spec)}
-	if c := meta.FindStatusCondition(t.Status.Conditions, publishedCondition); c != nil && c.Status == "False" {
+	if c := meta.FindStatusCondition(t.Status.Conditions, apptemplate.ConditionPublished); c != nil && c.Status == "False" {
 		out.Problem = c.Message
 	}
 	return out, spec
@@ -337,39 +323,18 @@ func (s *appTemplateServiceImpl) ListRegistryAppTemplates(ctx context.Context, n
 	return out, nil
 }
 
-// passwordIn is the path of the first parameter that takes a password, if any does. An Application keeps its parameters in plain text.
-func passwordIn(params schema.UISchema, under string) string {
-	for _, p := range params {
-		path := under + p.JSONKey
-		if p.UIType == "Password" {
-			return path
-		}
-		inner := p.SubParameters
-		if p.AdditionalParameter != nil {
-			inner = append(slices.Clone(inner), p.AdditionalParameter)
-		}
-		if found := passwordIn(inner, path+"."); found != "" {
-			return found
-		}
-	}
-	return ""
-}
-
 // unfit is what is wrong with t itself, whatever hub it is for.
 func unfit(ctx context.Context, t *v1alpha1.ApplicationTemplate) []string {
 	if _, err := apptemplate.Render(t.Spec, apptemplate.Install{Name: t.Name}); err != nil && !errors.Is(err, apptemplate.ErrParameters) {
 		return []string{err.Error()}
 	}
-	src, err := apptemplate.Source(t.Spec.Files)
-	if err != nil {
+	err := apptemplate.CheckContent(ctx, t.Spec)
+	var password apptemplate.PasswordParameter
+	switch {
+	case errors.As(err, &password):
+		return []string{fmt.Sprintf("the parameter %s takes a password, which every application made from it would keep in plain text. It should take the name of a Config", password.Path)}
+	case err != nil:
 		return []string{err.Error()}
-	}
-	schemas, err := paramschema.GenerateParameterSchemas(ctx, src)
-	if err != nil {
-		return []string{err.Error()}
-	}
-	if path := passwordIn(schemas.UI, ""); path != "" {
-		return []string{fmt.Sprintf("the parameter %s takes a password, which every application made from it would keep in plain text. It should take the name of a Config", path)}
 	}
 	return nil
 }
@@ -383,23 +348,17 @@ func (s *appTemplateServiceImpl) fetch(ctx context.Context, req apisv1.PublishAp
 	return t, nil
 }
 
-// published is the hub's revision of t's version, or nil, and whether it holds other content than t.
-func (s *appTemplateServiceImpl) published(ctx context.Context, t *v1alpha1.ApplicationTemplate, version string) (rev *v1alpha1.ApplicationTemplateRevision, other bool, err error) {
-	rev = &v1alpha1.ApplicationTemplateRevision{}
-	err = s.ServerKubeClient.Get(ctx, client.ObjectKey{Namespace: t.Namespace, Name: tenancy.RevisionName(t.Name, version)}, rev)
+// published is the hub's revision of the version t carries, or nil, and why t can never be that version, if it holds other content.
+func (s *appTemplateServiceImpl) published(ctx context.Context, t *v1alpha1.ApplicationTemplate) (rev *v1alpha1.ApplicationTemplateRevision, other string, err error) {
+	rev, err = apptemplate.Published(ctx, s.ServerKubeClient, t)
+	var held apptemplate.OtherContent
 	switch {
+	case errors.As(err, &held):
+		return nil, fmt.Sprintf("version %s is published with other content, and a published version never changes. Give the change a new version", held.Version), nil
 	case meta.IsNoMatchError(err):
-		return nil, false, bcode.ErrAppTemplatesNotServed
-	case apierrors.IsNotFound(err):
-		return nil, false, nil
-	case err != nil:
-		return nil, false, err
+		return nil, "", bcode.ErrAppTemplatesNotServed
 	}
-	return rev, rev.Spec.Hash != tenancy.SpecHash(t.Spec), nil
-}
-
-func otherContent(version string) string {
-	return fmt.Sprintf("version %s is published with other content, and a published version never changes. Give the change a new version", version)
+	return rev, "", err
 }
 
 func (s *appTemplateServiceImpl) CheckAppTemplatePublish(ctx context.Context, req apisv1.PublishAppTemplateRequest) (*apisv1.AppTemplatePublishCheck, error) {
@@ -409,12 +368,12 @@ func (s *appTemplateServiceImpl) CheckAppTemplatePublish(ctx context.Context, re
 	}
 	out := &apisv1.AppTemplatePublishCheck{AppTemplate: describedTemplate(t.Name, req.Version, []string{req.Version}, t.Spec), Readme: t.Spec.Files[readmeFile],
 		Problems: []string{}, Definitions: []apisv1.AppTemplateDefinition{}}
-	rev, other, err := s.published(ctx, t, req.Version)
+	rev, other, err := s.published(ctx, t)
 	switch {
 	case err != nil:
 		return nil, err
-	case other:
-		out.Problems = append(out.Problems, otherContent(req.Version))
+	case other != "":
+		out.Problems = append(out.Problems, other)
 		return out, nil
 	case rev != nil:
 		out.Published, out.Definitions = true, definitionsOf(rev.Spec.Definitions)
@@ -442,71 +401,33 @@ func (s *appTemplateServiceImpl) PublishAppTemplate(ctx context.Context, req api
 	}
 	out := &apisv1.PublishAppTemplateResponse{Name: t.Name, Version: req.Version}
 	refuse := func(why string) error { return bcode.ErrAppTemplateNotPublished.SetMessage(why) }
-	rev, other, err := s.published(ctx, t, req.Version)
+	rev, other, err := s.published(ctx, t)
 	switch {
 	case err != nil:
 		return nil, err
-	case other:
-		return nil, refuse(otherContent(req.Version))
+	case other != "":
+		return nil, refuse(other)
 	case rev != nil:
 		return out, nil
 	}
 	if problems := unfit(ctx, t); len(problems) > 0 {
 		return nil, refuse(problems[0])
 	}
-	if err := s.sendTemplate(ctx, t); err != nil {
+	if err := apptemplate.Send(ctx, s.KubeClient, t); err != nil {
 		if why := refusal(err); why != "" {
 			return nil, refuse(why)
 		}
 		return nil, err
 	}
-	why, err := s.answered(ctx, t, req.Version)
+	_, err = apptemplate.Answer(ctx, s.ServerKubeClient, t, publishWait)
+	var refused apptemplate.Refused
 	switch {
-	case why != "":
-		return nil, refuse(why)
-	case wait.Interrupted(err):
+	case errors.As(err, &refused):
+		return nil, refuse(refused.Message)
+	case errors.Is(err, apptemplate.ErrNoAnswer):
 		out.Pending = true
 	case err != nil:
 		return nil, err
 	}
 	return out, nil
-}
-
-// sendTemplate writes t as the person, asking the hub to publish the version it carries.
-func (s *appTemplateServiceImpl) sendTemplate(ctx context.Context, t *v1alpha1.ApplicationTemplate) error {
-	live := &v1alpha1.ApplicationTemplate{}
-	err := s.KubeClient.Get(ctx, client.ObjectKeyFromObject(t), live)
-	if apierrors.IsNotFound(err) {
-		return s.KubeClient.Create(ctx, t.DeepCopy())
-	}
-	if err != nil {
-		return err
-	}
-	if live.Annotations == nil {
-		live.Annotations = map[string]string{}
-	}
-	live.Annotations[v1alpha1.AnnotationTemplateVersion] = t.Annotations[v1alpha1.AnnotationTemplateVersion]
-	live.Spec = t.Spec
-	return s.KubeClient.Update(ctx, live)
-}
-
-// answered waits for the hub to publish version of t, and gives why where it will not.
-func (s *appTemplateServiceImpl) answered(ctx context.Context, t *v1alpha1.ApplicationTemplate, version string) (why string, err error) {
-	sent := time.Now()
-	err = wait.PollUntilContextTimeout(ctx, publishPoll, publishWait, true, func(ctx context.Context) (bool, error) {
-		rev, _, err := s.published(ctx, t, version)
-		if err != nil || rev != nil {
-			return rev != nil, err
-		}
-		live := &v1alpha1.ApplicationTemplate{}
-		if err := s.ServerKubeClient.Get(ctx, client.ObjectKeyFromObject(t), live); err != nil {
-			return false, err
-		}
-		c := meta.FindStatusCondition(live.Status.Conditions, publishedCondition)
-		if c != nil && c.Status == "False" && c.ObservedGeneration == live.Generation && time.Since(sent) > publishSettle {
-			why = c.Message
-		}
-		return why != "", nil
-	})
-	return why, err
 }

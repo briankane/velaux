@@ -8,12 +8,14 @@ import remarkGfm from 'remark-gfm';
 import { getApplicationList } from '../../api/application';
 import type { AppTemplateDetail, Installed, Preview } from '../../api/appTemplate';
 import { getAppTemplate, installAppTemplate, previewAppTemplate } from '../../api/appTemplate';
+import Empty from '../../components/Empty';
 import { PageHeader } from '../../components/PageHeader';
 import { Translation } from '../../components/Translation';
 import UISchema from '../../components/UISchema';
 import { sendConfig } from '../../extends/OptionsFromSelect/sendConfig';
 import i18n from '../../i18n';
 import { locationService } from '../../services/LocationService';
+import { projectView } from '../../utils/currentProject';
 import { latestByKey } from '../../utils/latest';
 import { locale } from '../../utils/locale';
 import type { Failure } from '../../utils/polling';
@@ -185,6 +187,9 @@ const InstallTemplate = (props: Props) => {
     form.current.validate((error?: string) => !error && send());
   };
 
+  if (projectView(props.currentProject) === 'pick') {
+    return <Empty message={<Translation>Pick a project to see what it can install</Translation>} />;
+  }
   if (failure) {
     return <Unread failure={failure} onRetry={() => setAgain((n) => n + 1)} />;
   }

@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 
-import { allProjects, inProject, resolveProject, projectChanged, projectView, scopedTo } from '../currentProject';
+import { allProjects, inProject, projectsToPick, resolveProject, projectChanged, projectView, scopedTo } from '../currentProject';
 
 describe('resolveProject', () => {
   it('keeps a project the user may open', () => {
@@ -13,6 +13,16 @@ describe('resolveProject', () => {
   it('falls back to the first project for everyone else', () => {
     expect(resolveProject('gone', ['default', 'shop'], false)).to.equal('default');
     expect(resolveProject(allProjects, ['shop'], false)).to.equal('shop');
+  });
+});
+
+describe('projectsToPick', () => {
+  it("offers the user's own projects first, then the rest, each once", () => {
+    const own = [{ name: 'shop', alias: 'Shop' }];
+    const every = [{ name: 'default' }, { name: 'shop', alias: 'Shop' }];
+    expect(projectsToPick(own, every)).to.deep.equal([{ name: 'shop', alias: 'Shop' }, { name: 'default' }]);
+    expect(projectsToPick(undefined, every).length).to.equal(2);
+    expect(projectsToPick(own, undefined)).to.deep.equal(own);
   });
 });
 

@@ -3,6 +3,7 @@ import { expect } from 'chai';
 import type { TenantAccess } from '../../../api/tenantSettings';
 import {
   grantable,
+  kindOf,
   newestOnHub,
   searchTemplates,
   standingOf,
@@ -36,6 +37,13 @@ describe('the Platform templates', () => {
     expect(
       whoMayInstall({ role, tenants: [{ name: 'retail', alias: 'Retail' }], projects: [{ name: 'payments' }] })
     ).to.deep.equal(['Retail', 'payments']);
+  });
+
+  it("names every kind of definition, as the hub's API spells it", () => {
+    const named = ['component', 'trait', 'policy', 'workflowstep', 'source', 'trigger', 'action'].map((kind) =>
+      kindOf({ kind, type: 'x' })
+    );
+    expect(named).to.deep.equal(['Component', 'Trait', 'Policy', 'Workflow Step', 'Source', 'Trigger', 'Action']);
   });
 
   it('finds a template by any of its words', () => {
