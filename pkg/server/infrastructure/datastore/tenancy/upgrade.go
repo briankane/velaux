@@ -100,7 +100,7 @@ func AddonUpgradeHook(ctx context.Context, cli client.Client, app *v1beta1.Appli
 	move, err := oamoperation.FindMove(ctx, cli, app, version)
 	var tmpl *v2alpha1.OperationTemplate
 	if err == nil && move != nil {
-		tmpl, err = oamoperation.FindUpgrade(ctx, cli, target.Name, move.From, move.To)
+		tmpl, err = oamoperation.FindUpgrade(ctx, cli, oamoperation.AddonUpgrade(target.Name), move.From, move.To)
 	}
 	if err != nil && !meta.IsNoMatchError(err) {
 		klog.Warningf("failed to find what runs before addon %s is upgraded to %s: %s", target.Name, version, err.Error())
