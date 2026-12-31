@@ -21,6 +21,7 @@ import type {
   TenantSettings as Settings,
   TenantAdmin,
 } from '../../api/tenantSettings';
+import { NameDialog } from '../../components/NameDialog';
 import { PageHeader } from '../../components/PageHeader';
 import { DestinationsCell, DestinationsDialog, DestinationsTable } from '../../components/TenantDestinations';
 import { AccessTab } from './Access';
@@ -122,46 +123,6 @@ const SubjectDialog = (props: {
             <div className="tenant-hint">
               <Translation>They start a session to act as admin, under the rules the level above sets.</Translation>
             </div>
-          </Form.Item>
-        )}
-      </Form>
-    </Dialog>
-  );
-};
-
-/** NameDialog asks for a name and, for a Tenant, an alias. */
-const NameDialog = (props: {
-  title: string;
-  alias?: boolean;
-  onClose: () => void;
-  onOk: (name: string, alias: string) => void;
-}) => {
-  const [name, setName] = useState('');
-  const [alias, setAlias] = useState('');
-  const valid = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(name);
-  return (
-    <Dialog
-      v2
-      visible
-      title={<Translation>{props.title}</Translation>}
-      locale={locale().Dialog}
-      onClose={props.onClose}
-      onCancel={props.onClose}
-      okProps={{ disabled: !valid }}
-      onOk={() => props.onOk(name, alias)}
-    >
-      <Form labelAlign="top">
-        <Form.Item
-          label={<Translation>Name</Translation>}
-          required
-          help={name && !valid ? t('Lower case letters, numbers and hyphens') : undefined}
-          validateState={name && !valid ? 'error' : undefined}
-        >
-          <Input value={name} onChange={(v: string) => setName(v)} />
-        </Form.Item>
-        {props.alias && (
-          <Form.Item label={<Translation>Alias</Translation>}>
-            <Input value={alias} onChange={(v: string) => setAlias(v)} />
           </Form.Item>
         )}
       </Form>
