@@ -121,6 +121,7 @@ require (
 	github.com/chai2010/gettext-go v1.0.2 // indirect
 	github.com/chartmuseum/helm-push v0.10.4 // indirect
 	github.com/clbanning/mxj/v2 v2.5.5 // indirect
+	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
 	github.com/cloudflare/circl v1.6.3 // indirect
 	github.com/cockroachdb/apd/v3 v3.2.1 // indirect
 	github.com/coreos/go-semver v0.3.1 // indirect
@@ -224,7 +225,7 @@ require (
 	github.com/magiconair/properties v1.8.7 // indirect
 	github.com/mattn/go-colorable v0.1.15 // indirect
 	github.com/mattn/go-isatty v0.0.23 // indirect
-	github.com/mattn/go-runewidth v0.0.15 // indirect
+	github.com/mattn/go-runewidth v0.0.30 // indirect
 	github.com/mgutz/ansi v0.0.0-20170206155736-9520e82c474b // indirect
 	github.com/mitchellh/copystructure v1.2.0 // indirect
 	github.com/mitchellh/go-wordwrap v1.0.1 // indirect
@@ -237,6 +238,7 @@ require (
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
 	github.com/mxk/go-flowrate v0.0.0-20140419014527-cca7078d478f // indirect
 	github.com/nacos-group/nacos-sdk-go/v2 v2.2.2 // indirect
+	github.com/oam-dev/cluster-gateway/credential-providers v0.0.0-00010101000000-000000000000 // indirect
 	github.com/oam-dev/cluster-register v1.1.0-alpha.1 // indirect
 	github.com/oam-dev/terraform-config-inspect v0.0.0-20261007155724-d8a4743f5ad5 // indirect
 	github.com/olekukonko/tablewriter v0.0.5 // indirect
@@ -258,7 +260,6 @@ require (
 	github.com/prometheus/procfs v0.22.0 // indirect
 	github.com/protocolbuffers/txtpbfmt v0.0.0-20260217160748-a481f6a22f94 // indirect
 	github.com/redis/go-redis/extra/rediscmd/v9 v9.23.0 // indirect
-	github.com/rivo/uniseg v0.4.3 // indirect
 	github.com/rubenv/sql-migrate v1.8.1 // indirect
 	github.com/russross/blackfriday/v2 v2.1.0 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
@@ -369,10 +370,14 @@ replace (
 
 replace github.com/kubevela/workflow => github.com/kubevela/workflow v0.8.0
 
-replace github.com/oam-dev/kubevela => github.com/briankane/kubevela v0.0.0-20261230184605-fa0a8e7c513d
+replace github.com/oam-dev/kubevela => github.com/briankane/kubevela v0.0.0-20261231010817-fe4e2283739b
 
-replace github.com/kubevela/pkg => github.com/briankane/pkg v0.0.0-20261222213508-36426b680b53
+replace github.com/kubevela/pkg => github.com/briankane/pkg v0.0.0-20261230121407-7768563e05f5
 
 // Fork pins for KubeVela's spec.triggers (KEP-2.39), until they merge upstream.
 
-replace github.com/kubevela/kube-trigger => github.com/briankane/kube-trigger v0.0.0-20261220121806-e4d3920104b7
+replace github.com/kubevela/kube-trigger => github.com/briankane/kube-trigger v0.0.0-20261224082619-a38f2310bf2f
+
+replace github.com/oam-dev/cluster-gateway => github.com/briankane/cluster-gateway v1.9.2-0.20261224115607-a2ecd28f48f8
+
+replace github.com/oam-dev/cluster-gateway/credential-providers => github.com/briankane/cluster-gateway/credential-providers v0.0.0-20261224115607-a2ecd28f48f8

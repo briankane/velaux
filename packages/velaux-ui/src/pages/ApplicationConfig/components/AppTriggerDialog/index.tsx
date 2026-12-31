@@ -6,7 +6,7 @@ import ModalWithFooter from '../../../../components/ModalWithFooter';
 import Permission from '../../../../components/Permission';
 import i18n from '../../../../i18n';
 import type { ApplicationTrigger } from '@velaux/data';
-import { actionTypes, fromForm, phases, sourceTypes, stepActions, toForm } from '../../../../utils/appTrigger';
+import { actionTypes, appEvents, fromForm, sourceTypes, stepActions, toForm } from '../../../../utils/appTrigger';
 import { locale } from '../../../../utils/locale';
 
 const { Row, Col } = Grid;
@@ -102,17 +102,25 @@ class AppTriggerDialog extends React.Component<Props, State> {
             {this.text('cronjob.timeZone', 'Time Zone', 'Empty is UTC.', 'Europe/Dublin')}
           </Row>
         );
-      case 'application':
+      case 'app-event':
         return (
           <Row wrap={true}>
             <Col span={24} style={{ padding: '0 8px' }}>
               <Form.Item
-                label={i18n.t('Phases').toString()}
-                help={i18n.t('Fires when the application moves into one of these. Empty is every phase.').toString()}
+                required
+                label={i18n.t('Events').toString()}
+                help={i18n.t('Fires when one of these happens to the application.').toString()}
               >
-                <Select {...init('application.phases')} mode="multiple" dataSource={phases} locale={locale().Select} />
+                <Select
+                  {...init('app-event.events', { rules: [{ required: true, message: i18n.t('Pick an event') }] })}
+                  mode="multiple"
+                  dataSource={appEvents}
+                  locale={locale().Select}
+                />
               </Form.Item>
             </Col>
+            {this.text('app-event.name', 'Application', 'Empty is this one.', 'shop')}
+            {this.text('app-event.step', 'Workflow Step', 'For the workflow events, only at this step.', 'approve')}
           </Row>
         );
       case 'helm-repository':
