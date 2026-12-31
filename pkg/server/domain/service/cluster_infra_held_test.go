@@ -174,3 +174,26 @@ func TestAClusterSaysWhatRunsFirst(t *testing.T) {
 		assert.Equal(t, "drain", first["held"], name)
 	}
 }
+
+func TestAPoolSaysWhatItsClustersWaitFor(t *testing.T) {
+	now := metav1.Now()
+	objs := published()
+	for _, o := range objs {
+		if sc, ok := o.(*v1beta1.SpokeCluster); ok && sc.Name == "data-eu" {
+			sc.DeletionTimestamp, sc.Finalizers = &now, []string{v1beta1.SpokeClusterRemovalFinalizer}
+			sc.Status.Conditions = says(kvtenancy.ConditionRemovalHeld, kvtenancy.RemovalOperationFailed, "")
+		}
+	}
+	h := aFleetHub(t, objs...)
+	one, err := h.svc.DetailClusterPool(visiting("niamh"), fleetNamespace, "stores")
+	require.NoError(t, err)
+	all, err := h.svc.ListClusterPools(visiting("niamh"))
+	require.NoError(t, err)
+	cluster, err := h.svc.DetailCluster(visiting("niamh"), "data-eu")
+	require.NoError(t, err)
+	require.Equal(t, "Failed", cluster.Removal.State)
+	for _, p := range []*apisv1.ClusterPool{one, all.Pools[0]} {
+		assert.Equal(t, cluster.Removal, p.Status.Members[0].Removal, "as the cluster's own page has it")
+		assert.Nil(t, p.Status.Members[0].Upgrade)
+	}
+}

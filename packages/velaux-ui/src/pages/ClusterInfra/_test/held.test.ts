@@ -6,7 +6,7 @@ import React from 'react';
 import { markup, text } from '../../../utils/_test/render';
 import { attention } from '../attention';
 import { HeldBanner } from '../held';
-import { blockedBy, checksOf, clusterState, heldState } from '../model';
+import { blockedBy, checksOf, clusterState, heldRun, heldState } from '../model';
 import type { FleetCluster } from '../types';
 
 const cluster = (extra: Partial<FleetCluster> = {}, status: Partial<FleetCluster['status']> = {}): FleetCluster => ({
@@ -119,5 +119,25 @@ describe('a cluster that waits for an Operation', () => {
   it('does not count waiting among the checks that passed', () => {
     const conditions = ['Connected', 'UpgradeHeld', 'RemovalHeld'].map((type) => ({ type, status: 'True' }));
     expect(checksOf(cluster({}, { conditions } as any)).map((x) => x.type)).to.eql(['Connected']);
+  });
+});
+
+describe('the Operation that a cluster of a pool waits for', () => {
+  it("is the platform's while that holds its removal or its upgrade", () => {
+    const failed = deleted({ state: 'Failed', operation: 'remove-eu-1' });
+    expect(heldRun(failed)).to.eql({
+      operation: 'remove-eu-1',
+      when: 'beforeRemove',
+      template: 'remove-eu-1',
+      result: 'Failed',
+      waits: true,
+    });
+    expect(heldRun(upgrading({ operation: 'upgrade-eu-1' }))).to.include({ when: 'beforeUpdate', result: 'Running' });
+  });
+
+  it('is not one that has let it go, or that there is none of yet', () => {
+    expect(heldRun(cluster())).to.eql(undefined);
+    expect(heldRun(deleted({ state: 'Going', operation: 'remove-eu-1' }))).to.eql(undefined);
+    expect(heldRun(deleted({ state: 'Waiting', reason: 'two templates' }))).to.eql(undefined);
   });
 });
