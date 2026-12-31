@@ -382,17 +382,16 @@ const TenantSettings = (props: Props) => {
       okProps: { warning: true },
       locale: { ...locale().Dialog, ok: t('Delete') },
     });
-  // The one restarted may not be the one on the page, so that is read again.
-  const restart = (tenant: string, project?: string) =>
+  // The one restarted may not be the one on the page, so that is read again, and once more when KubeVela has taken it up.
+  const again = (asked: Promise<unknown>) => {
     save(
-      restartRemoval(tenant, project).then(() => loadTenantSettings(s.name)),
+      asked.then(() => loadTenantSettings(s.name)),
       'Restarted'
     );
-  const restartUpgradeOf = (tenant: string) =>
-    save(
-      restartUpgrade(tenant).then(() => loadTenantSettings(s.name)),
-      'Restarted'
-    );
+    asked.then(() => setTimeout(load, 2000)).catch(() => undefined);
+  };
+  const restart = (tenant: string, project?: string) => again(restartRemoval(tenant, project));
+  const restartUpgradeOf = (tenant: string) => again(restartUpgrade(tenant));
 
   return (
     <div className="tenant-settings">

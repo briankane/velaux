@@ -115,7 +115,7 @@ describe('the Operation that upgrades an addon', () => {
     expect(view(tenant()))
       .to.contain('Tenant Acme')
       .and.contain('Upgrade 1.0.0 → 2.0.0')
-      .and.contain('because its blueprint moved from 1.0.0 to 2.0.0')
+      .and.contain('to move the Tenant from 1.0.0 to 2.0.0 of its blueprint')
       .and.not.contain('the addon was');
     expect(words(card(tenant())))
       .to.contain('Acme has not been upgraded')

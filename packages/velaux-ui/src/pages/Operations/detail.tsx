@@ -123,7 +123,7 @@ const because = (op: Operation) => {
   }
   if (upgrade) {
     return target?.kind === 'Tenant'
-      ? `because its blueprint moved from ${upgrade.from} to ${upgrade.to}`
+      ? `to move the Tenant from ${upgrade.from} to ${upgrade.to} of its blueprint`
       : `because the addon was upgraded from ${upgrade.from} to ${upgrade.to}`;
   }
   if (removal && target?.kind === 'Component') {
