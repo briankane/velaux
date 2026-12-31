@@ -11,6 +11,7 @@ import {
   healthLabels,
   changedOutsideEnvs,
   pausedEnvs,
+  reported,
   summariseStatuses,
 } from '../../../../pages/ApplicationList/components/AppStatus/health';
 
@@ -151,6 +152,7 @@ class ApplicationHeader extends Component<Props, State> {
           if (re) {
             notifyDeployed(re);
             this.onGetApplicationDetails();
+            this.refreshUntilReported(re.envName);
             if (re.record && re.record.name && dispatch) {
               dispatch(
                 routerRedux.push(
@@ -197,7 +199,31 @@ class ApplicationHeader extends Component<Props, State> {
     }
   };
 
-  componentWillUnmount() {}
+  // refreshUntilReported reloads the status until envName's Application has one,
+  // which the controller writes a moment after a first deploy.
+  refreshUntilReported = (envName?: string, tries = 10) => {
+    const { appName, dispatch } = this.props;
+    if (!envName || !dispatch) {
+      return;
+    }
+    dispatch({
+      type: 'application/getApplicationAllStatus',
+      payload: { appName: appName },
+      callback: (res?: { status?: EnvironmentStatus[] }) => {
+        if (!this.unmounted && tries > 1 && !reported(res?.status, envName)) {
+          this.statusTimer = setTimeout(() => this.refreshUntilReported(envName, tries - 1), 3000);
+        }
+      },
+    });
+  };
+
+  statusTimer?: ReturnType<typeof setTimeout>;
+  unmounted = false;
+
+  componentWillUnmount() {
+    this.unmounted = true;
+    clearTimeout(this.statusTimer);
+  }
 
   render() {
     const { applicationDetail, applicationAllStatus, workflows, envbinding, appName, envName, dispatch } = this.props;
