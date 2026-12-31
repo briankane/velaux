@@ -10,6 +10,8 @@ import { resourceOrigin } from './origins';
 import { treeNodeKey } from '../../../../components/TreeGraph/utils';
 import { placementKey, sourceLinks, sourceReads } from './sources';
 import { flowNodes } from './flows';
+import { recordClusters, recordNodes } from './compositions';
+import { innerServices, partRole, partTone, topServices } from '../../../../utils/compositions';
 import { getApplicationDataFlows } from '../../../../api/application';
 import { ProjectContext } from '../../../../context';
 import type {
@@ -20,6 +22,7 @@ import type {
   ApplicationComponent,
   ComponentStatus,
   AppliedResource,
+  CompositionPart,
   ResourceTreeNode,
 } from '@velaux/data';
 
@@ -34,6 +37,8 @@ type Props = {
   env?: EnvBinding;
   resources: AppliedResource[];
   components?: ApplicationComponent[];
+  // compositionParts are the composition parts the env deploys, from its tracker.
+  compositionParts?: CompositionPart[];
   graphType: 'resource-graph' | 'application-graph';
 };
 
@@ -171,9 +176,25 @@ class ApplicationGraph extends React.Component<Props, State> {
         if (node) {
           if (res.resourceTree) {
             const applied = this.convertNode([res.resourceTree]);
-            applied[0].origin = resourceOrigin(res, this.props.components, this.props.applicationStatus?.services);
+            applied[0].origin = resourceOrigin(
+              res,
+              this.props.components,
+              this.props.applicationStatus?.services,
+              this.props.compositionParts
+            );
             node.leafNodes = (node.leafNodes || []).concat(applied);
           }
+        }
+      });
+      // Objects outside the cluster sit beside what was applied there.
+      const parts = this.props.compositionParts || [];
+      recordClusters(parts).forEach((cluster) => {
+        if (!clusterTree.get(cluster)) {
+          clusterTree.set(cluster, { resource: { name: cluster }, nodeType: 'cluster' });
+        }
+        const node = clusterTree.get(cluster);
+        if (node) {
+          node.leafNodes = (node.leafNodes || []).concat(recordNodes(parts, cluster));
         }
       });
     } else if (graphType === 'application-graph') {
@@ -185,7 +206,25 @@ class ApplicationGraph extends React.Component<Props, State> {
         componentMap.set(com.name, com);
         types[com.name] = com.componentType;
       });
-      services.map((s) => {
+      // A composition's inner parts hang under the component that runs them.
+      // An inner part is in no component spec: its type is the one its tracker entry records.
+      const parts = new Map((this.props.compositionParts || []).map((p) => [`${p.cluster || 'local'}/${p.path}`, p]));
+      const partOf = (s: ComponentStatus) => parts.get(`${s.cluster || 'local'}/${s.name}`);
+      const withInner = (s: ComponentStatus): TreeNode => {
+        const part = partOf(s);
+        const node = this.convertComponentNode(
+          s,
+          part ? ({ name: s.name, componentType: part.type } as ApplicationComponent) : undefined
+        );
+        node.partRole = partRole(part);
+        node.partTone = part && partTone(part);
+        const inner = innerServices(services, s).map(withInner);
+        if (inner.length > 0) {
+          node.leafNodes = inner;
+        }
+        return node;
+      };
+      topServices(services).map((s) => {
         const cluster = s.cluster || 'local';
         const namespace = s.namespace;
         const name = `${cluster}/${namespace}`;
@@ -199,6 +238,13 @@ class ApplicationGraph extends React.Component<Props, State> {
             sourceReads(s.name, s.cluster, s.namespace, applicationStatus?.sources)
           );
           const componentNode = this.convertComponentNode(s, component, dependencies);
+          const top = partOf(s);
+          componentNode.partRole = partRole(top);
+          componentNode.partTone = top && partTone(top);
+          const inner = innerServices(services, s).map(withInner);
+          if (inner.length > 0) {
+            componentNode.leafNodes = inner;
+          }
           this.placements.set(placementKey(s.cluster, s.namespace, s.name), treeNodeKey(componentNode));
           clusterNode.leafNodes = (clusterNode.leafNodes || []).concat(componentNode);
         }
