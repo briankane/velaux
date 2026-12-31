@@ -1,12 +1,7 @@
 import { Button, Dialog, Form, Loading, Message, Select, Table } from '@alifd/next';
 import React, { useEffect, useState } from 'react';
 
-import {
-  loadBlueprintForm,
-  loadBlueprints,
-  setDefaultBlueprint,
-  setTenantBlueprint,
-} from '../../api/tenantSettings';
+import { loadBlueprintForm, loadBlueprints, setDefaultBlueprint, setTenantBlueprint } from '../../api/tenantSettings';
 import type {
   BlueprintPlane,
   BlueprintRef,
@@ -17,6 +12,7 @@ import type {
   PlatformBlueprints,
   PlatformPlane,
   TenantFollows,
+  UpgradeHook,
 } from '../../api/tenantSettings';
 import { PageHeader } from '../../components/PageHeader';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -26,6 +22,7 @@ import i18n from '../../i18n';
 import { hubBase } from '../../utils/hubBase';
 import { locale } from '../../utils/locale';
 import { scopeLabels } from '../../utils/planeSets';
+import { TenantUpgradeFirst, UpgradeBadge } from '../TenantSettings/Upgrade';
 import '../TenantSettings/index.less';
 import '../PlatformAccess/index.less';
 import './index.less';
@@ -33,8 +30,7 @@ import './index.less';
 const t = (s: string) => i18n.t(s).toString();
 
 /** idOf is a blueprint as a select value. */
-const idOf = (b?: { name: string; namespace?: string }) =>
-  b ? `${b.namespace || 'vela-system'}/${b.name}` : '';
+const idOf = (b?: { name: string; namespace?: string }) => (b ? `${b.namespace || 'vela-system'}/${b.name}` : '');
 
 /** newest is the version choice that follows whatever is published last. */
 const newest = 'newest';
@@ -130,6 +126,7 @@ const TenantDialog = (props: {
   const { tenant, data, onClose, onSaved } = props;
   const [ref, setRef] = useState<BlueprintRef | undefined>(tenant.own);
   const [forms, setForms] = useState<PlaneForm[]>();
+  const [hook, setHook] = useState<UpgradeHook>();
   const [was, setWas] = useState<PlaneValues>();
   const [values, setValues] = useState<PlaneValues>({});
   const [bad, setBad] = useState<Record<string, boolean>>({});
@@ -140,6 +137,7 @@ const TenantDialog = (props: {
   useEffect(() => {
     let left = false;
     setForms(undefined);
+    setHook(undefined);
     setError('');
     setBad({});
     loadBlueprintForm(tenant.name, ref)
@@ -150,6 +148,7 @@ const TenantDialog = (props: {
         const set = Object.fromEntries(r.planes.filter((p) => p.values).map((p) => [p.name, p.values || {}]));
         setValues(Object.fromEntries(r.planes.map((p) => [p.name, { ...p.inherited, ...p.values }])));
         setWas((w) => w || set);
+        setHook(r.upgradeHook);
         // Last, as a form reads its values once, when it is first drawn, and its schema is worked out here so it is not
         // drawn again.
         setForms(r.planes.map((p) => ({ ...p, uiSchema: hinted(p) })));
@@ -174,6 +173,7 @@ const TenantDialog = (props: {
       .catch((e: any) => Message.error(e?.Message || t('The hub refused the change')))
       .finally(() => setSaving(false));
   };
+  const moves = key !== `${idOf(tenant.own)}@${tenant.own?.version || ''}`;
   const none = tenant.depth > 0 ? t('Same as the Tenant Above') : t('The Default');
   return (
     <Dialog
@@ -196,6 +196,7 @@ const TenantDialog = (props: {
           </Form.Item>
         </Form>
         {error && <Message type="error">{error}</Message>}
+        {moves && hook && <TenantUpgradeFirst name={tenant.alias} hook={hook} />}
         <Loading visible={!forms && !error} style={{ width: '100%', minHeight: 40 }}>
           {(forms || []).map((f) => (
             <div key={`${key}/${f.name}`}>
@@ -221,10 +222,19 @@ const TenantDialog = (props: {
   );
 };
 
+const tenantPage = (x: TenantFollows) => `${hubBase()}/tenants/${encodeURIComponent(x.name)}/tenant-settings`;
+
 /** Status says whether everything a Tenant follows is set up. */
 const Status = ({ tenant }: { tenant: TenantFollows }) => {
   if (!tenant.title) {
     return null;
+  }
+  if (tenant.upgrade) {
+    return (
+      <a href={`${tenantPage(tenant)}/overview`}>
+        <UpgradeBadge upgrade={tenant.upgrade} />
+      </a>
+    );
   }
   if (tenant.notReady) {
     const n = tenant.notReady;
@@ -294,13 +304,33 @@ const TenantBlueprints = () => {
       .then(setData)
       .catch((e: any) => setError(e?.Message || t('This could not be read')));
   }, []);
+  // KubeVela moves Tenants by itself once a default or a version changes, so the page is read again while it is looked at.
+  useEffect(() => {
+    if (!data) {
+      return undefined;
+    }
+    let current = true;
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadBlueprints()
+          .then((d) => current && setData(d))
+          .catch(() => undefined);
+      }
+    }, 10 * 1000);
+    return () => {
+      current = false;
+      clearInterval(timer);
+    };
+  }, [data]);
   const changeDefault = (to?: BlueprintRef) => {
     const named = data?.blueprints.find((b) => idOf(b) === idOf(to));
     Dialog.confirm({
       title: t('Change the Default Blueprint?'),
       content: to
-        ? `${named?.title} ${to.version || ''} ${t('is set up at once for every Tenant that follows the default.')}`
-        : t('Tenants that follow the default stop following a blueprint. What was set up is kept or removed as each Tenant says.'),
+        ? `${named?.title} ${to.version || ''} ${t('is set up for every Tenant that follows the default. Where an Operation runs first, that Tenant waits for it.')}`
+        : t(
+            'Tenants that follow the default stop following a blueprint. What was set up is kept or removed as each Tenant says.'
+          ),
       locale: locale().Dialog,
       onOk: () => {
         setSaving(true);
@@ -352,7 +382,7 @@ const TenantBlueprints = () => {
               title={t('Tenant')}
               cell={(_: any, __: number, x: TenantFollows) => (
                 <span className="access-name" style={{ paddingLeft: 20 * x.depth }}>
-                  <a href={`${hubBase()}/tenants/${encodeURIComponent(x.name)}/tenant-settings/tenant-graph`}>{x.alias}</a>
+                  <a href={`${tenantPage(x)}/tenant-graph`}>{x.alias}</a>
                 </span>
               )}
             />
@@ -367,7 +397,13 @@ const TenantBlueprints = () => {
                 </>
               )}
             />
-            <Table.Column title={t('Version')} dataIndex="version" width={120} />
+            <Table.Column
+              title={t('Version')}
+              width={140}
+              cell={(_: any, __: number, x: TenantFollows) =>
+                x.upgrade ? `${x.upgrade.from} → ${x.version}` : x.version || ''
+              }
+            />
             <Table.Column
               title={t('Status')}
               width={220}

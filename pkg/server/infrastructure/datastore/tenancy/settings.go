@@ -62,6 +62,8 @@ type Settings struct {
 	// Removal is how its own removal stands, if somebody has deleted it, and ProjectRemovals those of its Projects by name.
 	Removal         *Removal
 	ProjectRemovals map[string]*Removal
+	// Upgrade is how its move to a later version of its blueprint stands, if that waits for an Operation.
+	Upgrade *TenantUpgrade
 	// ChildHook and ProjectHook are what runs before a Tenant below it, or one of its Projects, is removed.
 	ChildHook, ProjectHook *RemovalHook
 	// Home is the namespace holding its shared Configs and definitions, and HomeProject the Project sharing it, if any.
@@ -104,6 +106,7 @@ type Child struct {
 	AllowedDestinations []v1alpha1.DestinationSelector
 	HubOnly             bool
 	Removal             *Removal
+	Upgrade             *TenantUpgrade
 }
 
 // Can is what the person may change: People are the Tenant's admins and members, Children and Projects what sits
@@ -167,7 +170,7 @@ func (s *Store) TenantSettings(ctx context.Context, user string, groups []string
 	if err != nil {
 		return nil, err
 	}
-	out.Removal = s.removal(ctx, c, t, tenantTarget(t.Name))
+	out.Removal, out.Upgrade = s.removal(ctx, c, t, tenantTarget(t.Name)), s.upgrade(ctx, c, h, t)
 	up := chain(h.by, name)
 	for i := len(up) - 1; i >= 0; i-- {
 		out.Path = append(out.Path, alias(h.by[up[i]]))
@@ -180,7 +183,7 @@ func (s *Store) TenantSettings(ctx context.Context, user string, groups []string
 	for i := range h.tenants {
 		if below := &h.tenants[i]; below.Spec.Parent == name {
 			out.Children = append(out.Children, Child{Name: below.Name, Alias: alias(below), Projects: len(h.projectsUnder(below.Name)), AllowedDestinations: below.Spec.AllowedDestinations,
-				HubOnly: h.hubOnly(below.Name), Removal: s.removal(ctx, c, below, tenantTarget(below.Name))})
+				HubOnly: h.hubOnly(below.Name), Removal: s.removal(ctx, c, below, tenantTarget(below.Name)), Upgrade: s.upgrade(ctx, c, h, below)})
 		}
 	}
 	sort.Slice(out.Children, func(i, j int) bool { return out.Children[i].Alias < out.Children[j].Alias })

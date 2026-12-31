@@ -127,7 +127,9 @@ const because = (op: Operation) => {
     return `because ${migration.changedBy} changed the type`;
   }
   if (upgrade) {
-    return `because the addon was upgraded from ${upgrade.from} to ${upgrade.to}`;
+    return target?.kind === 'Tenant'
+      ? `because its blueprint moved from ${upgrade.from} to ${upgrade.to}`
+      : `because the addon was upgraded from ${upgrade.from} to ${upgrade.to}`;
   }
   if (removal && target?.kind === 'Component') {
     return `because the component left ${op.spec.clusters.join(', ')}`;

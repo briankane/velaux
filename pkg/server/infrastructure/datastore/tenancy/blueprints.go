@@ -111,6 +111,8 @@ type TenantFollows struct {
 	// NotReady counts the places something is not set up in, and Problem says what is wrong first.
 	NotReady int
 	Problem  string
+	// Upgrade is its move to Version, where that waits for an Operation. What the person may do about it is not said.
+	Upgrade *TenantUpgrade
 }
 
 // Blueprints are the hub's, and who follows which.
@@ -311,6 +313,7 @@ func (s *Store) Blueprints(ctx context.Context, platformAdmin bool) (*Blueprints
 				x.Version = rev.Spec.Version
 			}
 			x.NotReady, x.Problem = notReady(t)
+			x.Upgrade = s.heldUpgrade(ctx, t, func() string { return x.Version })
 		}
 		out.Tenants = append(out.Tenants, x)
 	}
@@ -425,23 +428,29 @@ func (h *hub) following(tenant string, ref *v1alpha1.BlueprintRef, def *v1alpha1
 	return kvtenancy.Follow(level, def)
 }
 
-// BlueprintForm is what may be set for a Tenant following ref, or with none the one it would follow with none of its own.
-func (s *Store) BlueprintForm(ctx context.Context, platformAdmin bool, tenant string, ref *Ref) ([]PlaneForm, error) {
+// BlueprintForm is what may be set for a Tenant following ref, or with none the one it would follow with none of its own, and
+// what runs before it moves to that from where it is, or nil.
+func (s *Store) BlueprintForm(ctx context.Context, platformAdmin bool, tenant string, ref *Ref) ([]PlaneForm, *UpgradeHook, error) {
 	if !platformAdmin {
-		return nil, ErrNotReached
+		return nil, nil, ErrNotReached
 	}
 	h, err := s.read(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if h.by[tenant] == nil {
-		return nil, ErrNotReached
+	t := h.by[tenant]
+	if t == nil {
+		return nil, nil, ErrNotReached
 	}
 	p, err := s.published(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return p.form(h, tenant, ref)
+	planes, err := p.form(h, tenant, ref)
+	if err != nil {
+		return nil, nil, err
+	}
+	return planes, s.tenantUpgradeHook(ctx, p, t, h.following(tenant, ref.written(), p.def)), nil
 }
 
 func (p *published) form(h *hub, tenant string, ref *Ref) ([]PlaneForm, error) {

@@ -16,7 +16,7 @@ const none = () => undefined;
 const acts = { ask: async () => true };
 const template = [
   { name: 'back-up', type: 'x', meta: { alias: 'Back up the topics' } },
-  { name: 'upgrade', type: 'upgrade-addon', meta: { alias: 'Upgrade the addon' } },
+  { name: 'upgrade', type: 'upgrade-target', meta: { alias: 'Upgrade the addon' } },
   { name: 'check', type: 'x', meta: { alias: 'Check the topics' } },
 ];
 
@@ -99,6 +99,29 @@ describe('the Operation that upgrades an addon', () => {
     const skipped = { by: 'niamh', time: '2026-12-23T13:59:00Z' };
     expect(words(card(upgrade({ status: { skipped } } as any)))).to.contain(
       'kafka moved to 2.1.0 without this Operation.'
+    );
+  });
+
+  it('can be a Tenant that moves to a later version of its blueprint', () => {
+    const tenant = (rest: Partial<Operation> = {}) => {
+      const op = upgrade({ targetAlias: 'Acme', ...rest });
+      op.spec = {
+        ...op.spec,
+        target: { kind: 'Tenant', name: 'acme' },
+        upgrade: { uid: 'u', from: '1.0.0', to: '2.0.0' },
+      };
+      return op;
+    };
+    expect(view(tenant()))
+      .to.contain('Tenant Acme')
+      .and.contain('Upgrade 1.0.0 → 2.0.0')
+      .and.contain('because its blueprint moved from 1.0.0 to 2.0.0')
+      .and.not.contain('the addon was');
+    expect(words(card(tenant())))
+      .to.contain('Acme has not been upgraded')
+      .and.contain('It stays at 1.0.0');
+    expect(words(card(tenant({ dropped: true, may: [] })))).to.contain(
+      'The version it is to move to has changed since'
     );
   });
 });

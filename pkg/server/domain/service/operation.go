@@ -73,6 +73,7 @@ type OperationService interface {
 	ActOnOperation(ctx context.Context, appName, envName, name string, request v2alpha1.OperationRequest) (*apisv1.OperationBase, error)
 	CheckRestart(ctx context.Context, appName, envName, name string, request v2alpha1.OperationRequest) (*apisv1.RestartCheck, error)
 	RestartRemoval(ctx context.Context, target v2alpha1.OperationTarget) error
+	RestartUpgrade(ctx context.Context, tenant string) error
 	MayOpenAddonOperation(ctx context.Context, name string) bool
 	ListOperationTemplates(ctx context.Context, app *model.Application) (*apisv1.ListOperationTemplatesResponse, error)
 	DetailOperationTemplate(ctx context.Context, app *model.Application, envName, id, component string) (*apisv1.OperationTemplateDetail, error)
@@ -171,7 +172,7 @@ func (o *operationServiceImpl) DetailOperation(ctx context.Context, appName, env
 }
 
 // dropped is whether op stopped short and nothing waits for it any more: a migration its Application has moved on from, which
-// names the Operation in its status until then, or the upgrade of an addon that is no longer to move, or has another.
+// names the Operation in its status until then, or the upgrade of an addon or a Tenant that is no longer to move, or has another.
 func (o *operationServiceImpl) dropped(ctx context.Context, op *v2alpha1.Operation) bool {
 	stopped := op.Status.Phase == v2alpha1.OperationPhaseFailed || op.Status.Phase == v2alpha1.OperationPhaseCancelled
 	if op.Spec.Upgrade != nil && op.Spec.Target != nil && stopped {

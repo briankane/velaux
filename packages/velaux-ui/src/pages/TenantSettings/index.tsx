@@ -9,6 +9,7 @@ import {
   removeChild,
   removeProject,
   restartRemoval,
+  restartUpgrade,
   setPeople,
   setPolicies,
   setSharing,
@@ -25,7 +26,7 @@ import type {
 import { PageHeader } from '../../components/PageHeader';
 import { DestinationsCell, DestinationsDialog, DestinationsTable } from '../../components/TenantDestinations';
 import { AccessTab } from './Access';
-import { DeleteProject, DeleteTenant, RemovalBanner, RemovalNote, removing } from './Removal';
+import { DeleteProject, DeleteTenant, RemovalBanner, RemovalNote, underWay } from './Removal';
 import { TenantGraphs } from './Graphs';
 import { SetUp } from './SetUp';
 import { SharingTab } from './Sharing';
@@ -37,6 +38,7 @@ import { locale } from '../../utils/locale';
 import { shortDuration } from '../../utils/shortDuration';
 import { tenantName } from '../../utils/tenantBase';
 import './index.less';
+import { UpgradeBanner, UpgradeNote } from './Upgrade';
 
 const roles = ['admin', 'developer', 'operator', 'viewer', 'author'];
 const tabs = [
@@ -310,9 +312,9 @@ const TenantSettings = (props: Props) => {
       .catch((e: any) => setError(e?.Message || t('This Tenant could not be read')));
   }, [name]);
   useEffect(() => load(), [load]);
-  // A removal goes on by itself, so the page is read again while one is under way.
+  // A removal or an upgrade goes on by itself, so the page is read again while one is under way.
   useEffect(() => {
-    if (!s || !removing(s)) {
+    if (!s || !underWay(s)) {
       return undefined;
     }
     let current = true;
@@ -386,6 +388,11 @@ const TenantSettings = (props: Props) => {
       restartRemoval(tenant, project).then(() => loadTenantSettings(s.name)),
       'Restarted'
     );
+  const restartUpgradeOf = (tenant: string) =>
+    save(
+      restartUpgrade(tenant).then(() => loadTenantSettings(s.name)),
+      'Restarted'
+    );
 
   return (
     <div className="tenant-settings">
@@ -411,6 +418,9 @@ const TenantSettings = (props: Props) => {
 
       {tab === 'overview' && s.removal && (
         <RemovalBanner alias={s.alias} removal={s.removal} onRestart={() => restart(s.name)} />
+      )}
+      {tab === 'overview' && s.upgrade && (
+        <UpgradeBanner alias={s.alias} upgrade={s.upgrade} onRestart={() => restartUpgradeOf(s.name)} />
       )}
 
       {tab === 'overview' && (
@@ -674,6 +684,7 @@ const TenantSettings = (props: Props) => {
                     {c.alias}
                   </a>
                   {c.removal && <RemovalNote removal={c.removal} onRestart={() => restart(c.name)} />}
+                  {c.upgrade && <UpgradeNote upgrade={c.upgrade} onRestart={() => restartUpgradeOf(c.name)} />}
                 </>
               )}
             />

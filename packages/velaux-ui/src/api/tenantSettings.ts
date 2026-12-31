@@ -84,6 +84,29 @@ export interface Removal {
   restartRefused?: boolean;
 }
 
+/** TenantUpgrade is a Tenant's move to a later version of its blueprint that waits. Until it goes on, the Tenant stays at from. */
+export interface TenantUpgrade {
+  state: 'Waiting' | 'Running' | 'Failed';
+  from: string;
+  /** to is left out where nothing says which version it moves to. */
+  to?: string;
+  started: string;
+  /** reason is what it waits for, where that is no Operation. */
+  reason?: string;
+  operation?: string;
+  canOpen?: boolean;
+  canRestart?: boolean;
+  restartRefused?: boolean;
+}
+
+/** UpgradeHook is the OperationTemplate that runs before a Tenant moves to a version, and the step in which it moves. */
+export interface UpgradeHook {
+  template: string;
+  step: string;
+  from: string;
+  to: string;
+}
+
 /** RemovalHook is the OperationTemplate that runs first, and the step in which the Tenant or Project goes. */
 export interface RemovalHook {
   template: string;
@@ -98,6 +121,7 @@ export interface TenantChild {
   allowedDestinations?: DestinationSelector[];
   hubOnly?: boolean;
   removal?: Removal;
+  upgrade?: TenantUpgrade;
 }
 
 /** TenantSettings are a Tenant and what the person may change of it. */
@@ -114,6 +138,7 @@ export interface TenantSettings {
   projects?: string[];
   removal?: Removal;
   projectRemovals?: Record<string, Removal>;
+  upgrade?: TenantUpgrade;
   /** childHook and projectHook are what runs before a Tenant below, or a project, is removed. */
   childHook?: RemovalHook;
   projectHook?: RemovalHook;
@@ -163,6 +188,9 @@ export const removeChild = (name: string, child: string): Promise<TenantSettings
 /** restartRemoval runs the failed Operation that removes a Tenant, or one of its projects, again. */
 export const restartRemoval = (name: string, project?: string): Promise<unknown> =>
   post(`${base}/${name}/removal/restart${project ? `?project=${encodeURIComponent(project)}` : ''}`, {}, true);
+
+/** restartUpgrade runs the failed Operation that a Tenant's upgrade waits for again. */
+export const restartUpgrade = (name: string): Promise<unknown> => post(`${base}/${name}/upgrade/restart`, {}, true);
 
 export const addProject = (name: string, project: string): Promise<TenantSettings> =>
   post(`${base}/${name}/projects`, { name: project }, true);
@@ -421,6 +449,8 @@ export interface TenantFollows {
   values?: boolean;
   notReady?: number;
   problem?: string;
+  /** upgrade is its move to version, where that waits. */
+  upgrade?: TenantUpgrade;
 }
 
 export interface PlatformBlueprints {
@@ -450,7 +480,10 @@ export const loadBlueprints = (): Promise<PlatformBlueprints> => get(blueprintsB
 export const setDefaultBlueprint = (change: { was?: BlueprintRef; to?: BlueprintRef }): Promise<PlatformBlueprints> =>
   put(`${blueprintsBase}/default`, change, true);
 
-export const loadBlueprintForm = (tenant: string, ref?: BlueprintRef): Promise<{ planes: PlaneForm[] }> =>
+export const loadBlueprintForm = (
+  tenant: string,
+  ref?: BlueprintRef
+): Promise<{ planes: PlaneForm[]; upgradeHook?: UpgradeHook }> =>
   get(`${blueprintsBase}/tenants/${tenant}/form`, { params: ref || {}, customError: true });
 
 export const setTenantBlueprint = (

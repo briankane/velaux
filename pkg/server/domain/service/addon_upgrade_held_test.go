@@ -139,11 +139,11 @@ func TestAnUpgradeNothingHoldsIsNotOneThatWaits(t *testing.T) {
 func TestAnAddonSaysWhatRunsBeforeItsUpgrade(t *testing.T) {
 	app, rev := kafkaAsked("", "")
 	app.Labels[oam.LabelAddonVersion] = "1.4.0"
-	hook := func(version string, objs ...client.Object) *apis.AddonUpgradeHook {
+	hook := func(version string, objs ...client.Object) *apis.UpgradeHook {
 		return (&addonServiceImpl{KubeClient: addonHub(objs...)}).upgradeHook(context.Background(), "kafka", version)
 	}
 	two := upgradeHook("back-up-kafka", "kafka", ">=2.0.0")
-	assert.Equal(t, &apis.AddonUpgradeHook{Template: "back-up-kafka", Step: "Upgrade the addon", From: "1.4.0", To: "2.1.0"}, hook("2.1.0", app, rev, two))
+	assert.Equal(t, &apis.UpgradeHook{Template: "back-up-kafka", Step: "Upgrade the addon", From: "1.4.0", To: "2.1.0"}, hook("2.1.0", app, rev, two))
 	assert.Nil(t, hook("1.5.0", app, rev, two), "it is for versions from 2.0.0")
 	assert.Nil(t, hook("1.4.0", app, rev, upgradeHook("any", "kafka", "")), "it is there already")
 	assert.Nil(t, hook("1.3.0", app, rev, upgradeHook("any", "kafka", "")), "one to an earlier version is no upgrade")
