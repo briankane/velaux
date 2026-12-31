@@ -10,6 +10,7 @@ import { DiffEditor } from '../../components/DiffEditor';
 import ModalWithFooter from '../../components/ModalWithFooter';
 import { RowAction } from '../../components/RowAction';
 import { Translation } from '../../components/Translation';
+import type { Suggested } from '../../extends/ExpressionEditor/completion';
 import { locale } from '../../utils/locale';
 import { changesBySection, isVersion, markOf, nextVersion, sectionTitles } from './edits';
 import { versionOf } from './model';
@@ -163,11 +164,22 @@ export const TextField = (props: {
 let editors = 0;
 
 // CodeField edits text in the code editor.
-export const CodeField = (props: { value: string; language: string; onChange: (v: string) => void }) => {
+export const CodeField = (props: {
+  value: string;
+  language: string;
+  onChange: (v: string) => void;
+  suggest?: (before: string) => Suggested;
+}) => {
   const [id] = useState(() => `ci-code-${++editors}`);
   return (
     <div id={id} className="ci-code">
-      <DefinitionCode containerId={id} language={props.language} value={props.value} onChange={props.onChange} />
+      <DefinitionCode
+        containerId={id}
+        language={props.language}
+        value={props.value}
+        onChange={props.onChange}
+        suggest={props.suggest}
+      />
     </div>
   );
 };

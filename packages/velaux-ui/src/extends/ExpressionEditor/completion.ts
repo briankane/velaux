@@ -15,6 +15,8 @@ export type ExpressionEnv = {
   optedIn: boolean;
   surface: string;
   variables?: ExpressionVariable[];
+  // paths is where KubeVela only looks a $( ) up, so it takes a path and no function.
+  paths?: boolean;
 };
 
 export type Suggestion = {
@@ -28,6 +30,9 @@ export type Suggestion = {
   // also replaces: the dot, for a name inserted by index.
   replaceBefore?: number;
 };
+
+// Suggested is what may come next, and how many characters before the cursor it replaces.
+export type Suggested = { items: Suggestion[]; replace: number };
 
 // globals are the functions an expression may call at its top level.
 const globals: Suggestion[] = [
@@ -197,6 +202,32 @@ function fieldSuggestion(v: ExpressionVariable): Suggestion {
   return s;
 }
 
+// suggestFilled is what may come next in a text whose $( ) KubeVela only looks up, which takes a path and no function.
+export function suggestFilled(before: string, variables: ExpressionVariable[]): Suggested {
+  const start = openExpression(before);
+  if (start === undefined) {
+    return before.endsWith('$') && !before.endsWith('$$')
+      ? { items: [{ label: '$( )', kind: 'snippet', insertText: '\\$(${1})', snippet: true }], replace: 1 }
+      : { items: [], replace: 0 };
+  }
+  const path = before.substring(start).split('.');
+  const partial = path.pop() || '';
+  const level = path.reduce<ExpressionVariable[] | undefined>(
+    (vars, name) => vars?.find((v) => v.name === name)?.children,
+    variables
+  );
+  return {
+    items: (level || []).map((v) => ({
+      label: v.name,
+      kind: 'field',
+      detail: v.type,
+      documentation: v.description,
+      insertText: v.name,
+    })),
+    replace: partial.length,
+  };
+}
+
 // chainTokens reads a chain of names into its names and the placement calls in
 // it: a.b, a["b"] and a.b.cluster("c") each read a then b.
 const chainToken = /\.(cluster|namespace)\([^)]*\)|\["([^"]*)"\]|\.?([A-Za-z_]\w*)/g;
@@ -219,7 +250,7 @@ function chainTokens(chain: string): { names: string[]; calls: string[]; endsWit
 
 // suggest lists what may follow the text before the cursor, and how many
 // characters of it the suggestions replace.
-export function suggest(before: string, env?: ExpressionEnv): { items: Suggestion[]; replace: number } {
+export function suggest(before: string, env?: ExpressionEnv): Suggested {
   const start = openExpression(before);
   if (start === undefined) {
     // Outside an expression, a typed $ is the only cue to start one, and the
@@ -277,6 +308,25 @@ export function suggest(before: string, env?: ExpressionEnv): { items: Suggestio
   }
   const kind = parent.type.startsWith('list') ? 'list' : parent.type;
   return { items: [...fields, ...(methods[kind] || [])], replace: partial.length };
+}
+
+// filledPath is a $( ) that KubeVela looks up in a plane, wherever it stands in a text.
+const filledPath = /\$\((?:context|parameter|source)(?:\.[A-Za-z0-9_-]+)+\)/;
+
+// notFilled finds each $( ) of a value that is no path, so that a plane does not fill it in. One still being written is
+// not among them.
+export function notFilled(text: string): Array<[number, number]> {
+  const open = openExpression(text);
+  return expressionSpans(text).filter(
+    ([start, end]) => start + 2 !== open && !filledPath.test(text.substring(start, end))
+  );
+}
+
+// examplePath is a path that can be read of variables, to show what one looks like.
+export function examplePath(variables: ExpressionVariable[] = []): string {
+  const context = find(variables, ['context']);
+  const of = context?.children?.find((v) => v.children?.some((c) => c.name === 'name'));
+  return `$(context.${of?.name || 'cluster'}.name)`;
 }
 
 // expressionSpans finds each $( ) expression in a value, as [start, end)

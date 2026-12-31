@@ -10,7 +10,7 @@ import type {
 } from '@velaux/data';
 
 import type { Removal, RemovalHook, UpgradeHook } from '../../api/tenantSettings';
-import type { OperationPhase, StepStatus, TemplateStep } from '../Operations/types';
+import type { OperationPhase, Point, StepStatus, TemplateStep } from '../Operations/types';
 
 export interface Meta {
   name: string;
@@ -176,6 +176,8 @@ export interface FleetCluster {
     // needsReplacement is why it takes a new cluster to have what is asked of it.
     needsReplacement?: string;
     triggers?: TriggerStatus[];
+    // poolOperations are what its pool ran on it, for the last change of each kind.
+    poolOperations?: PoolRun[];
     // operations are the phases of the Operations the triggers started, of those that are still kept.
     operations?: Record<string, OperationPhase>;
     // rollout is the last that had it.
@@ -387,6 +389,36 @@ export interface WrittenComponent {
   traits?: WrittenTrait[];
 }
 
+// PoolOperation is an Operation that a pool runs on each of its clusters, without what its parameters are set to.
+export interface PoolOperation {
+  when: Point;
+  template: string;
+  serviceAccount: string;
+  timeout?: string;
+  // sets names the parameters it sets.
+  sets?: string[];
+}
+
+export interface WrittenPoolOperation {
+  when: Point;
+  template: string;
+  serviceAccountName: string;
+  parameters?: any;
+  timeout?: string;
+}
+
+// PoolRun is an Operation that a pool ran on a cluster.
+export interface PoolRun {
+  operation?: string;
+  when: Point;
+  template: string;
+  // result is Refused where KubeVela could not create it, which it tries again.
+  result?: 'Running' | 'Succeeded' | 'Skipped' | 'Failed' | 'Refused';
+  message?: string;
+  // waits is whether the cluster waits for it.
+  waits?: boolean;
+}
+
 export interface WrittenTrigger {
   name: string;
   source: { type: 'cronjob' | 'resource-watcher'; properties?: Record<string, any> };
@@ -566,6 +598,7 @@ export interface Pool {
     updateStrategy?: PoolUpdateStrategy;
     deleteData?: boolean;
     maxHeldReplicas?: number;
+    operations?: PoolOperation[];
     template: { spec: FleetClusterSpec };
   };
   // blueprint is the version that a new cluster starts on, and revision its name.
@@ -588,6 +621,8 @@ export interface Pool {
       message?: string;
       // revision is that of the blueprint it is on.
       revision?: string;
+      // operations are what the pool ran on it, for the last change of each kind.
+      operations?: PoolRun[];
     }>;
     // requirements are what its clusters' blueprint requires. No cluster is made until all are met.
     requirements?: RequirementStatus[];
@@ -774,6 +809,7 @@ export interface WrittenPool {
   deleteData?: boolean;
   // maxHeldReplicas is how many clusters stay at most because applications need them. There is no limit without it.
   maxHeldReplicas?: number;
+  operations?: WrittenPoolOperation[];
   template: WrittenTemplate;
 }
 

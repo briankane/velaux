@@ -112,7 +112,7 @@ export const PropertiesOf = (props: {
           definition={{ type: 'plane', name: plane.metadata.name, description: '' }}
           value={values}
           onChange={(v: any) => props.onChange(v || {})}
-          expressions={reading('plane', props.reads || planeVariables({ components: [] }, [], false))}
+          expressions={reading('plane', props.reads || planeVariables({ components: [] }, [], false), !props.reads)}
         />
       )}
       {!schema && (

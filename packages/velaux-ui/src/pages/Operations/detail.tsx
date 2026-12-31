@@ -26,6 +26,8 @@ import {
   operationLink,
   parentOf,
   person,
+  points,
+  skippedLabel,
   state,
   targetName,
   took,
@@ -207,6 +209,11 @@ const Facts = ({ op }: { op: Operation }) => {
           {op.spec.migration.from} → {op.spec.migration.to}
         </Fact>
       )}
+      {op.spec.pool && (
+        <Fact label="Runs">
+          <Translation>{points[op.spec.pool.when]}</Translation>
+        </Fact>
+      )}
       <Fact label={begun(op) ? 'Started' : 'Created'}>
         {ago((begun(op) && op.status.startTime) || op.metadata.creationTimestamp)}{' '}
         <Translation>{by ? 'by trigger' : 'by'}</Translation> {by ? <TriggerLink by={by} /> : asker(op.spec.invoker)}
@@ -293,7 +300,7 @@ export const OperationView = (props: {
           </Link>
           <span className="environment-bar-name">{op.spec.template}</span>
           <StatusBadge tone={s.tone} label={s.label} />
-          {op.status.skipped && <StatusBadge tone="neutral" label="Hook Skipped" />}
+          {op.status.skipped && <StatusBadge tone="neutral" label={skippedLabel(op)} />}
           <span className="op-name">{op.metadata.name}</span>
           <div className="op-actions">{!Held && <HeaderActions op={op} acts={acts} onRestart={onRestart} />}</div>
         </div>

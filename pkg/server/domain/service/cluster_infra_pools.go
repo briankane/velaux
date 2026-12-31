@@ -170,13 +170,13 @@ func (s *clusterInfraServiceImpl) deletesData(ctx context.Context, namespace, na
 func (f *fleet) poolOf(p *kvfleet.Pool) *apisv1.ClusterPool {
 	st := p.Status
 	out := &apisv1.ClusterPool{Metadata: apisv1.FleetMeta(p.Metadata),
-		Spec: apisv1.ClusterPoolSpec{Replicas: p.Spec.Replicas, UpdateStrategy: p.Spec.UpdateStrategy, DeleteData: p.Spec.DeleteData, MaxHeldReplicas: p.Spec.MaxHeldReplicas, Template: apisv1.ClusterPoolTemplate{Spec: apisv1.FleetClusterSpec(p.Spec.Template.Spec)}},
+		Spec: apisv1.ClusterPoolSpec{Replicas: p.Spec.Replicas, UpdateStrategy: p.Spec.UpdateStrategy, DeleteData: p.Spec.DeleteData, MaxHeldReplicas: p.Spec.MaxHeldReplicas, Operations: p.Spec.Operations, Template: apisv1.ClusterPoolTemplate{Spec: apisv1.FleetClusterSpec(p.Spec.Template.Spec)}},
 		Status: apisv1.ClusterPoolStatus{Replicas: st.Replicas, ReadyReplicas: st.ReadyReplicas, DesiredReplicas: st.DesiredReplicas, OutdatedReplicas: st.OutdatedReplicas,
 			Metrics: st.Metrics, LastScaleTime: st.LastScaleTime, Message: st.Message, Requirements: st.Requirements},
 		Shared: p.Shared,
 	}
 	for _, m := range st.Members {
-		out.Status.Members = append(out.Status.Members, apisv1.ClusterPoolMember{ClusterPoolMember: m.ClusterPoolMember, Revision: m.Revision})
+		out.Status.Members = append(out.Status.Members, apisv1.ClusterPoolMember(m))
 	}
 	if p.Revision != nil {
 		out.Blueprint, out.Revision = f.showPublished(p.Revision), p.Revision.Name

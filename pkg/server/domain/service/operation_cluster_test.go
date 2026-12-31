@@ -185,6 +185,42 @@ func TestActingOnAnOperationOnClustersTakesOperateOnEach(t *testing.T) {
 	}
 }
 
+func TestAPoolsOperationIsSkippedOnlyWhileItsClusterWaits(t *testing.T) {
+	waits := func(op, going string) *v1beta1.SpokeCluster {
+		sc := spokeCalled("web-3")
+		sc.Annotations = map[string]string{v1beta1.AnnotationPoolMemberPlaced: "t0", v1beta1.AnnotationPoolMemberGoing: going}
+		sc.Status.PoolOperations = []v1beta1.SpokeClusterPoolOperation{{Operation: op, When: v1beta1.PoolBeforeRemove, For: "t1", Result: v1beta1.PoolOperationFailed}}
+		return sc
+	}
+	for name, tc := range map[string]struct {
+		cluster *v1beta1.SpokeCluster
+		phase   v2alpha1.OperationPhase
+		dropped bool
+	}{
+		"its cluster waits for it":          {waits("drain", "t1"), v2alpha1.OperationPhaseFailed, false},
+		"and for one that was ended":        {waits("drain", "t1"), v2alpha1.OperationPhaseCancelled, false},
+		"its cluster waits for another":     {waits("drain-2", "t1"), v2alpha1.OperationPhaseFailed, true},
+		"its cluster is to stay after all":  {waits("drain", ""), v2alpha1.OperationPhaseFailed, true},
+		"its cluster is gone":               {nil, v2alpha1.OperationPhaseFailed, true},
+		"it is still going, whatever waits": {waits("drain-2", "t1"), v2alpha1.OperationPhaseRunning, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			op := onClustersOp("drain", map[string]string{"cluster.oam.dev/pool": "web"}, "web-3")
+			op.Spec.Pool = &v2alpha1.OperationPool{Name: "web", Cluster: "web-3", When: string(v1beta1.PoolBeforeRemove)}
+			op.Status.Phase = tc.phase
+			objs := []client.Object{op}
+			if tc.cluster != nil {
+				objs = append(objs, tc.cluster)
+			}
+			h := clustersHub(t, everyCluster, objs...)
+			got, err := h.svc.DetailOperation(atPlace(ClusterPlacePool, "web"), "", "", "drain")
+			require.NoError(t, err)
+			assert.Equal(t, tc.dropped, got.Dropped)
+			assert.Equal(t, !tc.dropped, slices.Contains(got.May, v2alpha1.OperationActionSkip))
+		})
+	}
+}
+
 func TestTheOperationsOfferedOnClusters(t *testing.T) {
 	h := clustersHub(t, everyCluster)
 	for name, tc := range map[string]struct {

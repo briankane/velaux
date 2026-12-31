@@ -36,6 +36,7 @@ import (
 	workflowv1alpha1 "github.com/kubevela/workflow/api/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
+	"github.com/oam-dev/kubevela/pkg/oam/clusterpool"
 	oamoperation "github.com/oam-dev/kubevela/pkg/oam/operation"
 	workflowoperation "github.com/oam-dev/kubevela/pkg/workflow/operation"
 
@@ -171,12 +172,16 @@ func (o *operationServiceImpl) DetailOperation(ctx context.Context, appName, env
 	return base, nil
 }
 
-// dropped is whether op stopped short and nothing waits for it any more: a migration its Application has moved on from, which
-// names the Operation in its status until then, or the upgrade of an addon, a Tenant or a cluster that is no longer to move, or has another.
+// dropped is whether op stopped short and nothing waits for it any more: a migration its Application has moved on from or a
+// change to a pool's cluster, which name the Operation in their status until then, or the upgrade of an addon, a Tenant or a
+// cluster that is no longer to move, or has another.
 func (o *operationServiceImpl) dropped(ctx context.Context, op *v2alpha1.Operation) bool {
 	stopped := op.Status.Phase == v2alpha1.OperationPhaseFailed || op.Status.Phase == v2alpha1.OperationPhaseCancelled
 	if op.Spec.Upgrade != nil && op.Spec.Target != nil && stopped {
 		return !targetWent(op) && o.upgradeDropped(ctx, op)
+	}
+	if stopped && op.Spec.Pool != nil {
+		return o.droppedByPool(ctx, op)
 	}
 	if op.Spec.Migration == nil || op.Spec.Target == nil || !stopped {
 		return false
@@ -194,6 +199,19 @@ func (o *operationServiceImpl) dropped(ctx context.Context, op *v2alpha1.Operati
 		}
 	}
 	return true
+}
+
+// droppedByPool is whether the cluster of a pool that waited for op is gone, or waits for it no more.
+func (o *operationServiceImpl) droppedByPool(ctx context.Context, op *v2alpha1.Operation) bool {
+	sc := &v1beta1.SpokeCluster{}
+	if err := o.KubeClient.Get(ctx, types.NamespacedName{Namespace: op.Namespace, Name: op.Spec.Pool.Cluster}, sc); err != nil {
+		if !apierrors.IsNotFound(err) {
+			klog.Warningf("failed to read the cluster that waits for the operation %s: %s", op.Name, err.Error())
+		}
+		return apierrors.IsNotFound(err)
+	}
+	waits := clusterpool.WaitsFor(sc)
+	return waits == nil || waits.Operation != op.Name
 }
 
 // ActOnOperation asks KubeVela, as the person, to do what request says, and is the Operation as it then stands. KubeVela may

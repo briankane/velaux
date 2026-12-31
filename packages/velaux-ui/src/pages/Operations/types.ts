@@ -39,6 +39,9 @@ export interface OperationCause {
 
 export type TargetKind = 'Component' | 'Application' | 'Tenant' | 'Project' | 'Addon' | 'Cluster';
 
+// Point is where in a cluster's life its pool runs an Operation that it waits for.
+export type Point = 'join' | 'beforeUpdate' | 'afterUpdate' | 'beforeRemove';
+
 export type StepMode = 'StepByStep' | 'DAG';
 
 export interface TemplateStep {
@@ -134,6 +137,8 @@ export interface Operation {
     removal?: { uid: string; application?: { clusters?: string[] } };
     // upgrade is set where it upgrades its target, an addon, a Tenant or a cluster.
     upgrade?: { uid: string; from: string; to: string };
+    // pool is set where a cluster of a pool waits for it.
+    pool?: { name: string; cluster: string; when: Point };
   };
   status: {
     // phase is empty until KubeVela has taken the Operation up.
@@ -183,8 +188,8 @@ export interface Operation {
   may: OperationAction[];
   // approvalRefused is why the person may not give the approval it waits for.
   approvalRefused?: string;
-  // dropped is whether nothing waits for it any more: its application has moved on from the migration it did not finish, or its
-  // addon from the upgrade.
+  // dropped is whether nothing waits for it any more: its application has moved on from the migration it did not finish, its
+  // addon from the upgrade, or the cluster of a pool from the change that waited for it.
   dropped?: boolean;
   // targetAlias is what people call the Tenant it removes or upgrades.
   targetAlias?: string;

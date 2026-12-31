@@ -14,6 +14,7 @@ import { namespaceOf, poolLink } from './model';
 import { aliasError, SharedSelect, useChoices } from './parts';
 import { Group, nameError, nameHelp, reading } from './plane-parts';
 import { copied, fromForm, partsForm, poolVariables, setOnly, sizeFrom, sizeInto, toForm, unset } from './pool-edits';
+import { LifecycleOperations } from './pool-operations';
 import { SizeDialog, sizeError, SizeFields } from './pool-size';
 import { Template } from './pool-template';
 import { asPerson, BlueprintFields, LeaveWarning, may } from './setup';
@@ -311,6 +312,11 @@ const Page = ({ start, dispatch }: { start: Start; dispatch: any }) => {
         template={spec.template}
         choices={choices}
         onChange={(template) => setSpec({ ...spec, template })}
+      />
+      <LifecycleOperations
+        written={spec.operations || []}
+        labels={spec.template.labels}
+        onSave={async (operations) => setSpec({ ...spec, operations })}
       />
       {sizing && <SizeDialog spec={spec} mayDelete onSave={async (s) => setSpec(s)} onClose={() => setSizing(false)} />}
     </>
