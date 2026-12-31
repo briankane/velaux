@@ -2,9 +2,9 @@ import './browser';
 
 import { expect } from 'chai';
 
-import { appTabs } from '../../layout/Application/components/AppTabs';
 import {
   addLink,
+  appTabs,
   environmentViews,
   statusMode,
   tabRuns,
@@ -27,6 +27,23 @@ describe('configure tabs', () => {
     expect(tabsReadOnly({ name: 'addon-fluxcd', readOnly: true }, 'addon-fluxcd')).to.equal(true);
     expect(tabsReadOnly(undefined, 'shop')).to.equal(true);
     expect(tabsReadOnly({ name: 'other', readOnly: false }, 'shop')).to.equal(true, "another application's details");
+  });
+});
+
+describe('appTabs', () => {
+  it("gives the Application's triggers the first configure tab and VelaUX's webhooks their own", () => {
+    const tabs = appTabs('shop');
+    const byKey = (k: string) => tabs.find((t) => t.key === k);
+    expect(tabs.map((t) => t.key).slice(1, 6)).to.deep.equal([
+      'triggers',
+      'webhooks',
+      'sources',
+      'components',
+      'policies',
+    ]);
+    expect(byKey('triggers')?.to).to.equal('/applications/shop/config/triggers');
+    expect(byKey('webhooks')?.to).to.equal('/applications/shop/config/webhooks');
+    expect(byKey('webhooks')?.label).to.equal('Webhooks');
   });
 });
 

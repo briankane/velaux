@@ -16,75 +16,12 @@ import {
   phaseTone,
   summariseStatuses,
 } from '../../../../pages/ApplicationList/components/AppStatus/health';
-import { addLink, environmentViews, tabRuns, tabsReadOnly } from './add';
+import { addLink, appTabs, environmentViews, tabRuns, tabsReadOnly } from './add';
+import type { Tab } from './add';
 import { environmentSlots } from '../../../../components/EnvironmentSlot';
 import { PageTab, PageTabs } from '../../../../components/PageTabs';
 import { useCapabilities } from '../../../../utils/useCapabilities';
 import './index.less';
-
-// A tab may sit in a labelled group; one that can add has a + that opens its
-// add dialog.
-type Tab = {
-  key: string;
-  label: string;
-  to: string;
-  active: (path: string) => boolean;
-  group?: string;
-  canAdd?: boolean;
-};
-
-// appTabs are the application page's tabs, in the order a reader builds an
-// application up: what it reads, what it runs, its rules, what starts it, then
-// how it is delivered and where, then what is done to it once it runs.
-// operations is whether the cluster serves Operations at all.
-export function appTabs(appName: string, operations: boolean): Tab[] {
-  const base = `/applications/${appName}`;
-  const config = (section: string) => ({
-    to: `${base}/config/${section}`,
-    active: (path: string) => path.startsWith(`${base}/config/${section}`),
-    group: 'Configure',
-    canAdd: true,
-  });
-  return [
-    { key: 'overview', label: 'Overview', to: `${base}/config`, active: (path) => path === `${base}/config` },
-    { key: 'sources', label: 'Sources', ...config('sources') },
-    { key: 'components', label: 'Components', ...config('components') },
-    { key: 'policies', label: 'Policies', ...config('policies') },
-    { key: 'triggers', label: 'Triggers', ...config('triggers') },
-    {
-      key: 'workflows',
-      group: 'Deploy',
-      label: 'Workflows',
-      to: `${base}/workflows`,
-      active: (path) => path.startsWith(`${base}/workflows`),
-    },
-    {
-      key: 'environments',
-      group: 'Deploy',
-      label: 'Environments',
-      to: `${base}/environments`,
-      active: (path) => path.startsWith(`${base}/environments`) || path.startsWith(`${base}/envbinding`),
-    },
-    {
-      key: 'revisions',
-      group: 'Deploy',
-      label: 'Revisions',
-      to: `${base}/revisions`,
-      active: (path) => path.startsWith(`${base}/revisions`),
-    },
-    ...(operations
-      ? [
-          {
-            key: 'operations',
-            group: 'Operate',
-            label: 'Operations',
-            to: `${base}/operations`,
-            active: (path: string) => path.startsWith(`${base}/operations`),
-          },
-        ]
-      : []),
-  ];
-}
 
 // AppTabsView is the application page's one row of tabs. Tabs that share a
 // group sit together under its label; those that can add have a + unless the

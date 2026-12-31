@@ -73,4 +73,6 @@ export interface ControllerCapabilities {
   operations?: boolean;
   // clusterInfrastructure is whether it sets clusters up from blueprints. Undefined is not known yet.
   clusterInfrastructure?: boolean;
+  // applicationTriggers is whether it runs an Application's spec.triggers.
+  applicationTriggers: boolean;
 }

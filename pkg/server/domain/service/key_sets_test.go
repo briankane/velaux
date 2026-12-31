@@ -66,6 +66,8 @@ func TestKeyPermissionsAreBuiltInSets(t *testing.T) {
 		{"applications-read", app + "/policy:p", "detail", true},
 		{"applications-read", app + "/revision:v1", "detail", true},
 		{"applications-read", app + "/source:s", "list", true},
+		{"applications-read", app + "/appTrigger:on-rotate", "detail", true},
+		{"applications-read", app + "/appTrigger:on-rotate", "update", false},
 		{"applications-read", app + "/trigger:*", "list", true},
 		{"applications-read", app + "/workflow:wf/record:r1", "detail", true},
 		{"applications-read", app + "/workflow:wf/record:r1", "resume", false},
