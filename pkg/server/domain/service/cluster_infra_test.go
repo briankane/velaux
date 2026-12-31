@@ -201,6 +201,8 @@ type fleetHub struct {
 	calls []fleetCall
 	// fail answers a call with an error.
 	fail func(verb, kind string) error
+	// refuse is fail for who asks.
+	refuse func(fleetCall) error
 }
 
 func (h *fleetHub) see(ctx context.Context, verb string, o runtime.Object) error {
@@ -212,6 +214,11 @@ func (h *fleetHub) see(ctx context.Context, verb string, o runtime.Object) error
 	h.mu.Lock()
 	h.calls = append(h.calls, call)
 	h.mu.Unlock()
+	if h.refuse != nil {
+		if err := h.refuse(call); err != nil {
+			return err
+		}
+	}
 	if h.fail != nil {
 		return h.fail(verb, gvk.Kind)
 	}

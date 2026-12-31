@@ -7,6 +7,7 @@ import {
   countOf,
   isDuration,
   isQuantity,
+  keeping,
   resources,
   shortDuration,
   shrinks,
@@ -115,6 +116,7 @@ export const SizeFields = ({ of, full, onChange }: { of: Size; full?: boolean; o
 };
 
 const durationError = (v: string) => !isDuration(v) && 'A duration, such as 10m or 1h30m';
+const heldError = (v: string) => !!v.trim() && !/^\d+$/.test(v.trim()) && 'A number';
 const countError = (v: string) => countOf(v) === undefined && 'A number, or a percentage such as 25%';
 
 // SizeDialog is how many clusters a pool has, and how they are replaced and removed.
@@ -134,8 +136,10 @@ export const SizeDialog = (props: {
   const [replaces, setReplaces] = useState(!waits(spec));
   const [surge, setSurge] = useState(String(spec.updateStrategy?.maxSurge ?? 1));
   const [unavailable, setUnavailable] = useState(String(spec.updateStrategy?.maxUnavailable ?? 0));
+  const [deletesData, setDeletesData] = useState(!!spec.deleteData);
+  const [held, setHeld] = useState(String(spec.maxHeldReplicas ?? ''));
   const next: WrittenPool = {
-    ...sizeInto(spec, size, { scaleUpAfter: upAfter.trim(), scaleDownAfter: after.trim() }),
+    ...keeping(sizeInto(spec, size, { scaleUpAfter: upAfter.trim(), scaleDownAfter: after.trim() }), deletesData, held),
     drainTimeout: drain.trim(),
     updateStrategy: {
       ...spec.updateStrategy,
@@ -146,13 +150,18 @@ export const SizeDialog = (props: {
   };
   const wrong =
     sizeError(size) ||
-    ((size.auto && (durationError(upAfter) || durationError(after))) || durationError(drain) || countError(surge) || countError(unavailable)
+    ((size.auto && (durationError(upAfter) || durationError(after))) ||
+    durationError(drain) ||
+    countError(surge) ||
+    countError(unavailable) ||
+    heldError(held)
       ? 'Check the highlighted fields'
       : undefined);
   const smaller = !!now && !wrong && shrinks(spec, next, now.desired);
   const removed = now ? now.desired - (size.auto ? size.max : size.replicas) : 0;
   const replaced = now && waits(spec) && replaces ? now.outdated : 0;
-  const refused = (smaller || replaced > 0) && !mayDelete;
+  const refused = (smaller || replaced > 0 || (!!now && deletesData && !spec.deleteData)) && !mayDelete;
+  const data = t(deletesData ? 'Data on them will be lost.' : 'Those with data stay.');
   return (
     <EditDialog
       title="Size and Updates"
@@ -181,6 +190,20 @@ export const SizeDialog = (props: {
         help={t('Deleted after this, even with Applications on it')}
         onChange={setDrain}
       />
+      <TextField
+        label="Maximum Held Clusters"
+        value={held}
+        placeholder={t('No limit')}
+        error={heldError(held)}
+        help={t('Clusters kept because applications need them')}
+        onChange={setHeld}
+      />
+      <Field label="Clusters with Data" wide>
+        <Radio.Group value={deletesData ? 'delete' : 'keep'} onChange={(v) => setDeletesData(v === 'delete')}>
+          <Radio value="keep">{t('Keep')}</Radio>
+          <Radio value="delete">{t('Delete with Their Data')}</Radio>
+        </Radio.Group>
+      </Field>
       <GroupHead>Updates</GroupHead>
       <Field label="When the Template Changes" wide>
         <Radio.Group value={replaces ? 'replace' : 'wait'} onChange={(v) => setReplaces(v === 'replace')}>
@@ -218,13 +241,15 @@ export const SizeDialog = (props: {
       )}
       {!wrong && !refused && removed > 0 && (
         <div className="ci-wide op-notice tone-suspended">
-          {removed}{' '}
-          {t(removed === 1 ? 'cluster will be deleted with its data.' : 'clusters will be deleted with their data.')}
+          {removed === 1
+            ? t('1 cluster will be deleted.')
+            : say('{{count}} clusters will be deleted.', { count: removed })}{' '}
+          {data}
         </div>
       )}
       {!wrong && !refused && replaced > 0 && (
         <div className="ci-wide op-notice tone-suspended">
-          {say('Clusters to replace: {{count}}', { count: replaced })}
+          {say('Clusters to replace: {{count}}', { count: replaced })}. {data}
         </div>
       )}
     </EditDialog>

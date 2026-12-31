@@ -209,7 +209,7 @@ func TestDeleteProvisionedCluster(t *testing.T) {
 	h := aFleetHub(t, append(objs, placedOn("shop-prod", "cart", "serve", "busy", "over", "stays")...)...)
 	for name, want := range map[string]*bcode.Bcode{"member": bcode.ErrSpokeClusterNotDeletable, "joined": bcode.ErrSpokeClusterNotDeletable, "busy": bcode.ErrSpokeClusterOccupied,
 		"none": bcode.ErrSpokeClusterNotExist, "free": nil, "over": nil, "stays": nil} {
-		err := h.svc.DeleteProvisionedCluster(visiting("niamh"), name)
+		err := h.svc.DeleteProvisionedCluster(visiting("niamh"), name, false)
 		if want != nil {
 			isCode(t, want, err, name)
 			continue
@@ -218,4 +218,27 @@ func TestDeleteProvisionedCluster(t *testing.T) {
 		_, err = h.svc.spoke(visiting("niamh"), name)
 		isCode(t, bcode.ErrSpokeClusterNotExist, err, name)
 	}
+}
+
+func TestDataHoldsACluster(t *testing.T) {
+	made := func(name string, policy v1beta1.ProvisionDeletionPolicy) *v1beta1.SpokeCluster {
+		sc := spokeOn(name, "gpu", "gpu-v1.0.0")
+		sc.Spec.Mode, sc.Spec.Provision = v1beta1.SpokeClusterModeProvision, &v1beta1.SpokeClusterProvision{DeletionPolicy: policy}
+		return sc
+	}
+	h := aFleetHub(t, made("db", v1beta1.ProvisionDeletionPolicyDelete), made("stays", v1beta1.ProvisionDeletionPolicyOrphan), boundClaim("pg-1"))
+	h.refuse = claimsRefused
+	data := func(name string) []apisv1.ClusterData {
+		on, err := h.svc.ClusterData(visiting("niamh"), name)
+		require.NoError(t, err)
+		return on.Data
+	}
+	assert.Equal(t, []apisv1.ClusterData{{Cluster: "db", Claims: []string{"shop/pg-1"}}}, data("db"))
+	assert.Empty(t, data("stays"), "the cluster is kept, so its data is too")
+	var why *bcode.Bcode
+	require.ErrorAs(t, h.svc.DeleteProvisionedCluster(visiting("niamh"), "db", false), &why)
+	assert.Equal(t, bcode.ErrClusterHasData.BusinessCode, why.BusinessCode)
+	require.NoError(t, h.svc.DeleteProvisionedCluster(visiting("niamh"), "db", true))
+	_, err := h.svc.ClusterData(visiting("niamh"), "db")
+	isCode(t, bcode.ErrSpokeClusterNotExist, err)
 }

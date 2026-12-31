@@ -156,7 +156,18 @@ func (s *clusterInfraServiceImpl) keepsClusters(ctx context.Context, namespace, 
 	return nil
 }
 
-func (s *clusterInfraServiceImpl) DeleteClusterSetup(ctx context.Context, of ClusterSetupKind, namespace, name string) error {
+func (s *clusterInfraServiceImpl) DeleteClusterSetup(ctx context.Context, of ClusterSetupKind, namespace, name string, deleteData bool) error {
+	if of == ClusterSetupPool {
+		if deleteData {
+			if err := s.deletesData(ctx, namespace, name); err != nil {
+				return err
+			}
+		} else if on, err := s.ClusterPoolData(ctx, namespace, name); err != nil {
+			return err
+		} else if len(on.Data) > 0 {
+			return dataError(on.Data)
+		}
+	}
 	gone, err := kvfleet.Removing(ctx, s.KubeClient, of.kind(), namespace, name)
 	if err == nil {
 		err = gone.Remove(ctx, s.KubeClient)

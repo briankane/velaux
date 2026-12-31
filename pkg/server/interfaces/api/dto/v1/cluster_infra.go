@@ -619,7 +619,25 @@ type ClusterPoolSpec struct {
 	Autoscaling *ClusterPoolAutoscaling `json:"autoscaling,omitempty"`
 	// UpdateStrategy is how clusters made from another template are replaced.
 	UpdateStrategy *v1beta1.ClusterPoolUpdateStrategy `json:"updateStrategy,omitempty"`
-	Template       ClusterPoolTemplate                `json:"template"`
+	// DeleteData is that clusters are deleted though there is data on them. Those with data stay otherwise.
+	DeleteData bool `json:"deleteData,omitempty"`
+	// MaxHeldReplicas is how many clusters are kept at most for the least that applications need. There is no limit without it.
+	MaxHeldReplicas *int32              `json:"maxHeldReplicas,omitempty"`
+	Template        ClusterPoolTemplate `json:"template"`
+}
+
+// ClusterData is what is on a cluster that would be deleted with it.
+type ClusterData struct {
+	Cluster string `json:"cluster"`
+	// Claims are the volume claims, as <namespace>/<name>.
+	Claims []string `json:"claims,omitempty"`
+	// Unknown is why nobody can tell, which counts as there being data.
+	Unknown string `json:"unknown,omitempty"`
+}
+
+// ClusterDataResponse is what would be deleted with a cluster, or with those of a pool.
+type ClusterDataResponse struct {
+	Data []ClusterData `json:"data"`
 }
 
 // ClusterPoolAutoscaling is the fewest and most clusters of a pool that is sized by use.
@@ -793,6 +811,8 @@ type ClusterRolloutPreview struct {
 	HiddenLosses int `json:"hiddenLosses,omitempty"`
 	// LossesUnknown is that what Applications have on the clusters could not be read. KubeVela reads it as the rollout starts.
 	LossesUnknown bool `json:"lossesUnknown,omitempty"`
+	// Data is what is on the clusters that would be replaced and that stay until it is moved or deleted.
+	Data []ClusterData `json:"data,omitempty"`
 	// WaitsFor are the rollouts that have to finish before this one starts.
 	WaitsFor []ClusterRolloutPreviewAhead `json:"waitsFor,omitempty"`
 }
@@ -837,6 +857,8 @@ type ClusterRolloutPreviewChange struct {
 	What ClusterRolloutPreviewAction `json:"what"`
 	// Why says more of it, where there is more to say.
 	Why string `json:"why,omitempty"`
+	// DeletesData is that replaced clusters are deleted though there is data on them.
+	DeletesData bool `json:"deletesData,omitempty"`
 }
 
 // ClusterRolloutPreviewAction is what a rollout does with a cluster.

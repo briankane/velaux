@@ -546,6 +546,8 @@ export interface Pool {
     replicas?: number;
     autoscaling?: { minReplicas: number; maxReplicas: number; scaleDownAfter?: string };
     updateStrategy?: PoolUpdateStrategy;
+    deleteData?: boolean;
+    maxHeldReplicas?: number;
     template: { spec: FleetClusterSpec };
   };
   // blueprint is the version that a new cluster starts on, and revision its name.
@@ -589,6 +591,15 @@ export interface PreviewChange {
   from?: string;
   what: 'replaced' | 'updated' | 'skipped' | 'waiting' | 'failed';
   why?: string;
+  // deletesData is that replaced clusters are deleted though there is data on them.
+  deletesData?: boolean;
+}
+
+// ClusterData is what is on a cluster that would be deleted with it: volume claims, or why nobody can tell.
+export interface ClusterData {
+  cluster: string;
+  claims?: string[];
+  unknown?: string;
 }
 
 // PreviewLoss is an application that would lose planes it needs.
@@ -620,6 +631,8 @@ export interface RolloutPreview {
   losses?: PreviewLoss[];
   hiddenLosses?: number;
   lossesUnknown?: boolean;
+  // data is what is on the clusters that stay until it is moved or deleted.
+  data?: ClusterData[];
   waitsFor?: PreviewAhead[];
 }
 
@@ -737,6 +750,10 @@ export interface WrittenPool {
   };
   drainTimeout?: string;
   updateStrategy?: PoolUpdateStrategy;
+  // deleteData deletes clusters with the data on them, which stay otherwise.
+  deleteData?: boolean;
+  // maxHeldReplicas is how many clusters stay at most because applications need them. There is no limit without it.
+  maxHeldReplicas?: number;
   template: WrittenTemplate;
 }
 
