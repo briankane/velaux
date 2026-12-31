@@ -19,6 +19,7 @@ package sync
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	pkgutils "github.com/oam-dev/kubevela/pkg/utils"
 
@@ -28,6 +29,7 @@ import (
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/domain/service"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
 	v1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 
@@ -58,6 +60,9 @@ func StoreProject(ctx context.Context, project v1.CreateProjectRequest, ds datas
 	if !errors.Is(err, datastore.ErrRecordNotExist) {
 		// other database error, return it
 		return err
+	}
+	if _, ok := ds.(*tenancy.Store); ok {
+		return fmt.Errorf("namespace %s is in no project: vela access migrate puts it in one", project.Namespace)
 	}
 	if projectService == nil || userService == nil {
 		klog.Warning("project service or user service is nil, skip creating project")

@@ -15,6 +15,7 @@ import { Link } from 'dva/router';
 type Props = {
   list?: Target[];
   updateTargetList: () => void;
+  tenancy?: boolean;
   changeISEdit: (param: boolean, record: Target) => void;
 };
 
@@ -62,6 +63,16 @@ class TableList extends Component<Props> {
           }
         },
       },
+      ...(this.props.tenancy
+        ? [
+            {
+              key: 'environment',
+              title: <Translation>Environment</Translation>,
+              dataIndex: 'environment',
+              cell: (v: string) => <span>{v}</span>,
+            },
+          ]
+        : []),
       {
         key: 'clusterName/namespace',
         title: <Translation>Cluster/Namespace</Translation>,
@@ -88,6 +99,10 @@ class TableList extends Component<Props> {
         dataIndex: 'operation',
         width: '200px',
         cell: (v: string, i: number, record: Target) => {
+          // It comes from its environment or the Tenant, and is changed there.
+          if (record.fixed) {
+            return null;
+          }
           return (
             <div>
               <Permission request={{ resource: `target:${record.name}`, action: 'update' }} project={''}>

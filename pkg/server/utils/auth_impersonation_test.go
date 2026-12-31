@@ -206,3 +206,12 @@ func TestVelaUXsAdminIsNotImpersonatedWithImpersonationOff(t *testing.T) {
 	_, ok := request.UserFrom(ContextWithUserInfo(AsVelaUXAdmin(context.Background())))
 	assert.False(t, ok, "without impersonation every call is the ServiceAccount's")
 }
+
+func TestAProjectCallUnderTenancyIsMadeAsTheUserAndTheirOwnGroups(t *testing.T) {
+	gapGates(t, "EnableImpersonation=true")
+	ctx := WithOwnGroups(WithProject(WithUsername(context.Background(), "alice"), "shop"), []string{"shop-devs"})
+	u, ok := request.UserFrom(ContextWithUserInfo(ctx))
+	require.True(t, ok)
+	assert.Equal(t, "alice", u.GetName())
+	assert.Equal(t, []string{"shop-devs", "system:authenticated"}, u.GetGroups(), "the Tenant's grants apply, not VelaUX's project group")
+}

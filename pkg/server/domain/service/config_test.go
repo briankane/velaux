@@ -180,7 +180,7 @@ var _ = Describe("Test config service", func() {
 		Expect(factory.CreateOrUpdateConfigTemplate(context.Background(), types.DefaultKubeVelaNS, tem)).To(BeNil())
 	})
 	It("Test detail the template", func() {
-		detail, err := configService.GetTemplate(context.TODO(), config.NamespacedName{Name: "alibaba-provider"})
+		detail, err := configService.GetTemplate(context.TODO(), NoProject, config.NamespacedName{Name: "alibaba-provider"})
 		Expect(err).To(BeNil())
 		Expect(len(detail.UISchema)).To(Equal(4))
 	})

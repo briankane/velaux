@@ -49,8 +49,10 @@ func setKubeConfig(conf *rest.Config) (err error) {
 		}
 	}
 	kubeConfig = conf
+	base := rest.CopyConfig(conf)
 	kubeConfig.Wrap(auth.NewImpersonatingRoundTripper)
 	kubeConfig.Wrap(collectWarnings)
+	kubeConfig.Wrap(withSessions(base))
 	return nil
 }
 

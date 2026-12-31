@@ -10,6 +10,7 @@ import type {
   UpdateTriggerRequest,
   CreateTriggerRequest,
   ExpressionStep,
+  LeavingComponent,
 } from '@velaux/data';
 import { scopeParams } from '../components/WorkflowStudio/step-scope';
 import { getDomain } from '../utils/common';
@@ -147,6 +148,19 @@ export function getApplicationEnvbinding(params: { appName: string }) {
 export function deleteApplicationEnvbinding(params: { appName: string; envName: string; keepWorkflow?: boolean }) {
   const query = params.keepWorkflow ? '?keepWorkflow=true' : '';
   return rdelete(`${url}/${params.appName}/envs/${params.envName}${query}`, {}).then((res) => res);
+}
+
+// listLeavingComponents are the components that deploying with workflowName takes out of a cluster, or recycling the
+// application where none is named.
+export function listLeavingComponents(params: {
+  appName: string;
+  envName: string;
+  workflowName?: string;
+}): Promise<{ components: LeavingComponent[] }> {
+  return get(`${url}/${params.appName}/envs/${params.envName}/leaving`, {
+    params: { workflowName: params.workflowName },
+    customError: true,
+  }).then((res) => ({ components: res?.components || [] }));
 }
 
 export function recycleApplicationEnvbinding(params: { appName: string; envName: string }) {

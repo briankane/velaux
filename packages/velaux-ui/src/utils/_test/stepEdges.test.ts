@@ -15,6 +15,15 @@ describe('runMode', () => {
 });
 
 describe('stepEdges', () => {
+  it('joins a loop to the step whose output it goes over', () => {
+    const spec = [
+      { name: 'list', outputs: [{ name: 'dbs' }] },
+      { name: 'other' },
+      { name: 'save', forEach: { from: 'dbs' } },
+    ];
+    expect(pairs(stepEdges(names('list', 'other', 'save'), spec, 'DAG'))).to.deep.equal(['list>save']);
+  });
+
   it('chains steps in StepByStep mode', () => {
     expect(pairs(stepEdges(names('a', 'b', 'c'), [], 'StepByStep'))).to.deep.equal(['a>b', 'b>c']);
   });

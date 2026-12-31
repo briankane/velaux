@@ -19,6 +19,7 @@ import {
 import { addLink, environmentViews, tabRuns, tabsReadOnly } from './add';
 import { environmentSlots } from '../../../../components/EnvironmentSlot';
 import { PageTab, PageTabs } from '../../../../components/PageTabs';
+import { useCapabilities } from '../../../../utils/useCapabilities';
 import './index.less';
 
 // A tab may sit in a labelled group; one that can add has a + that opens its
@@ -34,8 +35,9 @@ type Tab = {
 
 // appTabs are the application page's tabs, in the order a reader builds an
 // application up: what it reads, what it runs, its rules, what starts it, then
-// how it is delivered and where.
-export function appTabs(appName: string): Tab[] {
+// how it is delivered and where, then what is done to it once it runs.
+// operations is whether the cluster serves Operations at all.
+export function appTabs(appName: string, operations: boolean): Tab[] {
   const base = `/applications/${appName}`;
   const config = (section: string) => ({
     to: `${base}/config/${section}`,
@@ -70,6 +72,17 @@ export function appTabs(appName: string): Tab[] {
       to: `${base}/revisions`,
       active: (path) => path.startsWith(`${base}/revisions`),
     },
+    ...(operations
+      ? [
+          {
+            key: 'operations',
+            group: 'Operate',
+            label: 'Operations',
+            to: `${base}/operations`,
+            active: (path: string) => path.startsWith(`${base}/operations`),
+          },
+        ]
+      : []),
   ];
 }
 
@@ -77,6 +90,7 @@ export function appTabs(appName: string): Tab[] {
 // group sit together under its label; those that can add have a + unless the
 // application is read-only.
 const AppTabsView = (props: { appName: string; currentPath: string; readOnly: boolean }) => {
+  const capabilities = useCapabilities();
   const tab = (t: Tab) => <PageTab key={t.key} label={t.label} to={t.to} active={t.active(props.currentPath)} />;
   const withAdd = (t: Tab) =>
     t.canAdd && !props.readOnly ? (
@@ -96,7 +110,7 @@ const AppTabsView = (props: { appName: string; currentPath: string; readOnly: bo
     );
   return (
     <PageTabs>
-      {tabRuns(appTabs(props.appName)).map((run) =>
+      {tabRuns(appTabs(props.appName, !!capabilities.operations)).map((run) =>
         run.group ? (
           <div key={run.group} className="app-tab-group" role="group" aria-label={i18n.t(run.group).toString()}>
             <span className="app-tab-group-label">

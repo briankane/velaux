@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"k8s.io/klog/v2"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/apis/types"
@@ -29,6 +30,7 @@ import (
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
 )
 
 type cached struct {
@@ -37,6 +39,8 @@ type cached struct {
 	// addon is the addon the record was synced as belonging to, empty for a
 	// user's application.
 	addon string
+	// project is the one the record is in.
+	project string
 }
 
 // initCache will initialize the cache
@@ -69,7 +73,7 @@ func (c *CR2UX) initCache(ctx context.Context) error {
 		}
 
 		// we should check targets if we synced from app status
-		c.syncCache(key, revision, 0, app.Labels[model.LabelSyncAddon])
+		c.syncCache(key, revision, 0, app.Labels[model.LabelSyncAddon], app.Project)
 	}
 	return nil
 }
@@ -118,7 +122,48 @@ func (c *CR2UX) shouldSyncMetaFromCLI(ctx context.Context, targetApp *v1beta1.Ap
 	return true
 }
 
-func (c *CR2UX) syncCache(key string, revision string, targets int64, addon string) {
+func (c *CR2UX) syncCache(key string, revision string, targets int64, addon, project string) {
 	// update cache
-	c.cache.Store(key, &cached{revision: revision, targets: targets, addon: addon})
+	c.cache.Store(key, &cached{revision: revision, targets: targets, addon: addon, project: project})
+}
+
+// errInNoProject is an Application whose namespace no project holds, on a hub with Tenants. It is synced once one does.
+var errInNoProject = errors.New("the application's namespace is in no project")
+
+// placed is the Application to sync, on a hub with Tenants: nil where another copy of it is waiting for a project,
+// or it has gone, and errInNoProject where it is itself to wait.
+func (c *CR2UX) placed(ctx context.Context, app *v1beta1.Application) (*v1beta1.Application, error) {
+	ts, ok := c.ds.(*tenancy.Store)
+	if !ok {
+		return app, nil
+	}
+	project, err := ts.ProjectIn(ctx, app.Namespace)
+	if err != nil {
+		return nil, err
+	}
+	key := formatAppComposedName(app.Name, app.Namespace)
+	if project != nil {
+		if v, ok := c.cache.Load(key); ok && v.(*cached).project != project.Name {
+			c.cache.Delete(key)
+		}
+		if _, waited := c.waiting.LoadAndDelete(key); !waited {
+			return app, nil
+		}
+		now := &v1beta1.Application{}
+		if err := c.cli.Get(ctx, client.ObjectKeyFromObject(app), now); err != nil {
+			return nil, client.IgnoreNotFound(err)
+		}
+		return now, nil
+	}
+	c.cache.Delete(key)
+	if rec, _, err := c.getApp(ctx, app.Name, app.Namespace); err == nil && rec.Project != "" {
+		rec.Project = ""
+		if err := c.ds.Put(ctx, rec); err != nil {
+			return nil, err
+		}
+	}
+	if at, waiting := c.waiting.LoadOrStore(key, app); waiting && at != app {
+		return nil, nil
+	}
+	return nil, errInNoProject
 }

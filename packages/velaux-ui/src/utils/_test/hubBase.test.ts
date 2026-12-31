@@ -173,7 +173,12 @@ describe('pageMode', () => {
 
   it("opens a menu's All Hubs page at the portal root, even where its hub route would match it", () => {
     const unanchored = [
-      { workspace: 'continuous-delivery', to: '/applications', relatedRoute: ['/applications'], allHubs: '/all/applications' },
+      {
+        workspace: 'continuous-delivery',
+        to: '/applications',
+        relatedRoute: ['/applications'],
+        allHubs: '/all/applications',
+      },
       { workspace: 'extension', to: '/definitions', relatedRoute: ['/definitions'], allHubs: '/all/definitions' },
     ];
     assert.equal(pageMode(unanchored, '/all/applications', true), 'ok');

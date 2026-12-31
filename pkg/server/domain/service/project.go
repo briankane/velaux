@@ -37,6 +37,7 @@ import (
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	apiutils "github.com/kubevela/velaux/pkg/server/utils"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
@@ -82,6 +83,9 @@ func (p *projectServiceImpl) GetProject(ctx context.Context, projectName string)
 			return nil, bcode.ErrProjectIsNotExist
 		}
 		return nil, err
+	}
+	if onTenants(p.Store) {
+		return project, nil
 	}
 	// A project's namespace is remade by VelaUX itself when it has gone.
 	asVelaUX := apiutils.AsVelaUXAdmin(ctx)
@@ -181,6 +185,9 @@ func (p *projectServiceImpl) DeleteProject(ctx context.Context, name string) err
 	if count > 0 {
 		return bcode.ErrProjectDenyDeleteByApplication
 	}
+	if onTenants(p.Store) {
+		return p.deleteTenantProject(ctx, name)
+	}
 
 	count, err = p.Store.Count(ctx, &model.Target{Project: name}, nil)
 	if err != nil {
@@ -229,6 +236,33 @@ func (p *projectServiceImpl) DeleteProject(ctx context.Context, name string) err
 	}
 
 	return managePrivilegesForProject(ctx, p.K8sClient, project, true)
+}
+
+// deleteTenantProject deletes a project held on a Tenant: its envs, targets and members are on its Project, and go with
+// it. What VelaUX keeps for it goes after, once the hub has allowed that.
+func (p *projectServiceImpl) deleteTenantProject(ctx context.Context, name string) error {
+	if err := p.Store.Delete(ctx, &model.Project{Name: name}); err != nil {
+		return err
+	}
+	for _, q := range []datastore.Entity{&model.Role{Project: name}, &model.Permission{Project: name}} {
+		es, err := p.Store.List(ctx, q, nil)
+		if err != nil {
+			return err
+		}
+		for _, e := range es {
+			if err := p.Store.Delete(ctx, e); err != nil && !errors.Is(err, datastore.ErrRecordNotExist) {
+				return err
+			}
+		}
+	}
+	return deleteProjectDistributions(ctx, p.K8sClient, name)
+}
+
+// onTenants reports whether projects are held on Tenants. The Tenant controller then makes their namespaces and grants
+// their people access, on every cluster, so VelaUX does neither.
+func onTenants(ds datastore.DataStore) bool {
+	_, ok := ds.(*tenancy.Store)
+	return ok
 }
 
 // Init logs the access deleted projects left behind, so an admin can find it without opening VelaUX.
@@ -336,11 +370,24 @@ func (p *projectServiceImpl) CreateProject(ctx context.Context, req apisv1.Creat
 	}
 
 	namespace := req.Namespace
+	if onTenants(p.Store) {
+		ctx = tenancy.WithTenant(ctx, req.Tenant)
+		newProject := &model.Project{Name: req.Name, Description: req.Description, Alias: req.Alias, Owner: owner, Namespace: namespace}
+		if err := p.Store.Add(ctx, newProject); errors.Is(err, datastore.ErrRecordExist) {
+			return nil, bcode.ErrProjectIsExist
+		} else if err != nil {
+			return nil, err
+		}
+		if err := p.RbacService.SyncDefaultRoleAndUsersForProject(ctx, newProject); err != nil {
+			klog.Errorf("fail to sync the default role and users for the project: %s", err.Error())
+		}
+		return ConvertProjectModel2Base(newProject, user), nil
+	}
 	if namespace == "" {
 		namespace = req.Name
 	}
 	createCtx := apiutils.AsVelaUXAdmin(ctx)
-	if err := utils.CreateNamespace(apiutils.AsVelaUXAdmin(createCtx), p.K8sClient, namespace); err != nil && !apierrors.IsAlreadyExists(err) {
+	if err := utils.CreateNamespace(createCtx, p.K8sClient, namespace); err != nil && !apierrors.IsAlreadyExists(err) {
 		return nil, bcode.ErrProjectNamespaceFail
 	}
 	newProject := &model.Project{
@@ -410,6 +457,9 @@ func (p *projectServiceImpl) UpdateProject(ctx context.Context, projectName stri
 	err = p.Store.Put(ctx, project)
 	if err != nil {
 		return nil, err
+	}
+	if onTenants(p.Store) {
+		return ConvertProjectModel2Base(project, user), nil
 	}
 	if err := managePrivilegesForProject(ctx, p.K8sClient, project, false); err != nil {
 		return nil, err
@@ -580,6 +630,9 @@ func ConvertProjectModel2Base(project *model.Project, owner *model.User) *apisv1
 		UpdateTime:  project.UpdateTime,
 		Owner:       apisv1.NameAlias{Name: project.Owner},
 		Namespace:   project.GetNamespace(),
+	}
+	if project.Tenant != "" {
+		base.Tenant = &apisv1.NameAlias{Name: project.Tenant, Alias: project.TenantAlias}
 	}
 	if owner != nil && owner.Name == project.Owner {
 		base.Owner = apisv1.NameAlias{Name: owner.Name, Alias: owner.Alias}

@@ -26,11 +26,19 @@ describe('nextMove', () => {
   });
 
   it('promotes a deployed release to the next step', () => {
-    expect(nextMove(release({ state: 'deployed', step: 0 }))).to.deep.include({ move: 'promote', label: 'Promote to prod', step: 1 });
+    expect(nextMove(release({ state: 'deployed', step: 0 }))).to.deep.include({
+      move: 'promote',
+      label: 'Promote to prod',
+      step: 1,
+    });
   });
 
   it('retries the step a release failed on', () => {
-    expect(nextMove(release({ state: 'failed', step: 1 }))).to.deep.include({ move: 'promote', label: 'Retry prod', step: 1 });
+    expect(nextMove(release({ state: 'failed', step: 1 }))).to.deep.include({
+      move: 'promote',
+      label: 'Retry prod',
+      step: 1,
+    });
   });
 
   it('offers nothing once done or stopped', () => {

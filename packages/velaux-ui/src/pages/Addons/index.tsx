@@ -31,6 +31,7 @@ type Props = {
   registryList: [];
   addonListMessage: string;
   enabledAddons?: AddonBaseStatus[];
+  removingAddons?: AddonBaseStatus[];
 };
 
 type State = {
@@ -113,6 +114,7 @@ class Addons extends React.Component<Props, State> {
   };
   closeAddonDetail = () => {
     this.setState({ showAddonDetail: false, addonName: '' });
+    this.getEnabledAddon();
   };
 
   onShowAddon = (addonName: string) => {
@@ -135,6 +137,7 @@ class Addons extends React.Component<Props, State> {
       loading,
       addonListMessage,
       enabledAddons,
+      removingAddons,
       plugin,
     } = this.props;
 
@@ -192,6 +195,7 @@ class Addons extends React.Component<Props, State> {
                 addonLists={addonsList}
                 selectTags={selectTags}
                 enabledAddons={enabledAddons}
+                removingAddons={removingAddons}
                 clickAddon={this.openAddonDetail}
               />
             </Loading>

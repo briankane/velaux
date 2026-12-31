@@ -117,7 +117,7 @@ class QuickSearch extends React.Component<Props, State> {
   open = () => {
     this.setState({ open: true, query: '', active: 0 }, () => this.input.current?.focus());
     const project = this.project();
-    if (this.loaded !== project) {
+    if (this.props.userInfo && this.loaded !== project) {
       this.loaded = project;
       this.setState({ items: [] });
       this.load();
@@ -145,6 +145,7 @@ class QuickSearch extends React.Component<Props, State> {
       );
     });
     this.add(pages);
+    const may = (type: string) => checkPermission({ resource: `${type}:*`, action: 'list' }, '', userInfo);
     getApplicationList({}).then((res: any) =>
       this.add(
         (res?.applications || []).map((a: any) => ({
@@ -155,16 +156,18 @@ class QuickSearch extends React.Component<Props, State> {
         }))
       )
     );
-    getProjectList({}).then((res: any) =>
-      this.add(
-        (res?.projects || []).map((p: any) => ({
-          group: 'Projects',
-          label: p.name,
-          detail: p.alias,
-          to: `/projects/${p.name}/summary`,
-        }))
-      )
-    );
+    if (may('project')) {
+      getProjectList({}).then((res: any) =>
+        this.add(
+          (res?.projects || []).map((p: any) => ({
+            group: 'Projects',
+            label: p.name,
+            detail: p.alias,
+            to: `/projects/${p.name}/summary`,
+          }))
+        )
+      );
+    }
     getEnvs({}).then((res: any) =>
       this.add(
         (res?.envs || []).map((e: any) => ({
@@ -175,11 +178,13 @@ class QuickSearch extends React.Component<Props, State> {
         }))
       )
     );
-    getTarget({}).then((res: any) =>
-      this.add(
-        (res?.targets || []).map((t: any) => ({ group: 'Targets', label: t.name, detail: t.alias, to: '/targets' }))
-      )
-    );
+    if (may('target')) {
+      getTarget({}).then((res: any) =>
+        this.add(
+          (res?.targets || []).map((t: any) => ({ group: 'Targets', label: t.name, detail: t.alias, to: '/targets' }))
+        )
+      );
+    }
     const project = this.project();
     const definitions = project
       ? { resource: `project:${project}/definition:*`, action: 'list' }
@@ -198,16 +203,19 @@ class QuickSearch extends React.Component<Props, State> {
         )
       );
     }
-    listTemplates().then((res: any) =>
-      this.add(
-        (res?.templates || []).map((t: any) => ({
-          group: 'Configs',
-          label: t.name,
-          detail: t.alias,
-          to: `/configs/${t.name}/config`,
-        }))
-      )
-    );
+    const configs = project ? `project:${project}/config:*` : 'config:*';
+    if (checkPermission({ resource: configs, action: 'list' }, project, userInfo)) {
+      listTemplates(project || undefined).then((res: any) =>
+        this.add(
+          (res?.templates || []).map((t: any) => ({
+            group: 'Configs',
+            label: t.name,
+            detail: t.alias,
+            to: `/configs/${t.name}/config`,
+          }))
+        )
+      );
+    }
   };
 
   go = (item?: SearchItem) => {
@@ -308,4 +316,4 @@ class QuickSearch extends React.Component<Props, State> {
   }
 }
 
-export default connect((store: any) => ({ currentProject: store.currentProject }))(QuickSearch);
+export default connect((store: any) => ({ currentProject: store.currentProject, userInfo: store.user.userInfo }))(QuickSearch);

@@ -58,3 +58,15 @@ var ErrSharedWorkflowUnreachable = NewBcode(400, 20013, "the shared workflow is 
 // ErrWorkflowNotTerminable the workflow has no run that has not finished, so
 // there is nothing to terminate
 var ErrWorkflowNotTerminable = NewBcode(400, 20014, "the workflow has no unfinished run to terminate")
+
+// ErrWorkflowControlFailed the Operation that was to change the workflow for
+// somebody who may not write the Application's status did not succeed
+var ErrWorkflowControlFailed = NewBcode(400, 20015, "the Operation that was to do this did not succeed")
+
+// ErrWorkflowControlUnfinished the Operation changing the workflow is started
+// and has yet to finish
+var ErrWorkflowControlUnfinished = NewBcode(409, 20016, "the Operation doing this has not finished yet")
+
+// ErrWorkflowControlNotPermitted neither the person nor an Operation they may
+// run can change the workflow
+var ErrWorkflowControlNotPermitted = NewBcode(403, 20017, "you may not change this workflow")

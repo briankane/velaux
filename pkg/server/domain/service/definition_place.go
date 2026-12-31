@@ -18,6 +18,7 @@ package service
 
 import (
 	"context"
+	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -72,13 +73,14 @@ func (d *definitionServiceImpl) systemPlace() definitionPlace {
 	return definitionPlace{namespace: types.DefaultKubeVelaNS, read: d.ServerKubeClient, write: d.KubeClient}
 }
 
-// placeOf is where the definition kind/name of the request's scope is.
+// placeOf is where the definition kind/name of the request's scope is. A global one the request's project may not use
+// is not found, as one that does not exist is.
 func (d *definitionServiceImpl) placeOf(ctx context.Context, kind, name string) (definitionPlace, error) {
 	global := d.systemPlace()
 	scope := definitionScopeFrom(ctx)
 	switch scope.Scope {
 	case definitionScopeGlobal:
-		return global, nil
+		return global, d.toldOf(ctx, scope.Project, kind, name)
 	case definitionScopeProject, "":
 	default:
 		return definitionPlace{}, bcode.ErrDefinitionScope
@@ -107,7 +109,22 @@ func (d *definitionServiceImpl) placeOf(ctx context.Context, kind, name string) 
 	if !apierrors.IsNotFound(err) {
 		return definitionPlace{}, err
 	}
-	return global, nil
+	return global, d.toldOf(ctx, scope.Project, kind, name)
+}
+
+// toldOf refuses, as not found, a global definition the project may not use. No project is the hub's own request.
+func (d *definitionServiceImpl) toldOf(ctx context.Context, project, kind, name string) error {
+	if project == "" {
+		return nil
+	}
+	may, err := projectMayUse(ctx, d.Store, d.ServerKubeClient, project, strings.ToLower(strings.TrimSuffix(kind, "Definition")))
+	if err != nil {
+		return err
+	}
+	if may != nil && !may(types.DefaultKubeVelaNS, name) {
+		return bcode.ErrDefinitionNotFound
+	}
+	return nil
 }
 
 // withProjectDefinitions is the definitions a project can use: its own, then

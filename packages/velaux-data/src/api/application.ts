@@ -203,6 +203,54 @@ export interface ApplicationStatus {
   changedOutsideVelaux?: boolean;
   // redirects are the types the Application names that KubeVela renders with the definition replacing them.
   redirects?: TypeRedirect[];
+  // removal is how its removal stands, once somebody has recycled it.
+  removal?: ApplicationRemoval;
+  // removalHook is what would run before it is recycled. It is told of one environment at a time.
+  removalHook?: ApplicationRemovalHook;
+  // leaving are the components a cluster still has only because an Operation has yet to let them go.
+  leaving?: ComponentLeaving[];
+}
+
+// ComponentLeaving is a component that is in a cluster until an Operation lets it go.
+export interface ComponentLeaving {
+  component: string;
+  type: string;
+  cluster: string;
+  namespace?: string;
+  operation?: string;
+  state: 'Waiting' | 'Failed' | 'Refused';
+  // message is what it waits for.
+  message?: string;
+}
+
+// LeavingComponent is a component that a deployment, or a recycling, would take out of a cluster.
+export interface LeavingComponent {
+  component: string;
+  type: string;
+  cluster: string;
+  // namespace is the one it leaves, where it stays in another of the cluster.
+  namespace?: string;
+  // template is the OperationTemplate that runs before it goes, and step the one in which it does.
+  template?: string;
+  step?: string;
+  // refused is why KubeVela can't tell which template to run, which has it wait where it is.
+  refused?: string;
+}
+
+// ApplicationRemoval is how the removal of an application somebody recycled stands. Until it is Going, all it runs is there.
+export interface ApplicationRemoval {
+  state: 'Going' | 'Waiting' | 'Running' | 'Failed';
+  deleted: string;
+  // reason is what it waits for, where that is no Operation.
+  reason?: string;
+  operation?: string;
+  canOpen?: boolean;
+}
+
+// ApplicationRemovalHook is the OperationTemplate that runs before an application is removed, and the step in which it goes.
+export interface ApplicationRemovalHook {
+  template: string;
+  step: string;
 }
 
 // TypeRedirect is a type an Application names that KubeVela redirected to the definition declaring it replaces it.
@@ -300,6 +348,15 @@ export interface ComponentStatus {
     apiVersion: string;
     kind: string;
   };
+  migration?: ComponentMigration;
+}
+
+// ComponentMigration is a component's change from one type to another, and the Operation it goes through.
+export interface ComponentMigration {
+  state: 'Migrating' | 'MigrationFailed';
+  operation: string;
+  from: string;
+  to: string;
 }
 
 export interface Condition {

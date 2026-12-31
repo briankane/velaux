@@ -492,11 +492,22 @@ func timeOf(t time.Time) string {
 	return t.Format(time.RFC3339)
 }
 
-// Definitions are read as VelaUX: they are global, as the catalogue of types
-// every project picks from.
+// Definitions are the global ones the project may use, read as VelaUX.
 func (s *projectSource) Definitions(ctx context.Context) ([]report.Definition, error) {
 	defs := map[string]*report.Definition{}
+	may := map[string]func(home, name string) bool{}
+	for _, kind := range []string{componentKind, traitKind} {
+		told, err := projectMayUse(ctx, s.r.Store, s.r.ServerKubeClient, s.project, kind)
+		if err != nil {
+			return nil, err
+		}
+		may[kind] = told
+	}
+	// add is nil for one the project may not use.
 	add := func(kind, name string) *report.Definition {
+		if told := may[kind]; told != nil && !told(types.DefaultKubeVelaNS, name) {
+			return nil
+		}
 		key := kind + "/" + name
 		if defs[key] == nil {
 			defs[key] = &report.Definition{Name: name, Kind: kind, Versions: []string{}}
@@ -534,6 +545,9 @@ func (s *projectSource) Definitions(ctx context.Context) ([]report.Definition, e
 		}
 		name := revisionOf(rev)
 		d := add(kind, name)
+		if d == nil {
+			continue
+		}
 		version := strings.TrimPrefix(rev.Name, name+"-")
 		if d.Latest == "" {
 			d.Latest = version

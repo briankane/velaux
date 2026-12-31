@@ -19,11 +19,16 @@ package service
 import (
 	"context"
 	"fmt"
+	"strconv"
 
 	"github.com/Masterminds/semver/v3"
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
 	"github.com/oam-dev/kubevela/apis/types"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/kubevela/velaux/pkg/server/infrastructure/kubevelagates"
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
@@ -36,15 +41,21 @@ var reconciliationSince = semver.MustParse("v1.11.0")
 // and finds a workflowRef in the system namespace.
 var workflowsSince = semver.MustParse("v1.12.0-alpha.1")
 
+// operationsGate is the KubeVela feature gate that has its controller run
+// Operations.
+const operationsGate = "EnableOperations"
+
 // controllerCapabilities is what the cluster's vela-core can do, read from its
 // version the way an addon's system requirements are. A version that cannot
 // be read, such as a branch build, an image by digest or a development chart's
-// 0.1.0, is assumed to have every capability.
+// 0.1.0, is assumed to have every capability but Operations, which it has to
+// report.
 func controllerCapabilities(ctx context.Context, cli client.Client) apisv1.ControllerCapabilities {
 	caps := apisv1.ControllerCapabilities{ReconcileInterval: true, WorkflowRestart: true, WorkflowLoops: true, GlobalSharedWorkflows: true}
 	if cli == nil {
 		return caps
 	}
+	caps.Operations = runsOperations(ctx, cli)
 	caps.VelaCoreVersion = cachedKubeVelaVersion(ctx, cli, types.DefaultKubeVelaNS)
 	v := readableVersion(caps.VelaCoreVersion)
 	if v == nil {
@@ -55,6 +66,21 @@ func controllerCapabilities(ctx context.Context, cli client.Client) apisv1.Contr
 	caps.WorkflowLoops = !v.LessThan(workflowsSince)
 	caps.GlobalSharedWorkflows = caps.WorkflowLoops
 	return caps
+}
+
+// runsOperations is whether the controller says its Operations gate is on and
+// the API server has their API. The CRDs are installed whether or not the gate
+// is on, so a controller that publishes no gates counts as off.
+func runsOperations(ctx context.Context, cli client.Client) bool {
+	gates := &corev1.ConfigMap{}
+	if err := cli.Get(ctx, client.ObjectKey{Namespace: types.DefaultKubeVelaNS, Name: kubevelagates.ConfigMapName}, gates); err != nil {
+		return false
+	}
+	if on, err := strconv.ParseBool(gates.Data[operationsGate]); err != nil || !on {
+		return false
+	}
+	_, err := cli.RESTMapper().RESTMapping(schema.GroupKind{Group: v2alpha1.Group, Kind: "Operation"}, v2alpha1.Version)
+	return err == nil
 }
 
 // needsReconciliation refuses a reconciliation setting the controller would

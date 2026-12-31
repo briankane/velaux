@@ -8,6 +8,7 @@ export default {
     registryList: [],
     addonListMessage: '',
     enabledAddons: [],
+    removingAddons: [],
   },
   reducers: {
     updateAddonsList(state, {type, payload}) {
@@ -27,6 +28,7 @@ export default {
       return {
         ...state,
         enabledAddons: payload.enabledAddons || [],
+        removingAddons: payload.removingAddons || [],
       };
     },
   },

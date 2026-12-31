@@ -110,8 +110,7 @@ export interface PluginService {
 
 /** @internal */
 export class PluginWrapper implements PluginService {
-  constructor() {
-  }
+  constructor() {}
 
   listAppPagePlugins(): Promise<PluginMeta[]> {
     return getBackendSrv()
@@ -147,8 +146,6 @@ export class PluginWrapper implements PluginService {
 /**
  * @private
  */
-let
-  pluginService: PluginService = new PluginWrapper();
+let pluginService: PluginService = new PluginWrapper();
 
-export const
-  getPluginSrv = (): PluginService => pluginService;
+export const getPluginSrv = (): PluginService => pluginService;

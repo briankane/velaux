@@ -41,9 +41,11 @@ export function nodeKey(resource: ResourceTreeNode, sep = '-') {
 }
 
 export const ShowResource = (props: ResourceProps) => {
-  const [resource, setResource] = React.useState<ResourceObject>();
+  // null once it was asked for and could not be read.
+  const [resource, setResource] = React.useState<ResourceObject | null>();
 
   React.useEffect(() => {
+    setResource(undefined);
     loadResource(props.resource, props.project, setResource);
   }, [props.resource, props.project]);
   const containerId = uuid();
@@ -62,7 +64,7 @@ export const ShowResource = (props: ResourceProps) => {
           </div>
         </If>
         <If condition={!resource}>
-          <Empty message="Loading the resource" />
+          <Empty message={resource === null ? 'The resource could not be read' : 'Loading the resource'} />
         </If>
       </DrawerWithFooter>
     </React.Fragment>

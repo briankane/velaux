@@ -767,7 +767,8 @@ func (w *workflowServiceImpl) syncRecordFromApplicationRevision(ctx context.Cont
 	if revision.RevisionCRName == "" {
 		return nil
 	}
-	if err := w.KubeClient.Get(ctx, types.NamespacedName{Namespace: record.Namespace, Name: revision.RevisionCRName}, &appRevision); err != nil {
+	// Members may not read an ApplicationRevision, which holds the definitions' code. Only its workflow's status is kept here.
+	if err := w.KubeClient.Get(utils.AsVelaUXAdmin(ctx), types.NamespacedName{Namespace: record.Namespace, Name: revision.RevisionCRName}, &appRevision); err != nil {
 		if apierrors.IsNotFound(err) {
 			klog.Warningf("can't find the application revision %s/%s, set the record status to terminated", revision.RevisionCRName, record.Namespace)
 			record.Finished = True
@@ -956,7 +957,9 @@ func (w *workflowServiceImpl) ResumeWorkflow(ctx context.Context, appModel *mode
 		return err
 	}
 
-	return operation.ResumeWorkflow(ctx, w.KubeClient, oamApp, stepName)
+	return w.control(ctx, oamApp, operation.WorkflowResume, stepName, func() error {
+		return operation.ResumeWorkflow(ctx, w.KubeClient, oamApp, stepName)
+	})
 }
 
 // TerminateWorkflow ends the environment's run whatever it is doing, waiting
@@ -971,7 +974,9 @@ func (w *workflowServiceImpl) TerminateWorkflow(ctx context.Context, appModel *m
 	if status == nil || status.Terminated || status.Finished {
 		return bcode.ErrWorkflowNotTerminable
 	}
-	return operation.TerminateWorkflow(ctx, w.KubeClient, oamApp)
+	return w.control(ctx, oamApp, operation.WorkflowTerminate, "", func() error {
+		return operation.TerminateWorkflow(ctx, w.KubeClient, oamApp)
+	})
 }
 
 func (w *workflowServiceImpl) RollbackRecord(ctx context.Context, appModel *model.Application, workflow *model.Workflow, recordName, revisionVersion string) (*apisv1.WorkflowRecordBase, error) {

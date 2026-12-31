@@ -155,8 +155,26 @@ func (s *addon) GetWebServiceRoute() *restful.WebService {
 		Param(ws.PathParameter("addonName", "addon name to update").DataType("string").Required(true)).
 		Writes(apis.AddonStatusResponse{}))
 
+	// cancel an upgrade
+	ws.Route(ws.POST("/{addonName}/upgrade/cancel").To(s.cancelUpgrade).
+		Doc("cancel the upgrade of an addon that waits for an Operation").
+		Metadata(restfulspec.KeyOpenAPITags, tags).
+		Returns(200, "OK", apis.AddonStatusResponse{}).
+		Filter(s.RbacService.CheckPerm("addon", "update")).
+		Returns(400, "Bad Request", bcode.Bcode{}).
+		Param(ws.PathParameter("addonName", "addon name whose upgrade to cancel").DataType("string").Required(true)).
+		Writes(apis.AddonStatusResponse{}))
+
 	ws.Filter(authCheckFilter)
 	return ws
+}
+
+func (s *addon) cancelUpgrade(req *restful.Request, res *restful.Response) {
+	if err := s.AddonService.CancelAddonUpgrade(req.Request.Context(), req.PathParameter("addonName")); err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	s.statusAddon(req, res)
 }
 
 func (s *addon) listAddons(req *restful.Request, res *restful.Response) {
@@ -386,7 +404,13 @@ func (s *enabledAddon) list(req *restful.Request, res *restful.Response) {
 		return
 	}
 
-	err = res.WriteEntity(apis.ListEnabledAddonResponse{EnabledAddons: enabledAddons})
+	removing, err := s.AddonService.ListAddonsBeingRemoved(req.Request.Context())
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+
+	err = res.WriteEntity(apis.ListEnabledAddonResponse{EnabledAddons: enabledAddons, RemovingAddons: removing})
 	if err != nil {
 		bcode.ReturnError(req, res, err)
 		return
