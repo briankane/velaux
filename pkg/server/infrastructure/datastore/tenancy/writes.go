@@ -101,6 +101,10 @@ func hubError(err error) error {
 func (s *Store) writer(ctx context.Context) (c client.Client, person bool, err error) {
 	user, _ := utils.HubNameFrom(ctx)
 	if user == "" {
+		// Nobody asked: VelaUX says so where it writes for itself, as at a sign-in, and anything else is held to its own account.
+		if utils.ActsAsVelaUX(ctx) {
+			return s.admin(), false, nil
+		}
 		return s.Client, false, nil
 	}
 	groups, _ := utils.OwnGroupsFrom(ctx)
@@ -174,7 +178,7 @@ func (s *Store) addProject(ctx context.Context, r *model.Project) error {
 			return hubError(err)
 		}
 	}
-	if err := ensureTenantNamespace(ctx, s.Client, tenant); err != nil {
+	if err := ensureTenantNamespace(ctx, s.admin(), tenant); err != nil {
 		return datastore.NewDBError(err)
 	}
 	p := &v1alpha1.Project{ObjectMeta: metav1.ObjectMeta{Namespace: kvtenancy.TenantNamespace(tenant), Name: kvtenancy.DNSLabel(r.Name)}}
@@ -448,7 +452,7 @@ func (s *Store) within(ctx context.Context, h *hub, p *v1alpha1.Project, ns stri
 			continue
 		}
 		if joined.Items == nil {
-			if err := s.Client.List(ctx, &joined, client.InNamespace(multicluster.ClusterGatewaySecretNamespace), client.HasLabels{clustercommon.LabelKeyClusterCredentialType}); err != nil {
+			if err := s.admin().List(ctx, &joined, client.InNamespace(multicluster.ClusterGatewaySecretNamespace), client.HasLabels{clustercommon.LabelKeyClusterCredentialType}); err != nil {
 				return datastore.NewDBError(err)
 			}
 		}

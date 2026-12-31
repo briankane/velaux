@@ -24,8 +24,10 @@ import (
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
 
+	"github.com/kubevela/velaux/pkg/chart/charttest"
 	"github.com/kubevela/velaux/pkg/server/domain/hubidentity"
 	"github.com/kubevela/velaux/pkg/server/domain/model"
+	"github.com/kubevela/velaux/pkg/server/utils"
 )
 
 func TestMembersAreKeptUnderTheNameTheHubKnows(t *testing.T) {
@@ -34,7 +36,10 @@ func TestMembersAreKeptUnderTheNameTheHubKnows(t *testing.T) {
 	ctx, c, ds := shop(t)
 	_, err := Migrate(ctx, ds, c, "vela-system")
 	require.NoError(t, err)
-	s := &Store{DataStore: ds, Client: c}
+	s := &Store{DataStore: ds, Client: charttest.AsInstalled(t, c), Admin: c}
+	ann := &model.ProjectUser{Username: "ann", ProjectName: "shop", UserRoles: []string{"project-viewer"}}
+	require.ErrorContains(t, s.Put(ctx, ann), "forbidden", "a write nobody asked for is no admin's")
+	ctx = utils.AsVelaUXAdmin(ctx) // as at a sign-in
 	for name, onHub := range map[string]string{"ann": "", "bob": "oidc:bob", "cat": "oidc:cat"} {
 		require.NoError(t, ds.Add(ctx, &model.User{Name: name, HubName: onHub, HubNameVia: "corp"}))
 	}

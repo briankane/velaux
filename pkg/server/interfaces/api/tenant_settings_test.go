@@ -30,6 +30,7 @@ import (
 
 	"github.com/oam-dev/kubevela/pkg/utils/common"
 
+	"github.com/kubevela/velaux/pkg/chart/charttest"
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/domain/service"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
@@ -47,7 +48,7 @@ func TestTenantsAreWrittenInTheAdminGroupForPlatformAdminsOnly(t *testing.T) {
 	require.NoError(t, err)
 	var user string
 	var groups []string
-	ts := &tenancy.Store{DataStore: ds, Client: c, Allowed: func(string, string, string) bool { return true },
+	ts := &tenancy.Store{DataStore: ds, Client: charttest.AsInstalled(t, c), Admin: c, Allowed: func(string, string, string) bool { return true },
 		As: func(u string, g []string) (client.Client, error) {
 			user, groups = u, g
 			return c, nil
@@ -81,7 +82,7 @@ func TestSessionsAreAskedForWithoutTheAdminGroup(t *testing.T) {
 	c := fake.NewClientBuilder().WithScheme(common.Scheme).Build()
 	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, c)
 	require.NoError(t, err)
-	ts := &tenancy.Store{DataStore: ds, Client: c, Sessions: &tenancy.Sessions{}}
+	ts := &tenancy.Store{DataStore: ds, Client: charttest.AsInstalled(t, c), Admin: c, Sessions: &tenancy.Sessions{}}
 	require.NoError(t, ts.Add(ctx, &model.User{Name: "ada", Groups: []string{"leads"}, UserRoles: []string{service.AdminRole}}))
 	_, u, err := (&session{Store: ts}).who(restful.NewRequest(httptest.NewRequest(http.MethodGet, "/", nil).WithContext(ctx)))
 	require.NoError(t, err)
@@ -93,7 +94,7 @@ func TestTheTenantPagesAskTheHubInNoGroupItWasNotGiven(t *testing.T) {
 	c := fake.NewClientBuilder().WithScheme(common.Scheme).Build()
 	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, c)
 	require.NoError(t, err)
-	ts := &tenancy.Store{DataStore: ds, Client: c, Sessions: &tenancy.Sessions{}}
+	ts := &tenancy.Store{DataStore: ds, Client: charttest.AsInstalled(t, c), Admin: c, Sessions: &tenancy.Sessions{}}
 	eve := &model.User{Name: "eve"}
 	eve.SetSignInGroups([]string{"leads", "system:masters"})
 	eve.SetScimGroups([]string{"from-the-portal"})

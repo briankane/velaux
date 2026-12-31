@@ -260,7 +260,7 @@ func (s *Store) TenantResources(ctx context.Context, user string, groups []strin
 			defer func() { <-working; wg.Done() }()
 			rctx, cancel := context.WithTimeout(ctx, resourceWait)
 			defer cancel()
-			tree, err := query.ResourceTree(rctx, s.Client, *r.Tree)
+			tree, err := query.ResourceTree(rctx, s.admin(), *r.Tree)
 			switch {
 			case err == nil:
 				r.Tree = tree

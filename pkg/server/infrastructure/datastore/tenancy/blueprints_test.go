@@ -38,7 +38,7 @@ func rawJSON(s string) *runtime.RawExtension { return &runtime.RawExtension{Raw:
 func planned(t *testing.T) (context.Context, *Store) {
 	t.Helper()
 	ctx, s := acme(t)
-	s.As = func(string, []string) (client.Client, error) { return s.Client, nil }
+	s.As = func(string, []string) (client.Client, error) { return s.Admin, nil }
 	s.Allowed = func(string, string, string) bool { return true }
 	scope := func(names ...string) *v1alpha1.PlaneScope {
 		out := &v1alpha1.PlaneScope{}
@@ -73,7 +73,7 @@ func planned(t *testing.T) (context.Context, *Store) {
 		&v1alpha1.TenantBlueprint{ObjectMeta: at("draft", nil)},
 		rev("standard", "1.9.0", "25"), rev("standard", "1.10.0", "30"), rev("pci", "1.0.0", "10"),
 	} {
-		require.NoError(t, s.Client.Create(ctx, o))
+		require.NoError(t, s.Admin.Create(ctx, o))
 	}
 	return ctx, s
 }
@@ -155,7 +155,7 @@ func TestTheDefaultIsWrittenFromItsTemplate(t *testing.T) {
 	}
 	standard, pci := &Ref{Name: "standard"}, &Ref{Name: "pci"}
 	require.Nil(t, written(DefaultChange{To: standard}).Spec.TemplateRef, "a hub from before the template")
-	require.NoError(t, s.Client.Create(ctx, &configv1alpha1.ConfigTemplate{ObjectMeta: metav1.ObjectMeta{Namespace: at.Namespace, Name: at.Name}}))
+	require.NoError(t, s.Admin.Create(ctx, &configv1alpha1.ConfigTemplate{ObjectMeta: metav1.ObjectMeta{Namespace: at.Namespace, Name: at.Name}}))
 	require.Equal(t, &configv1alpha1.ConfigTemplateReference{Name: "tenancy", Namespace: "vela-system"}, written(DefaultChange{Was: standard, To: pci}).Spec.TemplateRef)
 }
 
@@ -199,7 +199,7 @@ func TestATenantSeesWhatWasSetUpForIt(t *testing.T) {
 	set := func(name string, planes ...v1alpha1.PlaneStatus) {
 		x := s.tenantNow(t, ctx, name)
 		x.Status.Blueprint = &v1alpha1.BlueprintStatus{Name: "standard", Namespace: "vela-system", Revision: "standard-v1.10.0", From: "default", Planes: planes}
-		require.NoError(t, s.Client.Update(ctx, x))
+		require.NoError(t, s.Admin.Update(ctx, x))
 	}
 	set("acme", v1alpha1.PlaneStatus{Name: "logs", Scope: "tenant", Revision: "logs-v1.0.0", Places: 1, Healthy: 1})
 	set("shop", v1alpha1.PlaneStatus{Name: "quotas", Scope: "project", Revision: "quotas-v2.0.0", Places: 2, Healthy: 2},
@@ -219,7 +219,7 @@ func TestATenantSeesWhatWasSetUpForIt(t *testing.T) {
 	var logs v1alpha1.TenantPlaneRevision
 	require.NoError(t, s.Client.Get(ctx, client.ObjectKey{Namespace: "vela-system", Name: "logs-v1.0.0"}, &logs))
 	logs.Spec.Plane.Expose = map[string]v1alpha1.PlaneExposure{"index": v1alpha1.PlaneHidden}
-	require.NoError(t, s.Client.Update(ctx, &logs))
+	require.NoError(t, s.Admin.Update(ctx, &logs))
 	mine, err = s.SetUpFor(ctx, "cat", nil, false, "shop")
 	require.NoError(t, err)
 	require.Len(t, mine, 1, "nor a plane that shows nothing")

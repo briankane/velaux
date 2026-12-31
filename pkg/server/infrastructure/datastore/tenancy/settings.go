@@ -224,7 +224,7 @@ func (s *Store) ProjectClusters(ctx context.Context, project string) ([]Cluster,
 // clusters are the joined clusters the Tenants of level allow, the hub first.
 func (s *Store) clusters(ctx context.Context, level []*v1alpha1.Tenant) ([]Cluster, error) {
 	var joined corev1.SecretList
-	if err := s.Client.List(ctx, &joined, client.InNamespace(multicluster.ClusterGatewaySecretNamespace),
+	if err := s.admin().List(ctx, &joined, client.InNamespace(multicluster.ClusterGatewaySecretNamespace),
 		client.HasLabels{clustercommon.LabelKeyClusterCredentialType}); err != nil {
 		return nil, err
 	}

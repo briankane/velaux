@@ -71,7 +71,7 @@ func TestWhatRunsInNoProjectIsNotListed(t *testing.T) {
 		r := &rbacv1.ClusterRole{}
 		require.NoError(t, s.Client.Get(ctx, client.ObjectKey{Name: "vela:operations:vela-system." + name}, r))
 		r.Labels[grants.LabelOperationScope] = scope
-		require.NoError(t, s.Client.Update(ctx, r))
+		require.NoError(t, s.Admin.Update(ctx, r))
 	}
 	_, by := accessAt(t, ctx, s, "retail", ScopeTenant, "")
 	require.Contains(t, by, "vela:operations:vela-system.to-gcp", "a migration is approved by the project's people")
@@ -110,7 +110,7 @@ func TestWhoOperates(t *testing.T) {
 
 	p := projectOf(t, s, "retail", "store")
 	p.Status.Destinations = []string{"prod/retail-store", "dev/retail-store"}
-	require.NoError(t, s.Client.Update(ctx, p))
+	require.NoError(t, s.Admin.Update(ctx, p))
 	every := []string{"admin", "developer", "operator"}
 	there := []OperatedCluster{{Name: "local", Roles: every}, {Name: "dev", Roles: every}, {Name: "prod", Roles: every}}
 	require.Equal(t, there, read("retail", "store").Clusters)

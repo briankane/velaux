@@ -69,7 +69,7 @@ func ContextWithUserInfo(ctx context.Context) context.Context {
 	if old, _ := ctx.Value(asUXDefaultGroupKey).(bool); old {
 		return request.WithUser(ctx, &user.DefaultInfo{Name: UXServerUser, Groups: []string{UXDefaultGroup}})
 	}
-	if admin, _ := ctx.Value(asVelaUXAdminKey).(bool); admin {
+	if ActsAsVelaUX(ctx) {
 		return request.WithUser(ctx, &user.DefaultInfo{Name: UXServerUser, Groups: []string{UXAdminGroup}})
 	}
 	username, ok := HubNameFrom(ctx)
@@ -212,6 +212,12 @@ const UXServerUser = "kubevela:ux:server"
 // authorised, which are made as UXServerUser in UXAdminGroup whoever asked.
 func AsVelaUXAdmin(ctx context.Context) context.Context {
 	return context.WithValue(ctx, asVelaUXAdminKey, true)
+}
+
+// ActsAsVelaUX reports whether ctx is marked by AsVelaUXAdmin.
+func ActsAsVelaUX(ctx context.Context) bool {
+	is, _ := ctx.Value(asVelaUXAdminKey).(bool)
+	return is
 }
 
 // AsUXDefaultGroup marks ctx to act in UXDefaultGroup, the one group an install from before

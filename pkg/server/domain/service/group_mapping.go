@@ -34,6 +34,7 @@ import (
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
+	apiserverutils "github.com/kubevela/velaux/pkg/server/utils"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
 
@@ -231,6 +232,8 @@ func (g *groupMappingServiceImpl) syncGroupMappings(ctx context.Context, userNam
 		}
 	}
 
+	// At a sign-in nobody is asking yet, so memberships are written as VelaUX.
+	ctx = apiserverutils.AsVelaUXAdmin(ctx)
 	members, err := g.Store.List(ctx, &model.ProjectUser{Username: userName}, nil)
 	if err != nil {
 		return err

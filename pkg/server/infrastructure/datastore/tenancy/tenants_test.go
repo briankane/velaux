@@ -31,9 +31,11 @@ import (
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 	"github.com/oam-dev/kubevela/pkg/utils/common"
 
+	"github.com/kubevela/velaux/pkg/chart/charttest"
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/kubeapi"
+	"github.com/kubevela/velaux/pkg/server/utils"
 )
 
 func user(name string) v1alpha1.Member {
@@ -61,7 +63,7 @@ func acme(t *testing.T) (context.Context, *Store) {
 	).Build()
 	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, c)
 	require.NoError(t, err)
-	return ctx, &Store{DataStore: ds, Client: c}
+	return ctx, &Store{DataStore: ds, Client: charttest.AsInstalled(t, c), Admin: c}
 }
 
 func names(t *testing.T, s *Store, ctx context.Context) []string {
@@ -137,7 +139,7 @@ func TestTenantsWithNoneBelowThemAreOffered(t *testing.T) {
 	).Build()
 	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, c)
 	require.NoError(t, err)
-	ts, err := (&Store{DataStore: ds, Client: c}).Tenants(ctx, "cat", nil, false)
+	ts, err := (&Store{DataStore: ds, Client: charttest.AsInstalled(t, c), Admin: c}).Tenants(ctx, "cat", nil, false)
 	require.NoError(t, err)
 	require.Len(t, ts, 1)
 	require.Equal(t, "shop", ts[0].Name)
@@ -155,7 +157,7 @@ func TestATenantsAdminsAreAdminsOfItsProjects(t *testing.T) {
 		tn := &v1alpha1.Tenant{}
 		require.NoError(t, s.Client.Get(ctx, client.ObjectKey{Name: name}, tn))
 		tn.Spec.Admins = admins
-		require.NoError(t, s.Client.Update(ctx, tn))
+		require.NoError(t, s.Admin.Update(ctx, tn))
 	}
 	us, err := s.List(ctx, &model.ProjectUser{ProjectName: "web"}, nil)
 	require.NoError(t, err)
@@ -170,6 +172,7 @@ func TestATenantsAdminsAreAdminsOfItsProjects(t *testing.T) {
 		"cat": {"app-developer", "project-admin"}, // a member too
 	}, got)
 
+	ctx = utils.AsVelaUXAdmin(ctx) // as at a sign-in
 	members := func() []v1alpha1.Member {
 		p := &v1alpha1.Project{}
 		require.NoError(t, s.Client.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-shop", Name: "web"}, p))
@@ -196,7 +199,7 @@ func TestATenantsPeopleReachThoseBelowIt(t *testing.T) {
 	).Build()
 	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, c)
 	require.NoError(t, err)
-	ts, err := (&Store{DataStore: ds, Client: c}).Tenants(ctx, "cat", nil, false)
+	ts, err := (&Store{DataStore: ds, Client: charttest.AsInstalled(t, c), Admin: c}).Tenants(ctx, "cat", nil, false)
 	require.NoError(t, err)
 	got := make([]string, 0, len(ts))
 	for _, x := range ts {
@@ -216,7 +219,7 @@ func TestTemplatesAreShownToHubAdminsAloneAndSettingsToNobody(t *testing.T) {
 	).Build()
 	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, c)
 	require.NoError(t, err)
-	s := &Store{DataStore: ds, Client: c, As: func(string, []string) (client.Client, error) { return c, nil }, Allowed: func(string, string, string) bool { return true }}
+	s := &Store{DataStore: ds, Client: charttest.AsInstalled(t, c), Admin: c, As: func(string, []string) (client.Client, error) { return c, nil }, Allowed: func(string, string, string) bool { return true }}
 	kinds := func(who string, admin bool) []string {
 		items, _, err := s.Readables(ctx, who, nil, admin, "shop", "")
 		require.NoError(t, err)

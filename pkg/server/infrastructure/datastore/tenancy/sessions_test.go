@@ -33,6 +33,8 @@ import (
 
 	accessv1alpha1 "github.com/oam-dev/kubevela/apis/access.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/pkg/utils/common"
+
+	"github.com/kubevela/velaux/pkg/chart/charttest"
 )
 
 func TestASessionsTokenIsKeptUntilItEnds(t *testing.T) {
@@ -74,7 +76,7 @@ func TestRolesOverTheHub(t *testing.T) {
 		&accessv1alpha1.AccessSession{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-system", Name: "clusters-full-x"},
 			Status: accessv1alpha1.AccessSessionStatus{Phase: accessv1alpha1.SessionOpen}},
 	).Build()
-	s := &Sessions{Client: c, asUser: func(string, []string) (client.Client, error) {
+	s := &Sessions{Client: charttest.AsInstalled(t, c), asUser: func(string, []string) (client.Client, error) {
 		return interceptor.NewClient(c, interceptor.Funcs{Create: func(_ context.Context, _ client.WithWatch, o client.Object, _ ...client.CreateOption) error {
 			r := o.(*authorizationv1.SelfSubjectAccessReview)
 			r.Status.Allowed = r.Spec.ResourceAttributes.Name != "not-sams"
@@ -117,7 +119,7 @@ func TestASessionGoneFromTheHubIsDropped(t *testing.T) {
 		at("ended", accessv1alpha1.SessionEnded), at("expired", accessv1alpha1.SessionExpired)).Build()
 	for _, phase := range []accessv1alpha1.SessionPhase{accessv1alpha1.SessionOpen, accessv1alpha1.SessionPending} {
 		for _, name := range []string{"ended", "expired", "deleted"} {
-			s := &Sessions{Client: c}
+			s := &Sessions{Client: charttest.AsInstalled(t, c)}
 			s.keep("sam", Session{Namespace: "vela-system", Role: "clusters-full", Name: name, hub: true, token: "tok", Phase: phase, ExpiresAt: time.Now().Add(time.Hour)})
 			open, err := s.Open(ctx, "sam", HubRoles)
 			require.NoError(t, err)
@@ -126,7 +128,7 @@ func TestASessionGoneFromTheHubIsDropped(t *testing.T) {
 			require.False(t, ok, "%s, held as %s", name, phase)
 		}
 	}
-	s := &Sessions{Client: c}
+	s := &Sessions{Client: charttest.AsInstalled(t, c)}
 	s.keep("sam", Session{Namespace: "vela-system", Name: "open", hub: true, token: "tok", Phase: accessv1alpha1.SessionOpen, ExpiresAt: time.Now().Add(time.Hour)})
 	open, err := s.Open(ctx, "sam", HubRoles)
 	require.NoError(t, err)

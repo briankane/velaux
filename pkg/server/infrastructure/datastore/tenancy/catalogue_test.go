@@ -51,7 +51,7 @@ var templates []roles.ApplicationTemplate
 // generated is acme's hub with the roles KubeVela writes for a few definitions and packages, as config shapes them.
 func generated(t *testing.T, config roles.Config) (context.Context, *Store) {
 	ctx, s := acme(t)
-	s.As = func(string, []string) (client.Client, error) { return s.Client, nil }
+	s.As = func(string, []string) (client.Client, error) { return s.Admin, nil }
 	s.Allowed = func(string, string, string) bool { return true }
 	comp, trait := roles.DefinitionKinds[0], roles.DefinitionKinds[1]
 	def := func(k roles.DefinitionKind, ns, name, module, category string) roles.Definition {
@@ -88,10 +88,10 @@ func generated(t *testing.T, config roles.Config) (context.Context, *Store) {
 				}
 			}
 		}
-		require.NoError(t, s.Client.Create(ctx, r))
+		require.NoError(t, s.Admin.Create(ctx, r))
 	}
 	for i := range out.Bindings {
-		require.NoError(t, s.Client.Create(ctx, out.Bindings[i].DeepCopy()))
+		require.NoError(t, s.Admin.Create(ctx, out.Bindings[i].DeepCopy()))
 	}
 	return ctx, s
 }
@@ -170,7 +170,7 @@ func TestTicksAreWrittenAsTheyAre(t *testing.T) {
 
 	tn := tenantOf(t, ctx, s, "retail")
 	tn.Spec.Grants = append(tn.Spec.Grants, "vela:clusters:prod")
-	require.NoError(t, s.Client.Update(ctx, tn))
+	require.NoError(t, s.Admin.Update(ctx, tn))
 	require.NoError(t, tick(ctx, s, "retail", ScopeTenant, "", []string{aws, kube + "write"}))
 	require.Equal(t, []string{"vela:clusters:prod"}, tenantOf(t, ctx, s, "retail").Spec.Grants, "what the page does not show stays")
 	require.ErrorIs(t, tick(ctx, s, "retail", ScopeTenant, "", nil, "vela:clusters:all"), ErrNotAllowed)
@@ -212,7 +212,7 @@ func TestWhatIsNotAllowedIsNotTold(t *testing.T) {
 
 func TestWhatATenantsProjectsRead(t *testing.T) {
 	ctx, s := acme(t)
-	s.As = func(string, []string) (client.Client, error) { return s.Client, nil }
+	s.As = func(string, []string) (client.Client, error) { return s.Admin, nil }
 	s.Allowed = func(string, string, string) bool { return true }
 	platform, project := kvtenancy.PlatformObjects()
 	config := func(ns, name string, private bool) *configv1alpha1.Config {
@@ -231,7 +231,7 @@ func TestWhatATenantsProjectsRead(t *testing.T) {
 	for _, o := range []client.Object{platform, project, config("vela-system", "hub-registry", false), config("vela-system", "access-roles", true), config("acme", "shared", false), config("acme", "acme-only", true),
 		config("retail", "rates", false), config("retail", "keys", true), config("shop", "below", false), role, bind("studio-arena", "share", "Role", "share"), bind("shop-web", "reads", "ClusterRole", kvtenancy.RoleProjectReader),
 		bind("retail-store", "own", "ClusterRole", kvtenancy.RoleProjectReader)} {
-		require.NoError(t, s.Client.Create(ctx, o))
+		require.NoError(t, s.Admin.Create(ctx, o))
 	}
 	read := func(project string) map[string]Readable {
 		rs, may, err := s.Readables(ctx, "eve", nil, true, "retail", project)

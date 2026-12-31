@@ -199,7 +199,7 @@ func (s *restServer) buildIoCContainer() error {
 	default:
 		return fmt.Errorf("not support datastore type %s", s.cfg.Datastore.Type)
 	}
-	if ds, err = s.withTenancy(ds, serverClient, kubeConfig); err != nil {
+	if ds, err = s.withTenancy(ds, serverClient, utils.NewAdminClient(kubeClient), kubeConfig); err != nil {
 		return err
 	}
 	s.dataStore = ds
@@ -799,7 +799,7 @@ func (s *restServer) keepLocalHubToken(ctx context.Context) {
 // withTenancy puts the datastore's projects, envs, targets and members on the hub's Tenants and Projects when
 // --tenancy says so, migrating what VelaUX made once under --tenancy-migrate. On auto, a hub that serves Tenants
 // before anything is migrated keeps VelaUX on its datastore, as on a KubeVela release without them.
-func (s *restServer) withTenancy(ds datastore.DataStore, c client.Client, cfg *rest.Config) (datastore.DataStore, error) {
+func (s *restServer) withTenancy(ds datastore.DataStore, c, admin client.Client, cfg *rest.Config) (datastore.DataStore, error) {
 	ctx := context.Background()
 	on := s.cfg.Tenancy == "on"
 	if s.cfg.Tenancy == "auto" {
@@ -818,7 +818,7 @@ func (s *restServer) withTenancy(ds datastore.DataStore, c client.Client, cfg *r
 		return ds, nil
 	}
 	if s.cfg.TenancyMigrate {
-		m, err := tenancy.Migrate(ctx, ds, c, types.DefaultKubeVelaNS)
+		m, err := tenancy.Migrate(ctx, ds, admin, types.DefaultKubeVelaNS)
 		if err != nil {
 			return nil, fmt.Errorf("migrate projects onto Tenants: %w", err)
 		}
@@ -829,5 +829,5 @@ func (s *restServer) withTenancy(ds datastore.DataStore, c client.Client, cfg *r
 	}
 	sessions := &tenancy.Sessions{Config: cfg, Client: c}
 	clients.SessionToken, clients.HubSessionToken, clients.SessionRefused = sessions.Token, sessions.HubToken, sessions.Refused
-	return &tenancy.Store{DataStore: ds, Client: c, Asker: &tenancy.Asker{Config: cfg, Token: sessions.Token, Refused: sessions.Refused}, Sessions: sessions}, nil
+	return &tenancy.Store{DataStore: ds, Client: c, Admin: admin, Asker: &tenancy.Asker{Config: cfg, Token: sessions.Token, Refused: sessions.Refused}, Sessions: sessions}, nil
 }

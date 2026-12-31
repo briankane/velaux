@@ -27,9 +27,7 @@ import (
 	"strings"
 
 	"github.com/tidwall/gjson"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
@@ -43,7 +41,11 @@ import (
 // acts as VelaUX itself.
 type Store struct {
 	datastore.DataStore
+	// Client reads as VelaUX's own ServiceAccount, which the chart gives only what is read here.
 	Client client.Client
+	// Admin acts in VelaUX's admin group, for what its ServiceAccount is not given: clusters' credentials, objects of any
+	// kind and Tenants' namespaces. It defaults to Client.
+	Admin client.Client
 	// Asker answers what a person may do in a project; nil leaves VelaUX's own roles in charge.
 	Asker *Asker
 	// Sessions holds the sessions people open from VelaUX.
@@ -64,6 +66,14 @@ var tables = map[string]bool{
 	(&model.Env{}).TableName():         true,
 	(&model.Target{}).TableName():      true,
 	(&model.ProjectUser{}).TableName(): true,
+}
+
+// admin is the client for what VelaUX's own ServiceAccount is not given.
+func (s *Store) admin() client.Client {
+	if s.Admin != nil {
+		return s.Admin
+	}
+	return s.Client
 }
 
 // Kept reports whether the table is held on Tenants and Projects.
@@ -513,26 +523,6 @@ func compareFloat(a, b float64) int {
 		return 1
 	}
 	return 0
-}
-
-// edit changes a Tenant or Project and writes it, again on a conflict.
-func (s *Store) edit(ctx context.Context, obj client.Object, key client.ObjectKey, change func() error) error {
-	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
-		if err := s.Client.Get(ctx, key, obj); err != nil {
-			return err
-		}
-		if err := change(); err != nil {
-			return err
-		}
-		return s.Client.Update(ctx, obj)
-	})
-	switch {
-	case err == nil:
-		return nil
-	case apierrors.IsNotFound(err):
-		return datastore.ErrRecordNotExist
-	}
-	return datastore.NewDBError(err)
 }
 
 func setOrDrop(m map[string]string, k, v string) {
