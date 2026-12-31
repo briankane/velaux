@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/kubevela/velaux/pkg/server/domain/model"
@@ -47,7 +48,7 @@ type Claims struct {
 // ErrReserved is a sign-in that would give a name Kubernetes or KubeVela keeps for its own.
 var ErrReserved = errors.New("the name is one the hub keeps for its own")
 
-// reserved starts the names no sign-in may give, or an identity provider could name somebody the hub itself.
+// reserved starts the names and groups no sign-in may give, or an identity provider could name somebody the hub itself.
 var reserved = []string{"system:", "kubevela:", "vela:"}
 
 // Connectors are the connectors whose people the API server knows, by ID; set once, at start.
@@ -111,27 +112,29 @@ func Name(connector string, claims Claims) (string, error) {
 		return "", nil
 	}
 	name := c.UsernamePrefix + claim
-	for _, r := range reserved {
-		if strings.HasPrefix(name, r) {
-			return "", fmt.Errorf("%s: %w", name, ErrReserved)
-		}
+	if keptByHub(name) {
+		return "", fmt.Errorf("%s: %w", name, ErrReserved)
 	}
 	return name, nil
 }
 
 // Of is the username and groups the hub knows u by, for a session signed in through connector. A session signed in
 // another way, "" for a password, is VelaUX's own user: it proves nothing to the identity provider the API server trusts.
+// Neither is ever given a group Kubernetes or KubeVela keeps for its own, whoever says u is in it.
 func Of(u *model.User, connector string) (string, []string) {
-	c, listed := Connectors[connector]
-	if RecordOnly || !listed || u.HubName == "" || u.HubNameVia != connector {
-		return u.Name, u.Groups
+	name, prefix := u.Name, ""
+	if c, listed := Connectors[connector]; listed && !RecordOnly && u.HubName != "" && u.HubNameVia == connector {
+		name, prefix = u.HubName, c.GroupsPrefix
 	}
 	groups := make([]string, 0, len(u.Groups))
 	for _, g := range u.Groups {
-		g = c.GroupsPrefix + g
-		if !strings.HasPrefix(g, "system:") && !strings.HasPrefix(g, "kubevela:") && !strings.HasPrefix(g, "vela:") {
+		if g = prefix + g; !keptByHub(g) {
 			groups = append(groups, g)
 		}
 	}
-	return u.HubName, groups
+	return name, groups
+}
+
+func keptByHub(name string) bool {
+	return slices.ContainsFunc(reserved, func(r string) bool { return strings.HasPrefix(name, r) })
 }

@@ -39,7 +39,6 @@ import (
 
 	"github.com/kubevela/velaux/pkg/plugin/router"
 	plugintypes "github.com/kubevela/velaux/pkg/plugin/types"
-	"github.com/kubevela/velaux/pkg/server/domain/hubidentity"
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/domain/repository"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
@@ -1256,7 +1255,7 @@ func (p *rbacServiceImpl) GetUserPermissions(ctx context.Context, user *model.Us
 		var roles []string
 		if ts, ok := p.Store.(*tenancy.Store); ok && ts.Asker != nil {
 			// KEP-2.37: the project role is what Kubernetes lets the person do in the Tenant's namespaces.
-			name, groups := hubidentity.Of(user, SignInConnectorFrom(ctx))
+			name, groups := OnHub(ctx, p.Store, user)
 			asked, err := ts.ProjectRoles(ctx, name, groups, projectName)
 			if err != nil {
 				return nil, err
@@ -1448,7 +1447,7 @@ func (p *rbacServiceImpl) CheckPerm(resource string, actions ...string) func(req
 		}
 
 		if _, ok := p.Store.(*tenancy.Store); ok {
-			_, groups := hubidentity.Of(user, SignInConnectorFrom(req.Request.Context()))
+			_, groups := OnHub(req.Request.Context(), p.Store, user)
 			*req.Request = *req.Request.WithContext(apiserverutils.WithOwnGroups(req.Request.Context(), groups))
 		}
 		apiserverutils.SetUsernameAndProjectInRequestContext(req.Request, userName, projectName, roles)
@@ -1827,7 +1826,7 @@ func (p *rbacServiceImpl) CheckPluginRequestPerm(httpParams httprouter.Params, r
 			return false
 		}
 		if _, ok := p.Store.(*tenancy.Store); ok {
-			_, groups := hubidentity.Of(user, SignInConnectorFrom(req.Context()))
+			_, groups := OnHub(req.Context(), p.Store, user)
 			*req = *req.WithContext(apiserverutils.WithOwnGroups(req.Context(), groups))
 		}
 		apiserverutils.SetUsernameAndProjectInRequestContext(req, userName, projectName, roles)

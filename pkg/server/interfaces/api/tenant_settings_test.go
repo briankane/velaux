@@ -87,3 +87,23 @@ func TestSessionsAreAskedForWithoutTheAdminGroup(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"leads"}, u.Groups, "an admin assumes a role, and approves one, only as themselves")
 }
+
+func TestTheTenantPagesAskTheHubInNoGroupItWasNotGiven(t *testing.T) {
+	ctx := context.Background()
+	c := fake.NewClientBuilder().WithScheme(common.Scheme).Build()
+	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, c)
+	require.NoError(t, err)
+	ts := &tenancy.Store{DataStore: ds, Client: c, Sessions: &tenancy.Sessions{}}
+	eve := &model.User{Name: "eve"}
+	eve.SetSignInGroups([]string{"leads", "system:masters"})
+	eve.SetScimGroups([]string{"from-the-portal"})
+	require.NoError(t, ts.Add(ctx, eve))
+	req := restful.NewRequest(httptest.NewRequest("GET", "/", nil).WithContext(context.WithValue(ctx, &apis.CtxKeyUser, "eve")))
+
+	_, u, err := (&tenantSettings{Store: ts}).who(req)
+	require.NoError(t, err)
+	require.Equal(t, []string{"leads"}, u.Groups)
+	_, u, err = (&session{Store: ts}).who(req)
+	require.NoError(t, err)
+	require.Equal(t, []string{"leads"}, u.Groups)
+}

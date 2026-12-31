@@ -189,7 +189,7 @@ func (t *tenantSettings) who(req *restful.Request) (*tenancy.Store, *model.User,
 	if err := t.Store.Get(req.Request.Context(), u); err != nil {
 		return nil, nil, bcode.ErrUnauthorized
 	}
-	known := onHub(req, u)
+	known := onHub(req, t.Store, u)
 	if slices.Contains(u.UserRoles, service.AdminRole) && service.PortalCeilingFrom(req.Request.Context()) == "" {
 		known.Groups = append(slices.Clone(known.Groups), utils.UXAdminGroup)
 	}

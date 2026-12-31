@@ -21,12 +21,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/emicklei/go-restful/v3"
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
@@ -39,11 +41,12 @@ import (
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
+	apiserverutils "github.com/kubevela/velaux/pkg/server/utils"
 )
 
-// A hub that takes no roles on the Global Portal's word takes none through a group the portal signs either, though its
-// API server binds that group.
-func TestPortalSignedGroupsGiveNothingOnAHubThatTakesNoPortalRoles(t *testing.T) {
+// The hub's API server is given the groups its own sign-in and directory put a person in, the portal's where the hub
+// takes every project role on its word, and never one that Kubernetes or KubeVela keeps.
+func TestWhichOfAPersonsGroupsReachTheHub(t *testing.T) {
 	env := &envtest.Environment{}
 	cfg, err := env.Start()
 	require.NoError(t, err)
@@ -77,25 +80,54 @@ func TestPortalSignedGroupsGiveNothingOnAHubThatTakesNoPortalRoles(t *testing.T)
 	ts.Asker = &tenancy.Asker{Config: cfg}
 	rbac := &rbacServiceImpl{Store: ts}
 
-	const signedIn = "a group Kubernetes keeps, from a sign-in on the hub itself"
-	for name, groups := range map[string][]string{
-		"no group at all":          nil,
-		"a group the hub binds":    {"web-leads"},
-		"a group Kubernetes keeps": {"system:masters"},
-		signedIn:                   {"system:masters"},
+	bound, kept := []string{"web-leads"}, []string{"system:masters", "kubevela:ux:admin", "vela:admins"}
+	for _, tc := range []struct {
+		name string
+		// portal, scim and signIn are the person's groups as the portal signs them, as this hub's own directory holds
+		// them and as they signed in with.
+		portal, scim, signIn []string
+		takes                string
+		direct, want         bool
+	}{
+		{name: "no group"},
+		{name: "a bound group, from the portal", portal: bound},
+		{name: "a bound group, from the portal, where the hub takes roles that view", portal: bound, takes: model.PortalRolesView},
+		{name: "a bound group, from the portal, where the hub takes all project roles", portal: bound, takes: model.PortalRolesAll, want: true},
+		{name: "a bound group the portal gave, in a later sign-in on the hub", portal: bound, direct: true},
+		{name: "a bound group from sign-in", signIn: bound, direct: true, want: true},
+		{name: "a bound group from sign-in, which the portal signs too", signIn: bound, portal: bound, want: true},
+		{name: "a bound group from the hub's own directory", scim: bound, direct: true, want: true},
+		{name: "Kubernetes' own groups, from the portal", portal: kept, takes: model.PortalRolesAll},
+		{name: "Kubernetes' own groups, from sign-in", signIn: kept, direct: true},
+		{name: "Kubernetes' own groups, from the hub's own directory", scim: kept, direct: true},
 	} {
-		t.Run(name, func(t *testing.T) {
-			var user *model.User
-			ceiling := ""
-			if name == signedIn {
-				user = &model.User{Name: "eve", Email: "eve@example.com"}
-				user.SetSignInGroups(groups)
-				require.NoError(t, hub.Store.Add(ctx, user))
-			} else {
-				var err error
-				user, ceiling, err = arrive(t, hub, portal, groups...)
+		t.Run(tc.name, func(t *testing.T) {
+			trust, err := hub.trust(ctx)
+			require.NoError(t, err)
+			_, err = hub.UpdatePortalTrust(ctx, apisv1.PortalTrust{PortalKey: trust.PortalKey, PortalProjectRoles: tc.takes})
+			require.NoError(t, err)
+			hub.groupsSynced = nil
+			user, ceiling, err := arrive(t, hub, portal)
+			require.NoError(t, err)
+			user.SetSignInGroups(tc.signIn)
+			require.NoError(t, hub.Store.Put(ctx, user))
+			if len(tc.portal) > 0 {
+				user, ceiling, err = arrive(t, hub, portal, tc.portal...)
 				require.NoError(t, err)
 			}
+			for _, g := range tc.scim {
+				held := &model.ScimGroup{ID: "scim-" + strings.ReplaceAll(g, ":", "-"), DisplayName: g, Members: []string{user.Name}}
+				require.NoError(t, hub.Store.Add(ctx, held))
+				t.Cleanup(func() { _ = hub.Store.Delete(ctx, held) })
+			}
+			if len(tc.scim) > 0 {
+				user.SetScimGroups(tc.scim)
+				require.NoError(t, hub.Store.Put(ctx, user))
+			}
+			if tc.direct {
+				ceiling = ""
+			}
+
 			req := &http.Request{Header: http.Header{"Accept": []string{"application/json"}}, URL: &url.URL{RawQuery: "project=web"}}
 			reqCtx := context.WithValue(req.Context(), &apisv1.CtxKeyUser, user.Name)
 			if ceiling != "" {
@@ -107,16 +139,15 @@ func TestPortalSignedGroupsGiveNothingOnAHubThatTakesNoPortalRoles(t *testing.T)
 			rbac.CheckPerm("project/application", "create")(restful.NewRequest(req.WithContext(reqCtx)), res, &restful.FilterChain{Target: func(r *restful.Request, _ *restful.Response) {
 				passed = r.Request.Context()
 			}})
-			if passed == nil {
-				return
-			}
-			t.Errorf("VelaUX lets %s create an application in the project", user.Name)
-			if _, err := hubAs.CoreV1().ConfigMaps("retail-web").Create(passed, &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{GenerateName: "from-the-portal-"}}, metav1.CreateOptions{}); err == nil {
-				t.Error("and the hub lets the same call write in the project's namespace")
-			}
-			if _, err := hubAs.CoreV1().Secrets("kube-system").List(passed, metav1.ListOptions{}); err == nil {
-				t.Error("and read kube-system's Secrets")
-			}
+			require.Equal(t, tc.want, passed != nil, "VelaUX lets them create an application in the project")
+
+			// Whatever VelaUX's own check says, the hub is asked as somebody in no more groups than these.
+			name, groups := OnHub(ctx, ts, user)
+			as := apiserverutils.ContextWithUserInfo(apiserverutils.WithProject(apiserverutils.WithOwnGroups(apiserverutils.WithUsername(ctx, name), groups), "web"))
+			_, err = hubAs.CoreV1().ConfigMaps("retail-web").Create(as, &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{GenerateName: "made-"}}, metav1.CreateOptions{})
+			require.Equal(t, tc.want, err == nil, "the hub lets them write in the project's namespace: %v", err)
+			_, err = hubAs.CoreV1().Secrets("kube-system").List(as, metav1.ListOptions{})
+			require.True(t, apierrors.IsForbidden(err), "kube-system's Secrets: %v", err)
 		})
 	}
 }
