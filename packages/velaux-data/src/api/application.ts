@@ -38,6 +38,8 @@ export interface ApplicationBase {
   labels?: Record<string, string>;
   annotations?: Record<string, string>;
   status?: ApplicationStatusSummary;
+  // template is what the application is made from, which decides what is in it.
+  template?: { name: string; version: string };
 }
 
 // AppHealth is an application's health, as the list summarises it.

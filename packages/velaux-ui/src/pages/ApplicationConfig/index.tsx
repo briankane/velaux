@@ -34,7 +34,7 @@ import { Title } from '../../components/Title';
 import type { EnvironmentStatus } from '../ApplicationList/components/AppStatus/health';
 import { EnvironmentList } from '../ApplicationEnvironments';
 import { Translation } from '../../components/Translation';
-import { routerRedux, Link } from 'dva/router';
+import { routerRedux, Link, Redirect } from 'dva/router';
 import i18n from '../../i18n';
 import type {
   ApplicationPolicyDetail,
@@ -73,6 +73,9 @@ import SourceList from './components/SourceList';
 import TraitDialog from './components/TraitDialog';
 import TriggerDialog from './components/TriggerDialog';
 import TriggerList from './components/TriggerList';
+import { madeIn, settingsLink, templateTitle } from '../ApplicationTemplate/settings';
+import type { ApplicationTemplate } from '../../api/appTemplate';
+import '../Library/index.less';
 
 const { Row, Col } = Grid;
 
@@ -91,6 +94,7 @@ type Props = {
   location?: { pathname: string; search?: string };
   dispatch: ({}) => {};
   applicationDetail?: ApplicationDetail;
+  applicationTemplate?: ApplicationTemplate;
   components?: ApplicationComponentBase[];
   policies?: ApplicationPolicyBase[];
   componentsApp?: string;
@@ -715,6 +719,12 @@ class ApplicationConfig extends Component<Props, State> {
     if (!applicationDetail) {
       return <Loading visible />;
     }
+    const madeFrom = applicationDetail.template;
+    // Its template decides what is in it, so there is nothing to configure but its settings.
+    if (madeFrom && section) {
+      return <Redirect to={settingsLink(appName)} />;
+    }
+    const template = madeFrom && this.props.applicationTemplate;
     const description = isDefaultDescription(applicationDetail?.description) ? '' : applicationDetail?.description;
     const sync = syncInfo(applicationDetail?.labels);
     const labelKeys = visibleLabels(applicationDetail?.labels);
@@ -773,6 +783,16 @@ class ApplicationConfig extends Component<Props, State> {
                     {applicationDetail?.project?.alias || applicationDetail?.project?.name}
                   </Link>
                 </div>
+                {madeFrom && (
+                  <div>
+                    <span>
+                      <Translation>Template</Translation>
+                    </span>
+                    <Link to={settingsLink(appName)}>
+                      {template ? templateTitle(template) : `${madeFrom.name} ${madeFrom.version}`}
+                    </Link>
+                  </div>
+                )}
                 <div>
                   <span>
                     <Translation>Created</Translation>
@@ -819,7 +839,9 @@ class ApplicationConfig extends Component<Props, State> {
                 { n: components?.length, label: 'Components', to: 'config/components' },
                 { n: statistics?.workflowCount, label: 'Workflows', to: 'workflows' },
                 { n: statistics?.revisionCount, label: 'Revisions', to: 'revisions' },
-              ].map((stat) => (
+              ]
+                .filter((stat) => !madeFrom || !stat.to.startsWith('config/'))
+                .map((stat) => (
                 <Link key={stat.label} className="app-overview-stat" to={`/applications/${appName}/${stat.to}`}>
                   <span className="app-overview-stat-n">{stat.n ?? '-'}</span>
                   <Translation>{stat.label}</Translation>
@@ -836,6 +858,26 @@ class ApplicationConfig extends Component<Props, State> {
               applicationAllStatus={(this.props.applicationAllStatus || []) as EnvironmentStatus[]}
               dispatch={this.props.dispatch}
             />
+            {!!template?.objects?.length && (
+              <>
+                <div className="app-overview-section">
+                  <Translation>What It Made</Translation>
+                </div>
+                <div className="library-panel library-makes">
+                  {madeIn(template.objects).map((g) => (
+                    <div key={g.place} className="library-makes-group">
+                      <div className="library-makes-component">{g.place}</div>
+                      {g.objects.map((o) => (
+                        <div key={`${o.kind}/${o.name}`} className="library-makes-object">
+                          <span>{o.kind}</span>
+                          <span>{o.name}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
             {appTriggers.length > 0 && (
               <>
                 <div className="app-overview-section">
@@ -845,6 +887,7 @@ class ApplicationConfig extends Component<Props, State> {
                   appName={appName}
                   triggers={appTriggers}
                   statuses={(this.props.applicationAllStatus || []) as EnvironmentStatus[]}
+                  to={madeFrom && settingsLink(appName)}
                 />
               </>
             )}

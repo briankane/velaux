@@ -123,14 +123,16 @@ var impliedParts = map[string][]string{actionDetail: detailParts, actionUpdate: 
 
 // The View permission of each feature, by name.
 const (
-	permProjectView    = "project-view"
-	permAppView        = "app-view"
-	permEnvView        = "env-view"
-	permWorkflowView   = "workflow-view"
-	permDefinitionView = "definition-view"
-	permConfigView     = "config-view"
-	permPipelineView   = "pipeline-view"
-	permReportView     = "report-view"
+	permProjectView           = "project-view"
+	permAppView               = "app-view"
+	permEnvView               = "env-view"
+	permWorkflowView          = "workflow-view"
+	permDefinitionView        = "definition-view"
+	permAppTemplateManagement = "app-template-management"
+	permAppTemplateView       = "app-template-view"
+	permConfigView            = "config-view"
+	permPipelineView          = "pipeline-view"
+	permReportView            = "report-view"
 )
 
 // The Management permissions split from App Management, by name.
@@ -449,6 +451,22 @@ var defaultPlatformPermission = []*model.PermissionTemplate{
 		Scope:     permissionScopePlatform,
 	},
 	{
+		Name:      permAppTemplateManagement,
+		Alias:     "Application Template Management",
+		Resources: []string{"appTemplate:*"},
+		Actions:   []string{"*"},
+		Effect:    permissionAllow,
+		Scope:     permissionScopePlatform,
+	},
+	{
+		Name:      permAppTemplateView,
+		Alias:     "Application Template View",
+		Resources: []string{"appTemplate:*"},
+		Actions:   []string{actionDetail, actionList},
+		Effect:    permissionAllow,
+		Scope:     permissionScopePlatform,
+	},
+	{
 		Name:      AdminRole,
 		Alias:     "Admin",
 		Resources: []string{"*"},
@@ -621,6 +639,10 @@ var ResourceMaps = map[string]resourceMetadata{
 		pathName: pathParamName,
 	},
 	"package": {},
+	// appTemplate is the Application templates the hub publishes. Installing one is a matter of the project.
+	"appTemplate": {
+		pathName: "appTemplateName",
+	},
 	"configType": {
 		pathName: "configType",
 		subResources: map[string]resourceMetadata{
@@ -882,6 +904,29 @@ var permissionMigrations = []struct {
 	{"2026-11-25-role-management-permission-sets", migrateRoleManagementPermissionSets},
 	{"2026-11-25-key-permission-sets", migrateKeyPermissionSets},
 	{"2026-11-30-writing-role-groups", migrateWritingRoleGroups},
+	{"2026-12-27-app-template-permissions", migrateAppTemplatePermissions},
+}
+
+// migrateAppTemplatePermissions gives the platform the Application template permissions it lacks.
+func migrateAppTemplatePermissions(ctx context.Context, p *rbacServiceImpl) error {
+	all, err := p.Store.List(ctx, &model.Permission{}, nil)
+	if err != nil {
+		return err
+	}
+	have := map[string]bool{}
+	for _, entity := range all {
+		have[entity.(*model.Permission).Project+"/"+entity.(*model.Permission).Name] = true
+	}
+	var add []datastore.Entity
+	for _, e := range missingPlatformPermissions(have) {
+		if name := e.(*model.Permission).Name; name == permAppTemplateManagement || name == permAppTemplateView {
+			add = append(add, e)
+		}
+	}
+	if len(add) == 0 {
+		return nil
+	}
+	return p.Store.BatchAdd(ctx, add)
 }
 
 // migrateKeyPermissionSets gives each key and integration rule the permission

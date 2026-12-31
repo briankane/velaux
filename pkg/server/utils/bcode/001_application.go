@@ -136,3 +136,6 @@ var ErrAppTriggerNotExist = NewBcode(404, 10037, "the application has no trigger
 
 // ErrInvalidAppTrigger means KubeVela would refuse the trigger; the message says why
 var ErrInvalidAppTrigger = NewBcode(400, 10038, "the trigger is not valid")
+
+// ErrApplicationFromTemplate means the application's spec is its template's, so it is not edited piece by piece
+var ErrApplicationFromTemplate = NewBcode(400, 10039, "the application is made from a template")

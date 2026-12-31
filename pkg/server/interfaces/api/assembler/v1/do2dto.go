@@ -80,6 +80,7 @@ func ConvertAppModelToBase(app *model.Application, projects []*apisv1.ProjectBas
 		Annotations: app.Annotations,
 		Project:     &apisv1.ProjectBase{Name: app.Project},
 		ReadOnly:    app.IsReadOnly(),
+		Template:    app.Template,
 	}
 
 	for _, project := range projects {

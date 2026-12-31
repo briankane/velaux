@@ -248,14 +248,16 @@ class ApplicationWorkflowRecord extends React.Component<Props, State> {
     const { rollbackLoading, terminateLoading, approvingStep } = this.state;
     return (
       <>
-        <Button
-          size="small"
-          loading={rollbackLoading}
-          title={i18n.t('Rollback to last ready revision').toString()}
-          onClick={this.onRollbackApplicationWorkflowRecord}
-        >
-          <Translation>Rollback</Translation>
-        </Button>
+        {!this.props.applicationDetail?.template && (
+          <Button
+            size="small"
+            loading={rollbackLoading}
+            title={i18n.t('Rollback to last ready revision').toString()}
+            onClick={this.onRollbackApplicationWorkflowRecord}
+          >
+            <Translation>Rollback</Translation>
+          </Button>
+        )}
         <Button
           size="small"
           warning

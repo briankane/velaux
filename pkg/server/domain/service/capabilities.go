@@ -49,11 +49,14 @@ const operationsGate = "EnableOperations"
 // clusterInfrastructureGate is the controller's gate for SpokeClusters and the blueprints they follow.
 const clusterInfrastructureGate = "EnableClusterInfrastructure"
 
+// applicationTemplatesGate is the controller's gate for Applications made from a template.
+const applicationTemplatesGate = "EnableApplicationTemplates"
+
 // controllerCapabilities is what the cluster's vela-core can do, read from its
 // version the way an addon's system requirements are. A version that cannot
 // be read, such as a branch build, an image by digest or a development chart's
-// 0.1.0, is assumed to have every capability but Operations and cluster
-// infrastructure, which it has to report.
+// 0.1.0, is assumed to have every capability but Operations, cluster
+// infrastructure and Application templates, which it has to report.
 func controllerCapabilities(ctx context.Context, cli client.Client) apisv1.ControllerCapabilities {
 	caps := apisv1.ControllerCapabilities{ReconcileInterval: true, WorkflowRestart: true, WorkflowLoops: true, GlobalSharedWorkflows: true, ApplicationTriggers: true}
 	if cli == nil {
@@ -62,6 +65,7 @@ func controllerCapabilities(ctx context.Context, cli client.Client) apisv1.Contr
 	gates := publishedGates(ctx, cli)
 	caps.Operations = runs(cli, gates, operationsGate, v2alpha1.SchemeGroupVersion.WithKind("Operation"))
 	caps.ClusterInfrastructure = runs(cli, gates, clusterInfrastructureGate, v1beta1.SchemeGroupVersion.WithKind(v1beta1.SpokeClusterKind))
+	caps.ApplicationTemplates = runs(cli, gates, applicationTemplatesGate, templateView)
 	caps.VelaCoreVersion = cachedKubeVelaVersion(ctx, cli, types.DefaultKubeVelaNS)
 	v := readableVersion(caps.VelaCoreVersion)
 	if v == nil {

@@ -1,6 +1,6 @@
 import { Button, Message, Dialog } from '@alifd/next';
 import { connect } from 'dva';
-import { routerRedux } from 'dva/router';
+import { Link, routerRedux } from 'dva/router';
 import i18n from 'i18next';
 import React, { Component } from 'react';
 import { syncInfo } from '../../../../utils/appMeta';
@@ -31,6 +31,8 @@ import type {
 import type { APIError } from '../../../../utils/errors';
 import { handleError } from '../../../../utils/errors';
 import { locale } from '../../../../utils/locale';
+import { settingsLink, templateTitle } from '../../../../pages/ApplicationTemplate/settings';
+import type { ApplicationTemplate } from '../../../../api/appTemplate';
 import DeployConfig from '../DeployConfig';
 import { Dispatch } from 'redux';
 
@@ -39,6 +41,7 @@ interface Props {
   appName: string;
   envName?: string;
   applicationDetail?: ApplicationDetail;
+  applicationTemplate?: ApplicationTemplate;
   applicationAllStatus?: ApplicationEnvStatus[];
   workflows?: Workflow[];
   envbinding?: EnvBinding[];
@@ -175,12 +178,31 @@ class ApplicationHeader extends Component<Props, State> {
     }
   };
 
-  componentDidMount() {}
+  componentDidMount() {
+    this.loadTemplate();
+  }
+
+  componentDidUpdate(prevProps: Props) {
+    const was = prevProps.applicationDetail;
+    const is = this.props.applicationDetail;
+    if (was?.name !== is?.name || was?.template?.version !== is?.template?.version) {
+      this.loadTemplate();
+    }
+  }
+
+  loadTemplate = () => {
+    const { applicationDetail, appName, dispatch } = this.props;
+    if (applicationDetail?.template && applicationDetail.name === appName) {
+      dispatch({ type: 'application/getApplicationTemplate', payload: { appName } });
+    }
+  };
 
   componentWillUnmount() {}
 
   render() {
     const { applicationDetail, applicationAllStatus, workflows, envbinding, appName, envName, dispatch } = this.props;
+    const madeFrom = applicationDetail?.template;
+    const template = madeFrom && this.props.applicationTemplate;
     const { showDeployConfig, loading } = this.state;
     const summary = summariseStatuses((applicationAllStatus || []) as EnvironmentStatus[]);
     const paused = pausedEnvs((applicationAllStatus || []) as EnvironmentStatus[]);
@@ -201,7 +223,7 @@ class ApplicationHeader extends Component<Props, State> {
           ]}
           title={applicationDetail?.alias || applicationDetail?.name}
           actions={
-            <Permission
+            madeFrom ? undefined : <Permission
               request={{
                 resource: `project:${projectName}/application:${applicationDetail && applicationDetail.name}`,
                 action: 'deploy',
@@ -238,7 +260,21 @@ class ApplicationHeader extends Component<Props, State> {
               title={i18n.t('Managed by its addon: change it from the Addons page.').toString()}
             />
           )}
-          {syncInfo(applicationDetail?.labels).fromCluster && (
+          {madeFrom && (
+            <Link className="page-head-meta" to={settingsLink(appName)} title={i18n.t('Template').toString()}>
+              {template ? templateTitle(template) : `${madeFrom.name} ${madeFrom.version}`}
+            </Link>
+          )}
+          {template?.update && (
+            <Link to={settingsLink(appName, { version: template.update })} data-action="update-available">
+              <StatusBadge
+                tone="progressing"
+                label="Update Available"
+                title={i18n.t('Version {{version}} is available', { version: template.update }).toString()}
+              />
+            </Link>
+          )}
+          {!madeFrom && syncInfo(applicationDetail?.labels).fromCluster && (
             <StatusBadge
               tone="neutral"
               label="Synced from cluster"

@@ -18,12 +18,17 @@ package sync
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
+	wfv1alpha1 "github.com/kubevela/pkg/apis/oam/v1alpha1"
+	common2 "github.com/oam-dev/kubevela/apis/core.oam.dev/common"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/pkg/utils/common"
@@ -95,4 +100,56 @@ func TestAnApplicationInNoProjectWaitsForOne(t *testing.T) {
 	got, err = ts.InNoProject(ctx)
 	require.NoError(t, err)
 	require.Empty(t, got)
+}
+
+func TestTheTemplateAnApplicationIsMadeFromIsKept(t *testing.T) {
+	ctx := context.Background()
+	c := fake.NewClientBuilder().WithScheme(common.Scheme).Build()
+	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, c)
+	require.NoError(t, err)
+	app := &v1beta1.Application{ObjectMeta: metav1.ObjectMeta{Namespace: "shop", Name: "cache"},
+		Spec: v1beta1.ApplicationSpec{Template: &v1beta1.ApplicationTemplateRef{Name: "redis", Version: "1.2.0"},
+			Parameters: &runtime.RawExtension{Raw: []byte(`{"password":"hunter2"}`)}}}
+	got, err := (&CR2UX{ds: ds, cli: c}).ConvertApp2DatastoreApp(ctx, app)
+	require.NoError(t, err)
+	require.NoError(t, ds.Add(ctx, got.AppMeta))
+	kept := &model.Application{Name: "cache"}
+	require.NoError(t, ds.Get(ctx, kept))
+	require.Equal(t, app.Spec.Template, kept.Template)
+	raw, err := json.Marshal(got)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "hunter2")
+}
+
+func TestAnApplicationShowsWhatItsTemplateMakes(t *testing.T) {
+	ctx := context.Background()
+	ref := &v1beta1.ApplicationTemplateRef{Name: "redis", Version: "1.2.0"}
+	app := &v1beta1.Application{ObjectMeta: metav1.ObjectMeta{Namespace: "shop", Name: "cache"},
+		Spec:   v1beta1.ApplicationSpec{Template: ref},
+		Status: common2.AppStatus{LatestRevision: &common2.Revision{Name: "cache-v1"}}}
+	rev := &v1beta1.ApplicationRevision{ObjectMeta: metav1.ObjectMeta{Namespace: "shop", Name: "cache-v1"}}
+	rev.Spec.Application = *app.DeepCopy()
+	rev.Spec.Application.Spec.Components = []common2.ApplicationComponent{{Name: "cache", Type: "redis"}}
+	rev.Spec.Application.Spec.Triggers = []v1beta1.ApplicationTrigger{{Name: "nightly"}}
+	rev.Spec.Application.Spec.Workflow = &v1beta1.Workflow{Steps: []wfv1alpha1.WorkflowStep{
+		{WorkflowStepBase: wfv1alpha1.WorkflowStepBase{Name: "roll-out", Type: "deploy"}}}}
+
+	convert := func(objects ...client.Object) *DataStoreApp {
+		c := fake.NewClientBuilder().WithScheme(common.Scheme).WithObjects(objects...).Build()
+		ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, c)
+		require.NoError(t, err)
+		got, err := (&CR2UX{ds: ds, cli: c}).ConvertApp2DatastoreApp(ctx, app)
+		require.NoError(t, err)
+		require.Equal(t, ref, got.AppMeta.Template)
+		return got
+	}
+
+	got := convert(rev)
+	require.Len(t, got.Comps, 1)
+	require.Equal(t, "redis", got.Comps[0].Type)
+	require.Len(t, got.AppMeta.Triggers, 1)
+	require.Len(t, got.Workflow.Steps, 1)
+	require.Empty(t, app.Spec.Components, "the hub's own copy is not touched")
+
+	require.Empty(t, convert().Comps, "a revision that has gone leaves the application as it is written")
 }

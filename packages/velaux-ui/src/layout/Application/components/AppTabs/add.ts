@@ -1,3 +1,5 @@
+import { specLocked } from '../../../../pages/ApplicationTemplate/settings';
+
 // addQuery asks a configure tab to open its add dialog once it loads.
 export const addQuery = 'add=1';
 
@@ -12,12 +14,12 @@ export function wantsAdd(search?: string): boolean {
 }
 
 // tabsReadOnly reports whether an application's tabs offer no +: when it is
-// read-only, and until its own details have loaded.
-export function tabsReadOnly(detail: { name?: string; readOnly?: boolean } | undefined, appName: string): boolean {
+// read-only or its template makes it, and until its own details have loaded.
+export function tabsReadOnly(detail: ({ name?: string } & Parameters<typeof specLocked>[0]) | undefined, appName: string): boolean {
   if (!detail || detail.name !== appName) {
     return true;
   }
-  return !!detail.readOnly;
+  return specLocked(detail);
 }
 
 // tabRuns splits tabs into runs of neighbours that share a group, or none.
@@ -83,8 +85,9 @@ export type Tab = {
 // appTabs are the application page's tabs, in the order a reader builds an
 // application up: what starts it, what it reads, what it runs, its rules, then
 // how it is delivered and where, then what is done to it once it runs.
-// operations is whether the cluster serves Operations at all.
-export function appTabs(appName: string, operations = false): Tab[] {
+// operations is whether the cluster serves Operations at all. An application its
+// template makes has its settings in place of the Configure tabs.
+export function appTabs(appName: string, operations = false, fromTemplate = false): Tab[] {
   const base = `/applications/${appName}`;
   const config = (section: string) => ({
     to: `${base}/config/${section}`,
@@ -92,8 +95,18 @@ export function appTabs(appName: string, operations = false): Tab[] {
     group: 'Configure',
     canAdd: true,
   });
-  return [
+  const tabs: Tab[] = [
     { key: 'overview', label: 'Overview', to: `${base}/config`, active: (path) => path === `${base}/config` },
+    ...(fromTemplate
+      ? [
+          {
+            key: 'template',
+            label: 'Settings',
+            to: `${base}/template`,
+            active: (path: string) => path === `${base}/template`,
+          },
+        ]
+      : []),
     { key: 'triggers', label: 'Triggers', ...config('triggers') },
     { key: 'webhooks', label: 'Webhooks', ...config('webhooks') },
     { key: 'sources', label: 'Sources', ...config('sources') },
@@ -132,4 +145,5 @@ export function appTabs(appName: string, operations = false): Tab[] {
         ]
       : []),
   ];
+  return fromTemplate ? tabs.filter((t) => t.group !== 'Configure') : tabs;
 }
