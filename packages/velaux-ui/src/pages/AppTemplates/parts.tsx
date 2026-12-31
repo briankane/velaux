@@ -17,18 +17,28 @@ export const Definitions = (props: { definitions: TemplateDefinition[] }) => (
         </span>
         <code className="row-list-code">{d.type}</code>
         <span>{d.version}</span>
+        {d.changed && (
+          <StatusBadge
+            tone={d.gone ? 'failed' : 'suspended'}
+            label={d.gone ? 'Removed' : 'Changed'}
+            title={d.now && i18n.t('This hub has {{version}} now', { version: d.now }).toString()}
+          />
+        )}
       </div>
     ))}
   </div>
 );
 
-// TemplateState is whether a template is published, and whether the version last sent was.
+// TemplateState is whether a template is published, whether the version last sent was, and whether what it uses has changed.
 export const TemplateState = (props: { template: PublishedTemplate }) => {
-  const { version, problem } = props.template;
+  const { version, problem, changed } = props.template;
   if (problem) {
     return <StatusBadge tone="failed" label={version ? 'Latest Refused' : 'Refused'} title={sentence(problem)} />;
   }
-  return version ? null : <StatusBadge tone="progressing" label="Publishing" />;
+  if (!version) {
+    return <StatusBadge tone="progressing" label="Publishing" />;
+  }
+  return changed ? <StatusBadge tone="suspended" label="Definitions Changed" /> : null;
 };
 
 // installsOf says how many applications a template has, and how many could move up.

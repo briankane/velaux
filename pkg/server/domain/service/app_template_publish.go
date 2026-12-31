@@ -29,6 +29,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/util/wait"
+	"k8s.io/klog/v2"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
@@ -209,6 +210,11 @@ func (s *appTemplateServiceImpl) ListPublishedAppTemplates(ctx context.Context) 
 			t.Installs = installsOf(made[t.Name], t.Version)
 		}
 		t.Access = who(t.Name)
+		for _, r := range h.revisions[t.Name] {
+			if r.Spec.Version == t.Version {
+				t.Changed = anyChanged(s.definitionsNow(ctx, r.Spec.Definitions))
+			}
+		}
 		out = append(out, t)
 	}
 	slices.SortFunc(out, func(a, b apisv1.PublishedAppTemplate) int {
@@ -223,6 +229,27 @@ func definitionsOf(pinned []v1alpha1.PinnedDefinition) []apisv1.AppTemplateDefin
 		out = append(out, apisv1.AppTemplateDefinition{Kind: string(d.Kind), Type: d.Name, Version: d.Version})
 	}
 	return out
+}
+
+// definitionsNow is definitionsOf with what has changed on the hub since. What cannot be read is left as it was published.
+func (s *appTemplateServiceImpl) definitionsNow(ctx context.Context, pinned []v1alpha1.PinnedDefinition) []apisv1.AppTemplateDefinition {
+	out := definitionsOf(pinned)
+	changed, err := apptemplate.Changed(ctx, s.ServerKubeClient, pinned)
+	if err != nil {
+		klog.ErrorS(err, "cannot tell whether a template's definitions have changed")
+	}
+	for _, c := range changed {
+		for i := range out {
+			if out[i].Kind == string(c.Kind) && out[i].Type == c.Name {
+				out[i].Changed, out[i].Now, out[i].Gone = true, c.To, c.Gone
+			}
+		}
+	}
+	return out
+}
+
+func anyChanged(definitions []apisv1.AppTemplateDefinition) bool {
+	return slices.ContainsFunc(definitions, func(d apisv1.AppTemplateDefinition) bool { return d.Changed })
 }
 
 func (s *appTemplateServiceImpl) DetailPublishedAppTemplate(ctx context.Context, name string) (*apisv1.PublishedAppTemplateDetail, error) {
@@ -268,7 +295,9 @@ func (s *appTemplateServiceImpl) DetailPublishedAppTemplate(ctx context.Context,
 		}
 	}
 	for _, r := range h.revisions[name] {
-		out.Releases = append(out.Releases, apisv1.AppTemplateRelease{Version: r.Spec.Version, Published: r.CreationTimestamp.Time, Installs: on[r.Spec.Version], Definitions: definitionsOf(r.Spec.Definitions)})
+		definitions := s.definitionsNow(ctx, r.Spec.Definitions)
+		out.Changed = out.Changed || r.Spec.Version == t.Version && anyChanged(definitions)
+		out.Releases = append(out.Releases, apisv1.AppTemplateRelease{Version: r.Spec.Version, Published: r.CreationTimestamp.Time, Installs: on[r.Spec.Version], Definitions: definitions})
 	}
 	slices.SortFunc(out.Made, func(a, b apisv1.AppTemplateMade) int {
 		return cmp.Or(cmp.Compare(a.Namespace, b.Namespace), cmp.Compare(a.Name, b.Name))

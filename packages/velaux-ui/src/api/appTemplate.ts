@@ -188,12 +188,18 @@ export interface PublishedTemplate extends AppTemplate {
   installs?: { total: number; behind: number };
   /** access is absent with Tenants off. */
   access?: TemplateAccess;
+  /** changed is that a definition its newest release uses is not what it was when that was published. */
+  changed?: boolean;
 }
 
 export interface TemplateDefinition {
   kind: string;
   type: string;
   version?: string;
+  /** changed is that it has changed on the hub since, now its version there, and gone that the hub has it no more. */
+  changed?: boolean;
+  now?: string;
+  gone?: boolean;
 }
 
 export interface TemplateRelease {

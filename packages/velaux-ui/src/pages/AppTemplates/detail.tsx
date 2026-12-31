@@ -124,6 +124,7 @@ const AppTemplateDetail = (props: Props) => {
   const canPublish = checkPermission({ resource: 'appTemplate:*', action: 'create' }, '', props.userInfo);
   const about = aboutOf(detail.readme);
   const made = detail.made || [];
+  const newest = detail.releases?.find((r) => r.version === detail.version);
   const counted = !!detail.installs;
   return (
     <div className="app-templates">
@@ -151,6 +152,19 @@ const AppTemplateDetail = (props: Props) => {
             <Translation>The version last sent to this hub is not published</Translation>
           </strong>
           <div>{sentence(detail.problem)}</div>
+        </div>
+      )}
+      {detail.changed && (
+        <div className="app-templates-changed" role="status">
+          <strong>
+            {i18n.t('Definitions have changed on this hub since {{version}} was published', { version: detail.version }).toString()}
+          </strong>
+          <div>
+            <Translation>
+              New installs use them as they are now. Existing applications do from their next change. Test the template, then publish a new version.
+            </Translation>
+          </div>
+          <Definitions definitions={(newest?.definitions || []).filter((d) => d.changed)} />
         </div>
       )}
       {detail.access && !(ungranted(detail.access) && !detail.version) && (

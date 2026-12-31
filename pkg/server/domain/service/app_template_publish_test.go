@@ -311,3 +311,39 @@ func TestWhatTheHubSaysOfAVersionIsShown(t *testing.T) {
 	_, err = h.service().PublishAppTemplate(ctx, webRequest("1.0.0"))
 	require.ErrorContains(t, err, "you may not")
 }
+
+func TestATemplateSaysWhenItsDefinitionsHaveChanged(t *testing.T) {
+	def := &v1beta1.ComponentDefinition{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "vela-system", Name: "demo-v1alpha1-server",
+			Labels:      map[string]string{"definition.oam.dev/crate": "demo", "definition.oam.dev/crate-api-version": "v1alpha1", "definition.oam.dev/name": "server"},
+			Annotations: map[string]string{"definition.oam.dev/crate-full-name": "demo-v1alpha1-server"}},
+		Spec:   v1beta1.ComponentDefinitionSpec{Crate: "demo", APIVersion: "v1alpha1", Version: "1.1.0"},
+		Status: v1beta1.ComponentDefinitionStatus{LatestRevision: &common.Revision{Name: "demo-v1alpha1-server-v1.1.0", RevisionHash: "bbb"}}}
+	at := &v1beta1.DefinitionRevision{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-system", Name: "demo-v1alpha1-server-v1.1.0"}, Spec: v1beta1.DefinitionRevisionSpec{ComponentDefinition: *def}}
+	uses := func(version, definition, hash string) *v1alpha1.ApplicationTemplateRevision {
+		rev := templateRevision("web", version, v1alpha1.ApplicationTemplateSpec{Title: "Web"})
+		rev.Spec.Definitions = append(rev.Spec.Definitions, v1alpha1.PinnedDefinition{Kind: v1alpha1.DefinitionKindComponent, Name: "demo/v1alpha1/server", Type: "demo/v1alpha1/server", Version: definition, RevisionHash: hash})
+		return rev
+	}
+	tpl := &v1alpha1.ApplicationTemplate{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-system", Name: "web"}}
+	webservice := apisv1.AppTemplateDefinition{Kind: "component", Type: "webservice", Version: "1.0.0"}
+
+	s := newPlatformHub(t, "", tpl, def, at, uses("1.0.0", "1.0.0", "aaa"), uses("1.1.0", "1.1.0", "bbb")).service()
+	list, err := s.ListPublishedAppTemplates(context.Background())
+	require.NoError(t, err)
+	require.False(t, list[0].Changed, "only its newest release counts")
+	detail, err := s.DetailPublishedAppTemplate(context.Background(), "web")
+	require.NoError(t, err)
+	require.False(t, detail.Changed)
+	require.Equal(t, []apisv1.AppTemplateDefinition{webservice, {Kind: "component", Type: "demo/v1alpha1/server", Version: "1.1.0"}}, detail.Releases[0].Definitions)
+	require.Equal(t, []apisv1.AppTemplateDefinition{webservice, {Kind: "component", Type: "demo/v1alpha1/server", Version: "1.0.0", Changed: true, Now: "1.1.0"}}, detail.Releases[1].Definitions)
+
+	s = newPlatformHub(t, "", tpl, uses("1.0.0", "1.0.0", "aaa")).service()
+	list, err = s.ListPublishedAppTemplates(context.Background())
+	require.NoError(t, err)
+	require.True(t, list[0].Changed)
+	detail, err = s.DetailPublishedAppTemplate(context.Background(), "web")
+	require.NoError(t, err)
+	require.True(t, detail.Changed)
+	require.True(t, detail.Releases[0].Definitions[1].Gone)
+}

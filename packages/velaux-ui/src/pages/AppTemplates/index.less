@@ -81,11 +81,26 @@
 
 .app-templates-definitions > div {
   display: grid;
-  grid-template-columns: 110px minmax(0, 1fr) 90px;
+  grid-template-columns: 110px minmax(0, 1fr) 90px 110px;
   gap: 12px;
   align-items: center;
+  justify-items: start;
   padding: 5px 0;
   border-bottom: 1px solid #f1f5f9;
+}
+
+.app-templates-changed {
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  color: #854d0e;
+  background: #fefce8;
+  border-radius: 6px;
+  .app-templates-definitions {
+    margin-top: 6px;
+    > div:last-child {
+      border-bottom: none;
+    }
+  }
 }
 
 .app-templates-dialog {

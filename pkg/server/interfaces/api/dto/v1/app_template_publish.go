@@ -28,6 +28,8 @@ type PublishedAppTemplate struct {
 	Installs *AppTemplateInstalls `json:"installs,omitempty"`
 	// Access is who may install it, and is absent with Tenants off.
 	Access *AppTemplateAccess `json:"access,omitempty"`
+	// Changed is that a definition its newest release uses is not what it was when that was published.
+	Changed bool `json:"changed,omitempty"`
 }
 
 // AppTemplateInstalls count the Applications made from a template.
@@ -73,6 +75,11 @@ type AppTemplateDefinition struct {
 	Kind    string `json:"kind"`
 	Type    string `json:"type"`
 	Version string `json:"version,omitempty"`
+	// Changed is that it has changed on the hub since the template was published, and Now is its version there, where it
+	// has one. Gone is that the hub has it no more.
+	Changed bool   `json:"changed,omitempty"`
+	Now     string `json:"now,omitempty"`
+	Gone    bool   `json:"gone,omitempty"`
 }
 
 // AppTemplateMade is an Application made from a template.
