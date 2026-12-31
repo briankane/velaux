@@ -81,6 +81,9 @@ func (t *tenantSettings) GetWebServiceRoute() *restful.WebService {
 	ws.Route(ws.POST("/{tenantName}/removal/restart").To(t.restartRemoval).Doc("run the failed Operation that removes a Tenant, or one of its Projects, again").
 		Metadata(restfulspec.KeyOpenAPITags, tags).Param(tenant).Param(ws.QueryParameter("project", "one of the Tenant's Projects, instead of the Tenant").DataType("string")).
 		Returns(200, "OK", apis.EmptyResponse{}).Returns(403, "They may not delete it", bcode.Bcode{}).Writes(apis.EmptyResponse{}))
+	ws.Route(ws.POST("/{tenantName}/upgrade/restart").To(t.restartUpgrade).Doc("run the failed Operation that a Tenant's move to a later version of its blueprint waits for again").
+		Metadata(restfulspec.KeyOpenAPITags, tags).Param(tenant).
+		Returns(200, "OK", apis.EmptyResponse{}).Returns(403, "They may not change it", bcode.Bcode{}).Writes(apis.EmptyResponse{}))
 	ws.Route(ws.GET("/{tenantName}/access").To(t.access).Doc("what there is to tick for a Tenant, all its projects or one of them").Metadata(restfulspec.KeyOpenAPITags, tags).
 		Param(tenant).Param(ws.QueryParameter("scope", "limit, tenant or project").DataType("string")).Param(ws.QueryParameter("project", "one of the Tenant's projects").DataType("string")).Returns(200, "OK", apis.TenantAccess{}).Writes(apis.TenantAccess{}))
 	ws.Route(ws.PUT("/{tenantName}/access").To(t.setAccess).Doc("tick what a Tenant may use, or what its projects get").Metadata(restfulspec.KeyOpenAPITags, tags).
@@ -215,6 +218,7 @@ func (t *tenantSettings) settings(req *restful.Request, res *restful.Response, t
 		Projects: s.Projects, Home: s.Home, HomeProject: s.HomeProject, Sessions: s.Sessions, AllowedDestinations: s.AllowedDestinations, HubOnly: s.HubOnly, Attributes: s.Attributes, Children: []apis.TenantChild{},
 		Can: apis.TenantCan{People: s.Can.People, Children: s.Can.Children, Projects: s.Can.Projects, Policies: s.Can.Policies}}
 	out.Removal, out.ChildHook, out.ProjectHook = removalOf(s.Removal), (*apis.RemovalHook)(s.ChildHook), (*apis.RemovalHook)(s.ProjectHook)
+	out.Upgrade = upgradeOf(s.Upgrade)
 	for project, r := range s.ProjectRemovals {
 		if out.ProjectRemovals == nil {
 			out.ProjectRemovals = map[string]*apis.Removal{}
@@ -230,7 +234,7 @@ func (t *tenantSettings) settings(req *restful.Request, res *restful.Response, t
 		out.Clusters = append(out.Clusters, apis.TenantCluster{Name: c.Name, Alias: c.Alias, Labels: c.Labels})
 	}
 	for _, c := range s.Children {
-		out.Children = append(out.Children, apis.TenantChild{Name: c.Name, Alias: c.Alias, Projects: c.Projects, AllowedDestinations: c.AllowedDestinations, HubOnly: c.HubOnly, Removal: removalOf(c.Removal)})
+		out.Children = append(out.Children, apis.TenantChild{Name: c.Name, Alias: c.Alias, Projects: c.Projects, AllowedDestinations: c.AllowedDestinations, HubOnly: c.HubOnly, Removal: removalOf(c.Removal), Upgrade: upgradeOf(c.Upgrade)})
 	}
 	write(req, res, out, nil)
 }

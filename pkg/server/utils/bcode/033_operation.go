@@ -37,4 +37,6 @@ var (
 	ErrRemovalNotYours = NewBcode(403, 33009, "only somebody who may delete it can restart its removal")
 	// ErrOperationStepNoLogs is a step that has no logs, or has not started
 	ErrOperationStepNoLogs = NewBcode(404, 33010, "this step has no logs")
+	// ErrUpgradeNotYours is an upgrade that is not the person's to restart
+	ErrUpgradeNotYours = NewBcode(403, 33011, "only somebody who may change the Tenant can restart its upgrade")
 )

@@ -130,7 +130,7 @@ export interface Operation {
     migration?: { from: string; to: string; revision: string; changedBy?: string };
     // removal is set where it removes its target.
     removal?: { uid: string; application?: { clusters?: string[] } };
-    // upgrade is set where it upgrades its target, an addon.
+    // upgrade is set where it upgrades its target, an addon or a Tenant.
     upgrade?: { uid: string; from: string; to: string };
   };
   status: {
@@ -169,7 +169,7 @@ export interface Operation {
     skipped?: { by?: string; time: string };
   };
   // The rest is VelaUX's: where the Operation is, and what the person asking may do to it now.
-  // env is empty for one that removes a Tenant, a Project or an addon, or upgrades an addon.
+  // env is empty for one that removes a Tenant, a Project or an addon, or upgrades an addon or a Tenant.
   env: string;
   // sharedNamespace is whether other environments have its namespace too, with nothing to say which it is for.
   sharedNamespace?: boolean;
@@ -182,7 +182,7 @@ export interface Operation {
   // dropped is whether nothing waits for it any more: its application has moved on from the migration it did not finish, or its
   // addon from the upgrade.
   dropped?: boolean;
-  // targetAlias is what people call the Tenant it removes.
+  // targetAlias is what people call the Tenant it removes or upgrades.
   targetAlias?: string;
   you: string;
   // loops are its forEach steps by cluster, then by step: their items and labels, and the item each pass ran for.

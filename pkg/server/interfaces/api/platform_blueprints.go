@@ -133,9 +133,9 @@ func (p *platformBlueprints) form(req *restful.Request, res *restful.Response) {
 		bcode.ReturnError(req, res, err)
 		return
 	}
-	planes, err := ts.BlueprintForm(req.Request.Context(), admin, req.PathParameter("tenantName"),
+	planes, hook, err := ts.BlueprintForm(req.Request.Context(), admin, req.PathParameter("tenantName"),
 		blueprintRef(&apis.BlueprintRef{Name: req.QueryParameter("name"), Namespace: req.QueryParameter("namespace"), Version: req.QueryParameter("version")}))
-	out := apis.BlueprintForm{Planes: []apis.PlaneForm{}}
+	out := apis.BlueprintForm{Planes: []apis.PlaneForm{}, UpgradeHook: (*apis.UpgradeHook)(hook)}
 	for _, x := range planes {
 		f := apis.PlaneForm{Name: x.Name, Title: x.Title, Inherited: x.Inherited, Values: x.Values}
 		ps, serr := schema.GenerateParameterSchemas(req.Request.Context(), "parameter: {\n"+x.Parameter+"\n}")
@@ -180,7 +180,7 @@ func (p *platformBlueprints) answer(req *restful.Request, res *restful.Response,
 	out.Can = ts.MaySetBlueprints(req.Request.Context(), u.Name, u.Groups)
 	for _, t := range b.Tenants {
 		out.Tenants = append(out.Tenants, apis.TenantFollows{Name: t.Name, Alias: t.Alias, Depth: t.Depth, Own: ref(t.Own), Title: t.Title, Version: t.Version,
-			From: t.From, FromDefault: t.FromDefault, Values: t.Values, NotReady: t.NotReady, Problem: t.Problem})
+			From: t.From, FromDefault: t.FromDefault, Values: t.Values, NotReady: t.NotReady, Problem: t.Problem, Upgrade: upgradeOf(t.Upgrade)})
 	}
 	for _, x := range b.Blueprints {
 		at := apis.PlatformBlueprint{Name: x.Name, Namespace: x.Namespace, Title: x.Title, Description: x.Description}

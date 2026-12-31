@@ -10,11 +10,15 @@ import { ago, operationLink } from '../Operations/model';
 import { sentence } from '../Operations/restarts';
 import '../Operations/index.less';
 
-// removing is whether anything on a Tenant's page is on its way out.
-export const removing = (s: TenantSettings) =>
-  !!s.removal || s.children.some((c) => c.removal) || Object.keys(s.projectRemovals || {}).length > 0;
+// underWay is whether anything on a Tenant's page is on its way out, or waits to be upgraded.
+export const underWay = (s: TenantSettings) =>
+  !!s.removal ||
+  !!s.upgrade ||
+  s.children.some((c) => c.upgrade) ||
+  s.children.some((c) => c.removal) ||
+  Object.keys(s.projectRemovals || {}).length > 0;
 
-// OpenOperation leads to the Operation a removal waits for, for whoever may read it. That of an application is in env.
+// OpenOperation leads to the Operation a removal or an upgrade waits for, for whoever may read it. That of an application is in env.
 export const OpenOperation = ({
   removal,
   appName,
@@ -35,8 +39,8 @@ export const OpenOperation = ({
     </Link>
   ) : null;
 
-// what somebody can do about a removal whose Operation failed.
-const next = (r: Removal) => {
+// nextStep is what somebody can do about a removal or an upgrade whose Operation failed.
+export const nextStep = (r: Pick<Removal, 'canOpen' | 'canRestart' | 'restartRefused'>) => {
   if (r.canOpen) {
     return 'Restart or skip its Operation.';
   }
@@ -58,7 +62,7 @@ export const RemovalNote = ({ removal, onRestart }: { removal: Removal; onRestar
             {removal.reason ? (
               sentence(removal.reason)
             ) : (
-              <Translation>{failed ? next(removal) : 'It waits for its Operation.'}</Translation>
+              <Translation>{failed ? nextStep(removal) : 'It waits for its Operation.'}</Translation>
             )}
           </span>
           <OpenOperation removal={removal} />
@@ -120,7 +124,7 @@ export const RemovalBanner = (props: { alias: string; removal: Removal; onRestar
           {failed && !removal.canOpen && (
             <>
               {' '}
-              <Translation>{next(removal)}</Translation>
+              <Translation>{nextStep(removal)}</Translation>
             </>
           )}
         </p>

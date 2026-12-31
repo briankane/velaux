@@ -313,6 +313,7 @@ hub POST /api/v1/tenant_settings/ signed-in
 hub POST /api/v1/tenant_settings/{tenantName}/children signed-in
 hub POST /api/v1/tenant_settings/{tenantName}/projects signed-in
 hub POST /api/v1/tenant_settings/{tenantName}/removal/restart signed-in
+hub POST /api/v1/tenant_settings/{tenantName}/upgrade/restart signed-in
 hub POST /api/v1/token_integrations/ tokenIntegration:create
 hub POST /api/v1/token_integrations/test_token tokenIntegration:list
 hub POST /api/v1/users/ user:create

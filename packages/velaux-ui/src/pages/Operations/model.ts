@@ -323,8 +323,8 @@ export function workflowState(op: Operation, w: OperationWorkflow): { tone: Tone
 // removeStep is the type of the step in which a removal lets its target go.
 const removeStep = 'remove-target';
 
-// upgradeStep is the type of the step in which an addon's new version is installed.
-const upgradeStep = 'upgrade-addon';
+// upgradeStep is the type of the step in which an addon, or a Tenant's blueprint, moves to its new version.
+const upgradeStep = 'upgrade-target';
 
 // moveStep is the type of the step in which a migration applies the new type.
 const moveStep = 'migrate-component';

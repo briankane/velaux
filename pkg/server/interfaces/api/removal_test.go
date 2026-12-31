@@ -38,7 +38,14 @@ import (
 type restarts struct {
 	service.OperationService
 	asked []v2alpha1.OperationTarget
-	err   error
+	// upgrades are the Tenants whose upgrades were asked for again.
+	upgrades []string
+	err      error
+}
+
+func (r *restarts) RestartUpgrade(_ context.Context, tenant string) error {
+	r.upgrades = append(r.upgrades, tenant)
+	return r.err
 }
 
 func (r *restarts) RestartRemoval(_ context.Context, target v2alpha1.OperationTarget) error {
@@ -46,8 +53,8 @@ func (r *restarts) RestartRemoval(_ context.Context, target v2alpha1.OperationTa
 	return r.err
 }
 
-// Whoever leads the Tenant above may restart a removal without being let open the Tenant that goes.
-func TestARemovalIsRestartedByWhoCannotOpenTheTenant(t *testing.T) {
+// Whoever leads the Tenant above may restart a removal or an upgrade without being let open the Tenant.
+func TestARemovalOrAnUpgradeIsRestartedByWhoCannotOpenTheTenant(t *testing.T) {
 	withSessions(t, parsingSessions{})
 	c := fake.NewClientBuilder().WithScheme(common.Scheme).Build()
 	ds, err := kubeapi.New(context.Background(), datastore.Config{Database: "kubevela"}, c)
@@ -63,6 +70,15 @@ func TestARemovalIsRestartedByWhoCannotOpenTheTenant(t *testing.T) {
 	require.Equal(t, http.StatusOK, code, body)
 	require.Equal(t, []v2alpha1.OperationTarget{{Kind: v2alpha1.OperationTargetTenant, Name: "acme"},
 		{Kind: v2alpha1.OperationTargetProject, Tenant: "acme", Name: "shop"}}, ops.asked)
+
+	code, body = callRoute(t, ws, http.MethodPost, "/api/v1/tenant_settings/acme/upgrade/restart")
+	require.Equal(t, http.StatusOK, code, body)
+	require.Equal(t, []string{"acme"}, ops.upgrades)
+
+	ops.err = bcode.ErrUpgradeNotYours
+	code, body = callRoute(t, ws, http.MethodPost, "/api/v1/tenant_settings/acme/upgrade/restart")
+	require.Equal(t, http.StatusForbidden, code, body)
+	require.Contains(t, body, "33011")
 
 	ops.err = bcode.ErrRemovalNotYours
 	code, body = callRoute(t, ws, http.MethodPost, "/api/v1/tenant_settings/acme/removal/restart")

@@ -163,7 +163,7 @@ func TestATenantsValuesAreWhatDiffers(t *testing.T) {
 	ctx, s := planned(t)
 	require.NoError(t, s.SetDefaultBlueprint(ctx, "u", nil, true, DefaultChange{To: &Ref{Name: "standard"}}))
 	form := func(tenant string, ref *Ref) []PlaneForm {
-		f, err := s.BlueprintForm(ctx, true, tenant, ref)
+		f, _, err := s.BlueprintForm(ctx, true, tenant, ref)
 		require.NoError(t, err)
 		return f
 	}

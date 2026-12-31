@@ -201,8 +201,8 @@ type AddonUpgrade struct {
 	CanOpen   bool   `json:"canOpen,omitempty"`
 }
 
-// AddonUpgradeHook is an OperationTemplate that runs before an addon moves between two versions, with the step in which it does.
-type AddonUpgradeHook struct {
+// UpgradeHook is an OperationTemplate that runs before an addon, or a Tenant's blueprint, moves between two versions, with the step in which it does.
+type UpgradeHook struct {
 	Template string `json:"template"`
 	Step     string `json:"step"`
 	From     string `json:"from"`
@@ -231,7 +231,7 @@ type DetailAddonResponse struct {
 	// scenario, as written; nil for an addon without one.
 	Conditions *addon.Conditions `json:"conditions,omitempty"`
 	// UpgradeHook is what runs before the addon, which is enabled, moves to this version.
-	UpgradeHook *AddonUpgradeHook `json:"upgradeHook,omitempty"`
+	UpgradeHook *UpgradeHook `json:"upgradeHook,omitempty"`
 }
 
 // AddonPlanStatus is what an enable does with one row of its plan.
@@ -1998,6 +1998,8 @@ type TenantSettings struct {
 	Removal  *Removal                   `json:"removal,omitempty"`
 	// ProjectRemovals are how the removals of its Projects stand, by name.
 	ProjectRemovals map[string]*Removal `json:"projectRemovals,omitempty"`
+	// Upgrade is how its move to a later version of its blueprint stands, if that waits for an Operation.
+	Upgrade *TenantUpgrade `json:"upgrade,omitempty"`
 	// ChildHook and ProjectHook are what runs before a Tenant below it, or one of its Projects, is removed.
 	ChildHook           *RemovalHook                                             `json:"childHook,omitempty"`
 	ProjectHook         *RemovalHook                                             `json:"projectHook,omitempty"`
@@ -2202,6 +2204,8 @@ type TenantFollows struct {
 	// NotReady counts the places something is not set up in
 	NotReady int    `json:"notReady,omitempty"`
 	Problem  string `json:"problem,omitempty"`
+	// Upgrade is its move to version, where that waits for an Operation. What the caller may do about it is not said
+	Upgrade *TenantUpgrade `json:"upgrade,omitempty"`
 }
 
 // PlatformBlueprints are what the Platform sets up, and which Tenants follow what.
@@ -2241,6 +2245,8 @@ type PlaneForm struct {
 // BlueprintForm is what may be set for a Tenant following a blueprint.
 type BlueprintForm struct {
 	Planes []PlaneForm `json:"planes"`
+	// UpgradeHook is what runs before the Tenant moves to it from the version it is on.
+	UpgradeHook *UpgradeHook `json:"upgradeHook,omitempty"`
 }
 
 // SetUpPlane is a plane the Platform set up for a Tenant, as the Tenant's own admins see it.
@@ -2427,6 +2433,7 @@ type TenantChild struct {
 	AllowedDestinations []corev1alpha1.DestinationSelector `json:"allowedDestinations,omitempty"`
 	HubOnly             bool                               `json:"hubOnly,omitempty"`
 	Removal             *Removal                           `json:"removal,omitempty"`
+	Upgrade             *TenantUpgrade                     `json:"upgrade,omitempty"`
 }
 
 // Removal is how the removal of a Tenant, a Project, an addon or an Application that somebody deleted stands. Until it is Going, all of it is as it was.
@@ -2434,6 +2441,24 @@ type Removal struct {
 	// State is Going, Waiting, Running or Failed.
 	State   string    `json:"state"`
 	Deleted time.Time `json:"deleted"`
+	// Reason is what it is Waiting for.
+	Reason string `json:"reason,omitempty"`
+	// Operation is the Operation it waits for, by name.
+	Operation  string `json:"operation,omitempty"`
+	CanOpen    bool   `json:"canOpen,omitempty"`
+	CanRestart bool   `json:"canRestart,omitempty"`
+	// RestartRefused is that KubeVela could not run it again when somebody last asked
+	RestartRefused bool `json:"restartRefused,omitempty"`
+}
+
+// TenantUpgrade is a Tenant's move to a later version of its blueprint that waits for an Operation. Until that lets it go the Tenant stays at from.
+type TenantUpgrade struct {
+	// State is Waiting, Running or Failed.
+	State string `json:"state"`
+	From  string `json:"from"`
+	// To is empty where nothing says which version it moves to.
+	To      string    `json:"to,omitempty"`
+	Started time.Time `json:"started"`
 	// Reason is what it is Waiting for.
 	Reason string `json:"reason,omitempty"`
 	// Operation is the Operation it waits for, by name.

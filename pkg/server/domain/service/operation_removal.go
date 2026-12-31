@@ -17,6 +17,7 @@ limitations under the License.
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -24,6 +25,8 @@ import (
 	authorizationv1 "k8s.io/api/authorization/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	apitypes "k8s.io/apimachinery/pkg/types"
 	"k8s.io/klog/v2"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -43,7 +46,7 @@ import (
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
 
-// The Operation that removes a Tenant, a Project or an addon, or that upgrades an addon, is in vela-system, in no environment and
+// The Operation that removes a Tenant, a Project or an addon, or that upgrades an addon or a Tenant, is in vela-system, in no environment and
 // no project, so VelaUX's own roles say nothing of it. It is read and acted on as the person themselves, and the hub decides. An
 // addon's is VelaUX's Administrators' too, who enable, upgrade and disable addons: they may open, restart and skip it whatever
 // the hub lets them do.
@@ -164,7 +167,7 @@ func (o *operationServiceImpl) listRemovalsAs(ctx context.Context, by removalAcc
 	case meta.IsNoMatchError(err):
 		return bcode.ErrOperationsNotServed
 	case err != nil:
-		klog.Warningf("failed to list the operations that remove Tenants, Projects and addons, or upgrade addons: %s", err.Error())
+		klog.Warningf("failed to list the operations that remove Tenants, Projects and addons, or upgrade addons and Tenants: %s", err.Error())
 		found.unreadable = append(found.unreadable, types.DefaultKubeVelaNS)
 		return nil
 	}
@@ -253,13 +256,22 @@ func (o *operationServiceImpl) MayOpenAddonOperation(ctx context.Context, name s
 	return false
 }
 
-// tenantAlias is what people call the Tenant that op removes, or "" once it is gone or where the person may not read it.
+// tenantAlias is what people call the Tenant that op removes or upgrades, or "" once it is gone or where the person may not read it.
 func (o *operationServiceImpl) tenantAlias(ctx context.Context, op *v2alpha1.Operation) string {
-	if op.Spec.Removal == nil || op.Spec.Target == nil || op.Spec.Target.Kind != v2alpha1.OperationTargetTenant {
+	if op.Spec.Target == nil || op.Spec.Target.Kind != v2alpha1.OperationTargetTenant {
+		return ""
+	}
+	var uid apitypes.UID
+	switch {
+	case op.Spec.Removal != nil:
+		uid = op.Spec.Removal.UID
+	case op.Spec.Upgrade != nil:
+		uid = op.Spec.Upgrade.UID
+	default:
 		return ""
 	}
 	t := &v1alpha1.Tenant{}
-	if err := o.KubeClient.Get(ctx, client.ObjectKey{Name: op.Spec.Target.Name}, t); err != nil || t.UID != op.Spec.Removal.UID {
+	if err := o.KubeClient.Get(ctx, client.ObjectKey{Name: op.Spec.Target.Name}, t); err != nil || t.UID != uid {
 		return ""
 	}
 	return t.Annotations[kvtenancy.AnnotationAlias]
@@ -277,8 +289,11 @@ func targetWent(op *v2alpha1.Operation) bool {
 	return false
 }
 
-// upgradeDropped is whether the addon that op, which stopped short, upgrades no longer waits for it.
+// upgradeDropped is whether the addon or the Tenant that op, which stopped short, upgrades no longer waits for it.
 func (o *operationServiceImpl) upgradeDropped(ctx context.Context, op *v2alpha1.Operation) bool {
+	if op.Spec.Target.Kind == v2alpha1.OperationTargetTenant {
+		return o.tenantUpgradeDropped(ctx, op)
+	}
 	app := &v1beta1.Application{}
 	if err := o.KubeClient.Get(ctx, oamoperation.TargetKey(op.Namespace, op.Spec.Target), app); err != nil {
 		if !apierrors.IsNotFound(err) {
@@ -292,6 +307,23 @@ func (o *operationServiceImpl) upgradeDropped(ctx context.Context, op *v2alpha1.
 		return false
 	}
 	return up == nil || up.Operation != op.Name
+}
+
+func (o *operationServiceImpl) tenantUpgradeDropped(ctx context.Context, op *v2alpha1.Operation) bool {
+	t := &v1alpha1.Tenant{}
+	err := o.KubeClient.Get(utils.AsVelaUXAdmin(ctx), client.ObjectKey{Name: op.Spec.Target.Name}, t)
+	if apierrors.IsNotFound(err) {
+		return true
+	}
+	var waits *v2alpha1.Operation
+	if err == nil {
+		waits, err = tenancy.TenantUpgradeOperation(ctx, o.KubeClient, t)
+	}
+	if err != nil {
+		klog.Warningf("failed to find how the upgrade of Tenant %s stands: %s", op.Spec.Target.Name, err.Error())
+		return false
+	}
+	return waits == nil || waits.Name != op.Name
 }
 
 func reached(phase workflowv1alpha1.WorkflowStepPhase) bool {
@@ -313,17 +345,37 @@ func (o *operationServiceImpl) RestartRemoval(ctx context.Context, target v2alph
 	}
 	object.SetNamespace(key.Namespace)
 	object.SetName(key.Name)
-	review := &authorizationv1.SelfSubjectAccessReview{Spec: authorizationv1.SelfSubjectAccessReviewSpec{ResourceAttributes: &authorizationv1.ResourceAttributes{
-		Verb: "delete", Group: v1alpha1.Group, Version: v1alpha1.Version, Resource: resource, Namespace: key.Namespace, Name: key.Name}}}
-	if err := o.KubeClient.Create(ctx, review); err != nil {
+	if allowed, err := o.mayDo(ctx, "delete", resource, key); err != nil || !allowed {
+		return cmp.Or(err, error(bcode.ErrRemovalNotYours))
+	}
+	return notRestarted(kvtenancy.RestartRemoval(ctx, o.KubeClient, object), fmt.Sprintf("removal of %s %s", target.Kind, key))
+}
+
+// RestartUpgrade has KubeVela run the failed Operation again that the upgrade of tenant waits for, for somebody who may change
+// that Tenant. They ask it of the Tenant itself, as they do a removal.
+func (o *operationServiceImpl) RestartUpgrade(ctx context.Context, tenant string) error {
+	ctx, err := o.themselves(ctx)
+	if err != nil {
 		return err
 	}
-	if !review.Status.Allowed {
-		return bcode.ErrRemovalNotYours
+	if allowed, err := o.mayDo(ctx, "update", "tenants", client.ObjectKey{Name: tenant}); err != nil || !allowed {
+		return cmp.Or(err, error(bcode.ErrUpgradeNotYours))
 	}
-	err = kvtenancy.RestartRemoval(ctx, o.KubeClient, object)
+	return notRestarted(kvtenancy.RestartUpgrade(ctx, o.KubeClient, &v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: tenant}}), "upgrade of Tenant "+tenant)
+}
+
+// mayDo asks the hub whether whoever ctx acts as may do verb to the Tenant or the Project at key.
+func (o *operationServiceImpl) mayDo(ctx context.Context, verb, resource string, key client.ObjectKey) (bool, error) {
+	review := &authorizationv1.SelfSubjectAccessReview{Spec: authorizationv1.SelfSubjectAccessReviewSpec{ResourceAttributes: &authorizationv1.ResourceAttributes{
+		Verb: verb, Group: v1alpha1.Group, Version: v1alpha1.Version, Resource: resource, Namespace: key.Namespace, Name: key.Name}}}
+	err := o.KubeClient.Create(ctx, review)
+	return review.Status.Allowed, err
+}
+
+// notRestarted is err, or where the hub refused the restart of what, that it can't be done from here.
+func notRestarted(err error, what string) error {
 	if apierrors.IsForbidden(err) || apierrors.IsInvalid(err) || apierrors.IsNotFound(err) {
-		klog.Infof("the removal of %s %s was not restarted: %s", target.Kind, key, err.Error())
+		klog.Infof("the %s was not restarted: %s", what, err.Error())
 		return bcode.ErrRemovalNotRestarted
 	}
 	return err

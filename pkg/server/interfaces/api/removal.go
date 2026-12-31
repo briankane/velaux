@@ -26,14 +26,14 @@ import (
 	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 )
 
-// removal is the API for the Operations that remove Tenants, Projects and addons, or upgrade addons. They are in no project, so
+// removal is the API for the Operations that remove Tenants, Projects and addons, or upgrade addons and Tenants. They are in no project, so
 // VelaUX's own project roles say nothing of them: any signed-in person may call it, and the hub decides what they see and do.
 // VelaUX's Administrators may also open, restart and skip those of addons.
 type removal struct {
 	OperationService service.OperationService `inject:""`
 }
 
-// NewRemoval is the API for the Operations that remove Tenants, Projects and addons, or upgrade addons.
+// NewRemoval is the API for the Operations that remove Tenants, Projects and addons, or upgrade addons and Tenants.
 func NewRemoval() Interface {
 	return &removal{}
 }
@@ -43,7 +43,7 @@ func (r *removal) GetWebServiceRoute() *restful.WebService {
 	ws.Path(versionPrefix+"/removals").
 		Consumes(restful.MIME_XML, restful.MIME_JSON).
 		Produces(restful.MIME_JSON, restful.MIME_XML).
-		Doc("api for the Operations that remove Tenants, Projects and addons, or upgrade addons")
+		Doc("api for the Operations that remove Tenants, Projects and addons, or upgrade addons and Tenants")
 	operationRoutes(ws, "", []string{"operation"}, func(b *restful.RouteBuilder, _ string) {}, func() service.OperationService { return r.OperationService })
 	ws.Filter(authCheckFilter)
 	return ws
@@ -62,6 +62,23 @@ func (t *tenantSettings) restartRemoval(req *restful.Request, res *restful.Respo
 		err = t.OperationService.RestartRemoval(req.Request.Context(), target)
 	}
 	write(req, res, apis.EmptyResponse{}, err)
+}
+
+// restartUpgrade runs the failed Operation that the Tenant's upgrade waits for again. It answers with nothing, as restartRemoval does.
+func (t *tenantSettings) restartUpgrade(req *restful.Request, res *restful.Response) {
+	_, _, err := t.who(req)
+	if err == nil {
+		err = t.OperationService.RestartUpgrade(req.Request.Context(), req.PathParameter("tenantName"))
+	}
+	write(req, res, apis.EmptyResponse{}, err)
+}
+
+func upgradeOf(u *tenancy.TenantUpgrade) *apis.TenantUpgrade {
+	if u == nil {
+		return nil
+	}
+	return &apis.TenantUpgrade{State: string(u.State), From: u.From, To: u.To, Started: u.Started, Reason: u.Reason, Operation: u.Operation,
+		CanOpen: u.CanOpen, CanRestart: u.CanRestart, RestartRefused: u.RestartRefused}
 }
 
 func removalOf(r *tenancy.Removal) *apis.Removal {

@@ -5,7 +5,7 @@ import React from 'react';
 
 import type { Removal, TenantSettings } from '../../../api/tenantSettings';
 import { markup, text } from '../../../utils/_test/render';
-import { DeleteProject, DeleteTenant, RemovalBanner, RemovalNote, removing } from '../Removal';
+import { DeleteProject, DeleteTenant, RemovalBanner, RemovalNote, underWay } from '../Removal';
 
 const none = () => undefined;
 const removal = (rest: Partial<Removal> = {}): Removal => ({
@@ -67,10 +67,10 @@ describe('a Tenant that is being removed', () => {
 
   it('keeps the page up to date, as does one of its children or projects', () => {
     const s = { children: [] } as unknown as TenantSettings;
-    expect(removing(s)).to.equal(false);
-    expect(removing({ ...s, removal: removal() })).to.equal(true);
-    expect(removing({ ...s, projectRemovals: { shop: removal() } })).to.equal(true);
-    expect(removing({ ...s, children: [{ name: 'a', alias: 'A', projects: 0, removal: removal() }] })).to.equal(true);
+    expect(underWay(s)).to.equal(false);
+    expect(underWay({ ...s, removal: removal() })).to.equal(true);
+    expect(underWay({ ...s, projectRemovals: { shop: removal() } })).to.equal(true);
+    expect(underWay({ ...s, children: [{ name: 'a', alias: 'A', projects: 0, removal: removal() }] })).to.equal(true);
   });
 });
 

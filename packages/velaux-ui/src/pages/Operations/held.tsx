@@ -329,7 +329,7 @@ const Unremoved = ({ op, acts, onRestart, onSkip }: Props) => {
   );
 };
 
-// Unupgraded is the card of an addon's upgrade that is over without having succeeded.
+// Unupgraded is the card of an upgrade that is over without having succeeded.
 const Unupgraded = ({ op, acts, onRestart, onSkip }: Props) => {
   const { from, to } = op.spec.upgrade!;
   const went = targetWent(op);
@@ -352,7 +352,11 @@ const Unupgraded = ({ op, acts, onRestart, onSkip }: Props) => {
       <p className="op-error">{messageOf(op)}</p>
       {!went && op.dropped && (
         <p>
-          <Translation>Its upgrade was cancelled or asked for again since, so nothing waits for this.</Translation>
+          <Translation>
+            {op.spec.target?.kind === 'Tenant'
+              ? 'The version it is to move to has changed since, so nothing waits for this.'
+              : 'Its upgrade was cancelled or asked for again since, so nothing waits for this.'}
+          </Translation>
         </p>
       )}
       {!went && !op.dropped && (

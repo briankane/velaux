@@ -21,6 +21,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -116,7 +117,7 @@ func removalsHub(t *testing.T, objs ...client.Object) *operationHub {
 		Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
 			if r, ok := obj.(*authorizationv1.SelfSubjectAccessReview); ok {
 				a := r.Spec.ResourceAttributes
-				r.Status.Allowed = slices.Contains(groups(ctx), tenantLeads) && a.Verb == "delete" && a.Resource == "tenants" && a.Name == "acme" ||
+				r.Status.Allowed = slices.Contains(groups(ctx), tenantLeads) && (a.Verb == "delete" || a.Verb == "update") && a.Resource == "tenants" && a.Name == "acme" ||
 					reaches(ctx) == nil && a.Verb == "get" && a.Resource == "operations" && a.Namespace == "vela-system"
 				return nil
 			}
@@ -433,4 +434,92 @@ func TestAnAdministratorWhoReadsATenantsRemovalMayNotRestartIt(t *testing.T) {
 	got, err = h.svc.DetailOperation(una, "", "", addon.Name)
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []v2alpha1.OperationAction{restart, skip}, got.May)
+}
+
+// asUpgrade is acme on 1.0.0 of its blueprint, and the Operation that takes it to 2.0.0 as phase has it.
+func asUpgrade(phase v2alpha1.OperationPhase) (*v1alpha1.Tenant, *v2alpha1.Operation) {
+	since := metav1.NewTime(time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC))
+	acme := &v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "acme", UID: "uid-1", Annotations: map[string]string{kvtenancy.AnnotationAlias: "Acme"}}}
+	acme.Status = v1alpha1.TenantStatus{Blueprint: &v1alpha1.BlueprintStatus{Name: "standard", Namespace: "vela-system", Revision: "standard-v1.0.0", From: "default", Since: &since},
+		Conditions: []metav1.Condition{{Type: kvtenancy.ConditionUpgradeHeld, Status: metav1.ConditionTrue, Reason: kvtenancy.RemovalOperationFailed}}}
+	op := oamoperation.NewUpgrade("back-up", acme, v2alpha1.OperationTarget{Kind: v2alpha1.OperationTargetTenant, Name: "acme"},
+		v2alpha1.OperationUpgraded{UID: "uid-1", Namespace: "vela-tenant-acme", From: "1.0.0", To: "2.0.0", Revision: "standard-v1.0.0",
+			Tenant: &v2alpha1.OperationUpgradedTenant{Blueprint: "standard", BlueprintNamespace: "vela-system", Since: &since, Path: []string{"acme"}}}, nil)
+	op.Status = v2alpha1.OperationStatus{Phase: phase, Template: &v2alpha1.OperationTemplateSnapshot{Name: "back-up", Namespace: "vela-system"}}
+	return acme, op
+}
+
+func TestTheOperationThatUpgradesATenant(t *testing.T) {
+	const restart, skip = v2alpha1.OperationActionRestart, v2alpha1.OperationActionSkip
+	open := func(change func(acme *v1alpha1.Tenant, op *v2alpha1.Operation)) *apisv1.OperationBase {
+		t.Helper()
+		acme, op := asUpgrade(v2alpha1.OperationPhaseFailed)
+		if change != nil {
+			change(acme, op)
+		}
+		got, err := removalsHub(t, acme, op).svc.DetailOperation(signedInAs("niamh", ""), "", "", op.Name)
+		require.NoError(t, err)
+		return got
+	}
+	got := open(nil)
+	assert.Equal(t, "Acme", got.TargetAlias)
+	assert.False(t, got.Dropped)
+	assert.ElementsMatch(t, []v2alpha1.OperationAction{restart, skip}, got.May)
+
+	for name, change := range map[string]func(acme *v1alpha1.Tenant, op *v2alpha1.Operation){
+		"it is on another version since": func(acme *v1alpha1.Tenant, _ *v2alpha1.Operation) { acme.Status.Blueprint.Revision = "standard-v1.5.0" },
+		"nothing holds it any more":      func(acme *v1alpha1.Tenant, _ *v2alpha1.Operation) { acme.Status.Conditions = nil },
+		"it waits for the Tenant above it": func(acme *v1alpha1.Tenant, _ *v2alpha1.Operation) {
+			acme.Status.Conditions[0].Reason = kvtenancy.RemovalWaitingForOthers
+		},
+		"the Tenant went": func(acme *v1alpha1.Tenant, _ *v2alpha1.Operation) { acme.Name = "globex" },
+	} {
+		got := open(change)
+		assert.True(t, got.Dropped, name)
+		assert.Empty(t, got.May, name)
+	}
+	other := open(func(acme *v1alpha1.Tenant, _ *v2alpha1.Operation) { acme.UID = "uid-2" })
+	assert.Empty(t, other.TargetAlias, "another Tenant that took the name lends it no alias")
+	assert.True(t, other.Dropped)
+
+	went := open(func(acme *v1alpha1.Tenant, op *v2alpha1.Operation) {
+		acme.Status.Conditions = nil
+		op.Status.Workflows = []v2alpha1.OperationWorkflowStatus{{Cluster: "local", Steps: []v2alpha1.OperationWorkflowStepStatus{
+			{WorkflowStepStatus: stepIs("move", oamoperation.UpgradeStepType, workflowv1alpha1.WorkflowStepPhaseSucceeded)},
+			{WorkflowStepStatus: stepIs("check", "x", workflowv1alpha1.WorkflowStepPhaseFailed)}}}}
+	})
+	assert.False(t, went.Dropped, "it did what it was for")
+	assert.Equal(t, []v2alpha1.OperationAction{restart}, went.May)
+}
+
+func TestRestartUpgrade(t *testing.T) {
+	restart := func(who, refuse, tenant string) (string, []asked, error) {
+		t.Helper()
+		acme, op := asUpgrade(v2alpha1.OperationPhaseFailed)
+		h := removalsHub(t, acme, op)
+		h.refuseTenant = refuse
+		err := h.svc.RestartUpgrade(signedInAs(who, ""), tenant)
+		require.NoError(t, h.cli.Get(context.Background(), client.ObjectKeyFromObject(acme), acme))
+		return acme.Annotations[kvtenancy.AnnotationRestartUpgrade], h.asked, err
+	}
+	mark, asked, err := restart("oisin", "", "acme")
+	require.NoError(t, err, "by who may change it, though they can't read the Operation")
+	assert.Equal(t, "oisin", mark, "it is asked of the Tenant, by the person themselves")
+	assert.Empty(t, asked)
+
+	for name, tc := range map[string]struct {
+		who, refuse, tenant string
+		want                error
+	}{
+		"somebody with no rights":           {who: "conor", tenant: "acme", want: bcode.ErrUpgradeNotYours},
+		"a hub admin who may not change it": {who: "niamh", tenant: "acme", want: bcode.ErrUpgradeNotYours},
+		"a disabled user":                   {who: "left", tenant: "acme", want: bcode.ErrUserDisabled},
+		"another Tenant":                    {who: "oisin", tenant: "globex", want: bcode.ErrUpgradeNotYours},
+		"one the hub refuses":               {who: "oisin", refuse: "nothing holds it", tenant: "acme", want: bcode.ErrRemovalNotRestarted},
+	} {
+		mark, asked, err := restart(tc.who, tc.refuse, tc.tenant)
+		require.ErrorIs(t, err, tc.want, name)
+		assert.Empty(t, mark, name)
+		assert.Empty(t, asked, name)
+	}
 }

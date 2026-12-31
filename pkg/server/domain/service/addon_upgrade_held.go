@@ -59,12 +59,12 @@ func (u *addonServiceImpl) addUpgrade(ctx context.Context, app *v1beta1.Applicat
 }
 
 // upgradeHook is what runs before the addon called name, if it is enabled, moves to version, or nil.
-func (u *addonServiceImpl) upgradeHook(ctx context.Context, name, version string) *apis.AddonUpgradeHook {
+func (u *addonServiceImpl) upgradeHook(ctx context.Context, name, version string) *apis.UpgradeHook {
 	app := &v1beta1.Application{}
 	if err := u.KubeClient.Get(ctx, client.ObjectKey{Namespace: types.DefaultKubeVelaNS, Name: addonutil.Addon2AppName(name)}, app); err != nil {
 		return nil
 	}
-	return (*apis.AddonUpgradeHook)(tenancy.AddonUpgradeHook(ctx, u.KubeClient, app, version))
+	return (*apis.UpgradeHook)(tenancy.AddonUpgradeHook(ctx, u.KubeClient, app, version))
 }
 
 // CancelAddonUpgrade puts the addon called name back to the version that is installed, while its upgrade waits for an Operation.
