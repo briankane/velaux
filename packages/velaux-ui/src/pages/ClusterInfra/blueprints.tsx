@@ -436,7 +436,7 @@ const BlueprintView = ({ b, view, reload }: { b: Blueprint; view: BlueprintTab; 
         </Section>
       )}
       {view === 'clusters' && (
-        <Section title="Clusters">
+        <section className="ci-section">
           {b.clusters.length ? (
             <div className="ci-versions">
               {spreadOf(b).map(({ revision: r, clusters }) => (
@@ -469,7 +469,7 @@ const BlueprintView = ({ b, view, reload }: { b: Blueprint; view: BlueprintTab; 
               <Translation>No clusters yet</Translation>
             </div>
           )}
-        </Section>
+        </section>
       )}
       {open && can && planes && (
         <PartDialog b={b} open={open} editing={can} planes={planes} onClose={() => setOpen(undefined)} />
