@@ -43,7 +43,9 @@ type Operators struct {
 }
 
 // accessRoles is the access-roles Config, or what holds with none.
-func (s *Store) accessRoles(ctx context.Context) roles.Config { return grants.Config(ctx, s.Client) }
+func (s *Store) accessRoles(ctx context.Context) (roles.Config, error) {
+	return grants.Config(ctx, s.Client)
+}
 
 // Operators reads who runs and approves operations in a Tenant the person reaches, and with project named, where in it.
 func (s *Store) Operators(ctx context.Context, user string, groups []string, platformAdmin bool, tenant, project string) (*Operators, error) {
@@ -55,7 +57,11 @@ func (s *Store) Operators(ctx context.Context, user string, groups []string, pla
 	if err != nil {
 		return nil, err
 	}
-	out := &Operators{Roles: kvtenancy.Operators(h.rootFirst(tenant), s.accessRoles(ctx)), CanRoles: set.Can.Policies && !set.Platform, CanClusters: set.Can.People && !set.Platform}
+	cfg, err := s.accessRoles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := &Operators{Roles: kvtenancy.Operators(h.rootFirst(tenant), cfg), CanRoles: set.Can.Policies && !set.Platform, CanClusters: set.Can.People && !set.Platform}
 	if project != "" {
 		p := h.inTenant(tenant, project)
 		if p == nil {
@@ -76,7 +82,11 @@ func (s *Store) SetOperatingRoles(ctx context.Context, user string, groups []str
 	if h.by[tenant] == nil {
 		return ErrNotReached
 	}
-	cfg, level := s.accessRoles(ctx), h.rootFirst(tenant)
+	cfg, err := s.accessRoles(ctx)
+	if err != nil {
+		return err
+	}
+	level := h.rootFirst(tenant)
 	above := kvtenancy.Operators(level[:len(level)-1], cfg)
 	return s.changeIf(ctx, user, groups, tenant, func(t *v1alpha1.Tenant) error {
 		if !sameRoles(kvtenancy.Operators(append(slices.Clone(level[:len(level)-1]), t), cfg), was) {
