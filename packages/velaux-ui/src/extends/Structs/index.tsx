@@ -53,6 +53,8 @@ type StructItemProps = {
   parentScope?: Scope;
   expressions?: ExpressionContext;
   table?: boolean;
+  // added is set on an item the user just added, which starts open.
+  added?: boolean;
   // duplicate reports the item's row key when another item has it too.
   duplicate?: () => string | undefined;
 };
@@ -128,6 +130,7 @@ class StructItem extends React.Component<StructItemProps, StructItemState> {
             <ArrayItemGroup
               id={id}
               failures={this.state.failures}
+              initOpen={this.props.added}
               labelTitle={labelTitle}
               delete={(structId: string) => {
                 this.props.delete(structId);
@@ -243,6 +246,7 @@ class Structs extends React.Component<Props, State> {
       key,
       option: option?.keys,
       value: value,
+      added: true,
     });
     this.setState({
       structList,
@@ -316,7 +320,9 @@ class Structs extends React.Component<Props, State> {
               const labelTitle = (
                 <span>
                   {label}:{' '}
-                  <span style={{ marginLeft: '8px' }}>{rowTitle(index, fieldObj[`struct${struct.key}`]?.[titleKey])}</span>
+                  <span style={{ marginLeft: '8px' }}>
+                    {rowTitle(index, fieldObj[`struct${struct.key}`]?.[titleKey])}
+                  </span>
                 </span>
               );
               return (
@@ -326,6 +332,7 @@ class Structs extends React.Component<Props, State> {
                   key={struct.key}
                   init={init}
                   option={struct.option}
+                  added={struct.added}
                   options={parameterGroupOption}
                   param={param}
                   labelTitle={labelTitle}

@@ -2,6 +2,7 @@ import { Link } from 'dva/router';
 import React, { useState } from 'react';
 import { AiOutlineDown, AiOutlineRight } from 'react-icons/ai';
 
+import type { Placed } from '../../api/clusterInfra';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Translation } from '../../components/Translation';
 import i18n from '../../i18n';
@@ -18,6 +19,8 @@ import {
   took,
   workflowState,
 } from './model';
+import { triggerOf } from './place';
+import type { StartedBy as By } from './place';
 import type { Operation } from './types';
 import './index.less';
 
@@ -37,6 +40,24 @@ export const TargetName = (props: { op: Operation }) => {
         <Translation>{t.kind}</Translation>
       </span>
     </span>
+  );
+};
+
+// TriggerLink is a trigger's name, linked to the triggers of what its plane is on.
+export const TriggerLink = ({ by }: { by: By }) => <Link to={`${by.place}/triggers`}>{by.name}</Link>;
+
+// StartedBy is the person or the trigger that started an Operation on clusters.
+const StartedBy = ({ op }: { op: Operation }) => {
+  const by = triggerOf(op);
+  return by ? (
+    <span className="op-target">
+      <span>
+        <TriggerLink by={by} />
+      </span>
+      <span className="row-list-type">{i18n.t('Trigger, {{plane}} plane', { plane: by.plane })}</span>
+    </span>
+  ) : (
+    <span>{asker(op.spec.invoker)}</span>
   );
 };
 
@@ -63,7 +84,8 @@ const insideOf = ({ count, worst, label }: Inside) => {
 };
 
 // OperationList lists Operations in the order given, those another one started folded under it.
-export const OperationList = (props: { rows: Folded[]; showApplication?: boolean }) => {
+export const OperationList = (props: { rows: Folded[]; showApplication?: boolean; on?: Placed }) => {
+  const { on } = props;
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toggle = (key: string) => {
     const next = new Set(open);
@@ -73,18 +95,22 @@ export const OperationList = (props: { rows: Folded[]; showApplication?: boolean
     setOpen(next);
   };
   return (
-    <div className={`row-list operation-list ${props.showApplication ? 'with-app' : ''}`}>
+    <div className={`row-list operation-list ${props.showApplication ? 'with-app' : ''} ${on ? `on-${on.of}` : ''}`}>
       <div className="row-list-head">
         <span />
         {[
           'Operation',
-          ...(props.showApplication ? ['Application'] : []),
-          'Target',
-          'Environment',
-          'Clusters',
-          'Status',
-          'Created',
-          'By',
+          ...(on
+            ? ['Started By', ...(on.of === 'pools' ? ['Clusters'] : []), 'Status', 'Created']
+            : [
+                ...(props.showApplication ? ['Application'] : []),
+                'Target',
+                'Environment',
+                'Clusters',
+                'Status',
+                'Created',
+                'By',
+              ]),
         ].map((h) => (
           <span key={h}>
             <Translation>{h}</Translation>
@@ -129,14 +155,19 @@ export const OperationList = (props: { rows: Folded[]; showApplication?: boolean
                   )}
                 </span>
               </span>
+              {on && <StartedBy op={op} />}
               {props.showApplication && (
                 <span>{op.appName || t?.application || (inNoEnvironment(op) ? '-' : t?.name) || '-'}</span>
               )}
-              <TargetName op={op} />
-              <span title={op.sharedNamespace ? 'Several environments share its namespace' : undefined}>
-                {environmentOf(op)}
-              </span>
-              <ClusterChips op={op} />
+              {!on && (
+                <>
+                  <TargetName op={op} />
+                  <span title={op.sharedNamespace ? 'Several environments share its namespace' : undefined}>
+                    {environmentOf(op)}
+                  </span>
+                </>
+              )}
+              {(!on || on.of === 'pools') && <ClusterChips op={op} />}
               <span>
                 <StatusBadge tone={s.tone} label={s.label} title={op.status.message} />
                 {op.status.skipped && (
@@ -155,7 +186,7 @@ export const OperationList = (props: { rows: Folded[]; showApplication?: boolean
                   )}
                 </span>
               </span>
-              <span>{asker(op.spec.invoker)}</span>
+              {!on && <span>{asker(op.spec.invoker)}</span>}
             </div>
           </div>
         );

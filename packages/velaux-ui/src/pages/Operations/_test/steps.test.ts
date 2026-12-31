@@ -3,8 +3,9 @@ import '../../../utils/_test/browser';
 import { expect } from 'chai';
 import React from 'react';
 
-import { stepNamed } from '../model';
 import { ShownLogs } from '../logs';
+import { stepNamed, workflowState } from '../model';
+import { clusterMessage } from '../restarts';
 import { LoopItems, StepDetails, StepList } from '../steps';
 import type { Operation, StepStatus, TemplateStep } from '../types';
 import { markup, text } from '../../../utils/_test/render';
@@ -82,9 +83,23 @@ describe("an Operation's steps", () => {
     expect(words(op)).to.contain('a|Waiting for Approval|1|of|2|approvals given|: oisin');
     op.status.starting = [{ cluster: 'local', step: 'a' }];
     op.status.approval = undefined;
+    op.status.phase = 'Running';
+    expect(words(op)).to.contain('a|Running', 'KubeVela is still at it');
+    expect(workflowState(op, { cluster: 'local', status: '', steps: [] }).label).to.equal('Running');
+    expect(workflowState(op, { cluster: 'eu', status: '', steps: [] }).label).to.equal('Not Started');
+    op.status.phase = 'Suspended';
     expect(words(op)).to.contain('a|Needs Checking');
     op.status.starting = [{ cluster: 'eu', step: 'a' }];
     expect(words(op)).to.contain('a|Not Started', 'another cluster is held, not this one');
+  });
+
+  it('say why a cluster was not run, once', () => {
+    const op = operation({ status: { message: 'failed in eu' } });
+    const down = { cluster: 'eu', status: 'failed', message: 'not run, since the cluster is disconnected', steps: [] };
+    expect(clusterMessage(op, down)).to.equal('Not run, since the cluster is disconnected');
+    expect(clusterMessage(op, { ...down, message: undefined })).to.equal('');
+    op.status.message = down.message;
+    expect(clusterMessage(op, down)).to.equal('', 'the page already says it for the Operation');
   });
 
   it('that run at once say what each waits for', () => {

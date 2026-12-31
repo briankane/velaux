@@ -104,7 +104,7 @@ describe('What may be run', () => {
 
   it('names the environments that could not be read', () => {
     const listed = { offers, unreadable: ['staging'] };
-    expect(read(React.createElement(Picker, { appName: 'shop', listed, onPick: () => {} }))).to.contain('staging');
+    expect(read(React.createElement(Picker, { on: 'shop', listed, onPick: () => {} }))).to.contain('staging');
   });
 });
 
@@ -184,7 +184,7 @@ describe('What a run waits for', () => {
     expect(toldOf([ahead, own])).to.deep.equal([ahead, own], 'one that another Operation it starts waits for');
     const html = markup(
       React.createElement(Waits, {
-        appName: 'shop',
+        on: 'shop',
         env: 'prod',
         offer: offer('a'),
         check: { warnings: [ahead, 'this Operation does not run in us-1'] },
@@ -272,6 +272,8 @@ describe('Where a run goes', () => {
     const bare = where(detail({ clusters: [{ name: 'eu-1' }, { name: 'us-1', alias: 'Ohio' }] }));
     expect(bare).not.to.contain('Pick by Label');
     expect(bare).to.contain('eu-1').and.to.contain('Ohio');
+    expect(bare).not.to.contain('Disconnected');
+    expect(where(detail({ clusters: [{ name: 'eu-1', disconnected: true }] }))).to.contain('eu-1|Disconnected');
     const once = where(detail({ runOnce: true, clusters: [] }));
     expect(once).to.contain('Runs once, on the hub');
   });

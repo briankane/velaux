@@ -11,6 +11,9 @@ import { Translation } from '../../Translation';
 
 import { stepCaption, stepStatus } from '../status';
 
+// GroupLabel names what a group is, and what it holds, one and many, where that is not steps.
+export type GroupLabel = (step: WorkflowStepStatus) => { label: string; holds?: [string, string] } | undefined;
+
 export interface StepProps {
   step: WorkflowStepStatus;
   width: number;
@@ -23,8 +26,9 @@ export interface StepProps {
   // actions, where given, are drawn under a step waiting for approval.
   actions?: (step: WorkflowStepStatus) => React.ReactNode;
   onNodeClick: (step: WorkflowStepStatus) => void;
-  badge?: (step: WorkflowStepStatus) => { tone: Tone; label: string };
+  badge?: (step: WorkflowStepStatus) => { tone: Tone; label: string } | undefined;
   marks?: (step: WorkflowStepStatus) => React.ReactNode;
+  groupLabel?: ReturnType<GroupLabel>;
   selectGroups?: boolean;
   children?: React.ReactNode;
 }
@@ -50,9 +54,10 @@ export const Step = (props: StepProps) => {
 
   if (group) {
     const count = step.subSteps?.length || 0;
+    const holds = props.groupLabel?.holds || ['step', 'steps'];
     return (
       <div
-        className={classNames('step', 'group', `tone-${status.tone}`, {
+        className={classNames('step', 'group', `tone-${status?.tone || 'neutral'}`, {
           open: open,
           pending: !step.phase || step.phase === 'skipped',
           selectable: props.selectGroups,
@@ -69,7 +74,7 @@ export const Step = (props: StepProps) => {
         <div className="step-group-head">
           <span className="step-group-tag">
             <BsCollection />
-            <Translation>Group</Translation>
+            <Translation>{props.groupLabel?.label || 'Group'}</Translation>
           </span>
           <button
             type="button"
@@ -88,10 +93,11 @@ export const Step = (props: StepProps) => {
         </div>
         <div className="step-meta">
           <span className="step-type">
-            {count} {count === 1 ? <Translation>step</Translation> : <Translation>steps</Translation>}
+            {count} <Translation>{holds[count === 1 ? 0 : 1]}</Translation>
           </span>
-          <StatusBadge tone={status.tone} label={status.label} />
+          {status && <StatusBadge tone={status.tone} label={status.label} />}
         </div>
+        {props.groupLabel && marks && <div className="step-marks">{marks}</div>}
         {open ? (
           <div className="step-group-body">{children}</div>
         ) : (
@@ -123,7 +129,7 @@ export const Step = (props: StepProps) => {
 
   return (
     <div
-      className={classNames('step', `tone-${status.tone}`, {
+      className={classNames('step', `tone-${status?.tone || 'neutral'}`, {
         selected: !!step.id && selected === step.id,
         pending: !step.phase || step.phase === 'skipped',
       })}
@@ -138,7 +144,7 @@ export const Step = (props: StepProps) => {
       </div>
       <div className="step-meta">
         <span className="step-type">{step.type}</span>
-        <StatusBadge tone={status.tone} label={status.label} />
+        {status && <StatusBadge tone={status.tone} label={status.label} />}
       </div>
       {marks && <div className="step-marks">{marks}</div>}
       {caption.text && (

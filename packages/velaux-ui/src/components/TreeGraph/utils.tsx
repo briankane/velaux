@@ -38,6 +38,8 @@ import vol from '../../assets/resources/vol.svg';
 import { componentNodeHeight, componentNodeWidth, layoutTraits, maxTraitRows, traitArea } from './traits';
 import type { GraphNode, TreeNode } from './interface';
 
+export { nodeKey, treeNodeKey } from './keys';
+
 // componentSections lists what a component depends on and what depends on it,
 // each with an arrow for its direction and, when KubeVela inferred it from a
 // component read, an icon; both icons' tooltips say why.
@@ -90,23 +92,6 @@ export function componentSummary(node: GraphNode): DetailEntry[] {
   ]);
 }
 
-export function treeNodeKey(node: TreeNode & { uid?: string }) {
-  if (node.uid && node.uid.length > 0) {
-    return node.uid;
-  }
-  return nodeKey(node);
-}
-
-export function nodeKey(node: TreeNode) {
-  return [
-    node.resource.cluster,
-    node.resource.apiVersion,
-    node.resource.kind,
-    node.resource.namespace,
-    node.resource.name,
-  ].join('/');
-}
-
 export function getNodeSize(node: TreeNode): { width: number; height: number } {
   // A resource has room for its health beside its name; one a component
   // applied has a line naming that component, and one more for the trait that
@@ -126,7 +111,7 @@ export function getNodeSize(node: TreeNode): { width: number; height: number } {
     width = 200;
     height = 48;
   }
-  if (node.nodeType == 'plane') {
+  if (node.nodeType == 'plane' || node.nodeType == 'spoke') {
     width = 280;
     height = 64;
   }

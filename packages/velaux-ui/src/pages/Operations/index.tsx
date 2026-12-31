@@ -2,7 +2,8 @@ import { Button, Loading } from '@alifd/next';
 import { connect } from 'dva';
 import React, { useState } from 'react';
 
-import { listApplicationOperations, listOperations } from '../../api/operation';
+import type { Placed } from '../../api/clusterInfra';
+import { listApplicationOperations, listOperations, listPlacedOperations } from '../../api/operation';
 import { ListTitle } from '../../components/ListTitle';
 import { Translation } from '../../components/Translation';
 import { usePolled } from '../../utils/polling';
@@ -10,12 +11,13 @@ import { useCapabilities } from '../../utils/useCapabilities';
 import { RunOperation } from './drawer';
 import { Listed } from './listed';
 import { going } from './model';
+import { keyOf } from './place';
 import { useOffers } from './run';
 import { lost, OutOfDate, Unavailable, Unread } from './state';
 import type { ListedOperations } from './types';
 import './index.less';
 
-export { OperationDetail } from './detail';
+export { OperationDetail, PlacedOperation } from './detail';
 
 const refreshEvery = 10 * 1000;
 
@@ -23,7 +25,9 @@ const Polled = (props: {
   of?: string;
   load: () => Promise<ListedOperations>;
   showApplication?: boolean;
+  on?: Placed;
   empty: string;
+  hint?: string;
   action?: React.ReactNode;
 }) => {
   const { operations } = useCapabilities();
@@ -42,7 +46,14 @@ const Polled = (props: {
   return (
     <>
       <OutOfDate failure={failure} />
-      <Listed listed={data} showApplication={props.showApplication} empty={props.empty} action={props.action} />
+      <Listed
+        listed={data}
+        on={props.on}
+        showApplication={props.showApplication}
+        empty={props.empty}
+        hint={props.hint}
+        action={props.action}
+      />
     </>
   );
 };
@@ -67,7 +78,44 @@ export const ApplicationOperations = (props: { match: { params: { appName: strin
           )
         }
       />
-      {running && <RunOperation appName={appName} listed={listed} onClose={() => setRunning(false)} />}
+      {running && <RunOperation on={appName} listed={listed} onClose={() => setRunning(false)} />}
+    </>
+  );
+};
+
+const nothingRun = {
+  clusters: 'Nothing has been run on this cluster yet',
+  pools: 'Nothing has been run on this pool yet',
+  shared: 'Its triggers have not run anything yet',
+};
+
+const nothingOffered = {
+  clusters: 'Operation Templates whose clusterSelector matches this cluster can be run here',
+  pools: "Operation Templates whose clusterSelector matches this pool's clusters can be run here",
+};
+
+// PlacedOperations are the Operations run on a cluster, on a pool or on shared infrastructure. mayRun is whether VelaUX's
+// roles let the person run them there.
+export const PlacedOperations = ({ on, mayRun }: { on: Placed; mayRun: boolean }) => {
+  const listed = useOffers(mayRun && on.of !== 'shared' ? on : undefined);
+  const [running, setRunning] = useState(false);
+  return (
+    <>
+      <Polled
+        of={keyOf(on)}
+        load={() => listPlacedOperations(on)}
+        on={on}
+        empty={nothingRun[on.of]}
+        hint={on.of !== 'shared' && listed.known && listed.offers.length === 0 ? nothingOffered[on.of] : undefined}
+        action={
+          listed.offers.length > 0 && (
+            <Button type="primary" onClick={() => setRunning(true)}>
+              <Translation>Run Operation</Translation>
+            </Button>
+          )
+        }
+      />
+      {running && <RunOperation on={on} listed={listed} onClose={() => setRunning(false)} />}
     </>
   );
 };
