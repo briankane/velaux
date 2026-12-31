@@ -176,7 +176,7 @@ func (f *fleet) poolOf(p *kvfleet.Pool) *apisv1.ClusterPool {
 		Shared: p.Shared,
 	}
 	for _, m := range st.Members {
-		out.Status.Members = append(out.Status.Members, apisv1.ClusterPoolMember(m))
+		out.Status.Members = append(out.Status.Members, apisv1.ClusterPoolMember{ClusterPoolMember: m.ClusterPoolMember, Revision: m.Revision})
 	}
 	if p.Revision != nil {
 		out.Blueprint, out.Revision = f.showPublished(p.Revision), p.Revision.Name

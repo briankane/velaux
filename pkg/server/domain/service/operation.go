@@ -172,7 +172,7 @@ func (o *operationServiceImpl) DetailOperation(ctx context.Context, appName, env
 }
 
 // dropped is whether op stopped short and nothing waits for it any more: a migration its Application has moved on from, which
-// names the Operation in its status until then, or the upgrade of an addon or a Tenant that is no longer to move, or has another.
+// names the Operation in its status until then, or the upgrade of an addon, a Tenant or a cluster that is no longer to move, or has another.
 func (o *operationServiceImpl) dropped(ctx context.Context, op *v2alpha1.Operation) bool {
 	stopped := op.Status.Phase == v2alpha1.OperationPhaseFailed || op.Status.Phase == v2alpha1.OperationPhaseCancelled
 	if op.Spec.Upgrade != nil && op.Spec.Target != nil && stopped {
@@ -552,11 +552,11 @@ func (o *operationServiceImpl) fillMay(ctx context.Context, base *apisv1.Operati
 // allows is whether VelaUX's own roles let the person take action on base. They say nothing of one that is in no
 // project: the hub decides that, by whoever it is asked as. On clusters, they say who may operate on each.
 func (o *operationServiceImpl) allows(ctx context.Context, base *apisv1.OperationBase, action string) bool {
-	if inNoEnvironment(&base.Operation) {
-		return true
-	}
 	if _, ok := clusterPlaceFrom(ctx); ok {
 		return o.onEach(ctx, &base.Operation, actionOperate)
+	}
+	if inNoEnvironment(&base.Operation) {
+		return true
 	}
 	ok, err := o.RBACService.Allows(ctx, resourceOperation, func(name string) string {
 		switch name {

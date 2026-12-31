@@ -15,6 +15,7 @@ import '../Operations/index.less';
 import './index.less';
 
 export const t = (s: string) => i18n.t(s).toString();
+export const say = (key: string, values: Record<string, unknown>) => i18n.t(key, values).toString();
 
 // unread says that the choices of a dialog could not be read.
 export const unread = (e: any) => Message.error(e?.Message || t('Could not load the options'));

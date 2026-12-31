@@ -26,9 +26,11 @@ import (
 
 	"k8s.io/apimachinery/pkg/types"
 
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	velatypes "github.com/oam-dev/kubevela/apis/types"
 	kvfleet "github.com/oam-dev/kubevela/pkg/oam/fleet"
 
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
@@ -54,6 +56,7 @@ func (s *clusterInfraServiceImpl) PreviewClusterRollout(ctx context.Context, req
 		out.Changes = append(out.Changes, apisv1.ClusterRolloutPreviewChange{Name: c.Name, Kind: c.Kind, Blueprint: c.Blueprint, Clusters: c.Clusters,
 			From: c.From, What: apisv1.ClusterRolloutPreviewAction(c.What), Why: c.Why, DeletesData: c.DeletesData})
 	}
+	s.addRunsFirst(ctx, f, cmp.Or(request.Namespace, velatypes.DefaultKubeVelaNS), request.Targets, out.Changes)
 	for _, a := range does.WaitsFor {
 		out.WaitsFor = append(out.WaitsFor, apisv1.ClusterRolloutPreviewAhead(a))
 	}
@@ -76,4 +79,30 @@ func (s *clusterInfraServiceImpl) PreviewClusterRollout(ctx context.Context, req
 		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.Env, b.Env))
 	})
 	return out, nil
+}
+
+// addRunsFirst adds what runs on each cluster of changes, in namespace, before a rollout to targets updates it. A pool replaces
+// its own.
+func (s *clusterInfraServiceImpl) addRunsFirst(ctx context.Context, f *fleet, namespace string, targets []v1beta1.ClusterRolloutTarget, changes []apisv1.ClusterRolloutPreviewChange) {
+	to := map[string]string{}
+	for _, t := range targets {
+		if to[t.Name] = t.Revision; t.Revision == "" {
+			if all := f.VersionsOf(namespace, t.Name); len(all) > 0 {
+				to[t.Name] = all[0].Name
+			}
+		}
+	}
+	for i := range changes {
+		c := &changes[i]
+		if c.Kind != "" || c.What != apisv1.RolloutUpdates && c.What != apisv1.RolloutWaits {
+			continue
+		}
+		sc, err := f.find(c.Name)
+		if err != nil {
+			continue
+		}
+		if hook := tenancy.ClusterUpgradeHook(ctx, s.KubeClient, sc, to[c.Blueprint]); hook != nil {
+			c.RunsFirst = hook.Template
+		}
+	}
 }

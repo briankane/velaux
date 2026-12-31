@@ -16,8 +16,7 @@ import {
   waits,
 } from './pool-edits';
 import type { Size } from './pool-edits';
-import { say } from './setup';
-import { t } from './shared';
+import { say, t } from './shared';
 import type { WrittenPool } from './types';
 
 const names = { cpu: 'CPU', memory: 'Memory' };

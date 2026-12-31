@@ -19,16 +19,13 @@ import {
 import type { SetupKind } from '../../api/clusterInfra';
 import { RowAction } from '../../components/RowAction';
 import { Translation } from '../../components/Translation';
-import i18n from '../../i18n';
 import { locale } from '../../utils/locale';
 import { checkPermission } from '../../utils/permission';
 import { DataList } from './data-list';
 import { EditDialog, Field, TextField } from './editing';
 import { namespaceOf, versionOf } from './model';
-import { t, unread } from './shared';
+import { say, t, unread } from './shared';
 import type { Blueprint, BlueprintRef, ClusterData, FleetCluster, Meta, Plane, SetupToEdit } from './types';
-
-export const say = (key: string, values: Record<string, unknown>) => i18n.t(key, values).toString();
 
 export type Person = { userInfo?: LoginUserInfo };
 export const asPerson = connect((store: any) => ({ userInfo: store.user?.userInfo })) as unknown as <P>(
@@ -261,6 +258,8 @@ export const DeleteSetup = connect()(
     metadata: Meta;
     list: string;
     children: React.ReactNode;
+    // first is what runs before it goes.
+    first?: React.ReactNode;
     disabled?: boolean;
     onClose: () => void;
     dispatch?: any;
@@ -284,6 +283,7 @@ export const DeleteSetup = connect()(
         onClose={onClose}
       >
         <div className="ci-wide op-line tone-failed ci-in-dialog">{props.children}</div>
+        {props.first && <div className="ci-wide">{props.first}</div>}
         {data && holds && (
           <div className="ci-wide ci-data-lost">
             <DataList of={data} />
@@ -306,6 +306,7 @@ export const DeleteSetup = connect()(
   metadata: Meta;
   list: string;
   children: React.ReactNode;
+  first?: React.ReactNode;
   disabled?: boolean;
   onClose: () => void;
 }) => JSX.Element;

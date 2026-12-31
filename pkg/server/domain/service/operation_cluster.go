@@ -44,8 +44,8 @@ import (
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
 
-// An Operation on clusters has no target: its spec.clusters say where it runs, and it is in the namespace the clusters are
-// managed from. VelaUX asks its roles for the permissions of a cluster, and KubeVela whether the person may operate on each.
+// An Operation on clusters has one of them for its target, or none: its spec.clusters say where it runs, and it is in the
+// namespace the clusters are managed from. VelaUX asks its roles for the permissions of a cluster, and KubeVela whether the person may operate on each.
 
 const (
 	// resourceCluster is VelaUX's resource for clusters, and actionOperate its action for running Operations on them.
@@ -216,9 +216,13 @@ func (o *operationServiceImpl) labelsOf(ctx context.Context, place *kvfleet.Plac
 	return out, calls.Wait()
 }
 
-// onClusters is a template as it may be run on clusters, and which of them it fits. One with no clusterSelector says nothing
-// of the clusters it is for, and may be meant for the hub, so it fits none.
-func onClusters(view *views.OperationTemplate, attach *v2alpha1.OperationAttach, clusters map[string]labels.Set) (*apisv1.OperationTemplateBase, []string) {
+// onClusters is a template as it may be run on the clusters of place, and which of them it fits. One of scope None with no
+// clusterSelector says nothing of the clusters it is for, and may be meant for the hub, so it fits none. One that has a cluster
+// for its target runs on that alone, so it is offered on a cluster and not on a pool.
+func onClusters(place *kvfleet.Place, view *views.OperationTemplate, attach *v2alpha1.OperationAttach, clusters map[string]labels.Set) (*apisv1.OperationTemplateBase, []string) {
+	if place.Kind != kvfleet.KindCluster && kvfleet.OfCluster(attach) {
+		return nil, nil
+	}
 	fits, err := kvfleet.FitsClusters(attach, clusters)
 	if err != nil {
 		klog.Warningf("ignoring the operation template %s: %s", view.Name, err.Error())
@@ -246,7 +250,7 @@ func (o *operationServiceImpl) ListClusterOperationTemplates(ctx context.Context
 		return nil, err
 	}
 	err = o.eachTemplate(ctx, place.Namespace, func(view *views.OperationTemplate, attach *v2alpha1.OperationAttach) {
-		if base, _ := onClusters(view, attach, clusters); base != nil {
+		if base, _ := onClusters(place, view, attach, clusters); base != nil {
 			out.Templates = append(out.Templates, base)
 		}
 	})
@@ -277,7 +281,7 @@ func (o *operationServiceImpl) DetailClusterOperationTemplate(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	base, fits := onClusters(view, attach, clusters)
+	base, fits := onClusters(place, view, attach, clusters)
 	if base == nil {
 		return nil, bcode.ErrOperationTemplateNotExist
 	}
@@ -355,7 +359,15 @@ func (o *operationServiceImpl) clusterOperationFor(ctx context.Context, request 
 			return nil, bcode.ErrOperationRefused.SetMessage(fmt.Sprintf("%s has no cluster %s", place.Name, c))
 		}
 	}
-	op, err := operationOf(request, place.Namespace, place.Name, nil)
+	// Whoever may run a template need not be able to read it.
+	target, err := kvfleet.TargetIn(utils.AsVelaUXAdmin(ctx), o.KubeClient, place.Namespace, request.Template, request.Clusters[0])
+	if err != nil {
+		return nil, err
+	}
+	if target != nil && len(request.Clusters) > 1 {
+		return nil, bcode.ErrOperationRefused.SetMessage("it runs against one cluster at a time")
+	}
+	op, err := operationOf(request, place.Namespace, place.Name, target)
 	if err != nil {
 		return nil, err
 	}

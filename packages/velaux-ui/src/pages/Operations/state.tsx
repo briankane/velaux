@@ -1,6 +1,7 @@
 import { Button } from '@alifd/next';
 import React from 'react';
 
+import type { Placed } from '../../api/clusterInfra';
 import Empty from '../../components/Empty';
 import { Translation } from '../../components/Translation';
 import type { Failure } from '../../utils/polling';
@@ -16,11 +17,18 @@ const noApplication = 10012;
 // lost is whether a failure means the person has nothing to see here, whatever they saw before.
 export const lost = (f: Failure) => f.code === notExist || f.code === forbidden;
 
-// movedTo is where to look for an Operation that is not under its application, or whose application has gone: the removal of
-// one outlives it.
-export const movedTo = (at: { appName?: string; operationEnv: string; operationName: string }, f?: Failure) =>
-  at.appName && (f?.code === noApplication || f?.code === notExist)
-    ? `/operations/${at.operationEnv}/${at.operationName}`
+// noCluster is the server's code for a cluster that is not there.
+const noCluster = 34001;
+
+// movedTo is where to look for an Operation that is not under its application, or whose application or cluster has gone: the
+// removal of one outlives it.
+export const movedTo = (
+  at: { appName?: string; on?: Placed; operationEnv: string; operationName: string },
+  f?: Failure
+) =>
+  (at.appName && (f?.code === noApplication || f?.code === notExist)) ||
+  (at.on?.of === 'clusters' && f?.code === noCluster)
+    ? `/operations/${at.operationEnv || '-'}/${at.operationName}`
     : undefined;
 
 export const Unavailable = () => (

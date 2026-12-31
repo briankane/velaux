@@ -201,7 +201,7 @@ type AddonUpgrade struct {
 	CanOpen   bool   `json:"canOpen,omitempty"`
 }
 
-// UpgradeHook is an OperationTemplate that runs before an addon, or a Tenant's blueprint, moves between two versions, with the step in which it does.
+// UpgradeHook is an OperationTemplate that runs before an addon, or the blueprint of a Tenant or a cluster, moves between two versions, with the step in which it does.
 type UpgradeHook struct {
 	Template string `json:"template"`
 	Step     string `json:"step"`
@@ -2510,7 +2510,7 @@ type TenantUpgrade struct {
 	RestartRefused bool `json:"restartRefused,omitempty"`
 }
 
-// RemovalHook is an OperationTemplate that runs before a Tenant, a Project, an addon or an Application is removed, with the step in which that goes.
+// RemovalHook is an OperationTemplate that runs before a Tenant, a Project, an addon, an Application or a cluster is removed, with the step in which that goes.
 type RemovalHook struct {
 	Template string `json:"template"`
 	Step     string `json:"step"`

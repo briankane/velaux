@@ -48,7 +48,7 @@ import (
 )
 
 // The Operation that removes a Tenant, a Project or an addon, or that upgrades an addon or a Tenant, is in vela-system, in no environment and
-// no project, so VelaUX's own roles say nothing of it. It is read and acted on as the person themselves, and the hub decides. An
+// no project, and that of a cluster managed from there is too, so VelaUX's own roles say nothing of it. It is read and acted on as the person themselves, and the hub decides. An
 // addon's is VelaUX's Administrators' too, who enable, upgrade and disable addons: they may open, restart and skip it whatever
 // the hub lets them do.
 
@@ -291,10 +291,17 @@ func targetWent(op *v2alpha1.Operation) bool {
 	return false
 }
 
-// upgradeDropped is whether the addon or the Tenant that op, which stopped short, upgrades no longer waits for it.
+// upgradeDropped is whether the addon, the Tenant or the cluster that op, which stopped short, upgrades no longer waits for it.
 func (o *operationServiceImpl) upgradeDropped(ctx context.Context, op *v2alpha1.Operation) bool {
-	if op.Spec.Target.Kind == v2alpha1.OperationTargetTenant {
+	switch op.Spec.Target.Kind { //nolint:exhaustive // only these are upgraded
+	case v2alpha1.OperationTargetTenant:
 		return o.tenantUpgradeDropped(ctx, op)
+	case v2alpha1.OperationTargetCluster:
+		dropped, err := tenancy.ClusterUpgradeDropped(ctx, o.KubeClient, op)
+		if err != nil {
+			klog.Warningf("failed to find how the upgrade of cluster %s stands: %s", op.Spec.Target.Name, err.Error())
+		}
+		return dropped
 	}
 	app := &v1beta1.Application{}
 	if err := o.KubeClient.Get(ctx, oamoperation.TargetKey(op.Namespace, op.Spec.Target), app); err != nil {

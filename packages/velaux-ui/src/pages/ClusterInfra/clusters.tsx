@@ -14,6 +14,7 @@ import {
   blueprintLink,
   clusterLink,
   clusterState,
+  heldState,
   poolLink,
   revisionOn,
   rolloutLink,
@@ -70,6 +71,7 @@ export const OnBlueprint = ({ c, rollout }: { c: FleetCluster; rollout?: boolean
 const Row = ({ c, reload }: { c: FleetCluster; reload: () => void }) => {
   const { clusterInfo: info, health } = c.status;
   const s = clusterState(c);
+  const held = heldState(c);
   const name = c.metadata.name;
   return (
     <div className="row-list-row" data-cluster={name}>
@@ -95,6 +97,7 @@ const Row = ({ c, reload }: { c: FleetCluster; reload: () => void }) => {
         <span className="ci-stack">
           <span>
             <Badge state={s} title={health?.message} />
+            {held && <Badge state={held} title={c.upgrade?.reason} />}
             {unmet(c).length > 0 && <Tag title={unmet(c)[0].message}>{`${t('Needs')} ${unmet(c)[0].blueprint}`}</Tag>}
           </span>
         </span>

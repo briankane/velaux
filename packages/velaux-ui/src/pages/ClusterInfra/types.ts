@@ -9,6 +9,7 @@ import type {
   WorkflowStepStatus,
 } from '@velaux/data';
 
+import type { Removal, RemovalHook, UpgradeHook } from '../../api/tenantSettings';
 import type { OperationPhase, StepStatus, TemplateStep } from '../Operations/types';
 
 export interface Meta {
@@ -133,6 +134,17 @@ export interface FleetClusterSpec {
   deletionPolicy?: 'delete' | 'orphan';
 }
 
+// ClusterUpgrade is a cluster's move to a later version of its blueprint that waits. Until it goes on, the cluster stays at from.
+export interface ClusterUpgrade {
+  state: 'Waiting' | 'Running' | 'Failed';
+  from: string;
+  to: string;
+  started: string;
+  // reason is what it waits for, where that is no Operation of its own.
+  reason?: string;
+  operation?: string;
+}
+
 // FleetCluster is a cluster, or infrastructure that several share, which is one plane and has no blueprint.
 export interface FleetCluster {
   kind?: Kind;
@@ -178,6 +190,11 @@ export interface FleetCluster {
   blueprint?: BlueprintSpec;
   // newest is the newest revision of its blueprint.
   newest?: string;
+  // removal is how its removal stands once somebody has deleted it, and removalHook what would run before one.
+  removal?: Pick<Removal, 'state' | 'deleted' | 'reason' | 'operation'>;
+  removalHook?: RemovalHook;
+  // upgrade is the move to another version of its blueprint that it waits in.
+  upgrade?: ClusterUpgrade;
   // rolling is whether status.rollout is still going.
   rolling?: boolean;
   // shared is what only shared infrastructure has: what it is made of, and what uses it.
@@ -272,7 +289,8 @@ export interface History {
 export interface BlueprintChoice {
   name: string;
   latest?: string;
-  revisions: Array<{ name: string; version: string }>;
+  // upgradeHook is what runs before the cluster moves to a version.
+  revisions: Array<{ name: string; version: string; upgradeHook?: UpgradeHook }>;
 }
 
 export interface BlueprintSpec {
@@ -591,6 +609,8 @@ export interface PreviewChange {
   from?: string;
   what: 'replaced' | 'updated' | 'skipped' | 'waiting' | 'failed';
   why?: string;
+  // runsFirst is the OperationTemplate that runs on it before it is updated.
+  runsFirst?: string;
   // deletesData is that replaced clusters are deleted though there is data on them.
   deletesData?: boolean;
 }

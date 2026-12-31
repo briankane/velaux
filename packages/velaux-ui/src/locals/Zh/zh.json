@@ -2390,5 +2390,14 @@
   "Who May Install": "谁可以安装",
   "Whoever can install the template uses these through it, with no grant on them.": "可以安装此模板的人通过它使用这些定义，无需单独授予。",
   "You do not have permission to change what this Tenant can use.": "你没有权限更改此租户可使用的内容。",
-  "{{total}} ({{behind}} on an older version)": "{{total}}（其中 {{behind}} 个使用较旧版本）"
+  "{{total}} ({{behind}} on an older version)": "{{total}}（其中 {{behind}} 个使用较旧版本）",
+  "{{name}} is being removed": "{{name}} 正在移除",
+  "{{name}} has not been removed, and its Operation failed": "{{name}} 尚未移除，其 Operation 失败",
+  "It stays as it is for now.": "目前保持不变。",
+  "It stays as it is until its Operation lets it go.": "在其 Operation 放行之前，保持不变。",
+  "It goes once the Operation succeeds, or somebody skips it.": "Operation 成功或有人跳过后才会移除。",
+  "The cluster is as it was.": "集群保持原样。",
+  "{{name}} runs first": "先运行 {{name}}",
+  "Removal Waiting": "移除等待中",
+  "Upgrade Waiting": "升级等待中"
 }

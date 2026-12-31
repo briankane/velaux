@@ -11,11 +11,15 @@ import { ago } from '../Operations/model';
 import { ApplicationsOf } from './applications';
 import { BlueprintActions } from './blueprint';
 import { OnBlueprint } from './clusters';
+import { HeldBanner } from './held';
 import { HistoryOf } from './history';
 import { ClusterMapOf, ResourceMapOf } from './map';
 import {
   blueprintLink,
+  blockedBy,
+  checksOf,
   clusterState,
+  heldState,
   isBeingMade,
   lost,
   clusterLink,
@@ -114,6 +118,9 @@ const View = asPerson((props: Shown & { c: FleetCluster; reload: () => Promise<v
   const { c, view = 'overview', operationName, reload, userInfo } = props;
   const { clusterInfo: info, health, cloud, conditions, rollout } = c.status;
   const waits = unmet(c);
+  const held = heldState(c);
+  const checks = checksOf(c);
+  const blocked = blockedBy(c);
   const link = clusterLink(c.metadata.name);
   return (
     <>
@@ -130,6 +137,7 @@ const View = asPerson((props: Shown & { c: FleetCluster; reload: () => Promise<v
         }
       >
         <Badge state={clusterState(c)} title={health?.message} />
+        {held && <Badge state={held} />}
         <Deleting of={c.metadata} />
         {c.pool && (
           <Tag>
@@ -148,7 +156,8 @@ const View = asPerson((props: Shown & { c: FleetCluster; reload: () => Promise<v
         <PageTab label="History" to={`${link}/history`} active={view === 'history'} />
         <PageTab label="YAML" to={`${link}/yaml`} active={view === 'yaml'} />
       </PageTabs>
-      {c.metadata.deleting && health?.message && <div className="op-line tone-suspended">{health.message}</div>}
+      <HeldBanner c={c} showing={operationName} />
+      {blocked && <div className="op-line tone-suspended">{blocked}</div>}
       {waits.map((r) => (
         <div key={`${r.revision}/${r.name}`} className="op-line tone-suspended">
           <strong>{versionOf(r.revision)}</strong> <Translation>is waiting for</Translation>{' '}
@@ -187,7 +196,7 @@ const View = asPerson((props: Shown & { c: FleetCluster; reload: () => Promise<v
           <Translation>Last updated</Translation> {ago(c.status.lastProbeTime)}.
         </div>
       )}
-      {view !== 'overview' && view !== 'planes' && health?.message && health.status === 'Degraded' && (
+      {view !== 'overview' && view !== 'planes' && !c.removal && health?.message && health.status === 'Degraded' && (
         <div className="op-line tone-unhealthy">{health.message}</div>
       )}
       {view === 'graph' && <ClusterMapOf c={c} />}
@@ -220,10 +229,10 @@ const View = asPerson((props: Shown & { c: FleetCluster; reload: () => Promise<v
             <PlanesSummary c={c} />
           </Section>
           {!!c.status.requirements?.length && <Requirements c={c} />}
-          {(!!conditions?.length || !!cloud?.issues?.length) && (
+          {(!!checks.length || !!cloud?.issues?.length) && (
             <Section title="Checks">
               <div className="op-panel ci-checks">
-                {(conditions || []).map((x) => (
+                {checks.map((x) => (
                   <div
                     key={x.type}
                     className={`tone-${x.status === 'True' ? 'healthy' : x.status === 'False' ? 'failed' : 'neutral'}`}

@@ -320,7 +320,13 @@ const Unremoved = ({ op, acts, onRestart, onSkip }: Props) => {
           <Translation>It is still up there. It goes once the Operation succeeds, or somebody skips it.</Translation>
         </p>
       )}
-      {!went && !['Addon', 'Application', 'Component'].includes(op.spec.target?.kind || '') && (
+      {!went && op.spec.target?.kind === 'Cluster' && (
+        <p>
+          <Translation>The cluster is as it was.</Translation>{' '}
+          <Translation>It goes once this Operation succeeds or is skipped.</Translation>
+        </p>
+      )}
+      {!went && !['Addon', 'Application', 'Component', 'Cluster'].includes(op.spec.target?.kind || '') && (
         <p>
           <Translation>Nothing of</Translation> {name} <Translation>has been taken down.</Translation>{' '}
           <Translation>People can still use it until this Operation succeeds or is skipped.</Translation>
@@ -354,7 +360,7 @@ const Unupgraded = ({ op, acts, onRestart, onSkip }: Props) => {
       {!went && op.dropped && (
         <p>
           <Translation>
-            {op.spec.target?.kind === 'Tenant'
+            {['Tenant', 'Cluster'].includes(op.spec.target?.kind || '')
               ? 'The version it is to move to has changed since, so nothing waits for this.'
               : 'Its upgrade was cancelled or asked for again since, so nothing waits for this.'}
           </Translation>

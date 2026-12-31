@@ -6,7 +6,7 @@ import React from 'react';
 import type { TenantSettings, TenantUpgrade } from '../../../api/tenantSettings';
 import { markup, text } from '../../../utils/_test/render';
 import { underWay } from '../Removal';
-import { TenantUpgradeFirst, UpgradeBadge, UpgradeBanner, UpgradeNote } from '../Upgrade';
+import { UpgradeFirst, UpgradeBadge, UpgradeBanner, UpgradeNote } from '../Upgrade';
 
 const none = () => undefined;
 const upgrade = (rest: Partial<TenantUpgrade> = {}): TenantUpgrade => ({
@@ -85,9 +85,7 @@ describe('a Tenant that waits to be upgraded', () => {
 
   it('is told beforehand what runs first, and that it stays if that fails', () => {
     const hook = { template: 'back-up', step: 'Move the Tenant', from: '1.0.0', to: '2.0.0' };
-    expect(
-      text(markup(React.createElement(TenantUpgradeFirst, { name: 'Acme', hook }))).replace(/\|/g, ' ')
-    ).to.contain(
+    expect(text(markup(React.createElement(UpgradeFirst, { name: 'Acme', hook }))).replace(/\|/g, ' ')).to.contain(
       'back-up runs first. Acme stays at 1.0.0 until it reaches Move the Tenant . If it fails, nothing changes.'
     );
   });
