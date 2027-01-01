@@ -43,7 +43,9 @@ import (
 // AssumableRole is a role a person may assume in a VelaUX project: an AccessRole of that name in some of the
 // Tenant's namespaces.
 type AssumableRole struct {
-	Name          string        `json:"name"`
+	Name string `json:"name"`
+	// Project is where it may be assumed, as VelaUX knows it, or HubRoles for one over the whole hub.
+	Project       string        `json:"project,omitempty"`
 	Role          string        `json:"role,omitempty"`
 	Namespaces    []string      `json:"namespaces"`
 	MaxDuration   time.Duration `json:"maxDuration,omitempty"`
@@ -57,7 +59,9 @@ type AssumableRole struct {
 
 // Session is a session VelaUX holds for a person, in one namespace: open, or waiting for approval.
 type Session struct {
-	Namespace string                      `json:"namespace"`
+	Namespace string `json:"namespace"`
+	// Project is the project it was asked for in, as VelaUX knows it, or HubRoles for one over the whole hub.
+	Project   string                      `json:"project,omitempty"`
 	Role      string                      `json:"role"`
 	Name      string                      `json:"name"`
 	Phase     accessv1alpha1.SessionPhase `json:"phase"`
@@ -97,8 +101,8 @@ type Sessions struct {
 	// Wait is how long a session may take to open.
 	Wait time.Duration
 
-	// asUser is a client acting as a person; it defaults to one impersonating them.
-	asUser func(user string, groups []string) (client.Client, error)
+	// As is a client acting as a person; it defaults to one impersonating them.
+	As func(user string, groups []string) (client.Client, error)
 
 	mu   sync.Mutex
 	open map[string]map[string]Session
@@ -107,14 +111,17 @@ type Sessions struct {
 // HubRoles stands for a project where the roles over the whole hub are asked for, such as clusters-full.
 const HubRoles = "_hub"
 
+// EveryProject stands for a project where all the person may assume, and all they hold, is asked for.
+const EveryProject = "_all"
+
 // overHub reports whether ar is a role over the whole hub, rather than over the namespace it is in.
 func overHub(ar *accessv1alpha1.AccessRole) bool {
 	return ar.Namespace == kvtenancy.PlatformTenant() && ar.Spec.Role == "" && ar.Spec.GrantScope != accessv1alpha1.GrantScopeNamespace
 }
 
 func (s *Sessions) as(user string, groups []string) (client.Client, error) {
-	if s.asUser != nil {
-		return s.asUser(user, groups)
+	if s.As != nil {
+		return s.As(user, groups)
 	}
 	cfg := rest.CopyConfig(s.Config)
 	cfg.WrapTransport = nil
@@ -133,8 +140,11 @@ func (s *Sessions) project(ctx context.Context, name string) (*hub, *v1alpha1.Pr
 
 // namespaces are where the project's sessions are opened: its own namespace, whose roles reach its others.
 func (s *Sessions) namespaces(ctx context.Context, project string) ([]string, error) {
-	if project == HubRoles {
+	switch project {
+	case HubRoles:
 		return []string{kvtenancy.PlatformTenant()}, nil
+	case EveryProject:
+		return nil, nil
 	}
 	_, p, err := s.project(ctx, project)
 	if err != nil || p == nil {
@@ -158,9 +168,30 @@ func (s *Sessions) StandingGrants(ctx context.Context, project string) (bool, er
 	return true, nil
 }
 
-// Assumable are the roles the person may assume in the project, by the same check the minter makes.
+// places are the projects the person may ask of, by namespace: the one named, or every one in the Tenant ctx
+// is scoped to.
+func (s *Sessions) places(ctx context.Context, project string) (map[string]string, error) {
+	if project == HubRoles {
+		return map[string]string{kvtenancy.PlatformTenant(): HubRoles}, nil
+	}
+	h, _, err := s.project(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for i := range h.projects {
+		p := &h.projects[i]
+		if name := h.projectName(p); name == project || (project == EveryProject && h.inScope(ctx, p)) {
+			out[kvtenancy.ProjectNamespace(p)] = name
+		}
+	}
+	return out, nil
+}
+
+// Assumable are the roles the person may assume in the project, by the same check the minter makes. Of every project's,
+// only those that name the person or a group of theirs are asked about: a hub may have thousands.
 func (s *Sessions) Assumable(ctx context.Context, user string, groups []string, project string) ([]AssumableRole, error) {
-	nss, err := s.namespaces(ctx, project)
+	places, err := s.places(ctx, project)
 	if err != nil {
 		return nil, err
 	}
@@ -168,44 +199,47 @@ func (s *Sessions) Assumable(ctx context.Context, user string, groups []string, 
 	if err != nil {
 		return nil, err
 	}
-	byName := map[string]*AssumableRole{}
-	for _, ns := range nss {
-		var ars accessv1alpha1.AccessRoleList
-		if err := s.Client.List(ctx, &ars, client.InNamespace(ns)); err != nil {
+	var ars accessv1alpha1.AccessRoleList
+	var in []client.ListOption
+	if project != EveryProject {
+		if len(places) == 0 {
+			return []AssumableRole{}, nil
+		}
+		for ns := range places {
+			in = append(in, client.InNamespace(ns))
+		}
+	}
+	if err := s.Client.List(ctx, &ars, in...); err != nil {
+		return nil, err
+	}
+	known := append([]string{"system:authenticated"}, groups...)
+	out := []AssumableRole{}
+	for i := range ars.Items {
+		ar := &ars.Items[i]
+		where, ok := places[ar.Namespace]
+		switch {
+		case project == EveryProject && overHub(ar):
+			where = HubRoles
+		case !ok, project == HubRoles && !overHub(ar), project == EveryProject && !holds(ar.Spec.AssumableBy, user, known):
+			continue
+		}
+		review := &authorizationv1.SelfSubjectAccessReview{Spec: authorizationv1.SelfSubjectAccessReviewSpec{ResourceAttributes: &authorizationv1.ResourceAttributes{
+			Namespace: ar.Namespace, Verb: access.VerbAssume, Group: "access.oam.dev", Resource: "roles", Name: ar.Name}}}
+		if err := me.Create(ctx, review); err != nil {
 			return nil, err
 		}
-		for i := range ars.Items {
-			ar := &ars.Items[i]
-			if project == HubRoles && !overHub(ar) {
-				continue
-			}
-			review := &authorizationv1.SelfSubjectAccessReview{Spec: authorizationv1.SelfSubjectAccessReviewSpec{ResourceAttributes: &authorizationv1.ResourceAttributes{
-				Namespace: ns, Verb: access.VerbAssume, Group: "access.oam.dev", Resource: "roles", Name: ar.Name}}}
-			if err := me.Create(ctx, review); err != nil {
-				return nil, err
-			}
-			if !review.Status.Allowed {
-				continue
-			}
-			r := byName[ar.Name]
-			if r == nil {
-				r = &AssumableRole{Name: ar.Name, Role: ar.Spec.Role, MaxDuration: ar.Spec.MaxDuration.Duration, hub: overHub(ar)}
-				byName[ar.Name] = r
-			}
-			r.Namespaces = append(r.Namespaces, ns)
-			r.RequireReason = r.RequireReason || ar.Spec.RequireReason
-			r.RequireApproval = r.RequireApproval || ar.Spec.RequireApproval != nil
-			r.Limited = r.Limited || len(ar.Spec.Limits) > 0
-			if d := ar.Spec.MaxDuration.Duration; d > 0 && (r.MaxDuration == 0 || d < r.MaxDuration) {
-				r.MaxDuration = d
-			}
+		if !review.Status.Allowed {
+			continue
 		}
+		out = append(out, AssumableRole{Name: ar.Name, Project: where, Role: ar.Spec.Role, Namespaces: []string{ar.Namespace}, MaxDuration: ar.Spec.MaxDuration.Duration,
+			RequireReason: ar.Spec.RequireReason, RequireApproval: ar.Spec.RequireApproval != nil, Limited: len(ar.Spec.Limits) > 0, hub: overHub(ar)})
 	}
-	out := make([]AssumableRole, 0, len(byName))
-	for _, r := range byName {
-		out = append(out, *r)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Project != out[j].Project {
+			return out[i].Project < out[j].Project
+		}
+		return out[i].Name < out[j].Name
+	})
 	return out, nil
 }
 
@@ -213,6 +247,9 @@ func (s *Sessions) Assumable(ctx context.Context, user string, groups []string, 
 // and keeps what the hub answers: open ones with their tokens, ones waiting for approval with their keys. exemption
 // asks to pass the role's limits.
 func (s *Sessions) Assume(ctx context.Context, user string, groups []string, project, role string, d time.Duration, reason string, exemption bool) ([]Session, error) {
+	if project == EveryProject {
+		return nil, fmt.Errorf("name the project to assume %s in", role)
+	}
 	roles, err := s.Assumable(ctx, user, groups, project)
 	if err != nil {
 		return nil, err
@@ -304,6 +341,20 @@ func (s *Sessions) Open(ctx context.Context, user, project string) ([]Session, e
 	if err != nil {
 		return nil, err
 	}
+	in := map[string]string{}
+	if len(nss) > 0 {
+		in[nss[0]] = project
+	}
+	if project == EveryProject {
+		h, _, err := s.project(ctx, "")
+		if err != nil {
+			return nil, err
+		}
+		for i := range h.projects {
+			in[kvtenancy.ProjectNamespace(&h.projects[i])] = h.projectName(&h.projects[i])
+		}
+		nss = s.held(user)
+	}
 	if system := kvtenancy.PlatformTenant(); !contains(nss, system) {
 		if o, ok := s.session(user, system); ok && o.hub {
 			nss = append(nss, system)
@@ -318,6 +369,10 @@ func (s *Sessions) Open(ctx context.Context, user, project string) ([]Session, e
 		var sess accessv1alpha1.AccessSession
 		if err := s.Client.Get(ctx, client.ObjectKey{Namespace: ns, Name: o.Name}, &sess); client.IgnoreNotFound(err) != nil {
 			return nil, err
+		}
+		o.Project = in[ns]
+		if o.hub {
+			o.Project = HubRoles
 		}
 		was := o.Phase
 		// One that is not found has no phase.
@@ -337,6 +392,41 @@ func (s *Sessions) Open(ctx context.Context, user, project string) ([]Session, e
 			continue
 		}
 		out = append(out, o)
+	}
+	return out, nil
+}
+
+// held are the namespaces the person has a session in, open or waiting.
+func (s *Sessions) held(user string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]string, 0, len(s.open[user]))
+	for ns := range s.open[user] {
+		out = append(out, ns)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Borrowed are the projects, in the Tenant ctx is scoped to, that the person has a session open in, and the role they
+// hold there.
+func (s *Sessions) Borrowed(ctx context.Context, user string) (map[string]string, error) {
+	if len(s.held(user)) == 0 {
+		return nil, nil
+	}
+	open, err := s.Open(ctx, user, EveryProject)
+	if err != nil {
+		return nil, err
+	}
+	places, err := s.places(ctx, EveryProject)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, o := range open {
+		if in, ok := places[o.Namespace]; ok && o.Phase == accessv1alpha1.SessionOpen && !o.hub {
+			out[in] = o.Role
+		}
 	}
 	return out, nil
 }
@@ -385,8 +475,8 @@ func (s *Sessions) HubToken(user string) (string, bool) {
 	return o.token, ok && o.token != "" && o.hub
 }
 
-// End ends the person's sessions in the project, or withdraws those waiting: the hub revokes a token within
-// seconds, and keeps the session as the record its limits count.
+// End ends the person's sessions in the project, or withdraws those waiting, leaving one over the whole hub: the
+// hub revokes a token within seconds, and keeps the session as the record its limits count.
 func (s *Sessions) End(ctx context.Context, user string, groups []string, project string) error {
 	held, err := s.Open(ctx, user, project)
 	if err != nil {
@@ -401,6 +491,9 @@ func (s *Sessions) End(ctx context.Context, user string, groups []string, projec
 		return fmt.Errorf("asking the API server who you are: %w", err)
 	}
 	for _, o := range held {
+		if o.hub && project != HubRoles && project != EveryProject {
+			continue
+		}
 		var sess accessv1alpha1.AccessSession
 		if err := me.Get(ctx, client.ObjectKey{Namespace: o.Namespace, Name: o.Name}, &sess); err == nil {
 			patch := client.MergeFrom(sess.DeepCopy())

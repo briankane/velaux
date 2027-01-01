@@ -1,21 +1,11 @@
+import type { AssumableRole, HeldSession } from '../utils/sessions';
 import { get, post, rdelete } from './request';
-
-/** hubRoles stands for a project where the roles over the whole hub are asked for. */
-export const hubRoles = '_hub';
 
 /** Sessions is what a person may assume in a project, and the sessions they hold or wait on there. */
 export interface Sessions {
   standingGrants: boolean;
-  roles?: Array<{
-    name: string;
-    role?: string;
-    namespaces: string[];
-    maxDuration?: string;
-    requireReason?: boolean;
-    requireApproval?: boolean;
-    limited?: boolean;
-  }>;
-  open?: Array<{ namespace: string; role: string; name: string; phase: string; message?: string; expiresAt?: string }>;
+  roles?: AssumableRole[];
+  open?: HeldSession[];
 }
 
 /** ApprovalRequest is an assumption waiting for the person's answer. */

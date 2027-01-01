@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -664,15 +665,35 @@ func (u *userServiceImpl) DetailLoginUserInfo(ctx context.Context) (*apisv1.Logi
 	if err != nil {
 		return nil, err
 	}
-	var projectPermissions = make(map[string][]apisv1.PermissionBase)
+	var projectNames []string
 	for _, p := range projectModels {
-		project := p.(*model.ProjectUser)
-		perms, err := u.RbacService.GetUserPermissions(ctx, user, project.ProjectName, false)
-		if err != nil {
-			klog.Errorf("list user %s perm policies from project %s failure %s", user.Name, project.ProjectName, err.Error())
+		projectNames = append(projectNames, p.(*model.ProjectUser).ProjectName)
+	}
+	borrowed, err := borrowedProjects(ctx, u.Store, user)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range slices.Sorted(maps.Keys(borrowed)) {
+		if slices.Contains(projectNames, name) {
 			continue
 		}
-		projectPermissions[project.ProjectName] = func() (list []apisv1.PermissionBase) {
+		project, err := u.ProjectService.DetailProject(ctx, name)
+		if err != nil {
+			klog.Errorf("failed to read project %s, which %s holds a role in: %s", name, user.Name, err.Error())
+			continue
+		}
+		projectNames = append(projectNames, name)
+		userProjects = append(userProjects, &apisv1.UserProjectBase{Name: project.Name, Alias: project.Alias, Owner: project.Owner,
+			Description: project.Description, Roles: []apisv1.NameAlias{{Name: borrowed[name]}}})
+	}
+	var projectPermissions = make(map[string][]apisv1.PermissionBase)
+	for _, project := range projectNames {
+		perms, err := u.RbacService.GetUserPermissions(ctx, user, project, false)
+		if err != nil {
+			klog.Errorf("list user %s perm policies from project %s failure %s", user.Name, project, err.Error())
+			continue
+		}
+		projectPermissions[project] = func() (list []apisv1.PermissionBase) {
 			for _, perm := range perms {
 				list = append(list, apisv1.PermissionBase{
 					Name:       perm.Name,

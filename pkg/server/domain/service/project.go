@@ -149,6 +149,18 @@ func (p *projectServiceImpl) ListUserProjects(ctx context.Context, userName stri
 	for _, entity := range entities {
 		projectNames = append(projectNames, entity.(*model.ProjectUser).ProjectName)
 	}
+	user := &model.User{Name: userName}
+	if err := p.Store.Get(ctx, user); err == nil {
+		borrowed, err := borrowedProjects(ctx, p.Store, user)
+		if err != nil {
+			return nil, err
+		}
+		for name := range borrowed {
+			if !slices.Contains(projectNames, name) {
+				projectNames = append(projectNames, name)
+			}
+		}
+	}
 	if len(projectNames) == 0 {
 		return []*apisv1.ProjectBase{}, nil
 	}

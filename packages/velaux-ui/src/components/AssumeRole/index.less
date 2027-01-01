@@ -3,6 +3,8 @@
   display: inline-flex;
   gap: 8px;
   align-items: center;
+  min-width: 0;
+  max-width: 100%;
   height: 36px;
   padding: 0 8px 0 12px;
   color: #64748b;
@@ -18,6 +20,17 @@
   }
   > svg {
     color: #64748b;
+  }
+  > * {
+    flex: none;
+  }
+  // Long names give way, so the search bar beside it stays clear.
+  .session-status-role,
+  .session-status-place {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .session-status-role {
     color: #0f172a;
@@ -45,6 +58,7 @@
   }
 }
 .session-status-approvals {
+  flex: none;
   cursor: pointer;
 }
 .assume-role-note {

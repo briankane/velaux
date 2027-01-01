@@ -1890,7 +1890,9 @@ type SessionsResponse struct {
 
 // AssumableRole is a role the person may assume, in the namespaces named.
 type AssumableRole struct {
-	Name            string   `json:"name"`
+	Name string `json:"name"`
+	// Project is where it may be assumed, or _hub for one over the whole hub.
+	Project         string   `json:"project,omitempty"`
 	Role            string   `json:"role,omitempty"`
 	Namespaces      []string `json:"namespaces"`
 	MaxDuration     string   `json:"maxDuration,omitempty"`
@@ -1901,6 +1903,8 @@ type AssumableRole struct {
 
 // OpenSession is a session the person holds, or one waiting for approval (phase Pending).
 type OpenSession struct {
+	// Project is where it is held, or _hub for one over the whole hub.
+	Project   string     `json:"project,omitempty"`
 	Namespace string     `json:"namespace"`
 	Role      string     `json:"role"`
 	Name      string     `json:"name"`

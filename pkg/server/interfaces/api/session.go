@@ -52,7 +52,7 @@ func (s *session) GetWebServiceRoute() *restful.WebService {
 	ws.Route(ws.GET("/{projectName}").To(s.list).
 		Doc("the roles the person may assume in the project, and their open sessions").
 		Metadata(restfulspec.KeyOpenAPITags, tags).
-		Param(ws.PathParameter("projectName", "the project, or "+tenancy.HubRoles+" for the roles over the whole hub").DataType("string")).
+		Param(ws.PathParameter("projectName", "the project, "+tenancy.HubRoles+" for the roles over the whole hub, or "+tenancy.EveryProject+" for all of them").DataType("string")).
 		Returns(200, "OK", apis.SessionsResponse{}).
 		Writes(apis.SessionsResponse{}))
 	ws.Route(ws.POST("/{projectName}").To(s.assume).
@@ -65,7 +65,7 @@ func (s *session) GetWebServiceRoute() *restful.WebService {
 	ws.Route(ws.DELETE("/{projectName}").To(s.end).
 		Doc("end the person's sessions in the project").
 		Metadata(restfulspec.KeyOpenAPITags, tags).
-		Param(ws.PathParameter("projectName", "the project, or "+tenancy.HubRoles+" for the roles over the whole hub").DataType("string")).
+		Param(ws.PathParameter("projectName", "the project, "+tenancy.HubRoles+" for the roles over the whole hub, or "+tenancy.EveryProject+" for all of them").DataType("string")).
 		Returns(200, "OK", apis.SessionsResponse{}).
 		Writes(apis.SessionsResponse{}))
 	ws.Filter(authCheckFilter)
@@ -198,11 +198,11 @@ func (s *session) response(req *restful.Request, ss *tenancy.Sessions, u *model.
 	}
 	out := &apis.SessionsResponse{StandingGrants: standing}
 	for _, r := range roles {
-		out.Roles = append(out.Roles, apis.AssumableRole{Name: r.Name, Role: r.Role, Namespaces: r.Namespaces,
+		out.Roles = append(out.Roles, apis.AssumableRole{Name: r.Name, Project: r.Project, Role: r.Role, Namespaces: r.Namespaces,
 			MaxDuration: r.MaxDuration.String(), RequireReason: r.RequireReason, RequireApproval: r.RequireApproval, Limited: r.Limited})
 	}
 	for _, o := range open {
-		os := apis.OpenSession{Namespace: o.Namespace, Role: o.Role, Name: o.Name, Phase: string(o.Phase), Message: o.Message}
+		os := apis.OpenSession{Project: o.Project, Namespace: o.Namespace, Role: o.Role, Name: o.Name, Phase: string(o.Phase), Message: o.Message}
 		if !o.ExpiresAt.IsZero() {
 			exp := o.ExpiresAt
 			os.ExpiresAt = &exp
