@@ -132,7 +132,8 @@ export interface Operation {
     // person is who was in the role that user is, where it is one.
     invoker?: { user: string; person?: string };
     clusters: string[];
-    migration?: { from: string; to: string; revision: string; changedBy?: string };
+    // migration is a change of type: of the target, or of the part of it at the path that part is.
+    migration?: { part?: string; from: string; to: string; revision: string; changedBy?: string };
     // removal is set where it removes its target.
     removal?: { uid: string; application?: { clusters?: string[] } };
     // upgrade is set where it upgrades its target, an addon, a Tenant or a cluster.

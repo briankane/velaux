@@ -160,10 +160,33 @@ describe('why somebody may not approve', () => {
     expect(refused({}, { migration: { from: 'a', to: 'b', revision: 'r', changedBy: 'oisin' } })).to.contain(
       'You changed the type'
     );
+    expect(
+      refused({}, { migration: { part: 'web/store', from: 'a', to: 'b', revision: 'r', changedBy: 'oisin' } })
+    ).to.contain('You last changed the component');
   });
   it("is KubeVela's word otherwise, and nothing where they may", () => {
     expect(refused({})).to.equal('as KubeVela says');
     expect(whyNotApprove(operation())).to.equal(undefined);
+  });
+});
+
+describe('a migration that failed', () => {
+  const failed = (part?: string) =>
+    card(
+      operation({
+        appName: 'shop',
+        may: ['restart', 'skip'],
+        spec: { target: { kind: 'Component', name: 'web' }, migration: { part, from: 'a', to: 'b', revision: 'r' } },
+        status: { phase: 'Failed', message: 'no room' },
+      } as any)
+    );
+  it('goes back through the revisions of the application', () => {
+    expect(text(failed())).to.contain('web').and.to.contain('Go Back to the Old Type');
+  });
+  it('names a part, which no revision puts back', () => {
+    expect(text(failed('web/store')))
+      .to.contain('web/store')
+      .and.not.to.contain('Go Back to the Old Type');
   });
 });
 
