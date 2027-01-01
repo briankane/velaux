@@ -314,7 +314,7 @@ func TestMayOpenARemoval(t *testing.T) {
 
 // kafkaGoing is the Operation that removes the addon kafka.
 func kafkaGoing(phase v2alpha1.OperationPhase) *v2alpha1.Operation {
-	op := oamoperation.NewRemoval("drain-kafka", v2alpha1.OperationTarget{Kind: v2alpha1.OperationTargetAddon, Name: "kafka"}, v2alpha1.OperationRemoved{UID: "uid-2"})
+	op := oamoperation.NewRemoval("drain-kafka", v2alpha1.OperationTarget{Kind: v2alpha1.OperationTargetAddon, Name: "kafka"}, v2alpha1.OperationRemoved{UID: "uid-2", RemovedBy: &v2alpha1.OperationActor{User: "oisin"}})
 	op.Spec.Invoker = &v2alpha1.OperationInvoker{User: "kubevela"}
 	op.Status = v2alpha1.OperationStatus{Phase: phase, Template: &v2alpha1.OperationTemplateSnapshot{Name: "drain-kafka", Namespace: "vela-system"},
 		Workflows: []v2alpha1.OperationWorkflowStatus{{Cluster: "local"}}}
@@ -410,7 +410,8 @@ func TestAnAdministratorApprovesNothingByTheirRole(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, listed.Operations, 1)
 	assert.ElementsMatch(t, []v2alpha1.OperationAction{v2alpha1.OperationActionRestart, v2alpha1.OperationActionSkip}, listed.Operations[0].May)
-	require.NoError(t, h.svc.Store.Put(context.Background(), &model.User{Name: "niamh", Groups: []string{hubAdmins}, UserRoles: []string{model.RoleAdmin}}))
+	niamh := &model.User{Name: "niamh", Groups: []string{hubAdmins}, UserRoles: []string{model.RoleAdmin}}
+	require.NoError(t, h.svc.Store.Put(context.Background(), niamh))
 	got, err := h.svc.DetailOperation(signedInAs("niamh", ""), "", "", op.Name)
 	require.NoError(t, err)
 	assert.Contains(t, got.May, approve, "being an Administrator takes nothing from what the hub lets them do")
@@ -418,6 +419,14 @@ func TestAnAdministratorApprovesNothingByTheirRole(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, listed.Operations, 1, "it is listed once")
 	assert.Contains(t, listed.Operations[0].May, approve)
+
+	op.Spec.Removal.RemovedBy.User = "niamh"
+	op.ResourceVersion = ""
+	h = removalsHub(t, op)
+	require.NoError(t, h.svc.Store.Put(context.Background(), niamh))
+	got, err = h.svc.DetailOperation(signedInAs("niamh", ""), "", "", op.Name)
+	require.NoError(t, err)
+	assert.NotContains(t, got.May, approve, "whoever removed it may not approve it")
 }
 
 // una is an Administrator of VelaUX whom the hub lets read every removal, and change none.
