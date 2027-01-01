@@ -162,8 +162,8 @@ github.com/briankane/cluster-gateway/credential-providers v0.0.0-20261224115607-
 github.com/briankane/cluster-gateway/credential-providers v0.0.0-20261224115607-a2ecd28f48f8/go.mod h1:T0546SCob9OfIeGYG35JXxYQty4cqqXgR8Nhz/wTGvs=
 github.com/briankane/kube-trigger v0.0.0-20261224082619-a38f2310bf2f h1:ZZ7AzNz/x8HKLIxaWc2RMB8gKQKXXue2xgExQSq2Fqk=
 github.com/briankane/kube-trigger v0.0.0-20261224082619-a38f2310bf2f/go.mod h1:5cOwblWcrr4KwPHAxjblSOrWZGX9oHSxhIcMK3x9PH8=
-github.com/briankane/kubevela v0.0.0-20261231114419-4dc1db74dfc0 h1:lmFT4EKLRXkWk7rgIQuYLbafPYMFPpwpevpchl6+FBc=
-github.com/briankane/kubevela v0.0.0-20261231114419-4dc1db74dfc0/go.mod h1:eH9j40mgjfd0JaH5w3HTxCY1IIrADzmbli8ehQmyGJ8=
+github.com/briankane/kubevela v0.0.0-20270101173211-edcbe628e159 h1:mnS1HNodIJ/nSLHt3xLBg+Ia3vdPTrecWW7kT9KpXA0=
+github.com/briankane/kubevela v0.0.0-20270101173211-edcbe628e159/go.mod h1:eH9j40mgjfd0JaH5w3HTxCY1IIrADzmbli8ehQmyGJ8=
 github.com/briankane/pkg v0.0.0-20261230121407-7768563e05f5 h1:oqgormtGATTUQV5wGxTXFSj9FRRRUbf1HJ/qCQ3sT+s=
 github.com/briankane/pkg v0.0.0-20261230121407-7768563e05f5/go.mod h1:7wiepusGrLNGmop2x6jvhtWUB9sOUcvrxtwZ37uCivY=
 github.com/buger/jsonparser v1.1.1/go.mod h1:6RYKKt7H4d4+iWqouImQ9R2FZql3VbhNgx27UK13J/0=
