@@ -26,6 +26,7 @@ type StoreProps = {
   dialog: boolean;
   approvalsOpen: boolean;
   requests: ApprovalRequest[];
+  others: ApprovalRequest[];
   dispatch: (action: any) => void;
 };
 
@@ -165,8 +166,41 @@ const AssumeDialog = ({ offered, held, current, dialog, dispatch }: StoreProps) 
   );
 };
 
-/** ApprovalsDialog lists the assumptions waiting for the person's answer. */
-const ApprovalsDialog = ({ approvalsOpen, requests, dispatch }: StoreProps) => {
+/** ApprovalRow is one assumption of somebody else's, with what the person may do about it. */
+const ApprovalRow = ({
+  r,
+  says,
+  when,
+  children,
+}: {
+  r: ApprovalRequest;
+  says: string;
+  when: React.ReactNode;
+  children: React.ReactNode;
+}) => (
+  <div className="approval-request">
+    <div className="approval-request-main">
+      <div className="approval-request-head">
+        <span className="approval-request-user">{r.user}</span>
+        <Translation>{says}</Translation>
+        <span className="approval-request-role">{r.role}</span>
+        <Translation>in</Translation>
+        <span className="approval-request-role">{r.project}</span>
+        {r.exemption && (
+          <span className="approval-request-tag">
+            <Translation>Exemption</Translation>
+          </span>
+        )}
+      </div>
+      {r.reason && <div className="approval-request-reason">{r.reason}</div>}
+      <div className="approval-request-meta">{when}</div>
+    </div>
+    <div className="approval-request-actions">{children}</div>
+  </div>
+);
+
+/** ApprovalsDialog lists the assumptions waiting for the person's answer, and the open ones they may end. */
+const ApprovalsDialog = ({ approvalsOpen, requests, others, dispatch }: StoreProps) => {
   const [busy, setBusy] = useState<string>();
   const close = () => dispatch({ type: 'sessions/set', payload: { approvalsOpen: false } });
   const answer = (id: string, decision: 'Approve' | 'Deny') => {
@@ -175,6 +209,24 @@ const ApprovalsDialog = ({ approvalsOpen, requests, dispatch }: StoreProps) => {
       .then(() => Message.success(i18n.t(decision === 'Approve' ? 'Approved' : 'Denied').toString()))
       .finally(() => setBusy(undefined));
   };
+  const end = (r: ApprovalRequest) =>
+    Dialog.confirm({
+      v2: true,
+      title: i18n.t('End Session').toString(),
+      content: i18n
+        .t("End {{user}}'s {{role}} role in {{project}}? They lose it within seconds.", {
+          user: r.user,
+          role: r.role,
+          project: r.project,
+        })
+        .toString(),
+      okProps: { warning: true, children: i18n.t('End').toString() },
+      onOk: () =>
+        Promise.resolve(dispatch({ type: 'sessions/endOther', payload: r.id })).then(() => {
+          Message.success(i18n.t('Session ended').toString());
+        }),
+      locale: locale().Dialog,
+    });
   return (
     <Dialog
       v2
@@ -185,44 +237,56 @@ const ApprovalsDialog = ({ approvalsOpen, requests, dispatch }: StoreProps) => {
       footer={false}
       width={640}
     >
-      {requests.length === 0 && (
+      {requests.length + others.length === 0 && (
         <div className="approvals-empty">
           <Translation>Nothing is waiting for you.</Translation>
         </div>
       )}
-      {requests.map((r) => (
-        <div className="approval-request" key={r.id}>
-          <div className="approval-request-main">
-            <div className="approval-request-head">
-              <span className="approval-request-user">{r.user}</span>
-              <Translation>asks for</Translation>
-              <span className="approval-request-role">{r.role}</span>
-              <Translation>in</Translation>
-              <span className="approval-request-role">{r.project}</span>
-              {r.exemption && (
-                <span className="approval-request-tag">
-                  <Translation>Exemption</Translation>
-                </span>
-              )}
-            </div>
-            {r.reason && <div className="approval-request-reason">{r.reason}</div>}
-            <div className="approval-request-meta">{momentDate(r.asked)}</div>
-          </div>
-          <div className="approval-request-actions">
-            <Button
-              type="primary"
-              size="small"
-              loading={busy === r.id + 'Approve'}
-              onClick={() => answer(r.id, 'Approve')}
+      {requests.length > 0 && (
+        <section className="approvals-section">
+          <h4>
+            <Translation>Waiting for You</Translation>
+          </h4>
+          {requests.map((r) => (
+            <ApprovalRow key={r.id} r={r} says="asks for" when={momentDate(r.asked)}>
+              <Button
+                type="primary"
+                size="small"
+                loading={busy === r.id + 'Approve'}
+                onClick={() => answer(r.id, 'Approve')}
+              >
+                <Translation>Approve</Translation>
+              </Button>
+              <Button size="small" warning loading={busy === r.id + 'Deny'} onClick={() => answer(r.id, 'Deny')}>
+                <Translation>Deny</Translation>
+              </Button>
+            </ApprovalRow>
+          ))}
+        </section>
+      )}
+      {others.length > 0 && (
+        <section className="approvals-section">
+          <h4>
+            <Translation>Open Sessions</Translation>
+          </h4>
+          {others.map((r) => (
+            <ApprovalRow
+              key={r.id}
+              r={r}
+              says="has"
+              when={
+                <>
+                  {timeLeft(r.expiresAt || '')} <Translation>left</Translation>
+                </>
+              }
             >
-              <Translation>Approve</Translation>
-            </Button>
-            <Button size="small" warning loading={busy === r.id + 'Deny'} onClick={() => answer(r.id, 'Deny')}>
-              <Translation>Deny</Translation>
-            </Button>
-          </div>
-        </div>
-      ))}
+              <Button size="small" warning onClick={() => end(r)}>
+                <Translation>End</Translation>
+              </Button>
+            </ApprovalRow>
+          ))}
+        </section>
+      )}
     </Dialog>
   );
 };
@@ -253,9 +317,11 @@ export const SessionStatus = connect(fromStore)((props: StoreProps) => {
     if (!until && !waits) {
       return;
     }
-    // A waiting session is read again until it is answered; an open one, until it ends.
+    // A waiting session is read again until it is answered. An open one is read each minute, since others may end it.
+    let ticks = 0;
     const timer = setInterval(() => {
-      if (waits || (until && new Date(until).getTime() <= Date.now())) {
+      ticks++;
+      if (waits || ticks % 4 === 0 || (until && new Date(until).getTime() <= Date.now())) {
         dispatch({ type: 'sessions/load', payload: current });
       }
       tick((n) => n + 1);
@@ -321,47 +387,49 @@ export const SessionStatus = connect(fromStore)((props: StoreProps) => {
 });
 
 /** AssumeRoleItems are the profile menu's entries: assume a role, end or withdraw one, and approvals. */
-export const AssumeRoleItems = connect(fromStore)(({ offered, held, current, requests, dispatch }: StoreProps) => {
-  const shown = shownSession(current, held);
-  const here = !!shown && countsHere(current, shown);
-  const mayAssume = offered.some((g) => !(held || []).some((o) => o.project === g.project));
-  const items: React.ReactNode[] = [];
-  if (shown) {
-    items.push(
-      <div
-        key="end"
-        className="user-flyout-item"
-        onClick={() => dispatch({ type: 'sessions/end', payload: shown.project })}
-      >
-        <AiOutlineUserSwitch size={16} />
-        <Translation>{shown.phase === 'Pending' ? 'Withdraw request' : 'End assumed role'}</Translation>
-      </div>
-    );
+export const AssumeRoleItems = connect(fromStore)(
+  ({ offered, held, current, requests, others, dispatch }: StoreProps) => {
+    const shown = shownSession(current, held);
+    const here = !!shown && countsHere(current, shown);
+    const mayAssume = offered.some((g) => !(held || []).some((o) => o.project === g.project));
+    const items: React.ReactNode[] = [];
+    if (shown) {
+      items.push(
+        <div
+          key="end"
+          className="user-flyout-item"
+          onClick={() => dispatch({ type: 'sessions/end', payload: shown.project })}
+        >
+          <AiOutlineUserSwitch size={16} />
+          <Translation>{shown.phase === 'Pending' ? 'Withdraw request' : 'End assumed role'}</Translation>
+        </div>
+      );
+    }
+    if (!here && mayAssume) {
+      items.push(
+        <div
+          key="assume"
+          className="user-flyout-item"
+          onClick={() => dispatch({ type: 'sessions/set', payload: { dialog: true } })}
+        >
+          <AiOutlineUserSwitch size={16} />
+          <Translation>Assume role</Translation>
+        </div>
+      );
+    }
+    if (requests.length + others.length > 0) {
+      items.push(
+        <div
+          key="approvals"
+          className="user-flyout-item"
+          onClick={() => dispatch({ type: 'sessions/set', payload: { approvalsOpen: true } })}
+        >
+          <AiOutlineAudit size={16} />
+          <Translation>Approvals</Translation>
+          {requests.length > 0 && <span className="user-flyout-count">{requests.length}</span>}
+        </div>
+      );
+    }
+    return <>{items}</>;
   }
-  if (!here && mayAssume) {
-    items.push(
-      <div
-        key="assume"
-        className="user-flyout-item"
-        onClick={() => dispatch({ type: 'sessions/set', payload: { dialog: true } })}
-      >
-        <AiOutlineUserSwitch size={16} />
-        <Translation>Assume role</Translation>
-      </div>
-    );
-  }
-  if (requests.length > 0) {
-    items.push(
-      <div
-        key="approvals"
-        className="user-flyout-item"
-        onClick={() => dispatch({ type: 'sessions/set', payload: { approvalsOpen: true } })}
-      >
-        <AiOutlineAudit size={16} />
-        <Translation>Approvals</Translation>
-        <span className="user-flyout-count">{requests.length}</span>
-      </div>
-    );
-  }
-  return <>{items}</>;
-});
+);

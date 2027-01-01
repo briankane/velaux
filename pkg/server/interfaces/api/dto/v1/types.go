@@ -1921,12 +1921,13 @@ type AssumeRequest struct {
 	Exemption bool   `json:"exemption,omitempty"`
 }
 
-// ApprovalsResponse are the assumptions waiting for the person's answer.
+// ApprovalsResponse are the assumptions waiting for the person's answer, and the open sessions of others they may end.
 type ApprovalsResponse struct {
 	Requests []ApprovalRequest `json:"requests"`
+	Open     []ApprovalRequest `json:"open"`
 }
 
-// ApprovalRequest is one assumption waiting for an answer.
+// ApprovalRequest is one assumption, waiting for an answer or open.
 type ApprovalRequest struct {
 	ID        string    `json:"id"`
 	Project   string    `json:"project"`
@@ -1936,6 +1937,8 @@ type ApprovalRequest struct {
 	Exemption bool      `json:"exemption,omitempty"`
 	Message   string    `json:"message,omitempty"`
 	Asked     time.Time `json:"asked"`
+	// ExpiresAt is when an open one ends by itself.
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 }
 
 // TenantsResponse are the tenants a person is offered.

@@ -1,11 +1,11 @@
-import { assumeRole, decide, endSessions, loadApprovals, loadSessions } from '../api/sessions';
-import type { ApprovalRequest, Sessions } from '../api/sessions';
+import { assumeRole, decide, endOther, endSessions, loadApprovals, loadSessions } from '../api/sessions';
+import type { ApprovalRequest, Approvals, Sessions } from '../api/sessions';
 import { allProjects } from '../utils/currentProject';
 import { everyProject, hubRoles, nowOpen, offeredRoles } from '../utils/sessions';
 import type { AssumableRole, HeldSession } from '../utils/sessions';
 
 // sessions is what the person may assume in any project and over the hub, the sessions they hold or wait on, and the
-// assumptions waiting for their approval. Somebody let into a project may be in none of their own.
+// assumptions of others waiting for their approval or theirs to end. Somebody let into a project may be in none of their own.
 const sessions: any = {
   namespace: 'sessions',
   state: {
@@ -15,6 +15,7 @@ const sessions: any = {
     dialog: false,
     approvalsOpen: false,
     requests: [] as ApprovalRequest[],
+    others: [] as ApprovalRequest[],
     // changed counts opened and ended sessions, so pages reload what the person may do.
     changed: 0,
   },
@@ -83,8 +84,8 @@ const sessions: any = {
     },
     *loadApprovals(_: any, { call, put }: { call: any; put: any }) {
       try {
-        const result: { requests: ApprovalRequest[] } = yield call(loadApprovals);
-        yield put({ type: 'set', payload: { requests: result?.requests || [] } });
+        const result: Approvals = yield call(loadApprovals);
+        yield put({ type: 'set', payload: { requests: result?.requests || [], others: result?.open || [] } });
       } catch (e) {
         // Without tenancy there is nothing to approve.
       }
@@ -93,8 +94,12 @@ const sessions: any = {
       { payload }: { payload: { id: string; decision: 'Approve' | 'Deny' } },
       { call, put }: { call: any; put: any }
     ) {
-      const result: { requests: ApprovalRequest[] } = yield call(decide, payload.id, payload.decision);
-      yield put({ type: 'set', payload: { requests: result?.requests || [] } });
+      const result: Approvals = yield call(decide, payload.id, payload.decision);
+      yield put({ type: 'set', payload: { requests: result?.requests || [], others: result?.open || [] } });
+    },
+    *endOther({ payload }: { payload: string }, { call, put }: { call: any; put: any }) {
+      const result: Approvals = yield call(endOther, payload);
+      yield put({ type: 'set', payload: { requests: result?.requests || [], others: result?.open || [] } });
     },
   },
 };

@@ -93,7 +93,7 @@ func (a *approvals) GetWebServiceRoute() *restful.WebService {
 		Doc("assumptions waiting for the person's approval")
 	tags := []string{"session"}
 	ws.Route(ws.GET("").To(a.list).
-		Doc("the assumptions waiting for the person's answer").
+		Doc("the assumptions waiting for the person's answer, and the open sessions of others they may end").
 		Metadata(restfulspec.KeyOpenAPITags, tags).
 		Returns(200, "OK", apis.ApprovalsResponse{}).
 		Writes(apis.ApprovalsResponse{}))
@@ -102,6 +102,12 @@ func (a *approvals) GetWebServiceRoute() *restful.WebService {
 		Metadata(restfulspec.KeyOpenAPITags, tags).
 		Param(ws.PathParameter("requestID", "the request").DataType("string")).
 		Reads(apis.DecideRequest{}).
+		Returns(200, "OK", apis.ApprovalsResponse{}).
+		Writes(apis.ApprovalsResponse{}))
+	ws.Route(ws.DELETE("/{requestID}").To(a.end).
+		Doc("end an open session of somebody else's").
+		Metadata(restfulspec.KeyOpenAPITags, tags).
+		Param(ws.PathParameter("requestID", "the open session").DataType("string")).
 		Returns(200, "OK", apis.ApprovalsResponse{}).
 		Writes(apis.ApprovalsResponse{}))
 	ws.Filter(authCheckFilter)
@@ -113,12 +119,24 @@ func (a *approvals) response(req *restful.Request, ss *tenancy.Sessions, u *mode
 	if err != nil {
 		return nil, err
 	}
-	out := &apis.ApprovalsResponse{Requests: []apis.ApprovalRequest{}}
-	for _, r := range requests {
-		out.Requests = append(out.Requests, apis.ApprovalRequest{ID: r.ID, Project: r.Project, User: r.User, Role: r.Role,
-			Reason: r.Reason, Exemption: r.Exemption, Message: r.Message, Asked: r.Asked})
+	open, err := ss.Ending(req.Request.Context(), u.Name, u.Groups)
+	if err != nil {
+		return nil, err
 	}
-	return out, nil
+	return &apis.ApprovalsResponse{Requests: approvalRequests(requests), Open: approvalRequests(open)}, nil
+}
+
+func approvalRequests(all []tenancy.Request) []apis.ApprovalRequest {
+	out := make([]apis.ApprovalRequest, 0, len(all))
+	for _, r := range all {
+		next := apis.ApprovalRequest{ID: r.ID, Project: r.Project, User: r.User, Role: r.Role,
+			Reason: r.Reason, Exemption: r.Exemption, Message: r.Message, Asked: r.Asked}
+		if at := r.ExpiresAt; !at.IsZero() {
+			next.ExpiresAt = &at
+		}
+		out = append(out, next)
+	}
+	return out
 }
 
 func (a *approvals) list(req *restful.Request, res *restful.Response) {
@@ -151,6 +169,22 @@ func (a *approvals) decide(req *restful.Request, res *restful.Response) {
 		bcode.ReturnError(req, res, refusal(403, err.Error()))
 		return
 	}
+	out, err := a.response(req, ss, u)
+	write(req, res, out, err)
+}
+
+func (a *approvals) end(req *restful.Request, res *restful.Response) {
+	ss, u, err := a.who(req)
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	whose, err := ss.EndFor(req.Request.Context(), u.Name, u.Groups, req.PathParameter("requestID"))
+	if err != nil {
+		bcode.ReturnError(req, res, refusal(403, err.Error()))
+		return
+	}
+	(&session{Store: a.Store}).forget(whose)
 	out, err := a.response(req, ss, u)
 	write(req, res, out, err)
 }
