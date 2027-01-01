@@ -220,6 +220,8 @@ export interface ApplicationStatus {
 // ComponentLeaving is a component that is in a cluster until an Operation lets it go.
 export interface ComponentLeaving {
   component: string;
+  // part is the path of the part of component that leaves, as in shop/store, where the rest of it stays.
+  part?: string;
   type: string;
   cluster: string;
   namespace?: string;

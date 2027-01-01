@@ -118,6 +118,8 @@ export const WhatLeaves = (props: {
   return <Leavers components={asked.components} recycling={!workflow} />;
 };
 
+const nameOf = (l: ComponentLeaving) => l.part || l.component;
+
 const standing: Record<ComponentLeaving['state'], string> = {
   Waiting: 'It stays up there until its Operation lets it go.',
   Failed: 'It is still up there. It goes once the Operation succeeds, or somebody skips it.',
@@ -167,15 +169,16 @@ export const Leaving = (props: {
         const failed = l.state === 'Failed';
         const operation = l.operation;
         // KubeVela gives the namespace every time. It tells nothing unless the component leaves another there too.
-        const others = leaving.filter((o) => o.component === l.component && o.cluster === l.cluster);
+        const name = nameOf(l);
+        const others = leaving.filter((o) => nameOf(o) === name && o.cluster === l.cluster);
         const place = others.length > 1 ? placeOf(l) : l.cluster;
         return (
           <Card
-            key={`${l.component}/${placeOf(l)}`}
+            key={`${name}/${placeOf(l)}`}
             tone={failed ? 'failed' : 'suspended'}
             title={
               <>
-                {l.component} <Translation>is leaving</Translation> {place}
+                {name} <Translation>is leaving</Translation> {place}
                 {failed && <Translation>, and its Operation failed</Translation>}
               </>
             }

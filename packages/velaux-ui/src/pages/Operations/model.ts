@@ -110,7 +110,7 @@ export const drawnStep = (step: TemplateStep, status?: StepStatus & { loop?: Loo
             status?.subSteps?.find((s) => s.name === sub.name)
           )
         ),
-  } as WorkflowStepStatus);
+  }) as WorkflowStepStatus;
 
 // stepsOf are a cluster's steps as the template has them, with what came of those the run has reached.
 export const stepsOf = (op: Operation, w: OperationWorkflow): WorkflowStepStatus[] => {
@@ -301,6 +301,9 @@ export const asker = (who?: { user?: string; person?: string }) => {
   return role ? `${who?.person ? `${who.person} in ` : ''}role ${role}` : person(who?.user);
 };
 
+// removerOf is who removed what op removes, where that is known.
+export const removerOf = (op: Operation) => op.status.removedBy || op.spec.removal?.removedBy;
+
 // operationLink is an Operation's page, under its application where it has one, or what else it is on.
 export const operationLink = (op: Pick<Operation, 'appName' | 'env' | 'on'>, name: string) =>
   op.on
@@ -356,8 +359,9 @@ const moveStep = 'migrate-component';
 // changeSteps are the types of the steps that make the change a hook is for, which goes ahead when the run is skipped.
 const changeSteps = [removeStep, upgradeStep, moveStep];
 
-// targetName is what people call what op runs on, or the part of it that op migrates.
-export const targetName = (op: Operation) => op.spec.migration?.part || op.targetAlias || op.spec.target?.name || '';
+// targetName is what people call what op runs on, or the part of it that op migrates or removes.
+export const targetName = (op: Operation) =>
+  op.spec.migration?.part || op.spec.removal?.component?.part || op.targetAlias || op.spec.target?.name || '';
 
 const reached = (phase?: string) => !!phase && phase !== 'pending' && phase !== 'skipped';
 

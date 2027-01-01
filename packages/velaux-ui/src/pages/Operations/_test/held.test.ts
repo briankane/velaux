@@ -163,9 +163,16 @@ describe('why somebody may not approve', () => {
     expect(
       refused({}, { migration: { part: 'web/store', from: 'a', to: 'b', revision: 'r', changedBy: 'oisin' } })
     ).to.contain('You last changed the component');
+    const role = { user: 'system:serviceaccount:access:vela-role-on-call', person: 'oisin' };
+    [{ user: 'oisin' }, role].forEach((by) => {
+      expect(refused({}, { removal: { uid: 'u', removedBy: by } })).to.contain('You removed this');
+      expect(refused({}, { upgrade: { uid: 'u', from: '1', to: '2', changedBy: by } })).to.contain('You moved this');
+    });
   });
   it("is KubeVela's word otherwise, and nothing where they may", () => {
     expect(refused({})).to.equal('as KubeVela says');
+    expect(refused({}, { removal: { uid: 'u' } })).to.equal('as KubeVela says');
+    expect(refused({}, { removal: { uid: 'u', removedBy: { user: 'niamh' } } })).to.equal('as KubeVela says');
     expect(whyNotApprove(operation())).to.equal(undefined);
   });
 });
