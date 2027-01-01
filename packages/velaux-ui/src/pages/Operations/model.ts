@@ -110,7 +110,7 @@ export const drawnStep = (step: TemplateStep, status?: StepStatus & { loop?: Loo
             status?.subSteps?.find((s) => s.name === sub.name)
           )
         ),
-  }) as WorkflowStepStatus;
+  } as WorkflowStepStatus);
 
 // stepsOf are a cluster's steps as the template has them, with what came of those the run has reached.
 export const stepsOf = (op: Operation, w: OperationWorkflow): WorkflowStepStatus[] => {
@@ -365,10 +365,13 @@ export const targetName = (op: Operation) =>
 
 const reached = (phase?: string) => !!phase && phase !== 'pending' && phase !== 'skipped';
 
-// targetWent is whether a removal or an upgrade has let its target go, whatever came after.
+// targetWent is whether a removal or an upgrade has let its target go, whatever came after. A step held for approval says it is
+// running, and hasn't.
 export const targetWent = (op: Operation) =>
   !!op.status.workflows?.some((w) =>
-    w.steps.some((s) => [removeStep, upgradeStep].includes(s.type) && reached(s.phase))
+    w.steps.some(
+      (s) => [removeStep, upgradeStep].includes(s.type) && reached(s.phase) && !isHeld(op, w.cluster, s.name)
+    )
   );
 
 // hasMoved is whether a migration has put its target on the new type, whatever came after.
