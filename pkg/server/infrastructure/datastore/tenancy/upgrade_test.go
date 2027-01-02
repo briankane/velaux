@@ -42,7 +42,7 @@ func heldAt(t *testing.T, ctx context.Context, s *Store, name, reason, message s
 	if reason != "" {
 		o.Status.Conditions = []metav1.Condition{{Type: kvtenancy.ConditionUpgradeHeld, Status: metav1.ConditionTrue, Reason: reason, Message: message, LastTransitionTime: metav1.Now()}}
 	}
-	require.NoError(t, s.Client.Update(ctx, o))
+	require.NoError(t, s.Admin.Update(ctx, o))
 	return o
 }
 
@@ -56,7 +56,7 @@ func upgradeOp(t *testing.T, ctx context.Context, s *Store, o *v1alpha1.Tenant, 
 	}
 	op := oamoperation.NewUpgrade("back-up", o, tenantTarget(o.Name), up, nil)
 	op.CreationTimestamp = metav1.NewTime(at)
-	require.NoError(t, s.Client.Create(ctx, op))
+	require.NoError(t, s.Admin.Create(ctx, op))
 	return op
 }
 
@@ -96,7 +96,7 @@ func TestSettingsSayHowATenantsUpgradeStands(t *testing.T) {
 			shop := heldAt(t, ctx, s, "shop", tc.reason, tc.message)
 			if tc.asked {
 				shop.Annotations = map[string]string{kvtenancy.AnnotationRestartUpgrade: "cat"}
-				require.NoError(t, s.Client.Update(ctx, shop))
+				require.NoError(t, s.Admin.Update(ctx, shop))
 			}
 			begun := time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
 			made := upgradeOp(t, ctx, s, shop, "1.10.0", begun, nil)
@@ -145,7 +145,7 @@ func TestTheOperationATenantsUpgradeWaitsFor(t *testing.T) {
 	at := time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
 	waits := func() string {
 		t.Helper()
-		op, err := TenantUpgradeOperation(ctx, s.Client, s.tenantNow(t, ctx, "shop"))
+		op, err := TenantUpgradeOperation(ctx, s.Admin, s.tenantNow(t, ctx, "shop"))
 		require.NoError(t, err)
 		if op == nil {
 			return ""
@@ -173,8 +173,8 @@ func TestTheOperationATenantsUpgradeWaitsFor(t *testing.T) {
 
 	now := s.tenantNow(t, ctx, "shop")
 	now.Finalizers = []string{"test/held"}
-	require.NoError(t, s.Client.Update(ctx, now))
-	require.NoError(t, s.Client.Delete(ctx, now))
+	require.NoError(t, s.Admin.Update(ctx, now))
+	require.NoError(t, s.Admin.Delete(ctx, now))
 	require.Empty(t, waits(), "one that is being removed is not upgraded")
 	own, err = s.TenantSettings(ctx, "cat", nil, true, "shop")
 	require.NoError(t, err)
@@ -188,11 +188,11 @@ func TestOfTwoUpgradesMadeInOneSecondTheOneThatIsNotOverCounts(t *testing.T) {
 	ops := []*v2alpha1.Operation{upgradeOp(t, ctx, s, shop, "1.9.5", at, nil), upgradeOp(t, ctx, s, shop, "1.10.0", at, nil)}
 	for i, over := range ops {
 		over.Status.Phase = v2alpha1.OperationPhaseCancelled
-		require.NoError(t, s.Client.Update(ctx, over))
+		require.NoError(t, s.Admin.Update(ctx, over))
 		other := ops[1-i]
 		other.Status.Phase = v2alpha1.OperationPhaseRunning
-		require.NoError(t, s.Client.Update(ctx, other))
-		got, err := TenantUpgradeOperation(ctx, s.Client, shop)
+		require.NoError(t, s.Admin.Update(ctx, other))
+		got, err := TenantUpgradeOperation(ctx, s.Admin, shop)
 		require.NoError(t, err)
 		require.Equal(t, other.Name, got.Name)
 	}
@@ -233,7 +233,7 @@ func TestTheBlueprintFormSaysWhatRunsBeforeTheTenantMoves(t *testing.T) {
 	standard := &Ref{Name: "standard"}
 	heldAt(t, ctx, s, "shop", "", "")
 	require.Nil(t, hook("shop", standard), "nothing runs first")
-	require.NoError(t, s.Client.Create(ctx, template("back-up")))
+	require.NoError(t, s.Admin.Create(ctx, template("back-up")))
 	want := &UpgradeHook{Template: "back-up", Step: "Move the Tenant", From: "1.9.0", To: "1.10.0"}
 	require.Equal(t, want, hook("shop", standard))
 	require.Nil(t, hook("shop", &Ref{Name: "standard", Version: "1.9.0"}), "it is there")
@@ -243,6 +243,6 @@ func TestTheBlueprintFormSaysWhatRunsBeforeTheTenantMoves(t *testing.T) {
 	require.NoError(t, s.SetDefaultBlueprint(ctx, "u", nil, true, DefaultChange{To: standard}))
 	require.Equal(t, want, hook("shop", nil), "by the default")
 
-	require.NoError(t, s.Client.Create(ctx, template("another")))
+	require.NoError(t, s.Admin.Create(ctx, template("another")))
 	require.Nil(t, hook("shop", standard), "two for one upgrade is the platform's to put right, and stops nobody opening the form")
 }

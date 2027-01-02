@@ -72,7 +72,7 @@ func TestSettingsSayHowARemovalStands(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, s := acme(t)
-			s.As = func(string, []string) (client.Client, error) { return s.Client, nil }
+			s.As = func(string, []string) (client.Client, error) { return s.Admin, nil }
 			var asked []string
 			s.Allowed = func(verb, resource, name string) bool {
 				if tc.may[verb] {
@@ -84,13 +84,13 @@ func TestSettingsSayHowARemovalStands(t *testing.T) {
 			store := &v1alpha1.Project{ObjectMeta: metav1.ObjectMeta{Namespace: kvtenancy.TenantNamespace("retail"), Name: "store"}}
 			if tc.asked {
 				for _, o := range []client.Object{shop, store} {
-					require.NoError(t, s.Client.Get(ctx, client.ObjectKeyFromObject(o), o))
+					require.NoError(t, s.Admin.Get(ctx, client.ObjectKeyFromObject(o), o))
 					o.SetAnnotations(map[string]string{kvtenancy.AnnotationRestartRemoval: "cat"})
-					require.NoError(t, s.Client.Update(ctx, o))
+					require.NoError(t, s.Admin.Update(ctx, o))
 				}
 			}
-			removed(t, ctx, s.Client, shop, tc.reason, tc.message)
-			removed(t, ctx, s.Client, store, tc.reason, tc.message)
+			removed(t, ctx, s.Admin, shop, tc.reason, tc.message)
+			removed(t, ctx, s.Admin, store, tc.reason, tc.message)
 			check := func(got *Removal, target v2alpha1.OperationTarget, uid string) {
 				t.Helper()
 				require.NotNil(t, got)
@@ -124,7 +124,7 @@ func TestSettingsSayHowARemovalStands(t *testing.T) {
 
 func TestSettingsSayWhatRunsBeforeARemoval(t *testing.T) {
 	ctx, s := acme(t)
-	s.As = func(string, []string) (client.Client, error) { return s.Client, nil }
+	s.As = func(string, []string) (client.Client, error) { return s.Admin, nil }
 	may := true
 	s.Allowed = func(string, string, string) bool { return may }
 	template := func(name string, scope v2alpha1.OperationAttachScope, steps ...wfTypesv1alpha1.WorkflowStep) *v2alpha1.OperationTemplate {
@@ -146,8 +146,8 @@ func TestSettingsSayWhatRunsBeforeARemoval(t *testing.T) {
 	require.Nil(t, child)
 	require.Nil(t, project)
 
-	require.NoError(t, s.Client.Create(ctx, template("offboard-tenant", "Tenant", step("export", "x", "Export"), step("remove", "remove-target", "Remove the Tenant"))))
-	require.NoError(t, s.Client.Create(ctx, template("archive", "Project", step("remove", "remove-target", ""))))
+	require.NoError(t, s.Admin.Create(ctx, template("offboard-tenant", "Tenant", step("export", "x", "Export"), step("remove", "remove-target", "Remove the Tenant"))))
+	require.NoError(t, s.Admin.Create(ctx, template("archive", "Project", step("remove", "remove-target", ""))))
 	child, project = hooks()
 	require.Equal(t, &RemovalHook{Template: "offboard-tenant", Step: "Remove the Tenant"}, child)
 	require.Equal(t, &RemovalHook{Template: "archive", Step: "remove"}, project)
@@ -158,7 +158,7 @@ func TestSettingsSayWhatRunsBeforeARemoval(t *testing.T) {
 	require.Nil(t, project)
 
 	may = true
-	require.NoError(t, s.Client.Create(ctx, template("another", "Tenant")))
+	require.NoError(t, s.Admin.Create(ctx, template("another", "Tenant")))
 	child, _ = hooks()
 	require.Nil(t, child, "two for one removal is the platform's to put right, and stops nobody reading the page")
 }

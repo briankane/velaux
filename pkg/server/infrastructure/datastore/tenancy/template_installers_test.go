@@ -56,16 +56,16 @@ func TestWhoMayInstallATemplate(t *testing.T) {
 
 	acmes := tenantOf(t, ctx, s, "acme")
 	acmes.Spec.Grants = append(acmes.Spec.Grants, roles.RoleTemplatesAll)
-	require.NoError(t, s.Client.Update(ctx, acmes))
+	require.NoError(t, s.Admin.Update(ctx, acmes))
 	require.Contains(t, names(may("preview")), "acme")
 	require.Contains(t, names(may("preview")), "blog", "a Tenant gets what those above it give")
 	require.False(t, may("preview").Everyone)
 
 	list := &v1alpha1.ProjectList{}
-	require.NoError(t, s.Client.List(ctx, list, client.InNamespace("vela-tenant-retail")))
+	require.NoError(t, s.Admin.List(ctx, list, client.InNamespace("vela-tenant-retail")))
 	require.NotEmpty(t, list.Items)
 	p := &list.Items[0]
 	p.Spec.Grants = append(p.Spec.Grants, redis)
-	require.NoError(t, s.Client.Update(ctx, p))
+	require.NoError(t, s.Admin.Update(ctx, p))
 	require.Empty(t, may("redis").Projects, "the limit holds for a project as well")
 }

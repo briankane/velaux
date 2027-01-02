@@ -126,6 +126,10 @@ rules:
   - apiGroups: ["core.oam.dev"]
     resources: ["workflows"]
     verbs: ["get", "list", "watch"]
+  # What runs before a Tenant or a project is removed or upgraded, and how it is getting on.
+  - apiGroups: ["core.oam.dev"]
+    resources: ["operations", "operationtemplates"]
+    verbs: ["get", "list", "watch"]
   # The controller's Deployment, for the KubeVela version.
   - apiGroups: ["apps"]
     resources: ["deployments"]
