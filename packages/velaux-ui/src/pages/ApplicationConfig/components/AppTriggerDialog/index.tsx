@@ -251,6 +251,8 @@ class AppTriggerDialog extends React.Component<Props, State> {
                   </Form.Item>
                 </Col>
               )}
+              {actionType === 'restart-component' &&
+                this.text('component', 'Component', 'Its name on the Components tab.', '', true)}
               {actionType === 'update-revision' &&
                 this.text('version', 'Version', 'Empty bumps the last number of the publishVersion.', 'v1.2.0')}
             </Row>

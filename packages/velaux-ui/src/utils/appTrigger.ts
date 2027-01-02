@@ -3,8 +3,8 @@ import type { ApplicationTrigger } from '@velaux/data';
 // sourceTypes are the sources KubeVela runs a trigger on.
 export const sourceTypes = ['resource-watcher', 'cronjob', 'app-event', 'helm-repository', 'oci', 'git'];
 
-// actionTypes are what a trigger can do: to the Application's workflow, or
-// to whether the controller reconciles it.
+// actionTypes are what a trigger can do: to the Application's workflow, to
+// one of its components, or to whether the controller reconciles it.
 export const actionTypes = [
   'restart-workflow',
   'update-revision',
@@ -12,6 +12,7 @@ export const actionTypes = [
   'resume',
   'terminate',
   'restart-step',
+  'restart-component',
   'rollback',
   'pause-reconciliation',
   'resume-reconciliation',
@@ -60,6 +61,7 @@ export function toForm(t?: ApplicationTrigger): TriggerForm {
     actionType: t.action.type,
     step: t.action.properties?.step,
     version: t.action.properties?.version,
+    component: t.action.properties?.component,
     debounce: t.debounce,
     cooldown: t.cooldown,
     concurrency: t.concurrency,
@@ -94,11 +96,15 @@ export function fromForm(form: TriggerForm, original?: ApplicationTrigger): Appl
     original && original.action.type === form.actionType ? { ...(original.action.properties || {}) } : {};
   delete set.step;
   delete set.version;
+  delete set.component;
   if (stepActions.includes(form.actionType) && !blank(form.step)) {
     set.step = form.step;
   }
   if (form.actionType === 'update-revision' && !blank(form.version)) {
     set.version = form.version;
+  }
+  if (form.actionType === 'restart-component' && !blank(form.component)) {
+    set.component = form.component;
   }
   if (Object.keys(set).length > 0) {
     action.properties = set;
@@ -143,9 +149,9 @@ export function sourceSummary(t: ApplicationTrigger): string {
 
 // actionSummary is what a trigger does, in a few words.
 export function actionSummary(t: ApplicationTrigger): string {
-  const { step, version } = t.action.properties || {};
-  if (step) {
-    return `${t.action.type} ${step}`;
+  const { step, version, component } = t.action.properties || {};
+  if (step || component) {
+    return `${t.action.type} ${step || component}`;
   }
   if (version) {
     return `${t.action.type} to ${version}`;

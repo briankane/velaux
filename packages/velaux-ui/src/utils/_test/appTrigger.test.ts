@@ -45,6 +45,14 @@ describe('toForm and fromForm', () => {
     });
     expect(u.action.properties?.version).to.equal('$(context.data.data.release)');
   });
+  it('name the component to restart, and only for that action', () => {
+    const t = fromForm({ ...toForm(), name: 'x', actionType: 'restart-component', component: 'page' });
+    expect(t.action).to.deep.equal({ type: 'restart-component', properties: { component: 'page' } });
+    expect(fromForm(toForm(t), t)).to.deep.equal(t);
+    expect(actionSummary(t)).to.equal('restart-component page');
+    expect(fromForm({ ...toForm(t), actionType: 'terminate' }, t).action).to.deep.equal({ type: 'terminate' });
+    expect(fromForm({ ...toForm(t), component: '' }, t).action).to.deep.equal({ type: 'restart-component' });
+  });
   it('leave out empty fields and an unset suspend', () => {
     const t = fromForm({ ...toForm(), name: 'x', filter: '', 'resource-watcher.events': [], suspend: false });
     expect(t).to.deep.equal({ name: 'x', source: { type: 'resource-watcher' }, action: { type: 'restart-workflow' } });

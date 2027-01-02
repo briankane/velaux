@@ -434,6 +434,20 @@ var _ = Describe("Test application service function", Ordered, func() {
 		Expect(appService.DeleteAppTrigger(ctx, appModel, "restart-dev")).Should(BeNil())
 		Expect(appService.Store.Delete(ctx, wf)).Should(Succeed())
 
+		By("a component to restart must be one of the application's")
+		comp := &model.ApplicationComponent{Name: "restarted", AppPrimaryKey: appModel.PrimaryKey(), Type: "webservice"}
+		Expect(appService.Store.Add(ctx, comp)).Should(Succeed())
+		again := rotate
+		again.Name = "new-password"
+		again.Action = v1beta1.ApplicationTriggerAction{Type: "restart-component", Properties: &runtime.RawExtension{Raw: []byte(`{"component":"not-there"}`)}}
+		_, err = appService.CreateAppTrigger(ctx, appModel, again)
+		Expect(err).Should(MatchError(ContainSubstring("not-there")))
+		again.Action.Properties = &runtime.RawExtension{Raw: []byte(`{"component":"restarted"}`)}
+		_, err = appService.CreateAppTrigger(ctx, appModel, again)
+		Expect(err).Should(BeNil())
+		Expect(appService.DeleteAppTrigger(ctx, appModel, "new-password")).Should(BeNil())
+		Expect(appService.Store.Delete(ctx, comp)).Should(Succeed())
+
 		By("a trigger may pause and resume reconciliation")
 		freeze := rotate
 		freeze.Name = "freeze"

@@ -28,6 +28,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/validation"
 
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/common"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/pkg/apptrigger"
 	"github.com/oam-dev/kubevela/pkg/oam"
@@ -118,7 +119,8 @@ func appTriggerIndex(app *model.Application, name string) int {
 // depends on where the application deploys: the kinds its namespace allows,
 // which admission checks when it is deployed. Every VelaUX deploy sets a
 // publishVersion, so the actions that need one may be chosen, and deploys
-// one of the application's workflows, so a step must be in one of them.
+// one of the application's workflows, so a step must be in one of them, and a
+// component to restart one of its components.
 func (c *applicationServiceImpl) checkAppTrigger(ctx context.Context, app *model.Application, t v1beta1.ApplicationTrigger) error {
 	if errs := validation.IsDNS1123Label(t.Name); len(errs) > 0 {
 		return bcode.ErrInvalidAppTrigger.SetMessage("name: " + strings.Join(errs, "; "))
@@ -133,6 +135,14 @@ func (c *applicationServiceImpl) checkAppTrigger(ctx context.Context, app *model
 	}
 	if len(steps) > 0 {
 		cr.Spec.Workflow = &v1beta1.Workflow{Steps: steps}
+	}
+	components, err := c.Store.List(ctx, &model.ApplicationComponent{AppPrimaryKey: app.PrimaryKey()}, &datastore.ListOptions{})
+	if err != nil {
+		return err
+	}
+	for _, e := range components {
+		comp := e.(*model.ApplicationComponent)
+		cr.Spec.Components = append(cr.Spec.Components, common.ApplicationComponent{Name: comp.Name, Type: comp.Type})
 	}
 	s := apptrigger.DefaultSettings()
 	if t.Source.Properties != nil {
