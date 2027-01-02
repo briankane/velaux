@@ -37,6 +37,7 @@ import (
 	uischema "github.com/oam-dev/kubevela/pkg/utils/schema"
 
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
+	"github.com/kubevela/velaux/pkg/server/utils"
 	"github.com/kubevela/velaux/pkg/server/utils/bcode"
 )
 
@@ -298,14 +299,112 @@ func TestEditSharedInfrastructure(t *testing.T) {
 func TestDeleteASetup(t *testing.T) {
 	h := settingUp(t, sharing(t)...)
 	var why *bcode.Bcode
-	require.ErrorAs(t, h.svc.DeleteClusterSetup(visiting("niamh"), ClusterSetupShared, fleetNamespace, "vpc-eu"), &why)
+	require.ErrorAs(t, h.svc.DeleteClusterSetup(visiting("niamh"), ClusterSetupShared, fleetNamespace, "vpc-eu", false), &why)
 	assert.Equal(t, bcode.ErrSharedInfrastructureInUse.BusinessCode, why.BusinessCode)
 	assert.Contains(t, why.Message, "data-eu")
 	assert.Contains(t, why.Message, "web")
-	require.NoError(t, h.svc.DeleteClusterSetup(visiting("niamh"), ClusterSetupShared, "elsewhere", "vpc-eu"), "nothing uses this one")
-	isCode(t, bcode.ErrNoSuchSharedInfrastructure, h.svc.DeleteClusterSetup(visiting("niamh"), ClusterSetupShared, "elsewhere", "vpc-eu"), "again")
-	require.NoError(t, h.svc.DeleteClusterSetup(visiting("niamh"), ClusterSetupPool, fleetNamespace, "web"))
-	isCode(t, bcode.ErrNoSuchClusterPool, h.svc.DeleteClusterSetup(visiting("niamh"), ClusterSetupPool, fleetNamespace, "web"), "again")
+	require.NoError(t, h.svc.DeleteClusterSetup(visiting("niamh"), ClusterSetupShared, "elsewhere", "vpc-eu", false), "nothing uses this one")
+	isCode(t, bcode.ErrNoSuchSharedInfrastructure, h.svc.DeleteClusterSetup(visiting("niamh"), ClusterSetupShared, "elsewhere", "vpc-eu", false), "again")
+	require.NoError(t, h.svc.DeleteClusterSetup(visiting("niamh"), ClusterSetupPool, fleetNamespace, "web", false))
+	isCode(t, bcode.ErrNoSuchClusterPool, h.svc.DeleteClusterSetup(visiting("niamh"), ClusterSetupPool, fleetNamespace, "web", false), "again")
+}
+
+func boundClaim(name string) *corev1.PersistentVolumeClaim {
+	return &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Namespace: "shop", Name: name}, Status: corev1.PersistentVolumeClaimStatus{Phase: corev1.ClaimBound}}
+}
+
+// claimsRefused is a cluster that a blueprint made: it lets only the hub's credential read what is on it.
+func claimsRefused(call fleetCall) error {
+	if (call.kind == "PersistentVolumeClaimList" || call.kind == "NamespaceList") && call.group != utils.UXDefaultGroup {
+		return apierrors.NewForbidden(schema.GroupResource{Resource: "persistentvolumeclaims"}, "", errors.New("no"))
+	}
+	return nil
+}
+
+// webWithData is sharing, with a claim on a member of the pool web.
+func webWithData(t *testing.T) []client.Object {
+	objs := sharing(t)
+	member := spokeOn("web-a", "gpu", "gpu-v1.0.0")
+	member.Annotations = map[string]string{v1beta1.AnnotationPoolMemberPlaced: "2026-12-27T00:00:00Z"}
+	for _, o := range objs {
+		if p, ok := o.(*v1beta1.ClusterPool); ok && p.Name == "web" {
+			member.OwnerReferences = []metav1.OwnerReference{{APIVersion: "core.oam.dev/v1beta1", Kind: "ClusterPool", Name: p.Name, UID: p.UID, Controller: ptr.To(true)}}
+		}
+	}
+	return append(objs, member, boundClaim("pg-1"))
+}
+
+func TestDataOnAClusterThatKnowsNobody(t *testing.T) {
+	h := settingUp(t, webWithData(t)...)
+	h.refuse = claimsRefused
+	on, err := h.svc.ClusterPoolData(visiting("niamh"), fleetNamespace, "web")
+	require.NoError(t, err)
+	assert.Equal(t, []apisv1.ClusterData{{Cluster: "web-a", Claims: []string{"shop/pg-1"}}}, on.Data)
+	for _, call := range h.calls {
+		assert.True(t, call.group != utils.UXDefaultGroup || call.verb == "list" && (call.kind == "PersistentVolumeClaimList" || call.kind == "NamespaceList"), "%v is the person's to ask", call)
+	}
+	_, err = h.svc.ClusterData(visiting("niamh"), "web-a")
+	isCode(t, bcode.ErrSpokeClusterNotDeletable, err, "its pool settles when it goes")
+}
+
+func TestWhoseClaimsAPreviewReads(t *testing.T) {
+	objs := webWithData(t)
+	for _, o := range objs {
+		switch o := o.(type) {
+		case *v1beta1.ClusterPool:
+			o.Spec.UpdateStrategy = &v1beta1.ClusterPoolUpdateStrategy{Type: v1beta1.PoolRollingUpdate}
+		case *v1beta1.SpokeCluster:
+			if o.Name == "web-a" {
+				o.Spec.Mode = v1beta1.SpokeClusterModeProvision
+				o.Status.Planes = []v1beta1.SpokeClusterPlane{{Name: "nodes", Stage: v1beta1.ClusterPlaneProvision, Revision: "nodes-v1.0.0", Phase: v1beta1.SpokePlaneHealthy}}
+			}
+		}
+	}
+	made := v1beta1.ClusterPlaneProvision
+	old, next := planeRevision("nodes", "1.0.0"), planeRevision("nodes", "2.0.0")
+	old.Spec.Plane.Stage, next.Spec.Plane.Stage = made, made
+	h := settingUp(t, append(objs, old, next, blueprintRevision("gpu", "7.0.0", nil, planeAt("nodes", "2.0.0")))...)
+	h.refuse = claimsRefused
+	for who, want := range map[string][]apisv1.ClusterData{
+		"oisin": {{Cluster: "web-a", Claims: []string{"shop/pg-1"}}},
+		"aoife": {{Cluster: "web-a", Unknown: "persistentvolumeclaims is forbidden: no"}},
+	} {
+		got, err := h.svc.PreviewClusterRollout(visiting(who), apisv1.PreviewClusterRolloutRequest{Namespace: fleetNamespace, Targets: []v1beta1.ClusterRolloutTarget{{Name: "gpu", Revision: "gpu-v7.0.0"}}})
+		require.NoError(t, err)
+		assert.Equal(t, want, got.Data, who)
+	}
+}
+
+func TestDataHoldsAPool(t *testing.T) {
+	h := settingUp(t, webWithData(t)...)
+	on, err := h.svc.ClusterPoolData(visiting("niamh"), fleetNamespace, "web")
+	require.NoError(t, err)
+	require.NotEmpty(t, on.Data)
+	assert.Equal(t, []string{"shop/pg-1"}, on.Data[0].Claims)
+	var why *bcode.Bcode
+	require.ErrorAs(t, h.svc.DeleteClusterSetup(visiting("niamh"), ClusterSetupPool, fleetNamespace, "web", false), &why)
+	assert.Equal(t, bcode.ErrClusterHasData.BusinessCode, why.BusinessCode)
+	assert.Contains(t, why.Message, on.Data[0].Cluster)
+	assert.False(t, poolNow(t, h, "web").Spec.DeleteData)
+	require.NoError(t, h.svc.DeleteClusterSetup(visiting("niamh"), ClusterSetupPool, fleetNamespace, "web", true))
+	_, err = h.svc.ClusterPoolData(visiting("niamh"), fleetNamespace, "web")
+	isCode(t, bcode.ErrNoSuchClusterPool, err)
+	isCode(t, bcode.ErrNoSuchClusterPool, h.svc.DeleteClusterSetup(visiting("niamh"), ClusterSetupPool, fleetNamespace, "web", true), "again")
+}
+
+func TestDeletingDataTakesTheRightToDelete(t *testing.T) {
+	h := settingUp(t, sharing(t)...)
+	agree := func(s *v1beta1.ClusterPoolSpec) { s.DeleteData = true }
+	isCode(t, bcode.ErrClusterPoolDeletes, editPool(t, h, "oisin", "web", agree))
+	require.NoError(t, editPool(t, h, "niamh", "web", agree))
+	pool, err := h.svc.DetailClusterPool(visiting("oisin"), fleetNamespace, "web")
+	require.NoError(t, err)
+	assert.True(t, pool.Spec.DeleteData)
+	require.NoError(t, editPool(t, h, "oisin", "web", func(s *v1beta1.ClusterPoolSpec) { s.DeleteData, s.MaxHeldReplicas = false, ptr.To(int32(4)) }))
+	pool, err = h.svc.DetailClusterPool(visiting("oisin"), fleetNamespace, "web")
+	require.NoError(t, err)
+	assert.False(t, pool.Spec.DeleteData)
+	assert.Equal(t, ptr.To(int32(4)), pool.Spec.MaxHeldReplicas)
 }
 
 func TestTheCredentialProvidersOfTheHub(t *testing.T) {

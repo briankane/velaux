@@ -109,6 +109,7 @@ hub GET /api/v1/cluster_infra/clusters cluster:list
 hub GET /api/v1/cluster_infra/clusters/{clusterName} cluster:detail
 hub GET /api/v1/cluster_infra/clusters/{clusterName}/applications cluster:detail
 hub GET /api/v1/cluster_infra/clusters/{clusterName}/blueprint cluster:update
+hub GET /api/v1/cluster_infra/clusters/{clusterName}/data cluster:delete
 hub GET /api/v1/cluster_infra/clusters/{clusterName}/graph cluster:list
 hub GET /api/v1/cluster_infra/clusters/{clusterName}/history cluster:detail
 hub GET /api/v1/cluster_infra/clusters/{clusterName}/operation_templates cluster:operate
@@ -126,6 +127,7 @@ hub GET /api/v1/cluster_infra/planes/{namespace}/{name} cluster:list
 hub GET /api/v1/cluster_infra/planes/{namespace}/{name}/spec cluster:update
 hub GET /api/v1/cluster_infra/pools cluster:list
 hub GET /api/v1/cluster_infra/pools/{namespace}/{name} cluster:list
+hub GET /api/v1/cluster_infra/pools/{namespace}/{name}/data cluster:delete
 hub GET /api/v1/cluster_infra/pools/{namespace}/{name}/graph cluster:list
 hub GET /api/v1/cluster_infra/pools/{namespace}/{name}/operation_templates cluster:operate
 hub GET /api/v1/cluster_infra/pools/{namespace}/{name}/operation_templates/{templateName} cluster:operate

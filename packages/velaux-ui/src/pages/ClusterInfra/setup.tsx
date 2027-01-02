@@ -1,4 +1,4 @@
-import { Button, Dialog, Input, Message, Select } from '@alifd/next';
+import { Button, Checkbox, Dialog, Input, Message, Select } from '@alifd/next';
 import { connect } from 'dva';
 import { Prompt, routerRedux } from 'dva/router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -9,6 +9,8 @@ import {
   deleteFleetCluster,
   deleteSetup,
   editSetup,
+  getClusterData,
+  getPoolData,
   getSetup,
   listClusterBlueprints,
   listPlanes,
@@ -20,10 +22,11 @@ import { Translation } from '../../components/Translation';
 import i18n from '../../i18n';
 import { locale } from '../../utils/locale';
 import { checkPermission } from '../../utils/permission';
+import { DataList } from './data-list';
 import { EditDialog, Field, TextField } from './editing';
 import { namespaceOf, versionOf } from './model';
 import { t, unread } from './shared';
-import type { Blueprint, BlueprintRef, FleetCluster, Meta, Plane, SetupToEdit } from './types';
+import type { Blueprint, BlueprintRef, ClusterData, FleetCluster, Meta, Plane, SetupToEdit } from './types';
 
 export const say = (key: string, values: Record<string, unknown>) => i18n.t(key, values).toString();
 
@@ -232,7 +235,26 @@ export const BlueprintFields = (props: {
   );
 };
 
-// DeleteSetup deletes a pool, a cluster or shared infrastructure once its name is typed.
+// useDataOf is what would be deleted with a pool or a cluster, or nothing until that is known.
+function useDataOf(of: SetupKind | 'clusters', { name, namespace }: Meta) {
+  const [data, setData] = useState<ClusterData[]>();
+  useEffect(() => {
+    let gone = false;
+    if (of === 'shared') {
+      setData([]);
+      return undefined;
+    }
+    (of === 'clusters' ? getClusterData(name) : getPoolData({ name, namespace }))
+      .then((r) => !gone && setData(r?.data || []))
+      .catch((e: any) => !gone && setData([{ cluster: name, unknown: e?.Message || t('Could not check') }]));
+    return () => {
+      gone = true;
+    };
+  }, [of, name, namespace]);
+  return data;
+}
+
+// DeleteSetup deletes a pool, a cluster or shared infrastructure once its name is typed, and what data goes with it is agreed to.
 export const DeleteSetup = connect()(
   (props: {
     of: SetupKind | 'clusters';
@@ -245,20 +267,31 @@ export const DeleteSetup = connect()(
   }) => {
     const { of, metadata, list, onClose, dispatch } = props;
     const [name, setName] = useState('');
+    const [agreed, setAgreed] = useState(false);
+    const data = useDataOf(of, metadata);
+    const holds = !!data?.length;
     return (
       <EditDialog
         title={`${t('Delete')} ${metadata.name}?`}
         ok="Delete"
         width={560}
-        disabled={props.disabled || name !== metadata.name}
+        disabled={props.disabled || !data || (holds && !agreed) || name !== metadata.name}
         onSave={async () => {
-          await (of === 'clusters' ? deleteFleetCluster(metadata.name) : deleteSetup(of, metadata));
+          await (of === 'clusters' ? deleteFleetCluster(metadata.name, holds) : deleteSetup(of, metadata, holds));
           Message.success(t('Deleting'));
           dispatch?.(routerRedux.push(list));
         }}
         onClose={onClose}
       >
         <div className="ci-wide op-line tone-failed ci-in-dialog">{props.children}</div>
+        {data && holds && (
+          <div className="ci-wide ci-data-lost">
+            <DataList of={data} />
+            <Checkbox checked={agreed} onChange={setAgreed} aria-label="Delete Data">
+              {t('Delete this data as well')}
+            </Checkbox>
+          </div>
+        )}
         <TextField
           wide
           label={say('Type {{name}} to confirm', { name: metadata.name })}

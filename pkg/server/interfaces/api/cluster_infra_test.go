@@ -211,7 +211,10 @@ func (p *setupsAsked) EditClusterSetup(_ context.Context, of service.ClusterSetu
 	return &apisv1.ClusterSpecVersion{Version: "b"}, p.see("edit", of, namespace, name, r.Version, string(r.Spec))
 }
 
-func (p *setupsAsked) DeleteClusterSetup(_ context.Context, of service.ClusterSetupKind, namespace, name string) error {
+func (p *setupsAsked) DeleteClusterSetup(_ context.Context, of service.ClusterSetupKind, namespace, name string, deleteData bool) error {
+	if deleteData {
+		return p.see("delete with data", of, namespace, name)
+	}
 	return p.see("delete", of, namespace, name)
 }
 
@@ -245,6 +248,8 @@ func TestSetupRoutes(t *testing.T) {
 			"edit what somebody else": {method: http.MethodPut, path: "/platform/web/spec", body: `{"version":"a","spec":{}}`, may: "update", asked: "edit " + of + " platform/web/a/{}", err: bcode.ErrClusterSpecChanged, status: 409},
 			"edit with no JSON":       {method: http.MethodPut, path: "/platform/web/spec", body: `{`, may: "update", status: 400},
 			"delete":                  {method: http.MethodDelete, path: "/platform/web", may: "delete", asked: "delete " + of + " platform/web", status: 200},
+			"delete with data":        {method: http.MethodDelete, path: "/platform/web?deleteData=true", may: "delete", asked: "delete with data " + of + " platform/web", status: 200},
+			"delete what has data":    {method: http.MethodDelete, path: "/platform/web", may: "delete", asked: "delete " + of + " platform/web", err: bcode.ErrClusterHasData, status: 409},
 		} {
 			for _, allowed := range []bool{true, false} {
 				t.Run(fmt.Sprint(of, " ", name, " ", allowed), func(t *testing.T) {

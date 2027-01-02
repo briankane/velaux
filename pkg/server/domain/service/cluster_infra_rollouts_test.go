@@ -19,6 +19,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -36,6 +37,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	wfTypesv1alpha1 "github.com/kubevela/pkg/apis/oam/v1alpha1"
+	pkgmulticluster "github.com/kubevela/pkg/multicluster"
 	workflowv1alpha1 "github.com/kubevela/workflow/api/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/pkg/oam/clusterrequires"
@@ -52,6 +54,9 @@ type updaters struct {
 }
 
 func (u updaters) Allows(ctx context.Context, resource string, _ func(string) string, actions ...string) (bool, error) {
+	if cluster, ok := pkgmulticluster.ClusterFrom(ctx); ok {
+		return false, fmt.Errorf("roles are kept on the hub, not on %s", cluster)
+	}
 	user, ok := request.UserFrom(ctx)
 	if !ok || resource != "cluster" || len(actions) != 1 {
 		return false, nil

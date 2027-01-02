@@ -91,4 +91,6 @@ var (
 	ErrSpokeClusterOccupied = NewBcode(409, 34037, "applications are still on this cluster. Remove them first")
 	// ErrClusterRolloutBreaks is a rollout that starts only if it may take away what clusters or applications require
 	ErrClusterRolloutBreaks = NewBcode(409, 34038, "clusters or applications require the current version")
+	// ErrClusterHasData is a cluster, or a pool, whose data would be lost with it, which was not agreed to
+	ErrClusterHasData = NewBcode(409, 34039, "there is data here that would be deleted")
 )

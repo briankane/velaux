@@ -191,6 +191,8 @@ export interface ApplicationStatus {
   sources?: ApplicationSourceStatus[];
   // triggers is what KubeVela knows about each of spec.triggers.
   triggers?: ApplicationTriggerStatus[];
+  // placements are the clusters of each component that a topology counts the clusters of, or finds by itself.
+  placements?: ComponentPlacement[];
   // paused is whether the controller is skipping the Application.
   paused?: boolean;
   // reconcileInterval is the Application's own resync period, where it sets one.
@@ -253,6 +255,19 @@ export interface ApplicationRemoval {
 export interface ApplicationRemovalHook {
   template: string;
   step: string;
+}
+
+// ComponentPlacement is where a topology policy last had a component go. The hub is "local".
+export interface ComponentPlacement {
+  component: string;
+  topology: string;
+  clusters?: string[];
+  minClusters?: number;
+  // suitable are all it could go to, where it may only be on some.
+  suitable?: string[];
+  // staying are those of clusters that lost a label it asks for, and leaving those that still have something of it.
+  staying?: string[];
+  leaving?: string[];
 }
 
 // TypeRedirect is a type an Application names that KubeVela redirected to the definition declaring it replaces it.

@@ -143,14 +143,23 @@ func (c *clusterInfra) GetWebServiceRoute() *restful.WebService {
 		Returns(400, "KubeVela refused it", bcode.Bcode{}).
 		Writes(apis.EmptyResponse{}).Do(one))
 
-	ws.Route(ws.DELETE("/clusters/{clusterName}").To(answering(func(ctx context.Context, name string) (interface{}, error) {
-		return apis.EmptyResponse{}, c.ClusterInfraService.DeleteProvisionedCluster(ctx, name)
+	ws.Route(ws.GET("/clusters/{clusterName}/data").To(answering(func(ctx context.Context, name string) (interface{}, error) {
+		return c.ClusterInfraService.ClusterData(ctx, name)
 	})).
+		Doc("the data that would be deleted with the cluster").
+		Filter(c.RbacService.CheckPerm("cluster", "delete")).
+		Returns(200, "OK", apis.ClusterDataResponse{}).
+		Writes(apis.ClusterDataResponse{}).Do(one))
+	ws.Route(ws.DELETE("/clusters/{clusterName}").To(func(req *restful.Request, res *restful.Response) {
+		err := c.ClusterInfraService.DeleteProvisionedCluster(req.Request.Context(), req.PathParameter("clusterName"), deletesData(req))
+		answer(req, res, apis.EmptyResponse{}, err)
+	}).
 		Doc("delete a cluster that its blueprint made and that is in no pool").
 		Filter(c.RbacService.CheckPerm("cluster", "delete")).
 		Returns(200, "OK", apis.EmptyResponse{}).
 		Returns(400, "its pool made it, or KubeVela did not", bcode.Bcode{}).
-		Returns(409, "applications are still on it", bcode.Bcode{}).
+		Returns(409, "applications are still on it, or data", bcode.Bcode{}).
+		Param(ws.QueryParameter("deleteData", "delete it though there is data on it").DataType("boolean")).
 		Writes(apis.EmptyResponse{}).Do(one))
 
 	list := func(b *restful.RouteBuilder) { b.Metadata(restfulspec.KeyOpenAPITags, tags) }
@@ -395,8 +404,20 @@ func (c *clusterInfra) specRoutes(ws *restful.WebService, list, named func(*rest
 	}
 }
 
+// deletesData is whether a call agrees to delete data as well.
+func deletesData(req *restful.Request) bool {
+	return req.QueryParameter("deleteData") == "true"
+}
+
 // setupRoutes make, change and delete pools and shared infrastructure.
 func (c *clusterInfra) setupRoutes(ws *restful.WebService, list, named func(*restful.RouteBuilder)) {
+	ws.Route(ws.GET("/pools/{namespace}/{name}/data").To(answeringNamed(func(ctx context.Context, namespace, name string) (interface{}, error) {
+		return c.ClusterInfraService.ClusterPoolData(ctx, namespace, name)
+	})).
+		Doc("the data that would be deleted with the pool's clusters").
+		Filter(c.RbacService.CheckPerm("cluster", "delete")).
+		Returns(200, "OK", apis.ClusterDataResponse{}).
+		Writes(apis.ClusterDataResponse{}).Do(named))
 	ws.Route(ws.GET("/credential_providers").To(answering(func(ctx context.Context, _ string) (interface{}, error) {
 		return c.ClusterInfraService.ListClusterCredentialProviders(ctx)
 	})).
@@ -445,13 +466,15 @@ func (c *clusterInfra) setupRoutes(ws *restful.WebService, list, named func(*res
 			Returns(403, "it can delete clusters, which the person may not do", bcode.Bcode{}).
 			Returns(409, "somebody else changed it", bcode.Bcode{}).
 			Writes(apis.ClusterSpecVersion{}).Do(named))
-		ws.Route(ws.DELETE(one).To(answeringNamed(func(ctx context.Context, namespace, name string) (interface{}, error) {
-			return apis.EmptyResponse{}, c.ClusterInfraService.DeleteClusterSetup(ctx, of, namespace, name)
-		})).
+		ws.Route(ws.DELETE(one).To(func(req *restful.Request, res *restful.Response) {
+			err := c.ClusterInfraService.DeleteClusterSetup(req.Request.Context(), of, req.PathParameter("namespace"), req.PathParameter("name"), deletesData(req))
+			answer(req, res, apis.EmptyResponse{}, err)
+		}).
 			Doc("delete a pool with its clusters, or shared infrastructure that nothing requires").
 			Filter(c.RbacService.CheckPerm("cluster", "delete")).
 			Returns(200, "OK", apis.EmptyResponse{}).
-			Returns(409, "it is in use", bcode.Bcode{}).
+			Returns(409, "it is in use, or there is data on its clusters", bcode.Bcode{}).
+			Param(ws.QueryParameter("deleteData", "delete a pool though there is data on its clusters").DataType("boolean")).
 			Writes(apis.EmptyResponse{}).Do(named))
 	}
 }

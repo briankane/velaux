@@ -250,7 +250,7 @@ export const sizeFrom = (spec?: Pick<WrittenPool, 'replicas' | 'autoscaling'>, d
 export function sizeInto(
   spec: WrittenPool,
   s: Size,
-  after?: { scaleUpAfter: string; scaleDownAfter: string },
+  after?: { scaleUpAfter: string; scaleDownAfter: string }
 ): WrittenPool {
   const { replicas: _replicas, autoscaling: was, ...rest } = spec;
   if (!s.auto) {
@@ -277,6 +277,12 @@ export function shrinks(was: WrittenPool, next: WrittenPool, desired: number): b
     return b.minReplicas < least || b.maxReplicas < most;
   }
   return (next.replicas || 0) < (a ? Math.max(desired, a.minReplicas) : was.replicas || 0);
+}
+
+// keeping is the spec with what becomes of clusters with data, and how many applications can hold, where there is a limit.
+export function keeping(spec: WrittenPool, deleteData: boolean, held: string): WrittenPool {
+  const { deleteData: _data, maxHeldReplicas: _held, ...rest } = spec;
+  return { ...rest, ...(deleteData && { deleteData }), ...(held.trim() && { maxHeldReplicas: Number(held) }) };
 }
 
 // shortDuration is a duration as KubeVela gives it, 10m0s, without the parts that are nothing.
