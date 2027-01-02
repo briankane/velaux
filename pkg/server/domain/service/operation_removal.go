@@ -21,6 +21,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	authorizationv1 "k8s.io/api/authorization/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -302,11 +303,17 @@ func (o *operationServiceImpl) tenantAlias(ctx context.Context, op *v2alpha1.Ope
 	return t.Annotations[kvtenancy.AnnotationAlias]
 }
 
-// targetWent is whether op, a removal or an upgrade, has got as far as letting its target go, whatever came after.
+// targetWent is whether op, a removal or an upgrade, has got as far as letting its target go, whatever came after. A step that
+// waits for approval, or that nobody approved, never did, though it may say it is running.
 func targetWent(op *v2alpha1.Operation) bool {
+	var held []v2alpha1.OperationStepRef
+	if op.Status.Approval != nil {
+		held = op.Status.Approval.WaitingFor
+	}
 	for _, w := range op.Status.Workflows {
 		for _, s := range w.Steps {
-			if (s.Type == oamoperation.RemoveStepType || s.Type == oamoperation.UpgradeStepType) && reached(s.Phase) {
+			if (s.Type == oamoperation.RemoveStepType || s.Type == oamoperation.UpgradeStepType) && reached(s.Phase) &&
+				!slices.Contains(held, v2alpha1.OperationStepRef{Cluster: w.Cluster, Step: s.Name}) {
 				return true
 			}
 		}

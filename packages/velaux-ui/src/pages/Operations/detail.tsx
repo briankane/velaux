@@ -29,6 +29,7 @@ import {
   points,
   skippedLabel,
   state,
+  removerOf,
   targetName,
   took,
   when,
@@ -138,6 +139,9 @@ const because = (op: Operation) => {
       ? `to move the ${word(target.kind)} from ${upgrade.from} to ${upgrade.to} of its blueprint`
       : `because the addon was upgraded from ${upgrade.from} to ${upgrade.to}`;
   }
+  if (removal?.component?.part) {
+    return `because ${removal.component.part} left ${op.spec.clusters.join(', ')}`;
+  }
   if (removal && target?.kind === 'Component') {
     return `because the component left ${op.spec.clusters.join(', ')}`;
   }
@@ -185,6 +189,7 @@ const Clusters = ({ op }: { op: Operation }) => {
 
 const Facts = ({ op }: { op: Operation }) => {
   const by = triggerOf(op);
+  const remover = removerOf(op);
   return (
     <dl className="op-facts">
       {op.on ? (
@@ -206,6 +211,8 @@ const Facts = ({ op }: { op: Operation }) => {
           {op.spec.upgrade.from} → {op.spec.upgrade.to}
         </Fact>
       )}
+      {remover?.user && <Fact label="Removed By">{asker(remover)}</Fact>}
+      {op.spec.upgrade?.changedBy?.user && <Fact label="Version Changed By">{asker(op.spec.upgrade.changedBy)}</Fact>}
       {op.spec.migration && (
         <Fact label="Migration">
           {op.spec.migration.from} → {op.spec.migration.to}

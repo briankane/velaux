@@ -16,6 +16,7 @@ import {
   operationLink,
   parentOf,
   person,
+  removerOf,
   targetName,
   targetWent,
   templateOf,
@@ -23,7 +24,7 @@ import {
   when,
 } from './model';
 import { messageOf } from './restarts';
-import type { Operation, Point, StepRef } from './types';
+import type { Actor, Operation, Point, StepRef } from './types';
 
 type Props = {
   op: Operation;
@@ -65,6 +66,13 @@ export const whyNotApprove = (op: Operation): string | undefined => {
   }
   if (op.status.approval?.approvals?.some((a) => a.by === op.you)) {
     return 'You have approved this. Somebody else must too.';
+  }
+  const isYou = (who?: Actor) => !!who && [who.user, who.person].includes(op.you);
+  if (isYou(removerOf(op))) {
+    return 'You removed this, so somebody else must approve it.';
+  }
+  if (isYou(op.spec.upgrade?.changedBy)) {
+    return 'You moved this to its new version, so somebody else must approve it.';
   }
   switch (op.you) {
     case op.spec.invoker?.user:

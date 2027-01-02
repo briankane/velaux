@@ -117,6 +117,13 @@ export interface StepRef {
   step: string;
 }
 
+// Actor is who did what an Operation is for, with who was in the role that user is, where it is one. It is empty where no one
+// person did.
+export interface Actor {
+  user?: string;
+  person?: string;
+}
+
 export interface Operation {
   metadata: {
     name: string;
@@ -135,9 +142,16 @@ export interface Operation {
     // migration is a change of type: of the target, or of the part of it at the path that part is.
     migration?: { part?: string; from: string; to: string; revision: string; changedBy?: string };
     // removal is set where it removes its target.
-    removal?: { uid: string; application?: { clusters?: string[] } };
+    removal?: {
+      uid: string;
+      // removedBy is unset where nobody is on record, and status.removedBy is then whoever removes it again.
+      removedBy?: Actor;
+      application?: { clusters?: string[] };
+      // component has a part where only that part of the component leaves.
+      component?: { part?: string };
+    };
     // upgrade is set where it upgrades its target, an addon, a Tenant or a cluster.
-    upgrade?: { uid: string; from: string; to: string };
+    upgrade?: { uid: string; from: string; to: string; changedBy?: Actor };
     // pool is set where a cluster of a pool waits for it.
     pool?: { name: string; cluster: string; when: Point };
   };
@@ -173,6 +187,7 @@ export interface Operation {
     attempts?: OperationAttempt[];
     droppedAttempts?: number;
     request?: { action: OperationAction; by: string };
+    removedBy?: Actor;
     // skipped is set once what waited for it goes on without it. It has no by where the template's timeout did it.
     skipped?: { by?: string; time: string };
   };
