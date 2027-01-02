@@ -71,4 +71,11 @@ describe('resourceOrigin', () => {
       expect(origin?.healthy).to.equal(undefined);
     });
   });
+  it('names a composition part by its path, as the application graph does', () => {
+    const parts: any[] = [{ path: 'front/web', component: 'front', type: 'webservice', settled: true, healthy: true }];
+    const services: any[] = [{ name: 'front/web', healthy: true, message: 'Ready:1/1' }];
+    expect(
+      resourceOrigin({ name: 'front-web', component: 'front-web', latest: true }, components, services, parts)
+    ).to.deep.equal({ component: 'front/web', type: 'webservice', healthy: true, message: 'Ready:1/1' });
+  });
 });

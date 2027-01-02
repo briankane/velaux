@@ -2,6 +2,7 @@ export * from './addon';
 export * from './application';
 export * from './cluster';
 export * from './component';
+export * from './composition';
 export * from './configs';
 export * from './definitions';
 export * from './env';
