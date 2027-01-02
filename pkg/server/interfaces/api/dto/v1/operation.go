@@ -54,7 +54,8 @@ type OperationBase struct {
 	// ApprovalRefused is why the person may not give the approval it waits for.
 	ApprovalRefused string `json:"approvalRefused,omitempty"`
 	// Dropped is whether its application has moved on from the migration it did not finish, by going back to the old type or
-	// changing it again, or its addon no longer waits for the upgrade.
+	// changing it again, its addon no longer waits for the upgrade, or the cluster of a pool has moved on from the change that
+	// waited for it.
 	Dropped bool `json:"dropped,omitempty"`
 	// You is the person's name as KubeVela records it.
 	You string `json:"you"`

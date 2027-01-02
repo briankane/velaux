@@ -84,12 +84,12 @@ const Row = ({ c, reload }: { c: FleetCluster; reload: () => void }) => {
                 {c.alias || name}
               </Link>
             )}
+            <span className="row-list-type">{[info?.platform, info?.region].filter(Boolean).join(' · ')}</span>
             {c.pool && (
               <span className="row-list-type">
                 {t('Pool')}: <Link to={poolLink(c.pool.name, c.pool.namespace)}>{c.pool.name}</Link>
               </span>
             )}
-            <span className="row-list-type">{[info?.platform, info?.region].filter(Boolean).join(' · ')}</span>
           </span>
         </span>
         <span className="ci-stack">

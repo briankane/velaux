@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { AiOutlineCheck, AiOutlineUser } from 'react-icons/ai';
 
 import { Translation } from '../../components/Translation';
+import i18n from '../../i18n';
 import type { Acts } from './actions';
 import { ActButton } from './actions';
 import {
@@ -22,7 +23,7 @@ import {
   when,
 } from './model';
 import { messageOf } from './restarts';
-import type { Operation, StepRef } from './types';
+import type { Operation, Point, StepRef } from './types';
 
 type Props = {
   op: Operation;
@@ -373,8 +374,7 @@ const Unupgraded = ({ op, acts, onRestart, onSkip }: Props) => {
 // Skipped is the card of a run whose change went on without it.
 const Skipped = ({ op }: Props) => {
   const { by, time } = op.status.skipped!;
-  const m = op.spec.migration;
-  const up = op.spec.upgrade;
+  const { migration: m, upgrade: up, pool } = op.spec;
   return (
     <Card
       tone="neutral"
@@ -390,8 +390,10 @@ const Skipped = ({ op }: Props) => {
       aside={when(time)}
     >
       <p>
-        {targetName(op)}{' '}
-        {m ? (
+        {pool ? pool.cluster : targetName(op)}{' '}
+        {pool ? (
+          <Translation>went on without this Operation.</Translation>
+        ) : m ? (
           <>
             <Translation>moved to</Translation> <code>{m.to}</code> <Translation>without this Operation.</Translation>
           </>
@@ -408,14 +410,24 @@ const Skipped = ({ op }: Props) => {
   );
 };
 
+// waiting is what a cluster of a pool waits to do until its Operation succeeds.
+const waiting: Record<Point, string> = {
+  join: '{{cluster}} waits for this before applications are placed on it',
+  beforeUpdate: '{{cluster}} waits for this before it is updated',
+  afterUpdate: 'The pool waits for this after updating {{cluster}}',
+  beforeRemove: '{{cluster}} waits for this before it is removed',
+};
+
 const Failed = ({ op, acts, onRestart, onSkip }: Props) => {
   const parent = parentOf(op)?.name;
-  const m = op.spec.migration;
+  const { migration: m, pool } = op.spec;
   return (
     <Card
       tone="failed"
       title={
-        m ? (
+        pool && !op.dropped ? (
+          i18n.t(waiting[pool.when], { cluster: pool.cluster })
+        ) : m ? (
           <>
             {op.spec.target?.name}{' '}
             <Translation>{hasMoved(op) ? 'moved, but a step after it failed in' : 'was not migrated in'}</Translation>{' '}
@@ -443,6 +455,7 @@ const Failed = ({ op, acts, onRestart, onSkip }: Props) => {
           <Translation>To run it again, restart</Translation> <Link to={operationLink(op, parent)}>{parent}</Link>.
         </p>
       )}
+      {pool && op.dropped && <p>{i18n.t('{{cluster}} no longer waits for this.', { cluster: pool.cluster })}</p>}
       {m && op.dropped && (
         <p>
           <Translation>The application has changed since, so nothing waits for this.</Translation>
@@ -483,7 +496,7 @@ export function holding(op: Operation): React.ComponentType<Props> | undefined {
   if (op.spec.upgrade && (s.phase === 'Failed' || (cancelled && !op.dropped && !targetWent(op)))) {
     return Unupgraded;
   }
-  if (s.phase === 'Failed' || (cancelled && op.spec.migration && !op.dropped)) {
+  if (s.phase === 'Failed' || (cancelled && (op.spec.migration || op.spec.pool) && !op.dropped)) {
     return Failed;
   }
   if (isOver(op)) {

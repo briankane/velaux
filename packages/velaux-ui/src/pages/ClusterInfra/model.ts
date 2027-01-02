@@ -16,6 +16,7 @@ import type {
   PlanePhase,
   PlaneWorkflow,
   Pool,
+  PoolRun,
   RequirementStatus,
   SourceStatus,
   Stage,
@@ -95,6 +96,9 @@ export const memberTone: Record<MemberPhase, Tone> = {
 
 const memberLabels: Partial<Record<MemberPhase, string>> = { Creating: 'Provisioning', NotReady: 'Not Ready' };
 export const memberLabel = (p: MemberPhase) => memberLabels[p] || p;
+
+// waitedFor is the Operation of its pool that a cluster waits for.
+export const waitedFor = (runs?: PoolRun[]) => runs?.find((r) => r.waits);
 
 // progress is how many of a pool's clusters there are to be, those that are made, and those with all of their blueprint set up.
 export function progress({ status }: Pool): { all: number; made: number; ready: number } {

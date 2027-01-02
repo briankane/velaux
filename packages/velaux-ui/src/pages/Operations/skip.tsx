@@ -2,23 +2,33 @@ import { Checkbox, Dialog } from '@alifd/next';
 import React, { useState } from 'react';
 
 import { Translation } from '../../components/Translation';
+import i18n from '../../i18n';
 import { locale } from '../../utils/locale';
 import type { Failure } from '../../utils/polling';
 import { hasMoved, notDone, targetName } from './model';
 import { Refused } from './state';
-import type { Operation } from './types';
+import type { Operation, Point } from './types';
+
+// noLonger is what a cluster of a pool stops waiting to do once its Operation is skipped.
+const noLonger: Record<Point, string> = {
+  join: '{{cluster}} no longer waits for this before applications are placed on it',
+  beforeUpdate: '{{cluster}} no longer waits for this before it is updated',
+  afterUpdate: 'The pool no longer waits for this after updating {{cluster}}',
+  beforeRemove: '{{cluster}} no longer waits for this before it is removed',
+};
 
 // Skipping is what comes of skipping op, and the tick that agrees to it.
 export const Skipping = (props: { op: Operation; sure: boolean; onSure: (sure: boolean) => void }) => {
   const { op } = props;
-  const m = op.spec.migration;
-  const up = op.spec.upgrade;
+  const { migration: m, upgrade: up, pool } = op.spec;
   const left = notDone(op);
   return (
     <div className="op-skip">
       <p>
-        {targetName(op)}{' '}
-        {m ? (
+        {!pool && `${targetName(op)} `}
+        {pool ? (
+          i18n.t(noLonger[pool.when], { cluster: pool.cluster })
+        ) : m ? (
           <>
             <Translation>{hasMoved(op) ? 'stays on' : 'moves to'}</Translation> <code>{m.to}</code>
             {!hasMoved(op) && (
@@ -35,7 +45,13 @@ export const Skipping = (props: { op: Operation; sure: boolean; onSure: (sure: b
         ) : (
           <Translation>is removed now</Translation>
         )}
-        {left.length > 0 ? <Translation>, without the steps that have not succeeded:</Translation> : '.'}
+        {pool ? '.' : left.length > 0 ? <Translation>, without the steps that have not succeeded:</Translation> : '.'}
+        {pool && left.length > 0 && (
+          <>
+            {' '}
+            <Translation>These steps have not succeeded:</Translation>
+          </>
+        )}
       </p>
       {left.length > 0 && (
         <ul>
@@ -45,7 +61,7 @@ export const Skipping = (props: { op: Operation; sure: boolean; onSure: (sure: b
         </ul>
       )}
       <p>
-        {m && (
+        {(m || pool) && (
           <>
             <Translation>Anything those steps would have moved or cleared is left for you to do.</Translation>{' '}
           </>
@@ -53,7 +69,9 @@ export const Skipping = (props: { op: Operation; sure: boolean; onSure: (sure: b
         <Translation>A skipped Operation can&apos;t be restarted. Your name is kept in its history.</Translation>
       </p>
       <Checkbox checked={props.sure} onChange={(v: boolean) => props.onSure(v)}>
-        {m ? (
+        {pool ? (
+          <Translation>{left.length ? 'Continue Without Them' : 'Continue Without It'}</Translation>
+        ) : m ? (
           <Translation>{left.length ? 'Migrate Without Them' : 'Migrate Without It'}</Translation>
         ) : (
           <>

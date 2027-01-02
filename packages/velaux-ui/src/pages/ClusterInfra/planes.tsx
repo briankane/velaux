@@ -352,8 +352,8 @@ const PlaneView = ({ p, view, reload }: { p: Plane; view: PlaneTab; reload: () =
         tags={tags}
         below={
           <>
-            {tabs}
             {notice}
+            {tabs}
           </>
         }
         more={version}
@@ -385,8 +385,8 @@ const PlaneView = ({ p, view, reload }: { p: Plane; view: PlaneTab; reload: () =
       >
         {tags}
       </PageHeader>
-      {tabs}
       {notice}
+      {tabs}
       {view === 'workflow' && !!spec.workflow && (
         <WrittenSteps key={wanted} name={p.metadata.name} {...spec.workflow} />
       )}

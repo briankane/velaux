@@ -362,6 +362,7 @@ hub POST /api/v1/cluster_infra/shared/{namespace}/{name}/operations/{operationNa
 hub POST /api/v1/cluster_infra/shared/{namespace}/{name}/planes/{plane}/workflow/restart cluster:update
 hub POST /api/v1/cluster_infra/shared/{namespace}/{name}/planes/{plane}/workflow/resume cluster:update
 hub POST /api/v1/cluster_infra/shared/{namespace}/{name}/planes/{plane}/workflow/terminate cluster:update
+hub POST /api/v1/cluster_infra/steps/check cluster:update
 hub POST /api/v1/cluster_infra/strategies cluster:update
 hub POST /api/v1/clusters/ cluster:create
 hub POST /api/v1/clusters/cloud_clusters/{provider} cluster:create

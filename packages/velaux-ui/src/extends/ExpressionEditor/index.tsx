@@ -7,13 +7,28 @@ import { v4 as uuid } from 'uuid';
 import type { ExpressionStep } from '@velaux/data';
 
 import { checkDraftExpression, checkExpression } from '../../api/application';
-import type { ExpressionEnv, ExpressionFix } from './completion';
-import { blockingIssue, expressionSpans, fixesFor, hoverAt, suggest } from './completion';
+import i18n from '../../i18n';
+import type { ExpressionEnv, ExpressionFix, Suggested } from './completion';
+import {
+  blockingIssue,
+  examplePath,
+  expressionSpans,
+  fixesFor,
+  hoverAt,
+  notFilled,
+  suggest,
+  suggestFilled,
+} from './completion';
 import './index.less';
+import { completions } from './provider';
+import { translated } from './translated';
 
 export type { ExpressionEnv, ExpressionVariable } from './completion';
 
 const language = 'vela-cel';
+
+// cueLanguage is CUE with suggestions of its own, for a value that is not $( ).
+const cueLanguage = 'vela-cue';
 
 // theme is the expression editor's light theme. Monaco keeps one theme for the
 // whole page, and VelaUX's code editors set a dark one, so an expression editor
@@ -23,6 +38,9 @@ const theme = 'vela-expression';
 // envs are the variables each open editor may read, by model URI, since a
 // Monaco completion provider is registered once for every editor.
 const envs = new Map<string, ExpressionEnv | undefined>();
+
+// cues are what each open CUE editor suggests, by model URI.
+const cues = new Map<string, CueText>();
 
 // fixes are the replacements the check last offered for each open editor, by
 // model URI, for the one code action provider to find.
@@ -92,46 +110,36 @@ function register() {
       dispose: () => undefined,
     }),
   });
-  monaco.languages.registerCompletionItemProvider(language, {
-    triggerCharacters: ['.', '(', '$'],
-    provideCompletionItems: (model, position) => {
-      const before = model.getValueInRange({
-        startLineNumber: position.lineNumber,
-        startColumn: 1,
-        endLineNumber: position.lineNumber,
-        endColumn: position.column,
-      });
-      const { items, replace } = suggest(before, envs.get(model.uri.toString()));
-      const range = {
-        startLineNumber: position.lineNumber,
-        endLineNumber: position.lineNumber,
-        startColumn: position.column - replace,
-        endColumn: position.column,
-      };
-      const kinds = {
-        field: monaco.languages.CompletionItemKind.Field,
-        function: monaco.languages.CompletionItemKind.Function,
-        method: monaco.languages.CompletionItemKind.Method,
-        snippet: monaco.languages.CompletionItemKind.Snippet,
-      };
-      return {
-        suggestions: items.map((item, i) => ({
-          label: item.label,
-          kind: kinds[item.kind],
-          detail: item.detail,
-          documentation: item.documentation,
-          insertText: item.insertText,
-          insertTextRules: item.snippet ? monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet : undefined,
-          sortText: String(i).padStart(3, '0'),
-          // An item that also replaces the dot before it is matched against
-          // the dot as well, or Monaco would filter it out.
-          filterText: item.replaceBefore ? `.${item.label}` : undefined,
-          range: item.replaceBefore ? { ...range, startColumn: range.startColumn - item.replaceBefore } : range,
-        })),
-      };
+  monaco.languages.registerCompletionItemProvider(
+    language,
+    completions(['.', '(', '$'], (before, uri) => {
+      const env = envs.get(uri);
+      return env?.paths ? translated(suggestFilled(before, env.variables || [])) : suggest(before, env);
+    })
+  );
+  monaco.languages.register({ id: cueLanguage });
+  monaco.languages.setMonarchTokensProvider(cueLanguage, {
+    tokenizer: {
+      root: [
+        [/"([^"\\]|\\.)*"/, 'string'],
+        [/\d+(\.\d+)?/, 'number'],
+        [/\b(true|false|null|always)\b/, 'keyword'],
+        [/\b(status|context|inputs|parameter)\b/, 'type'],
+      ],
     },
   });
+  monaco.languages.registerCompletionItemProvider(
+    cueLanguage,
+    completions(['.', '(', '$', '"', ' '], (before, uri) => cues.get(uri)?.suggest(before) || { items: [], replace: 0 })
+  );
 }
+
+// CueText is how a value written as CUE is suggested and checked.
+export type CueText = {
+  suggest: (before: string) => Suggested;
+  // check says what is wrong with the value, if anything is.
+  check?: (value: string) => Promise<string | undefined>;
+};
 
 type Props = {
   id?: string;
@@ -156,6 +164,12 @@ type Props = {
   // absent needs a has() guard.
   required?: boolean;
   env?: ExpressionEnv;
+  // cue makes this an editor of CUE rather than of $( ) expressions.
+  cue?: CueText;
+  // onIssue hears what is wrong with a value of cue, or nothing once it is right.
+  onIssue?: (message?: string) => void;
+  // label is what the editor is called to a screen reader.
+  label?: string;
   // reserve is room at the right of the input kept for the parent's own
   // control, such as the form's ƒx toggle; the status mark sits left of it.
   reserve?: number;
@@ -197,14 +211,15 @@ class ExpressionEditor extends React.Component<Props, State> {
     }
     this.model = monaco.editor.createModel(
       this.text(this.props.value),
-      language,
+      this.props.cue ? cueLanguage : language,
       monaco.Uri.parse(`inmemory://expression/${uuid()}`)
     );
-    envs.set(this.model.uri.toString(), this.props.env);
+    this.offer();
     this.editor = monaco.editor.create(this.container.current, {
       model: this.model,
       theme,
       readOnly: this.props.disabled,
+      ariaLabel: this.props.label,
       minimap: { enabled: false },
       lineNumbers: 'off',
       glyphMargin: false,
@@ -241,7 +256,12 @@ class ExpressionEditor extends React.Component<Props, State> {
     // Enter accepts a suggestion and otherwise does nothing.
     this.editor.addCommand(monaco.KeyCode.Enter, () => undefined, '!suggestWidgetVisible');
     monaco.editor.setTheme(theme);
-    this.editor.onDidFocusEditorText(() => monaco.editor.setTheme(theme));
+    this.editor.onDidFocusEditorText(() => {
+      monaco.editor.setTheme(theme);
+      if (this.props.cue && !this.model?.getValue()) {
+        this.editor?.trigger('focus', 'editor.action.triggerSuggest', {});
+      }
+    });
     if (this.props.autoFocus && this.model) {
       this.editor.focus();
       this.editor.setPosition({ lineNumber: 1, column: this.model.getLineMaxColumn(1) });
@@ -259,8 +279,12 @@ class ExpressionEditor extends React.Component<Props, State> {
   }
 
   componentDidUpdate(prev: Props) {
-    if (this.model && prev.env !== this.props.env) {
-      envs.set(this.model.uri.toString(), this.props.env);
+    if (prev.env !== this.props.env || prev.cue !== this.props.cue) {
+      this.offer();
+    }
+    // A form may give the value after the editor is there.
+    if (this.props.cue && prev.value !== this.props.value && this.text(this.props.value) !== this.model?.getValue()) {
+      this.model?.setValue(this.text(this.props.value));
     }
     if (this.editor && prev.disabled !== this.props.disabled) {
       this.editor.updateOptions({ readOnly: this.props.disabled });
@@ -273,12 +297,25 @@ class ExpressionEditor extends React.Component<Props, State> {
     }
     if (this.model) {
       envs.delete(this.model.uri.toString());
+      cues.delete(this.model.uri.toString());
       fixes.delete(this.model.uri.toString());
     }
     this.resize?.disconnect();
     this.editor?.dispose();
     this.model?.dispose();
   }
+
+  // offer is what the completion providers suggest in this editor.
+  offer = () => {
+    const uri = this.model?.uri.toString();
+    if (!uri) {
+      return;
+    }
+    envs.set(uri, this.props.env);
+    if (this.props.cue) {
+      cues.set(uri, this.props.cue);
+    }
+  };
 
   // frame shades each $( ) expression, so it stands apart from the literal
   // text around it.
@@ -305,16 +342,40 @@ class ExpressionEditor extends React.Component<Props, State> {
     this.timer = setTimeout(this.check, 350);
   };
 
+  // pathIssues warns of what a plane does not fill in. It may be meant as text, such as $(POD_NAME), so it never blocks.
+  pathIssues = (value: string) =>
+    notFilled(value).map(([start, end]) => ({
+      start,
+      end,
+      warning: true,
+      message: i18n
+        .t('Only a path is filled in here, such as {{example}}', {
+          example: examplePath(this.props.env?.variables),
+        })
+        .toString(),
+    }));
+
   check = async () => {
     const value = this.model?.getValue() || '';
-    if (!this.model || this.props.unchecked || value === this.checked) {
+    const paths = this.props.env?.paths;
+    if (!this.model || (this.props.unchecked && !paths) || value === this.checked) {
       return;
     }
     this.checked = value;
+    if (this.props.cue) {
+      const message = await this.props.cue.check?.(value).catch(() => undefined);
+      if (this.model && this.model.getValue() === value) {
+        this.setState({ status: message ? { text: message, kind: 'error' } : undefined });
+        this.props.onIssue?.(message);
+      }
+      return;
+    }
     const { appName, surface, source, component, kind, draft, step, required } = this.props;
     let res: any;
     try {
-      res = draft
+      res = paths
+        ? { issues: this.pathIssues(value) }
+        : draft
         ? await checkDraftExpression({ surface, value, kind })
         : await checkExpression(appName, { surface, value, kind, source, component, required, ...step });
     } catch (e) {

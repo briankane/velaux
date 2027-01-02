@@ -113,6 +113,7 @@ const PartDialog = (props: {
       return (
         <TriggerDialog
           {...close}
+          reads={reads}
           trigger={spec.triggers?.find((x) => x.name === open.name)}
           onSave={(x) => save((s) => ({ ...s, triggers: putNamed(s.triggers, x) }))}
         />
@@ -436,7 +437,7 @@ export const PlaneStepsStudio = connect()(
         steps={from.steps || []}
         mode={from.spec.workflow?.mode}
         stepTypes={stepTypes}
-        expressions={reading('workflowstep', planeVariables(from.spec, from.parameters || [], false))}
+        expressions={reading('workflowstep', planeVariables(from.spec, from.parameters || [], false), true)}
         optional
         more={() => props.more}
         action="Save"

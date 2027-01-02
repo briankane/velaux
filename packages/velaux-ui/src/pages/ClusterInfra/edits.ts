@@ -1,4 +1,5 @@
-import type { ExpressionVariable } from '../../extends/ExpressionEditor/completion';
+import type { ExpressionVariable, Suggested } from '../../extends/ExpressionEditor/completion';
+import { suggest } from '../../extends/ExpressionEditor/completion';
 import type {
   Blueprint,
   FleetCluster,
@@ -186,6 +187,37 @@ const clusterVariables: ExpressionVariable[] = [
   variable('name', 'string', 'Name of the cluster'),
   variable('labels', 'object', 'Labels of the cluster'),
 ];
+
+// poolVariables is what the parameters of an Operation of a pool can read, where labels are those of the pool's template.
+export const poolVariables = (labels: Record<string, string> = {}): ExpressionVariable[] => [
+  variable('context', 'object', undefined, [
+    variable('cluster', 'object', undefined, [
+      variable('name', 'string', 'Name of the cluster'),
+      variable('index', 'int', 'Number of the cluster in the pool, from 0'),
+      variable(
+        'labels',
+        'object',
+        'Labels of the cluster',
+        Object.keys(labels)
+          .sort()
+          .map((l) => variable(l, 'string'))
+      ),
+    ]),
+    variable('pool', 'object', undefined, [variable('name', 'string', 'Name of the pool')]),
+  ]),
+];
+
+// suggestParameters is what may come next in the parameters of an Operation of a pool, whose $( ) is CEL.
+export function suggestParameters(before: string, labels?: Record<string, string>): Suggested {
+  const { items, replace } = suggest(before, {
+    enabled: true,
+    optedIn: true,
+    surface: '',
+    variables: poolVariables(labels),
+  });
+  // How suggest describes a $( ) is about Applications.
+  return { items: items.map((i) => (i.label === '$( )' ? { ...i, documentation: undefined } : i)), replace };
+}
 
 // planeVariables is what the properties of a plane can read.
 export const planeVariables = (spec: WrittenPlane, parameters: Parameter[], sources: boolean): ExpressionVariable[] => [

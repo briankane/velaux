@@ -1,4 +1,5 @@
-import type { DefinitionBase, ResourceObject, ResourceTreeNode, WorkflowStep } from '@velaux/data';
+import type { DefinitionBase, ResourceObject, ResourceTreeNode, WorkflowMode, WorkflowStep } from '@velaux/data';
+import type { StepProblem } from '../components/WorkflowStudio/condition';
 import type {
   Blueprint,
   BlueprintChoice,
@@ -160,6 +161,13 @@ export const updateStrategy = (
 export const deleteStrategy = (ns: string, name: string) => rdelete(`${base}/strategies/${ns}/${name}`, {}, true);
 // listRolloutStepTypes lists the step types a rollout can run: those of any workflow, and those only a rollout has.
 export const listRolloutStepTypes = (): Promise<{ definitions: DefinitionBase[] }> => get(`${base}/step_types`, own);
+
+// checkSteps says which steps have an if that KubeVela would refuse. plane is whether they are a plane's.
+export const checkSteps = (request: {
+  plane: boolean;
+  mode?: WorkflowMode;
+  steps: WorkflowStep[];
+}): Promise<{ problems: StepProblem[] }> => post(`${base}/steps/check`, request, true);
 
 export const listRollouts = (): Promise<{ rollouts: Rollout[] }> => get(`${base}/rollouts`, own);
 export const getRollout = (ns: string, name: string): Promise<Rollout> => get(`${base}/rollouts/${ns}/${name}`, own);

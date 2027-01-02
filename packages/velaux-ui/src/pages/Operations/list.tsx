@@ -14,6 +14,8 @@ import {
   environmentOf,
   inNoEnvironment,
   operationLink,
+  points,
+  skippedLabel,
   state,
   targetName,
   took,
@@ -46,9 +48,20 @@ export const TargetName = (props: { op: Operation }) => {
 // TriggerLink is a trigger's name, linked to the triggers of what its plane is on.
 export const TriggerLink = ({ by }: { by: By }) => <Link to={`${by.place}/triggers`}>{by.name}</Link>;
 
-// StartedBy is the person or the trigger that started an Operation on clusters.
+// StartedBy is the person, the trigger or the pool that started an Operation on clusters.
 const StartedBy = ({ op }: { op: Operation }) => {
   const by = triggerOf(op);
+  const { pool } = op.spec;
+  if (pool) {
+    return (
+      <span className="op-target">
+        <span>{pool.name}</span>
+        <span className="row-list-type">
+          {i18n.t('Pool')}, {i18n.t(points[pool.when])}
+        </span>
+      </span>
+    );
+  }
   return by ? (
     <span className="op-target">
       <span>
@@ -172,7 +185,7 @@ export const OperationList = (props: { rows: Folded[]; showApplication?: boolean
                 <StatusBadge tone={s.tone} label={s.label} title={op.status.message} />
                 {op.status.skipped && (
                   <span className="row-list-type op-hook-skipped">
-                    <Translation>Hook Skipped</Translation>
+                    <Translation>{skippedLabel(op)}</Translation>
                   </span>
                 )}
               </span>

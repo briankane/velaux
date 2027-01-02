@@ -1,6 +1,8 @@
 import * as monaco from 'monaco-editor';
 import React from 'react';
 
+import type { Suggested } from '../../extends/ExpressionEditor/completion';
+import { suggestIn } from '../../extends/ExpressionEditor/provider';
 import defineTheme from '../DefinitionCode/theme';
 
 type Props = {
@@ -14,10 +16,13 @@ type Props = {
   onChange?: (params: any) => void;
   onBlurEditor?: (value: string) => void;
   theme?: 'default' | 'hc-black';
+  // suggest is what may come next after the text before the cursor on its line.
+  suggest?: (before: string) => Suggested;
 };
 
 class DefinitionCode extends React.Component<Props> {
   editor?: monaco.editor.IStandaloneCodeEditor;
+  stopSuggesting?: () => void;
 
   componentDidMount() {
     const {
@@ -68,18 +73,28 @@ class DefinitionCode extends React.Component<Props> {
       }
 
       monaco.editor.setModelLanguage(textModel, language);
+      if (this.props.suggest) {
+        this.stopSuggesting = suggestIn(
+          textModel,
+          language,
+          (before) => this.props.suggest?.(before) || { items: [], replace: 0 }
+        );
+      }
     }
   }
 
   componentWillReceiveProps(nextProps: Props) {
     const { language, value, runtime } = nextProps;
     if (language !== this.props.language || runtime !== this.props.runtime || value !== this.props.value) {
-      if (this.editor) {
-        this.editor.getModel()?.setValue(value || '');
+      const model = this.editor?.getModel();
+      // Setting what is there already, as each key typed gives back, would move the cursor to the start.
+      if (model && model.getValue() !== (value || '')) {
+        model.setValue(value || '');
       }
     }
   }
   componentWillUnmount() {
+    this.stopSuggesting?.();
     if (this.editor) {
       this.editor.dispose();
     }

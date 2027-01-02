@@ -119,4 +119,31 @@ describe('what needs attention', () => {
     });
     expect([found.type, found.to]).to.eql(['Shared Infrastructure', '/shared-infrastructure/vela-system/vpc']);
   });
+
+  it('has the Operations of a pool that failed and hold a cluster', () => {
+    const run = (result: 'Running' | 'Failed' | 'Refused', waits: boolean, message?: string) => ({
+      when: 'beforeRemove' as const,
+      template: 'drain',
+      result,
+      waits,
+      message,
+    });
+    const member = (name: string, ...operations: Array<ReturnType<typeof run>>) => ({
+      name,
+      phase: 'Leaving' as const,
+      operations,
+    });
+    expect(
+      lines({
+        pools: [
+          pool([
+            member('web-1', run('Failed', true, 'no answer')),
+            member('web-2', run('Failed', false, 'called off')),
+            member('web-3', run('Running', true)),
+            member('web-4', run('Refused', true)),
+          ]),
+        ],
+      })
+    ).to.eql(['web|Operation Failed|web-1: drain: no answer', 'web|Operation Failed|web-4: drain']);
+  });
 });
