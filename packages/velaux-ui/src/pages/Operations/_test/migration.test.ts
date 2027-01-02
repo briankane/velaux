@@ -78,6 +78,32 @@ describe("A component's change of type", () => {
     expect(shown('db')).to.equal('');
   });
 
+  const inner = [
+    {
+      envName: 'prod',
+      status: {
+        services: [
+          service('shop', 'eu'),
+          service('shop/store', 'eu', move('MigrationFailed', 'm-store')),
+          service('shop/db', 'eu', move('Migrating', 'm-db')),
+          service('shopping/store', 'eu', move('Migrating', 'm-other')),
+        ],
+      },
+    },
+  ];
+
+  it('is on the component where a part of it changes type, and names the part', () => {
+    const migrations = migrationsOf('shop', inner);
+    expect(migrations.map((m) => [m.part, m.operation])).to.deep.equal([
+      ['shop/store', 'm-store'],
+      ['shop/db', 'm-db'],
+    ]);
+    const html = markup(React.createElement(MigrationDetail, { appName: 'web', migrations, linked: true }));
+    expect(text(html)).to.contain('shop/store|aws/v1/bucket|→|gcp/v1/bucket').and.to.contain('shop/db|aws/v1/bucket');
+    expect(text(html)).to.contain('Restart or skip the Operation.');
+    expect(html).not.to.contain('/revisions');
+  });
+
   it('names the Operation where its page is not to be had', () => {
     const html = shown('cache', false);
     expect(html).not.to.contain('href=');

@@ -356,8 +356,8 @@ const moveStep = 'migrate-component';
 // changeSteps are the types of the steps that make the change a hook is for, which goes ahead when the run is skipped.
 const changeSteps = [removeStep, upgradeStep, moveStep];
 
-// targetName is what people call what op runs on.
-export const targetName = (op: Operation) => op.targetAlias || op.spec.target?.name || '';
+// targetName is what people call what op runs on, or the part of it that op migrates.
+export const targetName = (op: Operation) => op.spec.migration?.part || op.targetAlias || op.spec.target?.name || '';
 
 const reached = (phase?: string) => !!phase && phase !== 'pending' && phase !== 'skipped';
 
