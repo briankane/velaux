@@ -139,3 +139,7 @@ var ErrInvalidAppTrigger = NewBcode(400, 10038, "the trigger is not valid")
 
 // ErrApplicationFromTemplate means the application's spec is its template's, so it is not edited piece by piece
 var ErrApplicationFromTemplate = NewBcode(400, 10039, "the application is made from a template")
+
+// ErrAppNotPlaced means the application's workflow deploys to none of its env's targets, so KubeVela would deploy it to
+// the hub.
+var ErrAppNotPlaced = NewBcode(400, 10040, "this workflow deploys to none of the environment's delivery targets: add a deploy step for one")
