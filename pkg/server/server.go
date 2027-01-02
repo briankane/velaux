@@ -34,6 +34,7 @@ import (
 	"github.com/julienschmidt/httprouter"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	utilfeature "k8s.io/apiserver/pkg/util/feature"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/leaderelection"
@@ -42,6 +43,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/types"
 	pkgaddon "github.com/oam-dev/kubevela/pkg/addon"
 	pkgconfig "github.com/oam-dev/kubevela/pkg/config"
@@ -62,6 +64,7 @@ import (
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/mongodb"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/mysql"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/postgres"
+	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/kubevelagates"
 	"github.com/kubevela/velaux/pkg/server/interfaces/api"
 	"github.com/kubevela/velaux/pkg/server/utils"
@@ -87,6 +90,9 @@ const (
 
 	// DexRoutePath the route prefix to request the dex service
 	DexRoutePath = "/dex"
+
+	// TenantHeader names the tenant the page is scoped to, from its /tenants/<tenant> path.
+	TenantHeader = "X-Vela-Tenant"
 
 	// BuildPublicPath the route prefix to request the build static files.
 	BuildPublicPath = "public/build"
@@ -186,6 +192,9 @@ func (s *restServer) buildIoCContainer() error {
 		}
 	default:
 		return fmt.Errorf("not support datastore type %s", s.cfg.Datastore.Type)
+	}
+	if ds, err = s.withTenancy(ds, serverClient, kubeConfig); err != nil {
+		return err
 	}
 	s.dataStore = ds
 	if err := s.beanContainer.ProvideWithName("datastore", s.dataStore); err != nil {
@@ -446,7 +455,7 @@ func (s *restServer) RegisterAPIRoute() restfulSpec.Config {
 	// Add container filter to enable CORS
 	cors := restful.CrossOriginResourceSharing{
 		ExposeHeaders:  []string{},
-		AllowedHeaders: []string{"Content-Type", "Accept", "Authorization", "RefreshToken"},
+		AllowedHeaders: []string{"Content-Type", "Accept", "Authorization", "RefreshToken", TenantHeader},
 		AllowedMethods: []string{"GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"},
 		CookiesAllowed: true,
 		Container:      s.webContainer}
@@ -576,6 +585,8 @@ func (s *restServer) ServeHTTP(res http.ResponseWriter, req *http.Request) {
 	default:
 		for _, pre := range api.GetAPIPrefix() {
 			if strings.HasPrefix(req.URL.Path, pre) {
+				// The page's tenant narrows what lists return; it is read from the page's path, not trusted further.
+				req = req.WithContext(tenancy.WithTenant(req.Context(), req.Header.Get(TenantHeader)))
 				s.webContainer.ServeHTTP(res, req)
 				return
 			}
@@ -777,4 +788,40 @@ func (s *restServer) keepLocalHubToken(ctx context.Context) {
 		case <-time.After(5 * time.Minute):
 		}
 	}
+}
+
+// withTenancy puts the datastore's projects, envs, targets and members on the hub's Tenants and Projects when
+// --tenancy says so, migrating what VelaUX made once under --tenancy-migrate. On auto, a hub that serves Tenants
+// before anything is migrated keeps VelaUX on its datastore, as on a KubeVela release without them.
+func (s *restServer) withTenancy(ds datastore.DataStore, c client.Client, cfg *rest.Config) (datastore.DataStore, error) {
+	ctx := context.Background()
+	on := s.cfg.Tenancy == "on"
+	if s.cfg.Tenancy == "auto" {
+		if _, err := c.RESTMapper().RESTMapping(schema.GroupKind{Group: v1alpha1.Group, Kind: "Tenant"}, v1alpha1.Version); err == nil {
+			ready, why, err := tenancy.Ready(ctx, c, types.DefaultKubeVelaNS, s.cfg.TenancyMigrate)
+			if err != nil {
+				return nil, fmt.Errorf("read whether projects are on Tenants: %w", err)
+			}
+			if !ready {
+				klog.Warning(why)
+			}
+			on = ready
+		}
+	}
+	if !on {
+		return ds, nil
+	}
+	if s.cfg.TenancyMigrate {
+		m, err := tenancy.Migrate(ctx, ds, c, types.DefaultKubeVelaNS)
+		if err != nil {
+			return nil, fmt.Errorf("migrate projects onto Tenants: %w", err)
+		}
+		klog.Infof("Projects, envs, targets and members are kept on Tenants and Projects (migrated %s, %d Tenants, %d Projects, %d reported)",
+			m.Time.Format(time.RFC3339), len(m.Tenants), len(m.Projects), len(m.Report))
+	} else {
+		klog.Info("Projects, envs, targets and members are kept on Tenants and Projects")
+	}
+	sessions := &tenancy.Sessions{Config: cfg, Client: c}
+	clients.SessionToken = sessions.Token
+	return &tenancy.Store{DataStore: ds, Client: c, Asker: &tenancy.Asker{Config: cfg, Token: sessions.Token}, Sessions: sessions}, nil
 }

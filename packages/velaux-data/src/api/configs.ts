@@ -13,6 +13,8 @@ export interface ConfigTemplate {
 }
 
 export interface ConfigTemplateDetail extends ConfigTemplate {
+  // keepsValues says a sensitive template's form may be filled in: the hub keeps the values in a Secret.
+  keepsValues?: boolean;
   schema: any;
   uiSchema: UIParam[];
 }

@@ -40,6 +40,7 @@ type application struct {
 	ApplicationService service.ApplicationService `inject:""`
 	EnvBindingService  service.EnvBindingService  `inject:""`
 	ExpressionService  service.ExpressionService  `inject:""`
+	OperationService   service.OperationService   `inject:""`
 }
 
 // NewApplication new application manage
@@ -518,6 +519,19 @@ func (c *application) GetWebServiceRoute() *restful.WebService {
 		Returns(400, "Bad Request", bcode.Bcode{}).
 		Writes(apis.ApplicationStatusResponse{}))
 
+	ws.Route(ws.GET("/{appName}/envs/{envName}/leaving").To(c.listLeavingComponents).
+		Doc("the components a deployment, or a recycling, takes out of a cluster").
+		Metadata(restfulspec.KeyOpenAPITags, tags).
+		Filter(c.RbacService.CheckPerm("envBinding", "status")).
+		Filter(c.appCheckFilter).
+		Filter(c.envCheckFilter).
+		Param(ws.PathParameter("appName", "identifier of the application ").DataType("string")).
+		Param(ws.PathParameter("envName", "identifier of the application envbinding").DataType("string")).
+		Param(ws.QueryParameter("workflowName", "the workflow to deploy with, or none for a recycling").DataType("string")).
+		Returns(200, "OK", apis.ListLeavingComponentsResponse{}).
+		Returns(400, "Bad Request", bcode.Bcode{}).
+		Writes(apis.ListLeavingComponentsResponse{}))
+
 	ws.Route(ws.GET("/{appName}/envs/{envName}/resources").To(c.getAppliedResources).
 		Doc("what an env's Application applied: each object and its cluster").
 		Metadata(restfulspec.KeyOpenAPITags, tags).
@@ -910,6 +924,8 @@ func (c *application) GetWebServiceRoute() *restful.WebService {
 		Returns(200, "OK", apis.EmptyResponse{}).
 		Returns(400, "Bad Request", bcode.Bcode{}).
 		Writes(apis.EmptyResponse{}))
+
+	initApplicationOperationRoutes(ws, c)
 
 	ws.Filter(authCheckFilter)
 	return ws
@@ -1502,6 +1518,19 @@ func (c *application) deleteApplicationTrait(req *restful.Request, res *restful.
 		return
 	}
 	if err := res.WriteEntity(apis.EmptyResponse{}); err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+}
+
+func (c *application) listLeavingComponents(req *restful.Request, res *restful.Response) {
+	app := req.Request.Context().Value(&apis.CtxKeyApplication).(*model.Application)
+	leaving, err := c.ApplicationService.ListLeavingComponents(req.Request.Context(), app, req.PathParameter("envName"), req.QueryParameter("workflowName"))
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	if err := res.WriteEntity(leaving); err != nil {
 		bcode.ReturnError(req, res, err)
 		return
 	}

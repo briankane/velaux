@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"github.com/oam-dev/kubevela/pkg/multicluster"
+	querytypes "github.com/oam-dev/kubevela/pkg/utils/types"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/klog/v2"
@@ -110,6 +111,19 @@ func applyKStatusNode(ctx context.Context, node map[string]interface{}, read obj
 		if leaf, ok := l.(map[string]interface{}); ok {
 			applyKStatusNode(ctx, leaf, read)
 		}
+	}
+}
+
+// WithKStatus replaces the health of the nodes of a resource tree whose kinds KubeVela does not check itself with kstatus's
+// reading of the objects it was read with.
+func WithKStatus(node *querytypes.ResourceTreeNode) {
+	if node.Object != nil && !builtinHealth[node.Object.GroupVersionKind().GroupKind()] {
+		h := kstatusHealth(node.Object)
+		text := func(k string) string { v, _ := h[k].(string); return v }
+		node.HealthStatus = querytypes.HealthStatus{Status: querytypes.HealthStatusCode(text("statusCode")), Reason: text("reason"), Message: text("message")}
+	}
+	for _, n := range node.LeafNodes {
+		WithKStatus(n)
 	}
 }
 

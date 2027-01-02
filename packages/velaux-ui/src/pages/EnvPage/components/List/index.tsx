@@ -19,6 +19,7 @@ type Props = {
   list?: Env[];
   updateEnvList: () => void;
   userInfo?: LoginUserInfo;
+  tenancy?: boolean;
   changeISEdit: (param: boolean, record: Env) => void;
 };
 
@@ -88,7 +89,20 @@ class TableList extends Component<Props> {
           return <span>{v}</span>;
         },
       },
-      {
+      this.props.tenancy
+        ? {
+            key: 'clusters',
+            title: <Translation>Clusters</Translation>,
+            dataIndex: 'clusters',
+            cell: (v?: string[]) => (
+              <span className="env-list-targets">
+                {(v || []).map((c) => (
+                  <Chip key={c}>{c}</Chip>
+                ))}
+              </span>
+            ),
+          }
+        : {
         key: 'targets',
         title: <Translation>Targets</Translation>,
         dataIndex: 'targets',

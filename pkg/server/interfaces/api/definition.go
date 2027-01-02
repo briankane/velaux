@@ -371,12 +371,9 @@ func scoped(req *restful.Request) context.Context {
 // scopedWrite is the request's context for a change: the project's own
 // definition with where=project, else the global one.
 func scopedWrite(req *restful.Request) context.Context {
-	where := "global"
+	scope := service.DefinitionScope{Scope: "global"}
 	if req.QueryParameter("where") == whereProject {
-		where = "project"
+		scope = service.DefinitionScope{Project: req.QueryParameter("project"), Scope: "project"}
 	}
-	return service.WithDefinitionScope(req.Request.Context(), service.DefinitionScope{
-		Project: req.QueryParameter("project"),
-		Scope:   where,
-	})
+	return service.WithDefinitionScope(req.Request.Context(), scope)
 }

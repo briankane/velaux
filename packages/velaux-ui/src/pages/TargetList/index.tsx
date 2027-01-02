@@ -7,11 +7,12 @@ import { If } from '../../components/If';
 import { ListTitle } from '../../components/ListTitle';
 import Permission from '../../components/Permission';
 import { Translation } from '../../components/Translation';
-import type { Cluster, Target, LoginUserInfo } from '@velaux/data';
+import type { Cluster, Target, LoginUserInfo, SystemInfo } from '@velaux/data';
 import { locale } from '../../utils/locale';
 
 import TableList from './components/List';
 import TargetDialog from './components/TargetDialog';
+import TenantTargetDialog from './components/TenantTargetDialog';
 
 import './index.less';
 
@@ -22,6 +23,7 @@ type Props = {
   clusterList?: Cluster[];
   dispatch: ({}) => void;
   userInfo?: LoginUserInfo;
+  systemInfo?: SystemInfo;
 };
 
 type State = {
@@ -130,13 +132,17 @@ class TargetList extends React.Component<Props, State> {
   };
 
   render() {
-    const { clusterList, targets, total } = this.props;
+    const { clusterList, targets, total, systemInfo, userInfo } = this.props;
     const { visibleDelivery, isEdit, targetItem } = this.state;
     return (
       <div>
         <ListTitle
           title="Targets"
-          subTitle="Define the targets that applications would deliver to"
+          subTitle={
+            systemInfo?.tenancy
+              ? 'An environment and its clusters, named for reuse'
+              : 'Define the targets that applications would deliver to'
+          }
           extButtons={[
             <Permission key={'new-target'} request={{ resource: 'target:*', action: 'create' }} project={''}>
               <Button
@@ -154,6 +160,7 @@ class TargetList extends React.Component<Props, State> {
         <TableList
           list={scopedTo<Target>(targets, this.props.currentProject, (t: Target) => t.project?.name)}
           updateTargetList={this.updateTargetList}
+          tenancy={systemInfo?.tenancy}
           changeISEdit={(is: boolean, record: Target) => {
             this.changeISEdit(is, record);
           }}
@@ -169,7 +176,17 @@ class TargetList extends React.Component<Props, State> {
           onChange={this.handleChange}
         />
 
-        <If condition={visibleDelivery}>
+        <If condition={visibleDelivery && systemInfo?.tenancy}>
+          <TenantTargetDialog
+            target={isEdit ? targetItem : undefined}
+            clusterList={clusterList || []}
+            userInfo={userInfo}
+            onClose={this.onClose}
+            onOK={this.onOk}
+          />
+        </If>
+
+        <If condition={visibleDelivery && !systemInfo?.tenancy}>
           <TargetDialog
             visible={visibleDelivery}
             clusterList={clusterList || []}

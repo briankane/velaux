@@ -83,10 +83,16 @@ func (dt *targetServiceImpl) Init(ctx context.Context) error {
 	return nil
 }
 func (dt *targetServiceImpl) ListTargets(ctx context.Context, page, pageSize int, projectName string) (*apisv1.ListTargetResponse, error) {
+	var filter datastore.FilterOptions
+	if pageSize > 0 && onTenants(dt.Store) {
+		// A page of targets is of those people made; everything else reads them all.
+		filter.IsNotExist = []datastore.IsNotExistQueryOption{{Key: "given"}}
+	}
 	targets, err := repository.ListTarget(ctx, dt.Store, projectName, &datastore.ListOptions{
-		Page:     page,
-		PageSize: pageSize,
-		SortBy:   []datastore.SortOption{{Key: keyCreateTime, Order: datastore.SortOrderDescending}},
+		FilterOptions: filter,
+		Page:          page,
+		PageSize:      pageSize,
+		SortBy:        []datastore.SortOption{{Key: keyCreateTime, Order: datastore.SortOrderDescending}},
 	})
 	if err != nil {
 		return nil, err
@@ -97,7 +103,7 @@ func (dt *targetServiceImpl) ListTargets(ctx context.Context, page, pageSize int
 	for _, raw := range targets {
 		resp.Targets = append(resp.Targets, *(dt.convertFromTargetModel(ctx, raw)))
 	}
-	count, err := dt.Store.Count(ctx, &model.Target{Project: projectName}, nil)
+	count, err := dt.Store.Count(ctx, &model.Target{Project: projectName}, &filter)
 	if err != nil {
 		return nil, err
 	}
@@ -127,11 +133,12 @@ func (dt *targetServiceImpl) DeleteTarget(ctx context.Context, targetName string
 		return err
 	}
 	for _, e := range envs {
-		if slices.Contains(e.(*model.Env).Targets, targetName) {
+		// On a Project a target is always an environment's, which goes on without it.
+		if !onTenants(dt.Store) && slices.Contains(e.(*model.Env).Targets, targetName) {
 			return bcode.ErrTargetInUseByEnv
 		}
 	}
-	if ddt.Cluster != nil {
+	if ddt.Cluster != nil && !onTenants(dt.Store) {
 		if err := dt.releaseTargetNamespace(ctx, ddt); err != nil {
 			return err
 		}
@@ -181,10 +188,18 @@ func (dt *targetServiceImpl) CreateTarget(ctx context.Context, req apisv1.Create
 	if err := dt.Store.Get(ctx, &project); err != nil {
 		return nil, bcode.ErrProjectIsNotExist
 	}
-	if req.Cluster == nil {
+	if req.Cluster == nil && req.Environment == "" {
 		req.Cluster = &apisv1.ClusterTarget{ClusterName: multicluster.ClusterLocalName, Namespace: req.Name}
 	}
 	target := convertCreateReqToTargetModel(req)
+	if onTenants(dt.Store) {
+		if err := repository.CreateTarget(ctx, dt.Store, &target); errors.Is(err, datastore.ErrRecordExist) {
+			return nil, bcode.ErrTargetExist
+		} else if err != nil {
+			return nil, err
+		}
+		return dt.DetailTarget(ctx, &target)
+	}
 	createTargetCtx := utils.AsVelaUXAdmin(ctx)
 	if err := repository.CreateTargetNamespace(createTargetCtx, dt.K8sClient, req.Cluster.ClusterName, req.Cluster.Namespace, req.Name); err != nil {
 		return nil, err
@@ -203,6 +218,9 @@ func (dt *targetServiceImpl) UpdateTarget(ctx context.Context, target *model.Tar
 	targetModel := convertUpdateReqToTargetModel(target, req)
 	if err := dt.Store.Put(ctx, targetModel); err != nil {
 		return nil, err
+	}
+	if onTenants(dt.Store) {
+		return dt.DetailTarget(ctx, targetModel)
 	}
 	// Compatible with historical data, if the existing Target has not been authorized, perform an update action.
 	updateCtx := utils.AsVelaUXAdmin(ctx)
@@ -245,6 +263,8 @@ func convertCreateReqToTargetModel(req apisv1.CreateTargetRequest) model.Target 
 		Cluster:     (*model.ClusterTarget)(req.Cluster),
 		Variable:    req.Variable,
 		Project:     req.Project,
+		Environment: req.Environment,
+		Clusters:    req.Clusters,
 	}
 	return target
 }
@@ -261,6 +281,8 @@ func (dt *targetServiceImpl) convertFromTargetModel(ctx context.Context, target 
 		CreateTime:  target.CreateTime,
 		UpdateTime:  target.UpdateTime,
 		AppNum:      appNum,
+		Environment: target.Environment,
+		Fixed:       target.Fixed,
 	}
 	if target.Project != "" {
 		var project = model.Project{

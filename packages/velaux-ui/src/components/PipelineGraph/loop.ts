@@ -107,7 +107,9 @@ export function loopLanes<P extends Pass>(run: LoopRun & { subSteps?: P[] }, spe
 }
 
 // laneStatus is a lane's tone: failed if a pass failed, progressing while one
-// runs or waits, healthy once every pass succeeded, else not started.
+// runs or waits, healthy once every pass succeeded or was left out by its
+// condition, else not started. An item all of whose passes were skipped did
+// nothing, so it isn't done.
 function laneStatus(lane: Lane): { tone: Tone; done: boolean } {
   const tones = lane.passes.map((p) => stepStatus(p).tone);
   if (tones.includes('failed')) {
@@ -116,7 +118,9 @@ function laneStatus(lane: Lane): { tone: Tone; done: boolean } {
   if (tones.includes('progressing')) {
     return { tone: 'progressing', done: false };
   }
-  const done = lane.passes.length > 0 && lane.passes.every((p) => p.phase === 'succeeded');
+  const done =
+    lane.passes.some((p) => p.phase === 'succeeded') &&
+    lane.passes.every((p) => p.phase === 'succeeded' || p.phase === 'skipped');
   return { tone: done ? 'healthy' : 'neutral', done };
 }
 

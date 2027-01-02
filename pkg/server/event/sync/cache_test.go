@@ -81,7 +81,7 @@ var _ = Describe("Test Cache", func() {
 		Expect(cr2ux.shouldSyncMetaFromCLI(ctx, app2, false)).Should(BeEquivalentTo(true))
 
 		// Only need to sync once.
-		cr2ux.syncCache(formatAppComposedName(app2.Name, app2.Namespace), "v1", 1, "")
+		cr2ux.syncCache(formatAppComposedName(app2.Name, app2.Namespace), "v1", 1, "", "")
 		Expect(cr2ux.shouldSyncMetaFromCLI(ctx, app2, false)).Should(BeEquivalentTo(false))
 
 		app3 := &v1beta1.Application{}
@@ -98,7 +98,7 @@ var _ = Describe("Test Cache", func() {
 			model.LabelSyncRevision:  "v1",
 			model.LabelSyncNamespace: "app1-ns",
 		}})).Should(BeNil())
-		cr2ux.syncCache(formatAppComposedName(app1.Name, app1.Namespace), "v1", 0, "")
+		cr2ux.syncCache(formatAppComposedName(app1.Name, app1.Namespace), "v1", 0, "", "")
 		app1.Status.LatestRevision = &common.Revision{Name: "v1"}
 		Expect(cr2ux.shouldSyncMetaFromCLI(ctx, app1, false)).Should(BeEquivalentTo(false))
 		Expect(cr2ux.shouldSyncMetaFromCLI(ctx, app1, true)).Should(BeEquivalentTo(true))

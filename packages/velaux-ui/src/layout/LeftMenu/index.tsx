@@ -88,6 +88,10 @@ const LeftMenuModule = (props: Props) => {
     const ele: JSX.Element[] = [];
     if (item.menus && item.menus.length > 0) {
       item.menus.map((childrenItem) => {
+        // A hub that runs no Operations has no page for them.
+        if (childrenItem.name === 'operations' && !props.systemInfo?.capabilities?.operations) {
+          return;
+        }
         const item = (
           <div
             style={{
