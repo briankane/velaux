@@ -15,6 +15,7 @@ import { PoolMapOf } from './map';
 import {
   blueprintLink,
   clusterLink,
+  heldRun,
   inOrder,
   memberLabel,
   memberTone,
@@ -225,27 +226,35 @@ const Members = ({ pool, reload }: { pool: Pool; reload: () => Promise<void> }) 
     {pool.status.members?.length ? (
       <div className="row-list ci-pool">
         <Heads of={['Cluster', 'Number', 'Status', 'Version', 'Message']} />
-        {pool.status.members.map((m) => (
-          <div className="row-list-row" key={m.name} data-member={m.name}>
-            <div className="row-list-main">
-              <Link className="row-list-title" to={clusterLink(m.name)}>
-                {m.name}
-              </Link>
-              <span>{m.index ?? '-'}</span>
-              <span>
-                <Badge state={{ tone: memberTone[m.phase], label: memberLabel(m.phase) }} />
-                {m.outdated && <span className="row-list-muted ci-old">{t('Outdated')}</span>}
-              </span>
-              <span className="row-list-type">{versionOf(m.revision) || '-'}</span>
-              <span className="row-list-type">{m.message}</span>
+        {pool.status.members.map((m) => {
+          const held = heldRun(m);
+          const namespace = namespaceOf(pool.metadata);
+          return (
+            <div className="row-list-row" key={m.name} data-member={m.name}>
+              <div className="row-list-main">
+                <Link className="row-list-title" to={clusterLink(m.name)}>
+                  {m.name}
+                </Link>
+                <span>{m.index ?? '-'}</span>
+                <span>
+                  <Badge state={{ tone: memberTone[m.phase], label: memberLabel(m.phase) }} />
+                  {m.outdated && <span className="row-list-muted ci-old">{t('Outdated')}</span>}
+                </span>
+                <span className="row-list-type">{versionOf(m.revision) || '-'}</span>
+                <span className="row-list-type">{m.message}</span>
+              </div>
+              <WaitsFor
+                on={
+                  held
+                    ? { of: 'clusters', name: m.name, namespace }
+                    : { of: 'pools', name: pool.metadata.name, namespace }
+                }
+                runs={held ? [held] : m.operations}
+                reload={reload}
+              />
             </div>
-            <WaitsFor
-              on={{ of: 'pools', name: pool.metadata.name, namespace: namespaceOf(pool.metadata) }}
-              runs={m.operations}
-              reload={reload}
-            />
-          </div>
-        ))}
+          );
+        })}
       </div>
     ) : (
       <div className="ci-none">

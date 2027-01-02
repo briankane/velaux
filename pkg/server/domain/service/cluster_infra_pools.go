@@ -47,7 +47,7 @@ func (s *clusterInfraServiceImpl) ListClusterPools(ctx context.Context) (*apisv1
 	}
 	out := &apisv1.ListClusterPoolsResponse{Pools: []*apisv1.ClusterPool{}}
 	for _, p := range f.ShowPools() {
-		out.Pools = append(out.Pools, f.poolOf(p))
+		out.Pools = append(out.Pools, s.withHeld(ctx, f, f.poolOf(p)))
 	}
 	return out, nil
 }
@@ -61,7 +61,19 @@ func (s *clusterInfraServiceImpl) DetailClusterPool(ctx context.Context, namespa
 	if err != nil {
 		return nil, err
 	}
-	return f.poolOf(f.ShowPool(pool)), nil
+	return s.withHeld(ctx, f, f.poolOf(f.ShowPool(pool))), nil
+}
+
+// withHeld adds to the clusters of p what the removal or the upgrade of each waits for.
+func (s *clusterInfraServiceImpl) withHeld(ctx context.Context, f *fleet, p *apisv1.ClusterPool) *apisv1.ClusterPool {
+	for i := range p.Status.Members {
+		m := &p.Status.Members[i]
+		at := slices.IndexFunc(f.Spokes, func(sc v1beta1.SpokeCluster) bool { return sc.Namespace == p.Metadata.Namespace && sc.Name == m.Name })
+		if at >= 0 {
+			m.Removal, m.Upgrade = s.heldOf(ctx, &f.Spokes[at])
+		}
+	}
+	return p
 }
 
 func (f *fleet) findPool(namespace, name string) (*v1beta1.ClusterPool, error) {
@@ -176,7 +188,7 @@ func (f *fleet) poolOf(p *kvfleet.Pool) *apisv1.ClusterPool {
 		Shared: p.Shared,
 	}
 	for _, m := range st.Members {
-		out.Status.Members = append(out.Status.Members, apisv1.ClusterPoolMember{ClusterPoolMember: m.ClusterPoolMember, Revision: m.Revision})
+		out.Status.Members = append(out.Status.Members, apisv1.ClusterPoolMember{PoolMember: m})
 	}
 	if p.Revision != nil {
 		out.Blueprint, out.Revision = f.showPublished(p.Revision), p.Revision.Name

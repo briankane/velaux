@@ -28,7 +28,7 @@ import (
 
 // removal is the API for the Operations that remove Tenants, Projects and addons, or upgrade addons and Tenants. They are in no project, so
 // VelaUX's own project roles say nothing of them: any signed-in person may call it, and the hub decides what they see and do.
-// VelaUX's Administrators may also open, restart and skip those of addons.
+// VelaUX's Administrators may also open, restart and skip those of addons, and open those that removed clusters.
 type removal struct {
 	OperationService service.OperationService `inject:""`
 }

@@ -295,10 +295,17 @@ func (s *clusterInfraServiceImpl) DetailCluster(ctx context.Context, name string
 
 // addHeld adds to c, which is sc, what its removal or its upgrade waits for.
 func (s *clusterInfraServiceImpl) addHeld(ctx context.Context, c *apisv1.FleetCluster, sc *v1beta1.SpokeCluster) {
-	c.Removal = RemovalOf(tenancy.ClusterRemoval(sc))
-	if up := tenancy.ClusterUpgrade(ctx, s.KubeClient, sc); up != nil {
-		c.Upgrade = &apisv1.ClusterUpgrade{State: string(up.State), From: up.From, To: up.To, Started: up.Started, Reason: up.Reason, Operation: up.Operation}
+	c.Removal, c.Upgrade = s.heldOf(ctx, sc)
+}
+
+// heldOf is how the removal and the upgrade of sc stand, each nil where there is none.
+func (s *clusterInfraServiceImpl) heldOf(ctx context.Context, sc *v1beta1.SpokeCluster) (*apisv1.Removal, *apisv1.ClusterUpgrade) {
+	removal := RemovalOf(tenancy.ClusterRemoval(sc))
+	up := tenancy.ClusterUpgrade(ctx, s.KubeClient, sc)
+	if up == nil {
+		return removal, nil
 	}
+	return removal, &apisv1.ClusterUpgrade{State: string(up.State), From: up.From, To: up.To, Started: up.Started, Reason: up.Reason, Operation: up.Operation}
 }
 
 // The labels that KubeVela puts on an Operation that a trigger started, and on the Application of a plane, with the name of
