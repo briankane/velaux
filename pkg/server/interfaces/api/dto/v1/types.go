@@ -641,6 +641,8 @@ type ApplicationBase struct {
 	Labels      map[string]string `json:"labels,omitempty"`
 	Annotations map[string]string `json:"annotations,omitempty"`
 	ReadOnly    bool              `json:"readOnly,omitempty"`
+	// Template is what the application is made from, which decides what is in it.
+	Template *v1beta1.ApplicationTemplateRef `json:"template,omitempty"`
 	// Status summarises the application across its envs, when listed with status.
 	Status *ApplicationStatusSummary `json:"status,omitempty"`
 }
@@ -2659,6 +2661,8 @@ type ControllerCapabilities struct {
 	ClusterInfrastructure bool `json:"clusterInfrastructure"`
 	// ApplicationTriggers is whether it runs an Application's spec.triggers.
 	ApplicationTriggers bool `json:"applicationTriggers"`
+	// ApplicationTemplates is whether it makes Applications from templates, and the hub says which a project may install.
+	ApplicationTemplates bool `json:"applicationTemplates"`
 }
 
 // ChartVersionListResponse contains helm chart versions info

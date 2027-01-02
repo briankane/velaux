@@ -1,0 +1,144 @@
+.app-templates {
+  .row-list-name {
+    color: inherit;
+    .row-list-title {
+      color: var(--primary-color, #1b58f4);
+    }
+  }
+  .library-panel > h2 {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.app-templates-hub {
+  --row-columns: minmax(260px, 2fr) minmax(150px, 1fr) minmax(150px, 1fr) minmax(150px, 1fr);
+  &.untenanted,
+  &.uncounted {
+    --row-columns: minmax(260px, 2fr) minmax(150px, 1fr) minmax(150px, 1fr);
+  }
+  &.untenanted.uncounted {
+    --row-columns: minmax(260px, 2fr) minmax(150px, 1fr);
+  }
+}
+
+.app-templates-registry {
+  --row-columns: minmax(220px, 2fr) minmax(100px, 1fr) minmax(200px, 1.5fr) 100px;
+}
+
+.app-templates-releases {
+  --row-columns: minmax(160px, 1fr) minmax(140px, 1fr) minmax(100px, 1fr);
+  &.uncounted {
+    --row-columns: minmax(160px, 1fr) minmax(140px, 1fr);
+  }
+}
+
+.app-templates-made {
+  --row-columns: minmax(220px, 2fr) minmax(140px, 1fr) minmax(180px, 1fr);
+}
+
+.app-templates-icon {
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  color: #475569;
+  font-weight: 600;
+  background: #f1f5f9;
+  border-radius: 6px;
+}
+
+.app-templates-version {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.app-templates-expand {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 0;
+  color: #94a3b8;
+  font-size: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.app-templates-access > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 4px 0;
+  > span:first-child {
+    width: 70px;
+  }
+}
+
+.app-templates-definitions > div {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) 90px 110px;
+  gap: 12px;
+  align-items: center;
+  justify-items: start;
+  padding: 5px 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.app-templates-changed {
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  color: #854d0e;
+  background: #fefce8;
+  border-radius: 6px;
+  .app-templates-definitions {
+    margin-top: 6px;
+    > div:last-child {
+      border-bottom: none;
+    }
+  }
+}
+
+.app-templates-dialog {
+  h3 {
+    margin: 18px 0 6px;
+    color: #0f172a;
+    font-weight: 600;
+    font-size: 14px;
+  }
+  .library-refused {
+    margin: 12px 0 0;
+    ul {
+      margin: 6px 0 0;
+      padding-left: 18px;
+      list-style: disc;
+    }
+  }
+}
+
+.app-templates-description,
+.app-templates-hint {
+  margin: 0 0 8px;
+  color: #64748b;
+}
+
+.app-templates-readme {
+  max-height: 220px;
+  padding: 10px 14px;
+  overflow: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  .markdown-body {
+    font-size: 14px;
+    ul {
+      list-style: disc;
+    }
+    ol {
+      list-style: decimal;
+    }
+  }
+}

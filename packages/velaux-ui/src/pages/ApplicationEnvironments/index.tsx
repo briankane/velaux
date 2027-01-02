@@ -22,6 +22,7 @@ import {
   summariseStatuses,
   workflowLabel,
 } from '../ApplicationList/components/AppStatus/health';
+import { specLocked } from '../ApplicationTemplate/settings';
 import './index.less';
 
 type Props = {
@@ -47,7 +48,7 @@ const ApplicationEnvironments = (props: Props) => {
   return (
     <div>
       <div className="flexright" style={{ marginBottom: '16px' }}>
-        <If condition={!applicationDetail?.readOnly}>
+        <If condition={!specLocked(applicationDetail)}>
           <Permission
             request={{ resource: `project:${projectName}/application:${appName}/envBinding:*`, action: 'create' }}
             project={projectName}

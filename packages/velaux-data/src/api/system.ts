@@ -75,4 +75,6 @@ export interface ControllerCapabilities {
   clusterInfrastructure?: boolean;
   // applicationTriggers is whether it runs an Application's spec.triggers.
   applicationTriggers: boolean;
+  // applicationTemplates is whether it makes Applications from templates. Undefined is not known yet.
+  applicationTemplates?: boolean;
 }

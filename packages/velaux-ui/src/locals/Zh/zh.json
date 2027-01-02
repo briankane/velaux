@@ -811,6 +811,7 @@
   "Payload": "负载类型",
   "The workflow each environment deploys with. Open one to edit its steps.": "每个环境部署所用的工作流，打开即可编辑其步骤。",
   "Trigger": "触发",
+  "Action": "动作",
   "Where the application deploys, and what it overrides there.": "应用部署到哪里，以及在那里覆盖了什么。",
   "Latest": "最新",
   "Zoom in": "放大",
@@ -2456,5 +2457,9 @@
   "The cluster is as it was.": "集群保持原样。",
   "{{name}} runs first": "先运行 {{name}}",
   "Removal Waiting": "移除等待中",
-  "Upgrade Waiting": "升级等待中"
+  "Upgrade Waiting": "升级等待中",
+  "Definitions Changed": "定义已更改",
+  "This hub has {{version}} now": "此 Hub 现在的版本为 {{version}}",
+  "Definitions have changed on this hub since {{version}} was published": "自 {{version}} 发布以来，此 Hub 上的定义已更改",
+  "New installs use them as they are now. Existing applications do from their next change. Test the template, then publish a new version.": "新安装会使用当前的定义，现有应用会在下次更改时使用。请先测试模板，然后发布新版本。"
 }

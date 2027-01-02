@@ -26,6 +26,7 @@ import type {
 } from '@velaux/data';
 import { momentDate, showAlias } from '../../../../utils/common';
 import { locale } from '../../../../utils/locale';
+import { settingsLink } from '../../../ApplicationTemplate/settings';
 import { statusList } from '../../constants';
 
 type Props = {
@@ -54,6 +55,11 @@ class TableList extends Component<Props, State> {
 
   onRollback = (record: ApplicationRevision, ok?: boolean) => {
     const { applicationDetail, dispatch } = this.props;
+    // Its template makes what is in it, so going back is a change to its settings, shown before it is saved.
+    if (applicationDetail?.template) {
+      dispatch(routerRedux.push(settingsLink(applicationDetail.name, { revision: record.version })));
+      return;
+    }
     if (record.status === 'terminated' && !ok) {
       Dialog.confirm({
         type: 'confirm',

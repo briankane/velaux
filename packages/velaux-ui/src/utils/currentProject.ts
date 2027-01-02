@@ -26,6 +26,13 @@ export function resolveProject(asked: string | null | undefined, projects: strin
   return projects[0] || allProjects;
 }
 
+// projectsToPick are the projects the picker offers: the user's own, then the rest of those they may see.
+export function projectsToPick<T extends { name: string }>(own: T[] | undefined, every: T[] | undefined): T[] {
+  const mine = own || [];
+  const named = new Set(mine.map((p) => p.name));
+  return [...mine, ...(every || []).filter((p) => !named.has(p.name))];
+}
+
 // inProject is whether something in a project belongs in the views of the
 // picked one.
 export function inProject(picked: string, project?: string): boolean {

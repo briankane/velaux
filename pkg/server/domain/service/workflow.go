@@ -1015,6 +1015,9 @@ func (w *workflowServiceImpl) RollbackRecord(ctx context.Context, appModel *mode
 	if err != nil {
 		return nil, err
 	}
+	if oamApp.Spec.Template != nil {
+		return nil, RefuseFromTemplate(oamApp.Spec.Template)
+	}
 
 	var originalRevision = &model.ApplicationRevision{
 		AppPrimaryKey: appModel.Name,

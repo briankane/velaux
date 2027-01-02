@@ -1,26 +1,14 @@
-import { Button, Message, Select } from '@alifd/next';
+import { Button, Select } from '@alifd/next';
 import React from 'react';
-import type { AddonConfigTemplate, AddonRef, TargetCluster } from '@velaux/data';
+import type { AddonConfigTemplate, AddonRef } from '@velaux/data';
 
 import { getClusterList } from '../../api/cluster';
 import { getAddonConfigTemplates } from '../../api/addons';
 import { getApplicationComponents, getApplicationDetails, getApplicationEnvbinding } from '../../api/application';
-import {
-  applyProjectConfigDistribution,
-  getConfigs,
-  getProjectConfigDistributions,
-  getProjectConfigs,
-} from '../../api/config';
+import { getConfigs, getProjectConfigs } from '../../api/config';
 import { getEnvs } from '../../api/env';
 import { getChartVersions } from '../../api/repository';
 import { chartPrefix, chartSource, matchingVersions, versionOptions } from '../../utils/chartSource';
-import {
-  distributionName,
-  distributionRefusal,
-  distributionTargets,
-  reachesAll,
-  targetNamespaces,
-} from '../../utils/configDistribution';
 import {
   addonTemplate,
   configList,
@@ -32,13 +20,13 @@ import {
   ownConfigs,
 } from '../../utils/configSource';
 import { UISchemaContext } from '../../context';
-import i18n from '../../i18n';
 import { locale } from '../../utils/locale';
 import Permission from '../../components/Permission';
 import { Translation } from '../../components/Translation';
 import CreateConfigDialog from '../../pages/Configs/components/CreateConfigDialog';
 
 import AddonCredentialDialog from './AddonCredentialDialog';
+import { sendConfig } from './sendConfig';
 
 type Props = {
   id?: string;
@@ -54,6 +42,9 @@ type Props = {
   // appName is the application the form edits, whose project a configs
   // source reads.
   appName?: string;
+  // project is whose Configs a configs source reads where there is no
+  // application yet. The page making it sends them on.
+  project?: string;
   // freeText keeps a typed value that names no Config, for a field that takes
   // any Secret; a configs source then lists only an application's Configs.
   freeText?: boolean;
@@ -144,7 +135,7 @@ class OptionsFromSelect extends React.Component<Props, State> {
 
   loadConfigs = async (source: string): Promise<Named[]> => {
     try {
-      let project: string | undefined;
+      let project = this.props.project;
       let projectNamespace: string | undefined;
       if (this.props.appName && configScope(source) !== 'shared') {
         const app: any = await getApplicationDetails({ name: this.props.appName, customError: true });
@@ -215,45 +206,9 @@ class OptionsFromSelect extends React.Component<Props, State> {
   distribute = async (name: string) => {
     const { appName } = this.props;
     const { project, projectNamespace } = this.state;
-    if (!appName || !project || !projectNamespace) {
-      return;
-    }
-    let targets: TargetCluster[] = [];
-    try {
-      const [envs, dists]: any[] = await Promise.all([
-        getApplicationEnvbinding({ appName }),
-        getProjectConfigDistributions({ projectName: project, customError: true }),
-      ]);
-      const existing = (dists?.distributions || []).find((d: any) => d.name === distributionName(name));
-      targets = distributionTargets(envs?.envBindings || [], existing);
-      if (targets.length === 0 || reachesAll(targets, existing)) {
-        return;
-      }
-      await applyProjectConfigDistribution(
-        project,
-        { name: distributionName(name), targets, configs: [{ name, namespace: projectNamespace }] },
-        true
-      );
-      Message.success(i18n.t('The config is sent to the application targets').toString());
-    } catch (err) {
-      const namespaces = targetNamespaces(targets);
-      if (distributionRefusal(err) === 'restricted') {
-        Message.warning({
-          content: i18n
-            .t(
-              "This cluster restricts ref-objects, so VelaUX can't copy the Config to {{namespaces}}. Ask a platform admin, or create the Config in {{namespaces}}.",
-              { namespaces }
-            )
-            .toString(),
-          duration: 10000,
-        });
-        return;
-      }
-      Message.warning(
-        i18n
-          .t('The config could not be sent to the application targets; distribute it from the project Configs')
-          .toString()
-      );
+    if (appName && project && projectNamespace) {
+      const runsIn = getApplicationEnvbinding({ appName }).then((envs: any) => envs?.envBindings || []);
+      await sendConfig(runsIn, { name, project, namespace: projectNamespace });
     }
   };
 

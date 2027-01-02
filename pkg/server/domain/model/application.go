@@ -49,6 +49,9 @@ type Application struct {
 	// Triggers are the Application's spec.triggers, which KubeVela runs; kept
 	// as the CR spells them, so a deploy writes back what the sync read.
 	Triggers []v1beta1.ApplicationTrigger `json:"triggers,omitempty" gorm:"serializer:json"`
+	// Template is the Application template its spec comes from, as last synced. Its parameters may hold passwords, so
+	// they stay in the cluster.
+	Template *v1beta1.ApplicationTemplateRef `json:"template,omitempty" gorm:"serializer:json"`
 }
 
 // TableName return custom table name
