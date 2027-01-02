@@ -25,6 +25,7 @@ import (
 	"github.com/oam-dev/kubevela/pkg/access/roles"
 	"github.com/oam-dev/kubevela/pkg/oam"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
+	"github.com/oam-dev/kubevela/pkg/tenancy/grants"
 )
 
 // Named is a Tenant or a project, and what people call it.
@@ -45,15 +46,15 @@ func (s *Store) TemplateInstallers(ctx context.Context) (func(template string) T
 	if err != nil {
 		return nil, err
 	}
-	c, err := s.catalogue(ctx)
+	c, err := grants.Load(ctx, s.Client)
 	if err != nil {
 		return nil, err
 	}
 	return func(template string) TemplateInstallers {
 		role := roles.TemplateRole(oam.SystemDefinitionNamespace, template)
-		out := TemplateInstallers{Everyone: c.def != "" && c.holds([]string{c.def}, role)}
+		out := TemplateInstallers{Everyone: c.Default != "" && c.Holds([]string{c.Default}, role)}
 		within := func(level []*v1alpha1.Tenant) bool {
-			return !slices.ContainsFunc(limitsOn(level, ScopeTenant), func(l []string) bool { return !c.holds(l, role) })
+			return !slices.ContainsFunc(limitsOn(level, ScopeTenant), func(l []string) bool { return !c.Holds(l, role) })
 		}
 		has := map[string]bool{}
 		for i := range h.tenants {
@@ -62,7 +63,7 @@ func (s *Store) TemplateInstallers(ctx context.Context) (func(template string) T
 			if t.Name == kvtenancy.PlatformTenant() || !within(level) {
 				continue
 			}
-			if out.Everyone || slices.ContainsFunc(level, func(l *v1alpha1.Tenant) bool { return c.holds(l.Spec.Grants, role) }) {
+			if out.Everyone || slices.ContainsFunc(level, func(l *v1alpha1.Tenant) bool { return c.Holds(l.Spec.Grants, role) }) {
 				has[t.Name] = true
 				out.Tenants = append(out.Tenants, Named{Name: t.Name, Alias: alias(t)})
 			}
@@ -70,7 +71,7 @@ func (s *Store) TemplateInstallers(ctx context.Context) (func(template string) T
 		for i := range h.projects {
 			p := &h.projects[i]
 			tenant := kvtenancy.ProjectTenant(p)
-			if !has[tenant] && c.holds(p.Spec.Grants, role) && within(h.level(tenant)) {
+			if !has[tenant] && c.Holds(p.Spec.Grants, role) && within(h.level(tenant)) {
 				out.Projects = append(out.Projects, Named{Name: h.projectName(p), Alias: h.projectOf(p).Alias})
 			}
 		}
