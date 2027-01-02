@@ -36,6 +36,7 @@ import (
 	workflowv1alpha1 "github.com/kubevela/workflow/api/v1alpha1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
+	views "github.com/oam-dev/kubevela/pkg/apiserver/apis/v1alpha1"
 	"github.com/oam-dev/kubevela/pkg/oam/clusterpool"
 	oamoperation "github.com/oam-dev/kubevela/pkg/oam/operation"
 	workflowoperation "github.com/oam-dev/kubevela/pkg/workflow/operation"
@@ -234,6 +235,15 @@ func (o *operationServiceImpl) CheckRestart(ctx context.Context, appName, envNam
 		return nil, err
 	}
 	request.Action, request.Force = v2alpha1.OperationActionRestart, false
+	said, answered, err := o.review(ctx, &base.Operation, &request)
+	switch answer := said[request.Action]; {
+	case err != nil:
+		return nil, asRefusal(err)
+	case answered && !answer.Allowed:
+		return &apisv1.RestartCheck{Refused: answer.Reason, Causes: answer.causes()}, nil
+	case answered:
+		return &apisv1.RestartCheck{NeedsForce: answer.NeedsForce, Reason: answer.Reason, Causes: answer.causes()}, nil
+	}
 	unforced := o.ask(ctx, &base.Operation, request, client.DryRunAll)
 	if unforced == nil {
 		return &apisv1.RestartCheck{}, nil
@@ -250,6 +260,34 @@ func (o *operationServiceImpl) CheckRestart(ctx context.Context, appName, envNam
 		return nil, asRefusal(forced)
 	}
 	return &apisv1.RestartCheck{Refused: refusalOf(forced), Causes: causesOf(forced)}, nil
+}
+
+// reviewed is the hub's answer on one action.
+type reviewed struct{ views.OperationReviewAction }
+
+func (r reviewed) causes() []apisv1.OperationCause {
+	var out []apisv1.OperationCause
+	for _, c := range r.Causes {
+		out = append(out, apisv1.OperationCause{Type: c.Type, Message: c.Message, Cluster: c.Cluster, Step: c.Step})
+	}
+	return out
+}
+
+// review is what the hub says whoever ctx acts as may ask of op: everything, or only request. answered is false where it
+// doesn't say, and then only a dry run tells.
+func (o *operationServiceImpl) review(ctx context.Context, op *v2alpha1.Operation, request *v2alpha1.OperationRequest) (said map[v2alpha1.OperationAction]reviewed, answered bool, err error) {
+	if by, ok := ctx.Value(lentKey{}).(removalAccess); ok {
+		return o.reviewLent(by, op, request)
+	}
+	actions, answered, err := workflowoperation.Review(ctx, o.KubeClient, op, request)
+	if err != nil || !answered {
+		return nil, false, err
+	}
+	said = map[v2alpha1.OperationAction]reviewed{}
+	for _, a := range actions {
+		said[v2alpha1.OperationAction(a.Action)] = reviewed{a}
+	}
+	return said, true, nil
 }
 
 // causesOf are what KubeVela says is in the way of what it refused, one at a time, or nothing where it doesn't say.
@@ -512,7 +550,7 @@ func (p *operationPlaces) place(op *v2alpha1.Operation, project, envName string)
 }
 
 // fillMay sets what the person may ask of base now: what KubeVela's rules allow as it stands, less what VelaUX's roles leave
-// out, less what a dry run as the person refuses.
+// out, less what the hub says it would refuse them.
 func (o *operationServiceImpl) fillMay(ctx context.Context, base *apisv1.OperationBase) {
 	op := &base.Operation
 	base.You, _ = ctx.Value(&apisv1.CtxKeyUser).(string)
@@ -540,6 +578,32 @@ func (o *operationServiceImpl) fillMay(ctx context.Context, base *apisv1.Operati
 			may = append(may, action)
 		}
 	}
+	if len(may) == 0 {
+		return
+	}
+	said, answered, err := o.review(ctx, op, nil)
+	if err != nil {
+		klog.Warningf("failed to find what %s may ask of the operation %s: %s", base.You, op.Name, err.Error())
+		return
+	}
+	if !answered {
+		o.tryEach(ctx, base, may)
+		return
+	}
+	for _, action := range may {
+		switch answer := said[action]; {
+		case answer.Allowed:
+			base.May = append(base.May, action)
+		case action == v2alpha1.OperationActionApprove:
+			base.ApprovalRefused = answer.Reason
+		}
+	}
+}
+
+// tryEach sets which of may a dry run as the person allows, for a hub that doesn't say. Each that it refuses is in the hub's
+// audit log as a refusal.
+func (o *operationServiceImpl) tryEach(ctx context.Context, base *apisv1.OperationBase, may []v2alpha1.OperationAction) {
+	op := &base.Operation
 	// KubeVela decides an approval and a skip each apart from the other actions, which go together, save that an Administrator
 	// may restart the Operation of an addon, whatever else they may do.
 	var refused, asked bool

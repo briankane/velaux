@@ -27,7 +27,9 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/endpoints/request"
@@ -41,6 +43,7 @@ import (
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
 	accesspeople "github.com/oam-dev/kubevela/pkg/access/people"
+	views "github.com/oam-dev/kubevela/pkg/apiserver/apis/v1alpha1"
 	oamoperation "github.com/oam-dev/kubevela/pkg/oam/operation"
 	common2 "github.com/oam-dev/kubevela/pkg/utils/common"
 	workflowoperation "github.com/oam-dev/kubevela/pkg/workflow/operation"
@@ -100,6 +103,8 @@ type operationHub struct {
 	refuseAction map[v2alpha1.OperationAction]string
 	unreadable   map[string]bool
 	repeatable   map[string]bool
+	// unserved is a hub that doesn't say what may be asked of an Operation.
+	unserved bool
 	// refuseTenant is what it says to anybody who changes a Tenant.
 	refuseTenant string
 }
@@ -138,6 +143,63 @@ func requested(t *testing.T, op *v2alpha1.Operation, patch client.Patch) *v2alph
 	return out
 }
 
+// reviewing marks what is asked only to answer an OperationReview.
+type reviewing struct{}
+
+// reviews is c with KubeVela's API server answering OperationReviews, by what the webhook says to a request through c.
+func (h *operationHub) reviews(c client.WithWatch) client.WithWatch {
+	return interceptor.NewClient(c, interceptor.Funcs{Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+		u, ok := obj.(*unstructured.Unstructured)
+		if !ok || u.GetKind() != "OperationReview" {
+			return c.Create(ctx, obj, opts...)
+		}
+		if h.unserved {
+			return &meta.NoKindMatchError{GroupKind: u.GroupVersionKind().GroupKind()}
+		}
+		review := &views.OperationReview{}
+		if err := runtime.DefaultUnstructuredConverter.FromUnstructured(u.Object, review); err != nil {
+			return err
+		}
+		var requests []v2alpha1.OperationRequest
+		if r := review.Spec.Request; r != nil {
+			requests = []v2alpha1.OperationRequest{{Action: v2alpha1.OperationAction(r.Action), Cluster: r.Cluster, Step: r.Step, FailedOnly: r.FailedOnly, Only: r.Only, RefreshInputs: r.RefreshInputs}}
+		} else {
+			for _, action := range OperationActions {
+				requests = append(requests, v2alpha1.OperationRequest{Action: action})
+			}
+		}
+		op := &v2alpha1.Operation{}
+		if err := c.Get(ctx, client.ObjectKey{Namespace: u.GetNamespace(), Name: review.Spec.Operation}, op); err != nil {
+			return apierrors.NewNotFound(v2alpha1.Resource("operations"), review.Spec.Operation)
+		}
+		for _, r := range requests {
+			ask := func(force bool) error {
+				r.Force = force
+				return workflowoperation.Ask(context.WithValue(ctx, reviewing{}, true), c, op.DeepCopy(), r, client.DryRunAll)
+			}
+			err := ask(false)
+			answer := views.OperationReviewAction{Action: string(r.Action), Allowed: err == nil}
+			if err != nil && r.Action == v2alpha1.OperationActionRestart {
+				if forced := ask(true); forced != nil {
+					err = forced
+				} else {
+					answer.Allowed, answer.NeedsForce = true, true
+				}
+			}
+			if err != nil {
+				answer.Reason = refusalOf(err)
+				for _, c := range causesOf(err) {
+					answer.Causes = append(answer.Causes, views.OperationReviewCause{Type: c.Type, Cluster: c.Cluster, Step: c.Step, Message: c.Message})
+				}
+			}
+			review.Status.Actions = append(review.Status.Actions, answer)
+		}
+		out, err := runtime.DefaultUnstructuredConverter.ToUnstructured(review)
+		u.Object = out
+		return err
+	}})
+}
+
 func operationsHub(t *testing.T, rbac RBACService, projects []string, objs ...client.Object) *operationHub {
 	t.Helper()
 	ctx := context.Background()
@@ -162,7 +224,9 @@ func operationsHub(t *testing.T, rbac RBACService, projects []string, objs ...cl
 					return err
 				}
 				made := requested(t, was, patch)
-				h.asked = append(h.asked, asked{by: who, request: *made, dryRun: len(o.DryRun) > 0})
+				if ctx.Value(reviewing{}) == nil {
+					h.asked = append(h.asked, asked{by: who, request: *made, dryRun: len(o.DryRun) > 0})
+				}
 				if why := h.refuse[who]; why != "" {
 					return denied(why)
 				}
@@ -200,7 +264,7 @@ func operationsHub(t *testing.T, rbac RBACService, projects []string, objs ...cl
 	} {
 		require.NoError(t, store.Add(ctx, e))
 	}
-	h.svc = &operationServiceImpl{Store: store, KubeClient: utils.NewAuthClient(h.cli), RBACService: rbac, ProjectService: userProjects{names: projects}}
+	h.svc = &operationServiceImpl{Store: store, KubeClient: utils.NewAuthClient(h.reviews(h.cli)), RBACService: rbac, ProjectService: userProjects{names: projects}}
 	return h
 }
 
@@ -383,19 +447,25 @@ func TestWhatAPersonMayDo(t *testing.T) {
 		"no approval, where KubeVela would refuse it": {op: awaitingApproval(anOperation("shop", "op", nil, held)), who: "oisin", refuse: "oisin may not approve rotate",
 			refused: "oisin may not approve rotate"},
 	} {
-		t.Run(name, func(t *testing.T) {
-			h := operationsHub(t, tc.rbac, []string{"shop"}, tc.op)
-			h.refuse[tc.who] = tc.refuse
-			got, err := h.svc.DetailOperation(signedInAs(tc.who, "shop"), "", "prod", "op")
-			require.NoError(t, err)
-			assert.ElementsMatch(t, tc.want, got.May)
-			assert.Equal(t, tc.refused, got.ApprovalRefused)
-			assert.Equal(t, tc.who, got.You)
-			for _, a := range h.asked {
-				assert.True(t, a.dryRun, "finding out does nothing")
-				assert.Equal(t, tc.who, a.by)
-			}
-		})
+		for hub, unserved := range map[string]bool{"a hub that says": false, "a hub that has to be tried": true} {
+			t.Run(name+"/"+hub, func(t *testing.T) {
+				h := operationsHub(t, tc.rbac, []string{"shop"}, tc.op)
+				h.unserved = unserved
+				h.refuse[tc.who] = tc.refuse
+				got, err := h.svc.DetailOperation(signedInAs(tc.who, "shop"), "", "prod", "op")
+				require.NoError(t, err)
+				assert.ElementsMatch(t, tc.want, got.May)
+				assert.Equal(t, tc.refused, got.ApprovalRefused)
+				assert.Equal(t, tc.who, got.You)
+				if !unserved {
+					assert.Empty(t, h.asked, "a hub that says is not tried")
+				}
+				for _, a := range h.asked {
+					assert.True(t, a.dryRun, "finding out does nothing")
+					assert.Equal(t, tc.who, a.by)
+				}
+			})
+		}
 	}
 }
 
@@ -618,21 +688,27 @@ func TestCheckRestart(t *testing.T) {
 			want: apisv1.RestartCheck{Refused: "operation op has run no step nope"}},
 		"somebody KubeVela won't let": {op: failed(), refuse: "niamh may not invoke rotate", want: apisv1.RestartCheck{Refused: "niamh may not invoke rotate"}},
 	} {
-		t.Run(name, func(t *testing.T) {
-			h := operationsHub(t, personMay{}, nil, tc.op)
-			h.refuse["niamh"] = tc.refuse
-			for _, r := range tc.repeatable {
-				h.repeatable[r] = true
-			}
-			got, err := h.svc.CheckRestart(signedInAs("niamh", "shop"), "", "prod", "op", tc.ask)
-			require.NoError(t, err)
-			assert.Equal(t, tc.want, *got)
-			for _, a := range h.asked {
-				assert.True(t, a.dryRun, "checking restarts nothing")
-				assert.Equal(t, v2alpha1.OperationActionRestart, a.request.Action)
-				assert.Equal(t, tc.ask.Only, a.request.Only)
-			}
-		})
+		for hub, unserved := range map[string]bool{"a hub that says": false, "a hub that has to be tried": true} {
+			t.Run(name+"/"+hub, func(t *testing.T) {
+				h := operationsHub(t, personMay{}, nil, tc.op)
+				h.unserved = unserved
+				h.refuse["niamh"] = tc.refuse
+				for _, r := range tc.repeatable {
+					h.repeatable[r] = true
+				}
+				got, err := h.svc.CheckRestart(signedInAs("niamh", "shop"), "", "prod", "op", tc.ask)
+				require.NoError(t, err)
+				assert.Equal(t, tc.want, *got)
+				if !unserved {
+					assert.Empty(t, h.asked, "a hub that says is not tried")
+				}
+				for _, a := range h.asked {
+					assert.True(t, a.dryRun, "checking restarts nothing")
+					assert.Equal(t, v2alpha1.OperationActionRestart, a.request.Action)
+					assert.Equal(t, tc.ask.Only, a.request.Only)
+				}
+			})
+		}
 	}
 }
 
