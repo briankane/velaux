@@ -38,7 +38,8 @@ import (
 var uxReaderRules = []rbacv1.PolicyRule{
 	{APIGroups: []string{""}, Resources: []string{"configmaps"}, ResourceNames: []string{"vela-addon-registry"}, Verbs: []string{"get"}},
 	{APIGroups: []string{"core.oam.dev"}, Resources: []string{"applications", "resourcetrackers", "componentdefinitions", "traitdefinitions", "policydefinitions",
-		"workflowstepdefinitions", "sourcedefinitions", "definitionrevisions"}, Verbs: []string{"get", "list", "watch"}},
+		"workflowstepdefinitions", "sourcedefinitions", "definitionrevisions",
+		"spokeclusters", "sharedinfrastructures", "clusterblueprints", "clusterblueprintrevisions", "clusterplanes", "clusterplanerevisions", "clusterpools", "clusterrollouts", "clusterrolloutstrategies", "operations"}, Verbs: []string{"get", "list", "watch"}},
 	{APIGroups: []string{"config.oam.dev"}, Resources: []string{"configs", "configtemplates"}, Verbs: []string{"get", "list", "watch"}},
 	{APIGroups: []string{"cue.oam.dev"}, Resources: []string{"packages"}, Verbs: []string{"get", "list", "watch"}},
 }

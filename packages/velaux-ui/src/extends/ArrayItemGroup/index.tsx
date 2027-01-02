@@ -12,6 +12,8 @@ type Props = {
   // failures counts the checks that found an error in the item; each new one
   // opens it, so the error shows.
   failures?: number;
+  // initOpen starts the item open.
+  initOpen?: boolean;
 };
 
 type State = {
@@ -22,7 +24,7 @@ class ArrayItemGroup extends React.Component<Props, State> {
   constructor(props: Props) {
     super(props);
     this.state = {
-      closed: true,
+      closed: !props.initOpen,
     };
   }
 

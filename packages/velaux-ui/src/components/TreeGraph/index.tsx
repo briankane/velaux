@@ -37,7 +37,14 @@ import { lanesNeeded, orthoPath, routeDefaults, routeEdges } from './orthogonal'
 import { Link } from 'dva/router';
 import { Dropdown, Menu, Tag, Balloon } from '@alifd/next';
 import { FaEllipsisV } from 'react-icons/fa';
-import { BsArrowReturnRight, BsBox, BsDatabase, BsGearWideConnected, BsLayers } from 'react-icons/bs';
+import {
+  BsArrowReturnRight,
+  BsBox,
+  BsDatabase,
+  BsGearWideConnected,
+  BsLayers,
+  BsBoundingBoxCircles,
+} from 'react-icons/bs';
 
 import { StatusBadge } from '../StatusBadge';
 import type { Tone } from '../StatusBadge';
@@ -309,7 +316,9 @@ function renderTenantNode(node: GraphNode) {
 
 const planeTones: Record<string, [Tone, string]> = {
   healthy: ['healthy', 'Healthy'],
+  progressing: ['progressing', 'Progressing'],
   notReady: ['unhealthy', 'Not Ready'],
+  waiting: ['neutral', 'Waiting'],
   unknown: ['neutral', 'Unknown'],
 };
 
@@ -318,20 +327,18 @@ function renderPlaneNode(node: GraphNode) {
   if (!node.plane) {
     return null;
   }
-  const [tone, label] = planeTones[node.plane.health] || planeTones.unknown;
+  const [tone, label] = planeTones[node.plane.health || 'unknown'] || planeTones.unknown;
   return hoverCard(
     <div
       className={classNames('graph-node', 'graph-node-source', 'graph-node-edge', `tone-${tone}`)}
       style={{ ...placeAt(node, true) }}
     >
-      <div className="icon">
-        <BsLayers />
-      </div>
+      <div className="icon">{node.plane.component ? <BsBox /> : <BsLayers />}</div>
       <div className="component-node-body">
         <div className="name">
           <div className="component-node-title">
             <span className="component-node-name">{node.resource.name}</span>
-            <StatusBadge tone={tone} label={i18n.t(label)} />
+            {node.plane.health && <StatusBadge tone={tone} label={i18n.t(label)} />}
           </div>
           <div className="definition-line">
             <span className="definition-version">{node.plane.version}</span>
@@ -340,6 +347,66 @@ function renderPlaneNode(node: GraphNode) {
       </div>
     </div>,
     planeTooltip(node.resource.name, node.resource.namespace || '', node.plane)
+  );
+}
+
+// renderSpokeNode is a cluster on the cluster graph, shared infrastructure, or a blueprint, drawn like a component: its name and how it is, then its
+// blueprint version.
+function renderSpokeNode(node: GraphNode) {
+  const spoke = node.spoke;
+  if (!spoke) {
+    return null;
+  }
+  return hoverCard(
+    <div
+      className={classNames('graph-node', 'graph-node-source', 'graph-node-edge', `tone-${spoke.tone}`, {
+        'graph-node-shared': spoke.shared,
+      })}
+      style={{ ...placeAt(node, true) }}
+    >
+      <div className="icon">
+        {spoke.source ? (
+          <BsDatabase />
+        ) : spoke.blueprint ? (
+          <BsLayers />
+        ) : spoke.shared ? (
+          <BsBoundingBoxCircles />
+        ) : (
+          <img src={kubernetes} />
+        )}
+      </div>
+      <div className="component-node-body">
+        <div className="name">
+          <div className="component-node-title">
+            <span className="component-node-name">
+              {spoke.to ? <Link to={spoke.to}>{node.resource.name}</Link> : node.resource.name}
+            </span>
+            {spoke.label && <StatusBadge tone={spoke.tone} label={i18n.t(spoke.label)} />}
+          </div>
+          <div className="definition-line">
+            <span className="definition-version">
+              {spoke.shared && (
+                <span className="graph-node-kind">
+                  {i18n.t('Shared').toString()}
+                  {spoke.line && ' · '}
+                </span>
+              )}
+              {spoke.line}
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>,
+    {
+      title: node.resource.name,
+      summary: spoke.source
+        ? [{ key: 'Kind', value: 'Source' }]
+        : [
+            { key: 'Kind', value: spoke.blueprint ? 'Blueprint' : spoke.shared ? 'Shared Infrastructure' : 'Cluster' },
+            ...(spoke.shared ? [] : [{ key: spoke.blueprint ? 'Version' : 'Blueprint', value: spoke.line || '-' }]),
+          ],
+      message: spoke.message,
+    }
   );
 }
 
@@ -464,6 +531,11 @@ function setLinks(graph: dagre.graphlib.Graph<GraphNode, GraphEdge>, node: TreeN
   (node.linksFrom || []).forEach((from) => {
     if (graph.hasNode(from)) {
       graph.setEdge(from, key, { link: true });
+    }
+  });
+  (node.after || []).forEach((from) => {
+    if (graph.hasNode(from)) {
+      graph.setEdge(from, key, {});
     }
   });
   node.leafNodes?.forEach((sub) => setLinks(graph, sub));
@@ -607,6 +679,8 @@ export const TreeGraph = (props: TreeGraphProps) => {
         return <React.Fragment key={key}>{renderTenantNode(node)}</React.Fragment>;
       case 'plane':
         return <React.Fragment key={key}>{renderPlaneNode(node)}</React.Fragment>;
+      case 'spoke':
+        return <React.Fragment key={key}>{renderSpokeNode(node)}</React.Fragment>;
       case 'pod':
         return <React.Fragment key={key}>{renderPodNode(props, key, node)}</React.Fragment>;
       case 'component':

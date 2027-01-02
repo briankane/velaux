@@ -19,6 +19,14 @@ export const DiffEditor = (props: { id: string; base: string; target: string; la
       original: monaco.editor.createModel(base, language),
       modified: monaco.editor.createModel(target, language),
     });
+    // It opens on the first change.
+    const compared = diffEditor.onDidUpdateDiff(() => {
+      compared.dispose();
+      const first = diffEditor.getLineChanges()?.[0];
+      if (first) {
+        diffEditor.getModifiedEditor().revealLineInCenter(first.modifiedStartLineNumber || 1);
+      }
+    });
   }, [id, language, base, target]);
   return <></>;
 };

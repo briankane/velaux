@@ -35,6 +35,10 @@ const waiting = {
 };
 
 describe('what an Operation needs from somebody', () => {
+  it('is nothing while a step runs', () => {
+    expect(card(held({ phase: 'Running', starting: [{ cluster: 'local', step: 'switch' }] }))).to.equal('');
+  });
+
   const cases: Array<[string, Operation, string[], string[]]> = [
     [
       'an approval, with who has given one',

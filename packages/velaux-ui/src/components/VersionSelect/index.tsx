@@ -23,6 +23,10 @@ type Props = {
   value?: string;
   onChange: (version?: string) => void;
   disabled?: boolean;
+  // named offers the versions a definition names, and no bare revisions, and
+  // hint is what is said of following the latest.
+  named?: boolean;
+  hint?: string;
 };
 
 // latest is the select's value for following the definition's latest version.
@@ -32,7 +36,7 @@ const latest = '';
 // is optional, and recommended outside a crate: a type that follows the latest
 // changes when the definition does.
 export const VersionSelect = (props: Props) => {
-  const { definitionType, project, name, value, onChange, disabled } = props;
+  const { definitionType, project, name, value, onChange, disabled, hint } = props;
   const [revisions, setRevisions] = useState<DefinitionRevision[]>([]);
 
   useEffect(() => {
@@ -50,12 +54,18 @@ export const VersionSelect = (props: Props) => {
   const newest = revisions[0];
   const dates: Record<string, string> = {};
   revisions.forEach((r) => (dates[r.version] = momentDate(r.createTime)));
-  const option = (r: DefinitionRevision) => ({ value: r.version, label: versionLabel(r) });
+  const option = (r: DefinitionRevision) => ({
+    value: r.version,
+    label: props.named && isNamed(r) ? r.version : versionLabel(r),
+  });
+  const following = !props.named
+    ? latestLabel(newest)
+    : [i18n.t('Latest'), newest && isNamed(newest) && `(${newest.version})`].filter(Boolean).join(' ');
   const named = revisions.filter(isNamed).map(option);
-  const numbered = revisions.filter((r) => !isNamed(r)).map(option);
+  const numbered = revisions.filter((r) => !isNamed(r) && (!props.named || r.version === value)).map(option);
   // Sections: following the latest, then named versions, then bare revisions.
   const options = [
-    { label: i18n.t('Latest').toString(), children: [{ value: latest, label: latestLabel(newest) }] },
+    { label: i18n.t('Latest').toString(), children: [{ value: latest, label: following }] },
     ...(named.length > 0 ? [{ label: i18n.t('Versions').toString(), children: named }] : []),
     ...(numbered.length > 0 ? [{ label: i18n.t('Revisions').toString(), children: numbered }] : []),
   ];
@@ -76,14 +86,15 @@ export const VersionSelect = (props: Props) => {
         onChange={(v: string) => onChange(v || undefined)}
         aria-label={i18n.t('Version').toString()}
       />
-      {name && !value && !line && (
+      {name && !value && hint && <div className="version-select-hint version-select-note">{i18n.t(hint)}</div>}
+      {name && !value && !line && !hint && (
         <div className="version-select-hint">
           <Translation>
             Pinning a version is recommended, so changes to the definition reach this only when you choose.
           </Translation>
         </div>
       )}
-      {line && !value && (
+      {line && !value && !hint && (
         <div className="version-select-hint version-select-note">
           {i18n.t("Follows the latest of its {{line}} line, whose changes keep to that line's contract.", { line })}
         </div>
