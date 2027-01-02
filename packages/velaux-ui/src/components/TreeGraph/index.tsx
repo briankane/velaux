@@ -26,6 +26,7 @@ import {
   traitOriginTooltip,
   sourceTooltip,
   targetTooltip,
+  triggerTooltip,
 } from './tooltip';
 import { podTone, resourceTone } from './pods';
 import { treeNodeKey, getNodeSize, ResourceIcon } from './utils';
@@ -47,6 +48,9 @@ import {
   BsBoundingBoxCircles,
 } from 'react-icons/bs';
 import { partTone, recordTooltip } from '../../utils/compositions';
+import { AiOutlineThunderbolt } from 'react-icons/ai';
+import { actionSummary } from '../../utils/appTrigger';
+import { triggerState } from '../../utils/triggerStatus';
 
 import { StatusBadge } from '../StatusBadge';
 import type { Tone } from '../StatusBadge';
@@ -515,6 +519,42 @@ const recordCircle: Partial<Record<Tone, string>> = {
   failed: 'circle-failure',
 };
 
+// renderTriggersNode is the Application's triggers as one card, a row each:
+// its name and state, then what it does; hovering a row shows how it ran.
+function renderTriggersNode(id: string, node: GraphNode) {
+  return (
+    <div
+      key={id}
+      className={classNames('graph-node', 'graph-node-triggers')}
+      style={{
+        ...placeAt(node, true),
+      }}
+    >
+      <div className="graph-node-triggers-head">
+        <AiOutlineThunderbolt />
+        <span>{i18n.t('Triggers')}</span>
+      </div>
+      {(node.triggerRows || []).map(({ status, spec }) => {
+        const state = triggerState(status);
+        const row = (
+          <div key={status.name} className={classNames('graph-node-trigger-row', `tone-${state.tone}`)}>
+            <div className="graph-node-trigger-title">
+              <span className="component-node-name">{status.name}</span>
+              <StatusBadge tone={state.tone} label={i18n.t(state.label)} />
+            </div>
+            {spec && <code className="graph-node-trigger-action">{actionSummary(spec)}</code>}
+          </div>
+        );
+        return (
+          <Balloon key={status.name} trigger={row} closable={false} popupClassName={statusTooltipPopupClass}>
+            <StatusTooltip {...triggerTooltip(status, spec)} />
+          </Balloon>
+        );
+      })}
+    </div>
+  );
+}
+
 // renderFlowNode labels a dependency with what moves along it: how many fields
 // pass, or none for an order alone; all of them on hover. It sits on its edge,
 // centred where the edge is drawn through.
@@ -611,6 +651,9 @@ function setLinks(graph: dagre.graphlib.Graph<GraphNode, GraphEdge>, node: TreeN
   node.detached?.forEach((sub) => setLinks(graph, sub));
 }
 
+// appIconOverhang is how far the Application's round icon sits left of its box.
+const appIconOverhang = 10;
+
 // graphCount numbers each graph drawn, so its arrowheads' ids are its own.
 let graphCount = 0;
 
@@ -675,7 +718,11 @@ export const TreeGraph = (props: TreeGraphProps) => {
     const columnOf = (key: string) => centres.indexOf(Math.round(laid.node(key).x));
     const nodes: RouteNode[] = laid.nodes().map((key) => {
       const { left, top, width, height, minHeight } = placeAt(laid.node(key));
-      return { key, column: columnOf(key), box: rects[key] || { left, top, width, height: height ?? minHeight ?? 0 } };
+      const box = rects[key] || { left, top, width, height: height ?? minHeight ?? 0 };
+      // The Application's icon overhangs its box on the left (index.less), so
+      // an edge into it ends at the icon.
+      const overhang = laid.node(key).nodeType === 'app' ? appIconOverhang : 0;
+      return { key, column: columnOf(key), box: { ...box, left: box.left - overhang, width: box.width + overhang } };
     });
     const edges: RouteEdge[] = laid.edges().map((e) => {
       const points = laid.edge(e).points || [];
@@ -760,6 +807,8 @@ export const TreeGraph = (props: TreeGraphProps) => {
         return <React.Fragment key={key}>{renderFlowNode(key, node)}</React.Fragment>;
       case 'record':
         return <React.Fragment key={key}>{renderRecordNode(key, node)}</React.Fragment>;
+      case 'triggers':
+        return <React.Fragment key={key}>{renderTriggersNode(key, node)}</React.Fragment>;
       default:
         return <React.Fragment key={key}>{renderResourceNode(props, key, node)}</React.Fragment>;
     }

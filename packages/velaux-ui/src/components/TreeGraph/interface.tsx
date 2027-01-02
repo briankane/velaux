@@ -2,6 +2,8 @@ import type {
   ApplicationSourceStatus,
   CompositionPart,
   CompositionRecord,
+  ApplicationTrigger,
+  ApplicationTriggerStatus,
   DataFlow,
   SourceConsumer,
   TraitStatus,
@@ -28,7 +30,9 @@ export interface TreeNode {
     | 'tenant'
     | 'plane'
     | 'spoke'
-    | 'record';
+    | 'record'
+
+    | 'triggers';
   leafNodes?: TreeNode[];
   // For a component node: what it depends on and what depends on it.
   dependencies?: DependencyItem[];
@@ -46,6 +50,9 @@ export interface TreeNode {
   // For a source node: the binding's status, and its readers with no node here.
   source?: ApplicationSourceStatus;
   readersElsewhere?: SourceConsumer[];
+  // For the triggers node: each trigger as the environment runs it, and the
+  // spec it came from.
+  triggerRows?: Array<{ status: ApplicationTriggerStatus; spec?: ApplicationTrigger }>;
   // For a resource a component applied: that component, and the trait if one did.
   origin?: ResourceOrigin;
   // caption is what a target node is, in place of Target, and to where a tenant node leads.

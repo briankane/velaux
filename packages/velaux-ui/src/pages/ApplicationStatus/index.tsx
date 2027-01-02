@@ -37,6 +37,7 @@ import Header from '../ApplicationInstanceList/components/Header';
 import './index.less';
 import ApplicationGraph from './components/ApplicationGraph';
 import SourceStatusList from './components/SourceStatusList';
+import TriggerStatusList from './components/TriggerStatusList';
 import Reconciliation from './components/Reconciliation';
 import { Paused } from '../Operations/pauses';
 import { Leaving } from './leaving';
@@ -549,6 +550,14 @@ class ApplicationStatusPage extends React.Component<Props, State> {
                       <Translation>Sources</Translation>
                     </div>
                     <SourceStatusList sources={applicationStatus?.sources || []} />
+                  </section>
+                </If>
+                <If condition={applicationStatus?.triggers?.length}>
+                  <section className="status-section">
+                    <div className="status-section-title">
+                      <Translation>Triggers</Translation>
+                    </div>
+                    <TriggerStatusList triggers={applicationStatus?.triggers || []} />
                   </section>
                 </If>
                 <section className="status-section">

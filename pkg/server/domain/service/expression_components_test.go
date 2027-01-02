@@ -209,7 +209,7 @@ func TestExpressionCheckComponentReads(t *testing.T) {
 		check("component", "db", "$(component.db.output.data.host)"))
 	assert.Equal(t, []string{`component "api" reads component.cache.output, but the application has no component "cache"`},
 		check("component", "api", "$(component.cache.output)"))
-	assert.Equal(t, []string{`"component" cannot be read here; this surface permits "context", "source", "steps", "each"`},
+	assert.Equal(t, []string{`"component" cannot be read here; this surface permits "context", "source", "steps", "each", "triggers"`},
 		check("workflowstep", "", "$(component.db.output.data.host)"))
 	assert.Equal(t, []string{`a component whose name has a hyphen is read by index: write component["my-db"].output.data.host`},
 		check("component", "api", "$(component.my-db.output.data.host)"))
