@@ -222,6 +222,19 @@ func WithSignInVia(ctx context.Context, via string) context.Context {
 	return context.WithValue(ctx, signInViaKey{}, via)
 }
 
+type signInConnectorKey struct{}
+
+// WithSignInConnector is ctx for a call made in a session signed in through connector, or "" for any other.
+func WithSignInConnector(ctx context.Context, connector string) context.Context {
+	return context.WithValue(ctx, signInConnectorKey{}, connector)
+}
+
+// SignInConnectorFrom is the Dex connector ctx's session signed in through, or "".
+func SignInConnectorFrom(ctx context.Context) string {
+	c, _ := ctx.Value(signInConnectorKey{}).(string)
+	return c
+}
+
 // SignInViaFrom is how ctx's session signed in, or "" outside one.
 func SignInViaFrom(ctx context.Context) string {
 	v, _ := ctx.Value(signInViaKey{}).(string)

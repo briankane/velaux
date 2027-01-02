@@ -41,6 +41,10 @@ var (
 	ErrNoAdminUser = NewBcode(400, 14011, "the admin user is not found, please init the platform first")
 	// ErrUserDisabled is the error of a disabled user signing in or using a token
 	ErrUserDisabled = NewBcode(401, 14012, "the user is disabled")
+	// ErrHubNameReserved is a sign-in whose name on the hub would be one the hub keeps for its own
+	ErrHubNameReserved = NewBcode(403, 14014, "your identity provider gives a username the hub keeps for its own; ask an administrator")
+	// ErrHubNameTaken is a sign-in whose name on the hub another user has
+	ErrHubNameTaken = NewBcode(403, 14015, "another VelaUX user already has your username on the hub; ask an administrator")
 	// ErrServiceAccountSignIn is a service account given, or used with, a way to sign in
 	ErrServiceAccountSignIn = NewBcode(400, 14013, "a service account never signs in, so it has no password or email; use a service access key")
 	// ErrLastAdmin is disabling, deleting or demoting the only admin who can still sign in.

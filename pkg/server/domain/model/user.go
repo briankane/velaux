@@ -65,6 +65,10 @@ type User struct {
 	// ScimGroups are the groups an identity provider put the user in over
 	// SCIM, here or, on a hub, through its Global Portal.
 	ScimGroups []string `json:"scimGroups,omitempty" gorm:"serializer:json"`
+	// HubName is what the hub's API server calls the user, from their last sign-in through the connector HubNameVia;
+	// only a session signed in through it acts under the name.
+	HubName    string `json:"hubName,omitempty"`
+	HubNameVia string `json:"hubNameVia,omitempty"`
 	// Service marks a service account: a user for machines, with no password
 	// or email, that never signs in and acts only through Service Access Keys.
 	Service bool `json:"service,omitempty"`
@@ -222,6 +226,8 @@ type CustomClaims struct {
 	GrantType string `json:"grantType"`
 	// Via is how the session signed in, SignInPassword or SignInSSO.
 	Via string `json:"via,omitempty"`
+	// Connector is the Dex connector the session signed in through, "" for a password.
+	Connector string `json:"connector,omitempty"`
 	// SignedInAt is when the session signed in, kept through refresh.
 	SignedInAt int64 `json:"signedInAt,omitempty"`
 	// Generation is the user's TokenGeneration when the token was issued.

@@ -119,6 +119,20 @@ dexConfigSecret: ""
 disablePasswordLogin: null
 # The address users reach VelaUX at: Dex's issuer and callback are built from it.
 publicURL: ""
+# How the hub's API server names people, by sign-in connector, so VelaUX acts as
+# the same user their kubeconfig does and one person's grants, sessions and
+# approvals are the same in both, such as
+#   connectors:
+#     corp: {usernameClaim: email, usernamePrefix: "oidc:", groupsPrefix: "oidc:"}
+# with the API server's --oidc-username-claim, --oidc-username-prefix and
+# --oidc-groups-prefix. The claim is email (which must be verified),
+# preferred_username or sub. List only a connector whose identity provider the
+# API server trusts too: it can name anybody.
+# Grants that name people by their VelaUX user names have to be moved first. Set
+# recordOnly: true to have each person's name on the hub kept as they sign in,
+# and nothing else changed; GET /api/v1/users then gives each hubName, for vela
+# access rename. Set it back to false once they are moved.
+hubIdentity: {}
 # A Secret in vela-system, with the keys username, password and email, the
 # first admin is made from at the first start.
 initAdminSecret: ""

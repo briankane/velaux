@@ -31,6 +31,7 @@ import (
 	"github.com/emicklei/go-restful/v3"
 	"k8s.io/klog/v2"
 
+	"github.com/kubevela/velaux/pkg/server/domain/hubidentity"
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/domain/service"
 	apis "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
@@ -344,6 +345,10 @@ func authenticate(req *http.Request, res http.ResponseWriter) bool {
 	newReq = newReq.WithContext(context.WithValue(newReq.Context(), &apis.CtxKeyUserModel, user))
 	newReq = newReq.WithContext(context.WithValue(newReq.Context(), &apis.CtxKeyToken, tokenValue))
 	newReq = newReq.WithContext(service.WithSignInVia(newReq.Context(), token.SignedInVia()))
+	newReq = newReq.WithContext(service.WithSignInConnector(newReq.Context(), token.Connector))
+	if name, _ := hubidentity.Of(user, token.Connector); name != user.Name {
+		newReq = newReq.WithContext(utils.WithHubName(newReq.Context(), name))
+	}
 	*req = *newReq
 	return true
 }

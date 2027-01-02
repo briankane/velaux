@@ -26,6 +26,7 @@ import type {
 } from '@velaux/data';
 import type { APIError } from '../../utils/errors';
 import { handleError } from '../../utils/errors';
+import { withdrawnAccess } from '../../utils/withdrawn';
 import { locale } from '../../utils/locale';
 import { checkPermission } from '../../utils/permission';
 import { componentStatusKey, hasStatusDetails, traitState, traitStateCircle } from '../../utils/status';
@@ -369,7 +370,7 @@ class ApplicationStatusPage extends React.Component<Props, State> {
         </div>
       </div>
     );
-    const withdrawn = applicationStatus?.conditions?.find((c) => c.type === 'AccessWithdrawn' && c.status === 'True');
+    const withdrawn = withdrawnAccess(applicationStatus);
     return (
       <div className="application-status-wrapper">
         <Loading visible={loading && endpointLoading} style={{ width: '100%' }}>
@@ -394,7 +395,7 @@ class ApplicationStatusPage extends React.Component<Props, State> {
         </Loading>
         {withdrawn && (
           <Message type="warning" title={i18n.t('Access Withdrawn').toString()} style={{ marginBottom: '16px' }}>
-            {withdrawn.message}
+            {withdrawn}
           </Message>
         )}
         <ApplicationHeld name={appName} env={envName} removal={applicationStatus?.removal} />

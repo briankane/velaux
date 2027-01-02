@@ -40,6 +40,7 @@ import (
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 	"github.com/oam-dev/kubevela/pkg/utils/common"
 
+	"github.com/kubevela/velaux/pkg/chart/charttest"
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/kubeapi"
@@ -129,7 +130,7 @@ func migrated(t *testing.T) (context.Context, client.Client, *Store) {
 	ctx, c, ds := shop(t)
 	_, err := Migrate(ctx, ds, c, "vela-system")
 	require.NoError(t, err)
-	return asPerson(ctx), c, &Store{DataStore: ds, Client: c, As: func(string, []string) (client.Client, error) { return c, nil }}
+	return asPerson(ctx), c, &Store{DataStore: ds, Client: charttest.AsInstalled(t, c), Admin: c, As: func(string, []string) (client.Client, error) { return c, nil }}
 }
 
 // asPerson is ctx for a request a person made; in these tests the hub lets them do anything.
@@ -385,7 +386,7 @@ func TestTheHubDecidesAsThePerson(t *testing.T) {
 	before := theProject(t, c, "shop")
 	grab := &model.Env{Name: "grab", Project: "shop", Namespace: "payroll"}
 	require.ErrorIs(t, s.Add(context.Background(), grab), ErrNotAllowed, "no one asked")
-	require.NoError(t, s.Put(context.Background(), &model.ProjectUser{Username: "ann", ProjectName: "shop", UserRoles: []string{"project-admin"}, GroupRoles: []string{"x"}}),
+	require.NoError(t, s.Put(utils.AsVelaUXAdmin(context.Background()), &model.ProjectUser{Username: "ann", ProjectName: "shop", UserRoles: []string{"project-admin"}, GroupRoles: []string{"x"}}),
 		"signing in still sets what groups give")
 
 	s.As = func(user string, _ []string) (client.Client, error) {
@@ -403,6 +404,20 @@ func TestTheHubDecidesAsThePerson(t *testing.T) {
 	require.ErrorAs(t, err, &asHTTP)
 	require.Equal(t, 403, asHTTP.Code)
 	require.Equal(t, before.Spec.Environments, theProject(t, c, "shop").Spec.Environments)
+}
+
+func TestAPlatformAdminsProjectsAreWrittenInTheAdminGroup(t *testing.T) {
+	ctx, c, s := migrated(t)
+	var got []string
+	s.As = func(_ string, groups []string) (client.Client, error) {
+		got = groups
+		return c, nil
+	}
+	ctx = utils.WithOwnGroups(ctx, []string{"leads"})
+	require.NoError(t, s.Add(ctx, &model.Project{Name: "one"}))
+	require.Equal(t, []string{"leads"}, got)
+	require.NoError(t, s.Add(utils.WithUserRole(ctx, []string{model.RoleAdmin}), &model.Project{Name: "two"}))
+	require.Equal(t, []string{"leads", utils.UXAdminGroup}, got)
 }
 
 func TestNamesSharedByTenantsStayApart(t *testing.T) {
@@ -459,7 +474,7 @@ func TestStoreLeavesOtherTablesToTheDatastore(t *testing.T) {
 }
 
 func TestStoreReadsAnEnvInItsProjectsOwnNamespace(t *testing.T) {
-	ctx := context.Background()
+	ctx := utils.AsVelaUXAdmin(context.Background())
 	c := fake.NewClientBuilder().WithScheme(common.Scheme).Build()
 	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, c)
 	require.NoError(t, err)
@@ -467,7 +482,7 @@ func TestStoreReadsAnEnvInItsProjectsOwnNamespace(t *testing.T) {
 	require.NoError(t, ds.Add(ctx, &model.Env{Name: "default", Project: "default", Namespace: "default"}))
 	_, err = Migrate(ctx, ds, c, "vela-system")
 	require.NoError(t, err)
-	s := &Store{DataStore: ds, Client: c}
+	s := &Store{DataStore: ds, Client: charttest.AsInstalled(t, c), Admin: c}
 
 	envs, err := s.List(ctx, &model.Env{Project: "default"}, nil)
 	require.NoError(t, err)

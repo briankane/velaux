@@ -8,6 +8,7 @@ hub DELETE /api/v1/applications/{appName}/policies/{policyName} policy:delete
 hub DELETE /api/v1/applications/{appName}/sources/{sourceName} source:delete
 hub DELETE /api/v1/applications/{appName}/triggers/{token} trigger:delete
 hub DELETE /api/v1/applications/{appName}/workflows/{workflowName} application/workflow:delete
+hub DELETE /api/v1/approvals/{requestID} signed-in
 hub DELETE /api/v1/cloudshell/ cloudshell:delete
 hub DELETE /api/v1/cluster_infra/clusters/{clusterName} cluster:delete
 hub DELETE /api/v1/cluster_infra/pools/{namespace}/{name} cluster:delete

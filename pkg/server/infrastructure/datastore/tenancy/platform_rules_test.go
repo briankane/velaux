@@ -43,7 +43,7 @@ func rulesConfig(name, template, raw string) *configv1alpha1.Config {
 func ruled(t *testing.T) (context.Context, *Store) {
 	t.Helper()
 	ctx, s := acme(t)
-	s.As = func(string, []string) (client.Client, error) { return s.Client, nil }
+	s.As = func(string, []string) (client.Client, error) { return s.Admin, nil }
 	s.Allowed = func(string, string, string) bool { return true }
 	for _, o := range []client.Object{
 		rulesConfig("cluster", "cluster-scoped-access", `{"rules":[
@@ -57,7 +57,7 @@ func ruled(t *testing.T) (context.Context, *Store) {
 			"rules":[{"kinds":["ServiceMonitor.v1.monitoring.coreos.com"],"verbs":["get","create"]},{"kinds":["Prometheus.v1.monitoring.coreos.com"],"verbs":["get","list"]}]}]}`),
 		rulesConfig("broken", "cluster-scoped-access", `{"rules":[{"nome":"x"}]}`),
 	} {
-		require.NoError(t, s.Client.Create(ctx, o))
+		require.NoError(t, s.Admin.Create(ctx, o))
 	}
 	return ctx, s
 }
@@ -173,7 +173,7 @@ func TestApplicationsUsingWhatWasTakenBackAreListed(t *testing.T) {
 	add := func(name string, conds ...condition.Condition) {
 		a := &v1beta1.Application{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns}}
 		a.Status.SetConditions(conds...)
-		require.NoError(t, s.Client.Create(ctx, a))
+		require.NoError(t, s.Admin.Create(ctx, a))
 	}
 	since := metav1.NewTime(time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC))
 	add("fine")

@@ -37,11 +37,11 @@ func TestTheTenantGraph(t *testing.T) {
 	var web v1alpha1.Project
 	require.NoError(t, s.Client.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-shop", Name: "web"}, &web))
 	web.Status = v1alpha1.ProjectStatus{Namespace: "shop-web", Phase: v1alpha1.NamespaceReady, Destinations: []string{"eu/shop-web"}}
-	require.NoError(t, s.Client.Update(ctx, &web))
+	require.NoError(t, s.Admin.Update(ctx, &web))
 	set := func(name string, planes ...v1alpha1.PlaneStatus) {
 		x := s.tenantNow(t, ctx, name)
 		x.Status.Blueprint = &v1alpha1.BlueprintStatus{Name: "standard", Namespace: "vela-system", Revision: "standard-v1.10.0", From: "default", Planes: planes}
-		require.NoError(t, s.Client.Update(ctx, x))
+		require.NoError(t, s.Admin.Update(ctx, x))
 	}
 	set("acme", v1alpha1.PlaneStatus{Name: "logs", Scope: "tenant", Places: 1, Healthy: 1})
 	set("shop", v1alpha1.PlaneStatus{Name: "quotas", Scope: "project", Places: 1, Healthy: 1},
@@ -91,14 +91,14 @@ func TestATenantsResources(t *testing.T) {
 		}
 		return &corev1.ConfigMap{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "ConfigMap"}, ObjectMeta: metav1.ObjectMeta{Namespace: "shop-web", Name: name, Labels: labels, Annotations: notes}}
 	}
-	require.NoError(t, s.Client.Create(ctx, made("limits")))
+	require.NoError(t, s.Admin.Create(ctx, made("limits")))
 	record := func(name string) v1beta1.ManagedResource {
 		return v1beta1.ManagedResource{ClusterObjectReference: common.ClusterObjectReference{Cluster: "local", ObjectReference: corev1.ObjectReference{APIVersion: "v1", Kind: "ConfigMap", Namespace: "shop-web", Name: name}},
 			OAMObjectReference: common.OAMObjectReference{Component: "limits"}, Data: &runtime.RawExtension{Object: made(name)}}
 	}
-	require.NoError(t, s.Client.Create(ctx, &v1beta1.ResourceTracker{ObjectMeta: metav1.ObjectMeta{Name: "rt", Labels: map[string]string{"owner.oam.dev/kind": "Tenant", "owner.oam.dev/name": "shop"}},
+	require.NoError(t, s.Admin.Create(ctx, &v1beta1.ResourceTracker{ObjectMeta: metav1.ObjectMeta{Name: "rt", Labels: map[string]string{"owner.oam.dev/kind": "Tenant", "owner.oam.dev/name": "shop"}},
 		Spec: v1beta1.ResourceTrackerSpec{ManagedResources: []v1beta1.ManagedResource{record("limits"), record("gone"), record("private")}}}))
-	require.NoError(t, s.Client.Create(ctx, &v1beta1.ResourceTracker{ObjectMeta: metav1.ObjectMeta{Name: "theirs", Labels: map[string]string{"owner.oam.dev/kind": "Tenant", "owner.oam.dev/name": "blog"}},
+	require.NoError(t, s.Admin.Create(ctx, &v1beta1.ResourceTracker{ObjectMeta: metav1.ObjectMeta{Name: "theirs", Labels: map[string]string{"owner.oam.dev/kind": "Tenant", "owner.oam.dev/name": "blog"}},
 		Spec: v1beta1.ResourceTrackerSpec{ManagedResources: []v1beta1.ManagedResource{record("limits")}}}))
 
 	got, err := s.TenantResources(ctx, "u", nil, true, "shop")

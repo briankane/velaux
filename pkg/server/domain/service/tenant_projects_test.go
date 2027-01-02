@@ -32,7 +32,9 @@ import (
 	"github.com/oam-dev/kubevela/apis/types"
 	"github.com/oam-dev/kubevela/pkg/utils/common"
 
+	"github.com/kubevela/velaux/pkg/chart/charttest"
 	"github.com/kubevela/velaux/pkg/server/domain/model"
+	"github.com/kubevela/velaux/pkg/server/domain/repository"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/kubeapi"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/tenancy"
@@ -50,7 +52,7 @@ func tenantHub(t *testing.T) (context.Context, client.Client, *tenancy.Store) {
 	).Build()
 	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, c)
 	require.NoError(t, err)
-	ts := &tenancy.Store{DataStore: ds, Client: c, As: func(string, []string) (client.Client, error) { return c, nil }}
+	ts := &tenancy.Store{DataStore: ds, Client: charttest.AsInstalled(t, c), Admin: c, As: func(string, []string) (client.Client, error) { return c, nil }}
 	require.NoError(t, ts.Add(ctx, &model.User{Name: "ada"}))
 	return tenancy.WithTenant(utils.WithUsername(ctx, "ada"), "retail"), c, ts
 }
@@ -125,4 +127,41 @@ func TestEnvsSharingANamespaceKeepTheirApplicationsApart(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, c.Create(ctx, &v1beta1.Application{ObjectMeta: metav1.ObjectMeta{Namespace: "retail-web", Name: "cart-dev", Labels: map[string]string{types.LabelSourceOfTruth: types.FromUX}}}))
 	require.ErrorIs(t, es.DeleteEnv(ctx, "web-dev"), bcode.ErrDeleteEnvButAppExist)
+}
+
+func TestAnAppGoesWhereItsEnvIsEditedToGo(t *testing.T) {
+	ctx, c, ts := tenantHub(t)
+	es := NewTestEnvService(ts, c)
+	eb := &envBindingServiceImpl{Store: ts, KubeClient: c}
+	require.NoError(t, ts.Add(ctx, &model.Project{Name: "web"}))
+	_, err := es.CreateEnv(ctx, apisv1.CreateEnvRequest{Name: "prod", Project: "web", Clusters: []string{"local"}})
+	require.NoError(t, err)
+	apps := []*model.Application{{Name: "cart", Project: "web"}, {Name: "pay", Project: "web"}}
+	require.NoError(t, ts.Add(ctx, apps[0]))
+	require.NoError(t, ts.Add(ctx, apps[1]))
+	require.NoError(t, eb.BatchCreateEnvBinding(ctx, apps[0], apisv1.EnvBindingList{{Name: "web-prod"}}))
+	_, err = eb.CreateEnvBinding(ctx, apps[1], apisv1.CreateApplicationEnvbindingRequest{EnvBinding: apisv1.EnvBinding{Name: "web-prod"}})
+	require.NoError(t, err)
+	_, err = es.UpdateEnv(ctx, "web-prod", apisv1.UpdateEnvRequest{Clusters: []string{"local", "eu"}})
+	require.NoError(t, err)
+	for _, app := range apps {
+		w, err := repository.GetWorkflowForApp(ctx, ts, app, "workflow-web-prod")
+		require.NoError(t, err)
+		require.Len(t, w.Steps, 2, app.Name)
+	}
+}
+
+func TestASignInGivesWhatItsGroupsMapToOnTenants(t *testing.T) {
+	ctx, c, ts := tenantHub(t)
+	ts.Admin = c
+	require.NoError(t, c.Create(ctx, &v1alpha1.Project{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-tenant-retail", Name: "web"}}))
+	require.NoError(t, c.Create(ctx, &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-system", Name: GroupMappingConfigMapName},
+		Data: map[string]string{GroupMappingConfigMapKey: "groups:\n  leads:\n  - project: web\n    role: app-developer\n"}}))
+	g := &groupMappingServiceImpl{Store: ts, KubeClient: c}
+	// Nobody is on the request yet.
+	require.NoError(t, g.SyncUserGroupMappings(context.Background(), "ada", []string{"leads"}))
+	p := &v1alpha1.Project{}
+	require.NoError(t, c.Get(ctx, client.ObjectKey{Namespace: "vela-tenant-retail", Name: "web"}, p))
+	require.Len(t, p.Spec.Members, 1)
+	require.Equal(t, "ada", p.Spec.Members[0].Subject.Name)
 }

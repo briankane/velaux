@@ -28,6 +28,7 @@ import (
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/pkg/utils/common"
 
+	"github.com/kubevela/velaux/pkg/chart/charttest"
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/domain/service"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
@@ -47,7 +48,7 @@ func TestAnApplicationIsInTheProjectHoldingItsNamespace(t *testing.T) {
 	).Build()
 	ds, err := kubeapi.New(ctx, datastore.Config{Database: "kubevela"}, c)
 	require.NoError(t, err)
-	ts := &tenancy.Store{DataStore: ds, Client: c}
+	ts := &tenancy.Store{DataStore: ds, Client: charttest.AsInstalled(t, c), Admin: c}
 	ux := &CR2UX{ds: ts, cli: c}
 	for ns, want := range map[string][]string{"retail-web": {"web", "web-default"}, "web-live": {"web", "live"}} {
 		app := &v1beta1.Application{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "cart"}}
@@ -70,7 +71,7 @@ func TestAnApplicationInNoProjectWaitsForOne(t *testing.T) {
 	require.NoError(t, err)
 	// VelaUX showed it in its default project before Tenants.
 	require.NoError(t, ds.Add(ctx, &model.Application{Name: "cart", Project: "default", Labels: map[string]string{model.LabelSyncNamespace: "loose", model.LabelSyncRevision: ""}}))
-	ts := &tenancy.Store{DataStore: ds, Client: c}
+	ts := &tenancy.Store{DataStore: ds, Client: charttest.AsInstalled(t, c), Admin: c}
 	ux := &CR2UX{ds: ts, cli: c, targetService: service.NewTestTargetService(ts, c), envService: service.NewTestEnvService(ts, c)}
 	require.NoError(t, ux.initCache(ctx))
 

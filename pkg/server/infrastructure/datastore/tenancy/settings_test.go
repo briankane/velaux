@@ -38,7 +38,7 @@ import (
 
 func TestTenantSettingsShowOnlyWhatThePersonReachesAndMayChange(t *testing.T) {
 	ctx, s := acme(t)
-	s.As = func(string, []string) (client.Client, error) { return s.Client, nil }
+	s.As = func(string, []string) (client.Client, error) { return s.Admin, nil }
 	// cat may update retail (its own admin, say) but not acme above it.
 	s.Allowed = func(verb, resource, name string) bool {
 		return (verb == "update" && resource == "tenants" && name == "retail") || (verb == "create" && resource == "projects" && name == "vela-tenant-retail")
@@ -60,9 +60,9 @@ func TestTenantSettingsShowOnlyWhatThePersonReachesAndMayChange(t *testing.T) {
 
 func TestDestinationsOfferOnlyTheClustersTheLevelAboveAllows(t *testing.T) {
 	ctx, s := acme(t)
-	s.As = func(string, []string) (client.Client, error) { return s.Client, nil }
+	s.As = func(string, []string) (client.Client, error) { return s.Admin, nil }
 	for name, team := range map[string]string{"prod-eu": "retail", "prod-us": "retail", "lab": "games"} {
-		require.NoError(t, s.Client.Create(ctx, &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: multicluster.ClusterGatewaySecretNamespace,
+		require.NoError(t, s.Admin.Create(ctx, &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: multicluster.ClusterGatewaySecretNamespace,
 			Labels:      map[string]string{clustercommon.LabelKeyClusterCredentialType: "X509Certificate", "team": team},
 			Annotations: map[string]string{clusterv1alpha1.AnnotationClusterAlias: map[string]string{"prod-eu": "Europe"}[name]}}}))
 	}
@@ -80,7 +80,7 @@ func TestDestinationsOfferOnlyTheClustersTheLevelAboveAllows(t *testing.T) {
 	retail := &v1alpha1.Tenant{}
 	require.NoError(t, s.Client.Get(ctx, client.ObjectKey{Name: "retail"}, retail))
 	retail.Spec.AllowedDestinations = []v1alpha1.DestinationSelector{{ClusterSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"team": "retail"}}, Envs: []string{"*"}}}
-	require.NoError(t, s.Client.Update(ctx, retail))
+	require.NoError(t, s.Admin.Update(ctx, retail))
 	require.Equal(t, all[2:], clusters("shop", true), "retail's limit holds the Tenant below it")
 	got, err := s.TenantSettings(ctx, "eve", nil, true, "retail")
 	require.NoError(t, err)
@@ -92,7 +92,7 @@ func TestDestinationsOfferOnlyTheClustersTheLevelAboveAllows(t *testing.T) {
 
 func TestTenantWritesKeepWhatTheyDoNotChange(t *testing.T) {
 	ctx, s := acme(t)
-	s.As = func(string, []string) (client.Client, error) { return s.Client, nil }
+	s.As = func(string, []string) (client.Client, error) { return s.Admin, nil }
 	shop := func() *v1alpha1.Tenant {
 		tn := &v1alpha1.Tenant{}
 		require.NoError(t, s.Client.Get(ctx, client.ObjectKey{Name: "shop"}, tn))
@@ -101,7 +101,7 @@ func TestTenantWritesKeepWhatTheyDoNotChange(t *testing.T) {
 	tn := shop()
 	tn.Spec.ProjectRoles = map[v1alpha1.ProjectRole]v1alpha1.ProjectRoleSettings{
 		v1alpha1.ProjectRoleAdmin: {OperationImpact: []v1alpha1.OperationImpact{"Disruptive"}}}
-	require.NoError(t, s.Client.Update(ctx, tn))
+	require.NoError(t, s.Admin.Update(ctx, tn))
 
 	admins := []v1alpha1.TenantAdmin{{Subject: rbacv1.Subject{Kind: rbacv1.UserKind, APIGroup: rbacv1.GroupName, Name: "ann"}}}
 	require.NoError(t, s.SetPeople(ctx, "ann", nil, "shop", admins, []v1alpha1.Member{user("cat"), user("dan")}))
@@ -129,9 +129,9 @@ func TestOnlyHubAdminsChooseThePlatformsPeople(t *testing.T) {
 	ctx, s := acme(t)
 	platform, project := kvtenancy.PlatformObjects()
 	platform.Spec.Admins = []v1alpha1.TenantAdmin{{Subject: rbacv1.Subject{Kind: rbacv1.UserKind, APIGroup: rbacv1.GroupName, Name: "ann"}}}
-	require.NoError(t, s.Client.Create(ctx, platform))
-	require.NoError(t, s.Client.Create(ctx, project))
-	s.As = func(string, []string) (client.Client, error) { return s.Client, nil }
+	require.NoError(t, s.Admin.Create(ctx, platform))
+	require.NoError(t, s.Admin.Create(ctx, project))
+	s.As = func(string, []string) (client.Client, error) { return s.Admin, nil }
 	// ann may update the Platform by name and create Projects, as its admin; only a hub admin updates every Tenant.
 	s.Allowed = func(verb, resource, name string) bool {
 		return (verb == "update" && name == platform.Name) || (verb == "create" && resource == "projects")
@@ -151,9 +151,9 @@ func TestOnlyHubAdminsChooseThePlatformsPeople(t *testing.T) {
 
 func TestTenantSettingsShowSharingAndItsConnections(t *testing.T) {
 	ctx, s := acme(t)
-	s.As = func(string, []string) (client.Client, error) { return s.Client, nil }
+	s.As = func(string, []string) (client.Client, error) { return s.Admin, nil }
 	s.Allowed = func(string, string, string) bool { return true }
-	require.NoError(t, s.Client.Create(ctx, &configv1alpha1.Config{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-system", Name: "connections"},
+	require.NoError(t, s.Admin.Create(ctx, &configv1alpha1.Config{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-system", Name: "connections"},
 		Spec: configv1alpha1.ConfigSpec{TemplateRef: &configv1alpha1.ConfigTemplateReference{Name: "namespace-access"},
 			Properties: &runtime.RawExtension{Raw: []byte(`{"connections":[
 				{"name":"retail-to-studio","from":"retail","to":"studio","configs":true},
@@ -181,7 +181,7 @@ func TestTenantSettingsShowSharingAndItsConnections(t *testing.T) {
 
 func TestRemoveTakesWhatIsTheTenants(t *testing.T) {
 	ctx, s := acme(t)
-	s.As = func(string, []string) (client.Client, error) { return s.Client, nil }
+	s.As = func(string, []string) (client.Client, error) { return s.Admin, nil }
 	project := func(name string) *v1alpha1.Project {
 		return &v1alpha1.Project{ObjectMeta: metav1.ObjectMeta{Name: name}}
 	}

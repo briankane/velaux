@@ -56,6 +56,7 @@ import (
 	"github.com/kubevela/velaux/pkg/plugin/router"
 	plugintypes "github.com/kubevela/velaux/pkg/plugin/types"
 	"github.com/kubevela/velaux/pkg/server/config"
+	"github.com/kubevela/velaux/pkg/server/domain/hubidentity"
 	"github.com/kubevela/velaux/pkg/server/domain/service"
 	"github.com/kubevela/velaux/pkg/server/event"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/clients"
@@ -149,11 +150,16 @@ func New(cfg config.Config) (a APIServer) {
 }
 
 func (s *restServer) buildIoCContainer() error {
+	known, err := hubidentity.Parse(s.cfg.HubIdentity)
+	if err != nil {
+		return fmt.Errorf("--hub-identity: %w", err)
+	}
+	hubidentity.Connectors, hubidentity.RecordOnly = known.Connectors, known.RecordOnly
 	// infrastructure
 	if err := s.beanContainer.ProvideWithName("RestServer", s); err != nil {
 		return fmt.Errorf("fail to provides the RestServer bean to the container: %w", err)
 	}
-	err := clients.SetKubeConfig(s.cfg)
+	err = clients.SetKubeConfig(s.cfg)
 	if err != nil {
 		return err
 	}
@@ -193,7 +199,7 @@ func (s *restServer) buildIoCContainer() error {
 	default:
 		return fmt.Errorf("not support datastore type %s", s.cfg.Datastore.Type)
 	}
-	if ds, err = s.withTenancy(ds, serverClient, kubeConfig); err != nil {
+	if ds, err = s.withTenancy(ds, serverClient, utils.NewAdminClient(kubeClient), kubeConfig); err != nil {
 		return err
 	}
 	s.dataStore = ds
@@ -793,7 +799,7 @@ func (s *restServer) keepLocalHubToken(ctx context.Context) {
 // withTenancy puts the datastore's projects, envs, targets and members on the hub's Tenants and Projects when
 // --tenancy says so, migrating what VelaUX made once under --tenancy-migrate. On auto, a hub that serves Tenants
 // before anything is migrated keeps VelaUX on its datastore, as on a KubeVela release without them.
-func (s *restServer) withTenancy(ds datastore.DataStore, c client.Client, cfg *rest.Config) (datastore.DataStore, error) {
+func (s *restServer) withTenancy(ds datastore.DataStore, c, admin client.Client, cfg *rest.Config) (datastore.DataStore, error) {
 	ctx := context.Background()
 	on := s.cfg.Tenancy == "on"
 	if s.cfg.Tenancy == "auto" {
@@ -812,7 +818,7 @@ func (s *restServer) withTenancy(ds datastore.DataStore, c client.Client, cfg *r
 		return ds, nil
 	}
 	if s.cfg.TenancyMigrate {
-		m, err := tenancy.Migrate(ctx, ds, c, types.DefaultKubeVelaNS)
+		m, err := tenancy.Migrate(ctx, ds, admin, types.DefaultKubeVelaNS)
 		if err != nil {
 			return nil, fmt.Errorf("migrate projects onto Tenants: %w", err)
 		}
@@ -822,6 +828,6 @@ func (s *restServer) withTenancy(ds datastore.DataStore, c client.Client, cfg *r
 		klog.Info("Projects, envs, targets and members are kept on Tenants and Projects")
 	}
 	sessions := &tenancy.Sessions{Config: cfg, Client: c}
-	clients.SessionToken = sessions.Token
-	return &tenancy.Store{DataStore: ds, Client: c, Asker: &tenancy.Asker{Config: cfg, Token: sessions.Token}, Sessions: sessions}, nil
+	clients.SessionToken, clients.HubSessionToken, clients.SessionRefused = sessions.Token, sessions.HubToken, sessions.Refused
+	return &tenancy.Store{DataStore: ds, Client: c, Admin: admin, Asker: &tenancy.Asker{Config: cfg, Token: sessions.Token, Refused: sessions.Refused}, Sessions: sessions}, nil
 }

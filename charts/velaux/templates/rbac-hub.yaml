@@ -73,6 +73,26 @@ rules:
   - apiGroups: ["cue.oam.dev"]
     resources: ["packages"]
     verbs: ["get", "list", "watch"]
+  # Tenants and Projects, which keep VelaUX's projects, environments and members on a hub that serves them.
+  - apiGroups: ["core.oam.dev"]
+    resources: ["tenants", "projects", "tenantblueprints", "tenantblueprintrevisions", "tenantplanes", "tenantplanerevisions"]
+    verbs: ["get", "list", "watch"]
+  # The configs Tenants share, the hub's own settings among them. Their values are in Secrets, which it may not read.
+  - apiGroups: ["config.oam.dev"]
+    resources: ["configs", "configtemplates"]
+    verbs: ["get", "list", "watch"]
+  # The roles a person may assume, and the sessions they opened, whose tokens only their opener can read.
+  - apiGroups: ["access.oam.dev"]
+    resources: ["accessroles", "accesssessions"]
+    verbs: ["get", "list"]
+  # What there is to give a Tenant, and what one project shares with another.
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["clusterroles", "clusterrolebindings", "roles", "rolebindings"]
+    verbs: ["get", "list"]
+  # What a project may use, from KubeVela's own API server.
+  - apiGroups: ["vela.oam.dev"]
+    resources: ["definitions", "configtemplates"]
+    verbs: ["get", "list"]
   # Binding the UX group on a cluster as it joins.
   - apiGroups: ["cluster.core.oam.dev"]
     resources: ["clustergateways/proxy"]
@@ -126,6 +146,13 @@ rules:
     resources: ["secrets"]
     resourceNames: [{{ include "velaux.tlsSecret" . | quote }}]
     verbs: ["get", "update"]
+  {{- end }}
+  {{- with .Values.initAdminSecret }}
+  # The first admin's username and password.
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: [{{ . | quote }}]
+    verbs: ["get"]
   {{- end }}
   {{- if .Values.joinLocalPortal }}
   # The Global Portal on this cluster writes the join token, and its serving

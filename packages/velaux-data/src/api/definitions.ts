@@ -9,11 +9,14 @@ export interface DefinitionMenuType {
 
 export interface DefinitionBase {
   // namespace is where the definition is; scope says whether that is its
-  // project's or the system namespace.
+  // project's, a Tenant's above it or the system namespace.
   namespace?: string;
-  scope?: 'project' | 'global';
-  // overridden: a global definition the project has one of its name for.
+  scope?: 'project' | 'tenant' | 'global';
+  // overridden: another of its name is nearer the project.
   overridden?: boolean;
+  // missingAccess says which functions it uses that its project or Tenant may
+  // not, so Applications using it fail.
+  missingAccess?: string;
   // name is the definition object's; type is how an Application names it, its
   // name or crate/line/name for a crate's.
   name: string;

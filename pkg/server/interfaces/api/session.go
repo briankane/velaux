@@ -52,20 +52,20 @@ func (s *session) GetWebServiceRoute() *restful.WebService {
 	ws.Route(ws.GET("/{projectName}").To(s.list).
 		Doc("the roles the person may assume in the project, and their open sessions").
 		Metadata(restfulspec.KeyOpenAPITags, tags).
-		Param(ws.PathParameter("projectName", "the project").DataType("string")).
+		Param(ws.PathParameter("projectName", "the project, "+tenancy.HubRoles+" for the roles over the whole hub, or "+tenancy.EveryProject+" for all of them").DataType("string")).
 		Returns(200, "OK", apis.SessionsResponse{}).
 		Writes(apis.SessionsResponse{}))
 	ws.Route(ws.POST("/{projectName}").To(s.assume).
 		Doc("assume a role in the project: a session in each of its namespaces the role is in").
 		Metadata(restfulspec.KeyOpenAPITags, tags).
-		Param(ws.PathParameter("projectName", "the project").DataType("string")).
+		Param(ws.PathParameter("projectName", "the project, or "+tenancy.HubRoles+" for the roles over the whole hub").DataType("string")).
 		Reads(apis.AssumeRequest{}).
 		Returns(200, "OK", apis.SessionsResponse{}).
 		Writes(apis.SessionsResponse{}))
 	ws.Route(ws.DELETE("/{projectName}").To(s.end).
 		Doc("end the person's sessions in the project").
 		Metadata(restfulspec.KeyOpenAPITags, tags).
-		Param(ws.PathParameter("projectName", "the project").DataType("string")).
+		Param(ws.PathParameter("projectName", "the project, "+tenancy.HubRoles+" for the roles over the whole hub, or "+tenancy.EveryProject+" for all of them").DataType("string")).
 		Returns(200, "OK", apis.SessionsResponse{}).
 		Writes(apis.SessionsResponse{}))
 	ws.Filter(authCheckFilter)
@@ -93,7 +93,7 @@ func (a *approvals) GetWebServiceRoute() *restful.WebService {
 		Doc("assumptions waiting for the person's approval")
 	tags := []string{"session"}
 	ws.Route(ws.GET("").To(a.list).
-		Doc("the assumptions waiting for the person's answer").
+		Doc("the assumptions waiting for the person's answer, and the open sessions of others they may end").
 		Metadata(restfulspec.KeyOpenAPITags, tags).
 		Returns(200, "OK", apis.ApprovalsResponse{}).
 		Writes(apis.ApprovalsResponse{}))
@@ -102,6 +102,12 @@ func (a *approvals) GetWebServiceRoute() *restful.WebService {
 		Metadata(restfulspec.KeyOpenAPITags, tags).
 		Param(ws.PathParameter("requestID", "the request").DataType("string")).
 		Reads(apis.DecideRequest{}).
+		Returns(200, "OK", apis.ApprovalsResponse{}).
+		Writes(apis.ApprovalsResponse{}))
+	ws.Route(ws.DELETE("/{requestID}").To(a.end).
+		Doc("end an open session of somebody else's").
+		Metadata(restfulspec.KeyOpenAPITags, tags).
+		Param(ws.PathParameter("requestID", "the open session").DataType("string")).
 		Returns(200, "OK", apis.ApprovalsResponse{}).
 		Writes(apis.ApprovalsResponse{}))
 	ws.Filter(authCheckFilter)
@@ -113,12 +119,24 @@ func (a *approvals) response(req *restful.Request, ss *tenancy.Sessions, u *mode
 	if err != nil {
 		return nil, err
 	}
-	out := &apis.ApprovalsResponse{Requests: []apis.ApprovalRequest{}}
-	for _, r := range requests {
-		out.Requests = append(out.Requests, apis.ApprovalRequest{ID: r.ID, Project: r.Project, User: r.User, Role: r.Role,
-			Reason: r.Reason, Exemption: r.Exemption, Message: r.Message, Asked: r.Asked})
+	open, err := ss.Ending(req.Request.Context(), u.Name, u.Groups)
+	if err != nil {
+		return nil, err
 	}
-	return out, nil
+	return &apis.ApprovalsResponse{Requests: approvalRequests(requests), Open: approvalRequests(open)}, nil
+}
+
+func approvalRequests(all []tenancy.Request) []apis.ApprovalRequest {
+	out := make([]apis.ApprovalRequest, 0, len(all))
+	for _, r := range all {
+		next := apis.ApprovalRequest{ID: r.ID, Project: r.Project, User: r.User, Role: r.Role,
+			Reason: r.Reason, Exemption: r.Exemption, Message: r.Message, Asked: r.Asked}
+		if at := r.ExpiresAt; !at.IsZero() {
+			next.ExpiresAt = &at
+		}
+		out = append(out, next)
+	}
+	return out
 }
 
 func (a *approvals) list(req *restful.Request, res *restful.Response) {
@@ -155,6 +173,22 @@ func (a *approvals) decide(req *restful.Request, res *restful.Response) {
 	write(req, res, out, err)
 }
 
+func (a *approvals) end(req *restful.Request, res *restful.Response) {
+	ss, u, err := a.who(req)
+	if err != nil {
+		bcode.ReturnError(req, res, err)
+		return
+	}
+	whose, err := ss.EndFor(req.Request.Context(), u.Name, u.Groups, req.PathParameter("requestID"))
+	if err != nil {
+		bcode.ReturnError(req, res, refusal(403, err.Error()))
+		return
+	}
+	(&session{Store: a.Store}).forget(whose)
+	out, err := a.response(req, ss, u)
+	write(req, res, out, err)
+}
+
 func (s *session) who(req *restful.Request) (*tenancy.Sessions, *model.User, error) {
 	ts, ok := s.Store.(*tenancy.Store)
 	if !ok || ts.Sessions == nil {
@@ -165,7 +199,14 @@ func (s *session) who(req *restful.Request) (*tenancy.Sessions, *model.User, err
 	if err := s.Store.Get(req.Request.Context(), u); err != nil {
 		return nil, nil, bcode.ErrUnauthorized
 	}
-	return ts.Sessions, u, nil
+	return ts.Sessions, onHub(req, s.Store, u), nil
+}
+
+// onHub is u under the name and groups the hub knows them by, for asking it what they may do. It is never saved.
+func onHub(req *restful.Request, store datastore.DataStore, u *model.User) *model.User {
+	known := *u
+	known.Name, known.Groups = service.OnHub(req.Request.Context(), store, u)
+	return &known
 }
 
 // forget drops the person's cached roles, which their sessions change.
@@ -191,11 +232,11 @@ func (s *session) response(req *restful.Request, ss *tenancy.Sessions, u *model.
 	}
 	out := &apis.SessionsResponse{StandingGrants: standing}
 	for _, r := range roles {
-		out.Roles = append(out.Roles, apis.AssumableRole{Name: r.Name, Role: r.Role, Namespaces: r.Namespaces,
+		out.Roles = append(out.Roles, apis.AssumableRole{Name: r.Name, Project: r.Project, Role: r.Role, Namespaces: r.Namespaces,
 			MaxDuration: r.MaxDuration.String(), RequireReason: r.RequireReason, RequireApproval: r.RequireApproval, Limited: r.Limited})
 	}
 	for _, o := range open {
-		os := apis.OpenSession{Namespace: o.Namespace, Role: o.Role, Name: o.Name, Phase: string(o.Phase), Message: o.Message}
+		os := apis.OpenSession{Project: o.Project, Namespace: o.Namespace, Role: o.Role, Name: o.Name, Phase: string(o.Phase), Message: o.Message}
 		if !o.ExpiresAt.IsZero() {
 			exp := o.ExpiresAt
 			os.ExpiresAt = &exp
@@ -293,6 +334,7 @@ func (t *tenants) list(req *restful.Request, res *restful.Response) {
 		bcode.ReturnError(req, res, bcode.ErrUnauthorized)
 		return
 	}
+	u = onHub(req, t.Store, u)
 	found, err := ts.Tenants(req.Request.Context(), u.Name, u.Groups, slices.Contains(u.UserRoles, service.AdminRole))
 	for _, f := range found {
 		out.Tenants = append(out.Tenants, apis.TenantBase{Name: f.Name, Alias: f.Alias, Path: f.Path, Projects: f.Projects, Platform: f.Platform,

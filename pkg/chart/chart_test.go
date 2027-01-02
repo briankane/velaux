@@ -22,6 +22,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+
+	"github.com/kubevela/velaux/pkg/chart/charttest"
 )
 
 func TestTheChartInstallsIntoVelaSystemOnly(t *testing.T) {
@@ -53,6 +56,31 @@ func TestAPortalReadsOnlyTheSecretsInVelaSystemItNames(t *testing.T) {
 			"resourceNames": []any{"velaux-portal-dex-config", "velaux-portal-server-tls", "velaux-local-hub-join", "portal-admin"}},
 	}, secrets, "no create: it could mint a token for any ServiceAccount in vela-system")
 	assert.Nil(t, r.get("ClusterRoleBinding", "", "kubevela:ux:admin"), "a portal has no cluster-wide grant")
+}
+
+func TestAHubReadsOneSecretForItsFirstAdmin(t *testing.T) {
+	secrets := func(values map[string]any) []any {
+		var out []any
+		for _, rule := range at(mustRender(t, values).get("Role", "vela-system", "kubevela:ux:server"), "rules").([]any) {
+			if at(rule, "resources", 0) == "secrets" {
+				out = append(out, rule)
+			}
+		}
+		return out
+	}
+	assert.Equal(t, []any{map[string]any{"apiGroups": []any{""}, "resources": []any{"secrets"}, "verbs": []any{"get"},
+		"resourceNames": []any{"first-admin"}}}, secrets(map[string]any{"initAdminSecret": "first-admin"}))
+	assert.Empty(t, secrets(nil))
+}
+
+func TestAHubsOwnAccountReadsNoSecretsAndWritesNoAccess(t *testing.T) {
+	rules := charttest.Rules(t, nil)
+	for _, on := range []schema.GroupResource{{Resource: "secrets"}, {Group: "rbac.authorization.k8s.io", Resource: "clusterrolebindings"}, {Group: "core.oam.dev", Resource: "tenants"}} {
+		for _, verb := range []string{"create", "update", "patch", "delete"} {
+			assert.False(t, charttest.Allows(rules, verb, on, "vela-system", "any"), "%s %s", verb, on)
+		}
+	}
+	assert.False(t, charttest.Allows(rules, "list", schema.GroupResource{Resource: "secrets"}, "vela-system", ""))
 }
 
 func TestTheDatastoreNamespaceOutlivesTheRelease(t *testing.T) {

@@ -195,6 +195,7 @@ func (p *envServiceImpl) UpdateEnv(ctx context.Context, name string, req apisv1.
 		env.Description = req.Description
 	}
 
+	previous := env.Targets
 	pass, err := p.checkEnvTarget(ctx, env.Project, env.Name, req.Targets)
 	if err != nil || !pass {
 		return nil, bcode.ErrEnvTargetConflict
@@ -234,6 +235,10 @@ func (p *envServiceImpl) UpdateEnv(ctx context.Context, name string, req apisv1.
 		return p.updateTenantEnv(ctx, env, req.Clusters)
 	}
 
+	// The apps' workflows follow the targets before they are stored, so an edit that fails here can be tried again.
+	if err := repository.SyncEnvPlacements(ctx, p.KubeClient, p.Store, env, previous); err != nil {
+		return nil, err
+	}
 	// create namespace at first
 	if err := p.Store.Put(ctx, env); err != nil {
 		return nil, err
@@ -266,6 +271,10 @@ func (p *envServiceImpl) updateTenantEnv(ctx context.Context, env *model.Env, cl
 	}
 	if err := p.Store.Get(ctx, env); err != nil {
 		return nil, err
+	}
+	if err := repository.PlaceEnvApps(ctx, p.KubeClient, p.Store, env); err != nil {
+		// The env is written, and the watch on Projects tries these again.
+		klog.ErrorS(err, "Bringing apps in line with their environment's clusters", "env", env.Name)
 	}
 	targets, err := repository.ListTarget(ctx, p.Store, env.Project, nil)
 	if err != nil {

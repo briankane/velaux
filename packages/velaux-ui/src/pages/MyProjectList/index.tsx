@@ -1,13 +1,16 @@
-import { Table, Dialog, Message, Tag } from '@alifd/next';
+import { Button, Table, Dialog, Message, Tag } from '@alifd/next';
 import { Link } from 'dva/router';
 import React, { Fragment, Component } from 'react';
 
 import { deleteProject } from '../../api/project';
+import { addProject, loadTenantSettings } from '../../api/tenantSettings';
 import { ListTitle as Title } from '../../components/ListTitle';
+import { NameDialog } from '../../components/NameDialog';
 import { Translation } from '../../components/Translation';
 import type { NameAlias , Project } from '@velaux/data';
 import { momentDate } from '../../utils/common';
 import { locale } from '../../utils/locale';
+import { tenantName } from '../../utils/tenantBase';
 import { connect } from 'dva';
 import { LoginUserInfo } from '@velaux/data';
 import i18n from '../../i18n';
@@ -19,6 +22,9 @@ type Props = {
 
 type State = {
   isLoading: boolean;
+  /** mayCreate is set for an admin of the Tenant the page is in. */
+  mayCreate?: boolean;
+  naming?: boolean;
 };
 
 @connect((store: any) => {
@@ -31,7 +37,24 @@ class MyProjectList extends Component<Props, State> {
       isLoading: false,
     };
   }
-  componentDidMount() {}
+  componentDidMount() {
+    if (tenantName()) {
+      loadTenantSettings(tenantName())
+        .then((s) => this.setState({ mayCreate: s?.can?.projects }))
+        // Somebody who may not see the Tenant's settings creates no projects in it.
+        .catch(() => {});
+    }
+  }
+
+  onCreate = (name: string) => {
+    this.setState({ naming: false });
+    addProject(tenantName(), name)
+      .then(() => {
+        Message.success(<Translation>Create project success</Translation>);
+        this.loadUserInfo();
+      })
+      .catch((e: any) => Message.error(e?.Message || i18n.t('The hub refused the change').toString()));
+  };
 
   loadUserInfo = () => {
     this.setState({ isLoading: true });
@@ -129,12 +152,27 @@ class MyProjectList extends Component<Props, State> {
     ];
 
     const { Column } = Table;
-    const { isLoading } = this.state;
+    const { isLoading, mayCreate, naming } = this.state;
     const { userInfo } = this.props;
     return (
       <Fragment>
         <div className="project-list-content">
-          <Title title="Projects" subTitle={i18n.t('Project are used for users and applications isolation')} />
+          <Title
+            title="Projects"
+            subTitle={i18n.t('Project are used for users and applications isolation')}
+            extButtons={
+              mayCreate
+                ? [
+                    <Button key="create" type="primary" onClick={() => this.setState({ naming: true })}>
+                      <Translation>New Project</Translation>
+                    </Button>,
+                  ]
+                : undefined
+            }
+          />
+          {naming && (
+            <NameDialog title="New Project" onClose={() => this.setState({ naming: false })} onOk={this.onCreate} />
+          )}
           <Table locale={locale().Table} dataSource={userInfo?.projects} loading={isLoading}>
             {columns.map((col, key) => (
               <Column {...col} key={key} align={'left'} />

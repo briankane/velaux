@@ -527,26 +527,9 @@ func (s *Store) SetTenantBlueprint(ctx context.Context, user string, groups []st
 			values[name] = d
 		}
 	}
-	next := t.DeepCopy()
-	next.Spec.BlueprintRef, next.Spec.Values = ch.To.written(), nil
-	if len(values) > 0 {
-		raw, err := json.Marshal(values)
-		if err != nil {
-			return err
-		}
-		next.Spec.Values = &runtime.RawExtension{Raw: raw}
-		level := h.rootFirst(ch.Tenant)
-		level[len(level)-1] = next
-		f := kvtenancy.Follow(level, p.def)
-		rev, err := p.followable(&f.Ref)
-		if err != nil {
-			return err
-		}
-		for _, pl := range p.For(rev, f) {
-			if pl.Err != nil && values[pl.Name] != nil {
-				return notAllowed("%s: %s", pl.Name, pl.Err.Error())
-			}
-		}
+	next, err := p.Choose(h.rootFirst(ch.Tenant), p.def, ch.To.written(), values)
+	if err != nil {
+		return notAllowed("%s", err.Error())
 	}
 	c, err := s.person(user, groups)
 	if err != nil {

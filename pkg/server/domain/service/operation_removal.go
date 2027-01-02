@@ -76,7 +76,8 @@ func (o *operationServiceImpl) themselves(ctx context.Context) (context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return utils.AsThemselves(ctx, user.Name, user.Groups), nil
+	name, groups := OnHub(ctx, o.Store, user)
+	return utils.AsThemselves(ctx, name, groups), nil
 }
 
 // removalAccess is how the person signed in gets at removals: as themselves, and as an Administrator, each nil where they can't.
