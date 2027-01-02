@@ -631,6 +631,10 @@ func TestTheFleetIsReadAndChangedAsThePerson(t *testing.T) {
 					assert.Equal(t, []string{utils.UXServerUser, utils.UXAdminGroup}, []string{c.by, c.group}, "which clusters are joined is VelaUX's to list")
 					continue
 				}
+				if c.kind == "OperationTemplateList" {
+					assert.Equal(t, []string{utils.UXServerUser, utils.UXAdminGroup}, []string{c.by, c.group}, "whoever may move a cluster is told what runs first")
+					continue
+				}
 				assert.Equal(t, []string{tc.person.by, tc.person.group}, []string{c.by, c.group}, "%s %s", c.verb, c.kind)
 			}
 			for _, call := range []string{"list SpokeClusterList", "list ResourceTrackerList", "get Deployment", "patch SpokeCluster", "list SecretList"} {

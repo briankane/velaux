@@ -30,6 +30,7 @@ import (
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
 	views "github.com/oam-dev/kubevela/pkg/apiserver/apis/v1alpha1"
+	oamoperation "github.com/oam-dev/kubevela/pkg/oam/operation"
 
 	apisv1 "github.com/kubevela/velaux/pkg/server/interfaces/api/dto/v1"
 	"github.com/kubevela/velaux/pkg/server/utils"
@@ -100,9 +101,13 @@ func clustersHub(t *testing.T, may map[string][]string, objs ...client.Object) *
 	in := func(name string, set map[string]string) views.OperationTemplate {
 		return offeredTemplate(t, name, v2alpha1.OperationAttach{Scope: v2alpha1.OperationAttachScopeNone, ClusterSelector: &metav1.LabelSelector{MatchLabels: set}})
 	}
+	one := v2alpha1.OperationAttach{Scope: v2alpha1.OperationAttachScopeCluster, ClusterSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"region": "eu"}}}
+	goes := v2alpha1.OperationAttach{Scope: v2alpha1.OperationAttachScopeCluster, Hook: &v2alpha1.OperationHook{Remove: &v2alpha1.OperationRemoval{}}}
+	require.NoError(t, h.cli.Create(context.Background(), &v2alpha1.OperationTemplate{ObjectMeta: metav1.ObjectMeta{Namespace: "vela-system", Name: "rotate-certs"}, Spec: v2alpha1.OperationTemplateSpec{Attach: one}}))
 	hook := offeredTemplate(t, "hooked", v2alpha1.OperationAttach{Scope: v2alpha1.OperationAttachScopeNone, ClusterSelector: &metav1.LabelSelector{}, Hook: &v2alpha1.OperationHook{}})
 	h.templates["vela-system"] = []views.OperationTemplate{
 		in("diagnose", nil), in("eu-only", map[string]string{"region": "eu"}), in("nowhere", map[string]string{"region": "ap"}), hook,
+		offeredTemplate(t, "rotate-certs", one), offeredTemplate(t, "keep-data", goes),
 		offeredTemplate(t, "blueprint-rollout", v2alpha1.OperationAttach{Scope: v2alpha1.OperationAttachScopeNone}),
 		offeredTemplate(t, "failover", v2alpha1.OperationAttach{Scope: v2alpha1.OperationAttachScopeApplication, ClusterSelector: &metav1.LabelSelector{}}),
 	}
@@ -222,7 +227,7 @@ func TestTheOperationsOfferedOnClusters(t *testing.T) {
 		ctx  context.Context
 		want []string
 	}{
-		"a cluster":               {atPlace(ClusterPlaceCluster, "eu"), []string{"diagnose", "eu-only"}},
+		"a cluster":               {atPlace(ClusterPlaceCluster, "eu"), []string{"diagnose", "eu-only", "rotate-certs"}},
 		"one it does not match":   {atPlace(ClusterPlaceCluster, "web-2"), []string{"diagnose"}},
 		"a pool, for any of it":   {atPlace(ClusterPlacePool, "web"), []string{"diagnose", "eu-only"}},
 		"a pool with no clusters": {atPlace(ClusterPlacePool, "empty"), []string{}},
@@ -261,7 +266,12 @@ func TestTheOperationsOfferedOnClusters(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "eu", detail.Clusters[0].Labels["region"])
 	assert.NotContains(t, detail.Clusters[0].Labels, "cluster.core.oam.dev/cluster-endpoint-type")
-	for _, id := range []string{"blueprint-rollout", "nowhere", "hooked", "failover", "gone"} {
+	detail, err = h.svc.DetailClusterOperationTemplate(atPlace(ClusterPlaceCluster, "web-1"), "vela-system.rotate-certs")
+	require.NoError(t, err)
+	assert.Len(t, detail.Clusters, 1)
+	_, err = h.svc.DetailClusterOperationTemplate(atPlace(ClusterPlacePool, "web"), "vela-system.rotate-certs")
+	assert.ErrorIs(t, err, bcode.ErrOperationTemplateNotExist, "it runs against one cluster")
+	for _, id := range []string{"blueprint-rollout", "nowhere", "hooked", "failover", "keep-data", "gone"} {
 		_, err := h.svc.DetailClusterOperationTemplate(atPlace(ClusterPlaceCluster, "eu"), "vela-system."+id)
 		assert.ErrorIs(t, err, bcode.ErrOperationTemplateNotExist, id)
 	}
@@ -285,6 +295,12 @@ func TestRunOnClusters(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, h.created[1].Labels)
 
+	_, err = h.svc.RunClusterOperation(atPlace(ClusterPlaceCluster, "eu"), apisv1.RunOperationRequest{Template: "rotate-certs", Clusters: []string{"eu"}})
+	require.NoError(t, err)
+	assert.Equal(t, &v2alpha1.OperationTarget{Kind: v2alpha1.OperationTargetCluster, Name: "eu"}, h.created[2].Spec.Target)
+	_, err = h.svc.RunClusterOperation(atPlace(ClusterPlacePool, "web"), apisv1.RunOperationRequest{Template: "rotate-certs", Clusters: []string{"web-1", "web-2"}})
+	assert.ErrorContains(t, err, "one cluster at a time")
+
 	// KubeVela would run one that names no cluster on the hub.
 	for name, clusters := range map[string][]string{"none": nil, "the hub": {"local"}, "another's": {"web-1", "eu"}} {
 		for _, place := range []context.Context{atPlace(ClusterPlacePool, "web"), atPlace(ClusterPlaceShared, "vpc")} {
@@ -295,10 +311,57 @@ func TestRunOnClusters(t *testing.T) {
 			assert.ErrorContains(t, err, "cluster", name)
 		}
 	}
-	require.Len(t, h.created, 2)
+	require.Len(t, h.created, 3)
 
 	h.refusal = denied("spec.clusters[0]: Forbidden: niamh may not operate on eu")
 	check, err := h.svc.CheckClusterOperation(atPlace(ClusterPlaceCluster, "eu"), apisv1.RunOperationRequest{Template: "diagnose", Clusters: []string{"eu"}})
 	require.NoError(t, err)
 	assert.Equal(t, "niamh may not operate on eu", check.Refused)
+}
+
+func TestARemovalIsActedOnFromItsClusterByWhoMayOperateOnIt(t *testing.T) {
+	gone := onClustersOp("remove-eu", nil, "eu")
+	gone.Spec.Target = &v2alpha1.OperationTarget{Kind: v2alpha1.OperationTargetCluster, Name: "eu"}
+	gone.Spec.Removal = &v2alpha1.OperationRemoved{UID: "eu", Namespace: "vela-system"}
+	gone.Status.Phase = v2alpha1.OperationPhaseRunning
+	for name, tc := range map[string]struct {
+		may  map[string][]string
+		want bool
+	}{
+		"may operate":  {everyCluster, true},
+		"may only see": {map[string][]string{"": {"list", "detail"}}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := clustersHub(t, tc.may, gone.DeepCopy()).svc.DetailOperation(atPlace(ClusterPlaceCluster, "eu"), "", "", "remove-eu")
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, slices.Contains(got.May, v2alpha1.OperationActionTerminate))
+		})
+	}
+}
+
+func TestAClustersUpgradeIsDroppedOnceItGoesElsewhere(t *testing.T) {
+	sc := spokeCalled("moving")
+	sc.UID, sc.Spec.BlueprintRef = "moving", &v1beta1.BlueprintReference{Name: "std", Revision: "std-v2.0.0"}
+	sc.Status.DispatchedRevision = "std-v1.0.0"
+	up := v2alpha1.OperationUpgraded{UID: "moving", Namespace: "vela-system", From: "1.0.0", To: "2.0.0", Revision: "std-v1.0.0", Clusters: []string{"moving"}, Cluster: &v2alpha1.OperationUpgradedCluster{Blueprint: "std"}}
+	op := oamoperation.NewUpgrade("drain", sc, v2alpha1.OperationTarget{Kind: v2alpha1.OperationTargetCluster, Name: "moving"}, up, nil)
+	op.Status.Phase = v2alpha1.OperationPhaseFailed
+	for name, tc := range map[string]struct {
+		change func(*v1beta1.SpokeCluster)
+		want   bool
+	}{
+		"it still goes there": {func(*v1beta1.SpokeCluster) {}, false},
+		"it stays":            {func(sc *v1beta1.SpokeCluster) { sc.Spec.BlueprintRef.Revision = "std-v1.0.0" }, true},
+		"it goes further":     {func(sc *v1beta1.SpokeCluster) { sc.Spec.BlueprintRef.Revision = "std-v3.0.0" }, true},
+		"another of its name": {func(sc *v1beta1.SpokeCluster) { sc.UID = "another" }, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			is := sc.DeepCopy()
+			tc.change(is)
+			got, err := clustersHub(t, everyCluster, is, op.DeepCopy()).svc.DetailOperation(atPlace(ClusterPlaceCluster, "moving"), "", "", op.Name)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got.Dropped)
+			assert.Equal(t, !tc.want, slices.Contains(got.May, v2alpha1.OperationActionRestart))
+		})
+	}
 }

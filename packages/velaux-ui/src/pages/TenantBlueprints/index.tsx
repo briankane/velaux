@@ -22,7 +22,7 @@ import i18n from '../../i18n';
 import { hubBase } from '../../utils/hubBase';
 import { locale } from '../../utils/locale';
 import { scopeLabels } from '../../utils/planeSets';
-import { TenantUpgradeFirst, UpgradeBadge } from '../TenantSettings/Upgrade';
+import { UpgradeFirst, UpgradeBadge } from '../TenantSettings/Upgrade';
 import '../TenantSettings/index.less';
 import '../PlatformAccess/index.less';
 import './index.less';
@@ -196,7 +196,7 @@ const TenantDialog = (props: {
           </Form.Item>
         </Form>
         {error && <Message type="error">{error}</Message>}
-        {moves && hook && <TenantUpgradeFirst name={tenant.alias} hook={hook} />}
+        {moves && hook && <UpgradeFirst name={tenant.alias} hook={hook} />}
         <Loading visible={!forms && !error} style={{ width: '100%', minHeight: 40 }}>
           {(forms || []).map((f) => (
             <div key={`${key}/${f.name}`}>
@@ -327,7 +327,9 @@ const TenantBlueprints = () => {
     Dialog.confirm({
       title: t('Change the Default Blueprint?'),
       content: to
-        ? `${named?.title} ${to.version || ''} ${t('is set up for every Tenant that follows the default. Where an Operation runs first, that Tenant waits for it.')}`
+        ? `${named?.title} ${to.version || ''} ${t(
+            'is set up for every Tenant that follows the default. Where an Operation runs first, that Tenant waits for it.'
+          )}`
         : t(
             'Tenants that follow the default stop following a blueprint. What was set up is kept or removed as each Tenant says.'
           ),

@@ -1,5 +1,16 @@
 import type { Tone } from '../../components/StatusBadge';
-import { clusterState, lost, placeLink, poolLink, rolloutLink, rolloutState, unmet, unready, waitedFor } from './model';
+import {
+  clusterState,
+  heldOperationLink,
+  lost,
+  placeLink,
+  poolLink,
+  rolloutLink,
+  rolloutState,
+  unmet,
+  unready,
+  waitedFor,
+} from './model';
 import type { FleetCluster, Pool, Rollout } from './types';
 
 export interface Issue {
@@ -13,6 +24,24 @@ export interface Issue {
 
 const ranks: Tone[] = ['failed', 'unhealthy', 'suspended'];
 
+// ofHeld is a removal or an upgrade that somebody has to do something about: its Operation failed, or can't start.
+const ofHeld = (c: FleetCluster, at: Pick<Issue, 'type' | 'name' | 'to'>): Issue[] => {
+  const held = c.removal || c.upgrade;
+  if (held?.state !== 'Failed' && held?.state !== 'Waiting') {
+    return [];
+  }
+  const failed = held.state === 'Failed';
+  return [
+    {
+      ...at,
+      tone: failed ? 'failed' : 'suspended',
+      label: `${c.removal ? 'Removal' : 'Upgrade'} ${held.state}`,
+      to: held.operation ? heldOperationLink(c, held.operation) : at.to,
+      message: held.reason || (!c.removal && c.upgrade ? `${c.upgrade.from} → ${c.upgrade.to}` : undefined),
+    },
+  ];
+};
+
 const ofCluster = (c: FleetCluster): Issue[] => {
   if (c.unmanaged) {
     return [];
@@ -25,7 +54,10 @@ const ofCluster = (c: FleetCluster): Issue[] => {
   };
   const state = clusterState(c);
   const connected = (c.status.conditions || []).find((x) => x.type === 'Connected');
-  const out: Issue[] = [];
+  const out = ofHeld(c, at);
+  if (c.removal && c.removal.state !== 'Going') {
+    return out;
+  }
   if (state.tone === 'failed') {
     out.push({ ...at, ...state, message: connected?.message });
   } else if (state.tone === 'unhealthy') {

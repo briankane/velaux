@@ -17,9 +17,9 @@ import { copied, fromForm, partsForm, poolVariables, setOnly, sizeFrom, sizeInto
 import { LifecycleOperations } from './pool-operations';
 import { SizeDialog, sizeError, SizeFields } from './pool-size';
 import { Template } from './pool-template';
-import { asPerson, BlueprintFields, LeaveWarning, may, say } from './setup';
+import { asPerson, BlueprintFields, LeaveWarning, may } from './setup';
 import type { Person } from './setup';
-import { t, unread } from './shared';
+import { say, t, unread } from './shared';
 import type { BlueprintRef, Pool, Stage, WrittenPool } from './types';
 
 const list = '/cluster-pools';

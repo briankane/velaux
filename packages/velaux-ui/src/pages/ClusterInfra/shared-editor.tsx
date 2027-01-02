@@ -14,9 +14,9 @@ import { outputsOf, SharedUses } from './parts';
 import { PlaneParts } from './plane-editor';
 import { ComponentDialog, nameError, nameHelp } from './plane-parts';
 import { labelsError } from './pool-edits';
-import { asPerson, DeleteSetup, fromPairs, may, Pairs, pairsOf, say, typed, useSetup, useShared } from './setup';
+import { asPerson, DeleteSetup, fromPairs, may, Pairs, pairsOf, typed, useSetup, useShared } from './setup';
 import type { Pair, Person } from './setup';
-import { Heads, Section, t, Tag } from './shared';
+import { Heads, say, Section, t, Tag } from './shared';
 import type { FleetCluster, SetupToEdit, SharedUser, WrittenPlane, WrittenShared } from './types';
 
 const list = '/shared-infrastructure';

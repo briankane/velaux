@@ -28,13 +28,13 @@ import {
   stageOf,
   versionOf,
 } from './model';
-import { Badge, Fact, Heads, Loaded, Section, t, Tag } from './shared';
+import { Badge, Fact, Heads, Loaded, say, Section, t, Tag } from './shared';
 import { NewPool } from './new-pool';
 import { useChoices } from './parts';
 import { LifecycleOperations, WaitsFor } from './pool-operations';
 import { SizeDialog } from './pool-size';
 import { ApplyDialog, askDiscard, draftOf, leaving, Pending, Template } from './pool-template';
-import { asPerson, Deleting, DeleteSetup, LeaveWarning, may, say, useSetup } from './setup';
+import { asPerson, Deleting, DeleteSetup, LeaveWarning, may, useSetup } from './setup';
 import type { Person } from './setup';
 import type { Pool, RequirementStatus, Stage, WrittenPool, WrittenTemplate } from './types';
 import { YamlOf } from './yaml';

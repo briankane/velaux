@@ -30,8 +30,8 @@ import {
   waits,
 } from './pool-edits';
 import { GroupHead } from './pool-size';
-import { BlueprintFields, fromPairs, isChangedMeanwhile, Pairs, pairsOf, say, typed } from './setup';
-import { Heads, Section, t, Tag } from './shared';
+import { BlueprintFields, fromPairs, isChangedMeanwhile, Pairs, pairsOf, typed } from './setup';
+import { Heads, say, Section, t, Tag } from './shared';
 import type {
   BlueprintRef,
   CredentialProvider,
