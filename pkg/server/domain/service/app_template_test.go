@@ -37,6 +37,7 @@ import (
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	common2 "github.com/oam-dev/kubevela/pkg/utils/common"
 
+	"github.com/kubevela/velaux/pkg/chart/charttest"
 	"github.com/kubevela/velaux/pkg/server/domain/model"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore"
 	"github.com/kubevela/velaux/pkg/server/infrastructure/datastore/kubeapi"
@@ -50,6 +51,7 @@ type fields = map[string]interface{}
 // libraryHub is a hub whose project in team-shop may install redis and go to two places, and whose views and webhook
 // answer as refuse says. The namespaces its views were asked about are in asked.
 type libraryHub struct {
+	t *testing.T
 	client.Client
 	asked  []string
 	refuse error
@@ -65,7 +67,7 @@ type libraryHub struct {
 
 func newLibraryHub(t *testing.T) *libraryHub {
 	t.Helper()
-	h := &libraryHub{form: []interface{}{fields{"jsonKey": "size", "uiType": "Select", "sort": int64(1), "label": "Size", "description": ""}}}
+	h := &libraryHub{t: t, form: []interface{}{fields{"jsonKey": "size", "uiType": "Select", "sort": int64(1), "label": "Size", "description": ""}}}
 	redis := func(version string) fields {
 		return fields{"metadata": fields{"name": "vela-system.redis"}, "spec": fields{"home": "vela-system", "name": "redis", "title": "Redis", "category": "database",
 			"version": version, "versions": []interface{}{"1.2.0", "1.1.0"}}}
@@ -161,7 +163,7 @@ func newLibraryHub(t *testing.T) *libraryHub {
 }
 
 func (h *libraryHub) service(store datastore.DataStore) *appTemplateServiceImpl {
-	return &appTemplateServiceImpl{Store: store, KubeClient: h, ServerKubeClient: h}
+	return &appTemplateServiceImpl{Store: store, KubeClient: h, ServerKubeClient: charttest.AsInstalled(h.t, h.Client)}
 }
 
 func codeOf(t *testing.T, err error) int32 {

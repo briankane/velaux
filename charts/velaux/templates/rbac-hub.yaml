@@ -91,8 +91,8 @@ rules:
     verbs: ["get", "list"]
   # What a project may use, from KubeVela's own API server.
   - apiGroups: ["vela.oam.dev"]
-    resources: ["definitions", "configtemplates"]
-    verbs: ["get", "list"]
+    resources: ["definitions", "configtemplates", "templates", "destinations"]
+    verbs: ["get", "list", "watch"]
   # Binding the UX group on a cluster as it joins.
   - apiGroups: ["cluster.core.oam.dev"]
     resources: ["clustergateways/proxy"]
