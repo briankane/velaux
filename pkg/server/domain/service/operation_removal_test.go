@@ -99,7 +99,7 @@ func removalsHub(t *testing.T, objs ...client.Object) *operationHub {
 		}
 		return nil
 	}
-	h.svc.KubeClient = utils.NewAuthClient(interceptor.NewClient(h.cli, interceptor.Funcs{
+	h.svc.KubeClient = utils.NewAuthClient(h.reviews(interceptor.NewClient(h.cli, interceptor.Funcs{
 		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
 			if key.Namespace == "vela-system" && !reads(ctx) {
 				if err := reaches(ctx); err != nil {
@@ -143,7 +143,7 @@ func removalsHub(t *testing.T, objs ...client.Object) *operationHub {
 			}
 			return c.SubResource(sub).Patch(ctx, obj, patch, opts...)
 		},
-	}))
+	})))
 	store := &tenancy.Store{DataStore: h.svc.Store, Client: h.cli}
 	for _, u := range []*model.User{{Name: "niamh", Groups: []string{hubAdmins}}, {Name: "oisin", Groups: []string{tenantLeads}}, {Name: "conor"}, {Name: "left", Groups: []string{hubAdmins}, Disabled: true},
 		{Name: "maeve", UserRoles: []string{model.RoleAdmin}}, {Name: "una", Groups: []string{hubReaders}, UserRoles: []string{model.RoleAdmin}}, {Name: "retired", UserRoles: []string{model.RoleAdmin}, Disabled: true}} {

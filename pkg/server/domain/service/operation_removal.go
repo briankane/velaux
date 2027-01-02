@@ -21,6 +21,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	authorizationv1 "k8s.io/api/authorization/v1"
@@ -36,6 +37,7 @@ import (
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v1beta1"
 	"github.com/oam-dev/kubevela/apis/core.oam.dev/v2alpha1"
 	"github.com/oam-dev/kubevela/apis/types"
+	views "github.com/oam-dev/kubevela/pkg/apiserver/apis/v1alpha1"
 	oamoperation "github.com/oam-dev/kubevela/pkg/oam/operation"
 	kvtenancy "github.com/oam-dev/kubevela/pkg/tenancy"
 
@@ -147,14 +149,18 @@ func (o *operationServiceImpl) lent(by removalAccess, op *v2alpha1.Operation) bo
 	return err != nil || sc.UID != op.Spec.Removal.UID
 }
 
+// lentOnly is why an Administrator may ask no more of op than that, for being one.
+func lentOnly(op *v2alpha1.Operation) string {
+	if actsOnAddon(op) {
+		return "an Administrator may only restart or skip it"
+	}
+	return "an Administrator may only read it"
+}
+
 // askLent asks as the person themselves, and where the hub refuses them, a restart or a skip on an addon as an Administrator.
 func (o *operationServiceImpl) askLent(by removalAccess, op *v2alpha1.Operation, request v2alpha1.OperationRequest, opts ...client.SubResourcePatchOption) error {
 	addon := actsOnAddon(op)
-	only := "an Administrator may only read it"
-	if addon {
-		only = "an Administrator may only restart or skip it"
-	}
-	err := error(apierrors.NewForbidden(v2alpha1.SchemeGroupVersion.WithResource("operations").GroupResource(), op.Name, errors.New(only)))
+	err := error(apierrors.NewForbidden(v2alpha1.SchemeGroupVersion.WithResource("operations").GroupResource(), op.Name, errors.New(lentOnly(op))))
 	if by.themselves != nil {
 		err = o.ask(by.themselves, op, request, opts...)
 	}
@@ -162,6 +168,36 @@ func (o *operationServiceImpl) askLent(by removalAccess, op *v2alpha1.Operation,
 		return o.ask(by.administrator, op, request, opts...)
 	}
 	return err
+}
+
+// reviewLent is review as askLent asks: as the person themselves, and for what the hub refuses them, a restart or a skip on
+// an addon as an Administrator.
+func (o *operationServiceImpl) reviewLent(by removalAccess, op *v2alpha1.Operation, request *v2alpha1.OperationRequest) (map[v2alpha1.OperationAction]reviewed, bool, error) {
+	said := map[v2alpha1.OperationAction]reviewed{}
+	for _, action := range OperationActions {
+		said[action] = reviewed{views.OperationReviewAction{Action: string(action), Reason: lentOnly(op)}}
+	}
+	if by.themselves != nil {
+		own, answered, err := o.review(by.themselves, op, request)
+		// An Administrator may see one that the hub shows them only for being one.
+		if err != nil && !apierrors.IsNotFound(err) || err == nil && !answered {
+			return nil, false, err
+		}
+		maps.Copy(said, own)
+	}
+	if !actsOnAddon(op) || by.administrator == nil {
+		return said, true, nil
+	}
+	lent, answered, err := o.review(by.administrator, op, request)
+	if err != nil || !answered {
+		return nil, false, err
+	}
+	for _, action := range []v2alpha1.OperationAction{v2alpha1.OperationActionRestart, v2alpha1.OperationActionSkip} {
+		if answer, ok := lent[action]; ok && !said[action].Allowed {
+			said[action] = answer
+		}
+	}
+	return said, true, nil
 }
 
 // listRemovals adds the removals the person may read. Most people may read none, which goes without saying.
